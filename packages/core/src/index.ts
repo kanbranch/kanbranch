@@ -1,3 +1,5 @@
+export type { ColumnCategory } from "./column-category";
+export { COLUMN_CATEGORIES } from "./column-category";
 export type { Dependency, DependencyGraphInput } from "./graph";
 export {
   CycleError,
@@ -7,3 +9,12 @@ export {
   GraphError,
   UnknownNodeError,
 } from "./graph";
+export type {
+  AllCondition,
+  AnyCondition,
+  AtLeastCondition,
+  CardDoneCondition,
+  UnlockCondition,
+  UnlockContext,
+} from "./unlock-condition";
+export { isConditionMet, MAX_GROUP_DEPTH, unlockConditionSchema } from "./unlock-condition";

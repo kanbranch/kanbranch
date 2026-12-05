@@ -1,0 +1,140 @@
+import { z } from "zod";
+import type { ColumnCategory } from "./column-category";
+
+/** Met when the card sits in a column of the `done` category. */
+export interface CardDoneCondition<Id extends string = string> {
+  readonly type: "cardDone";
+  readonly card: Id;
+}
+
+/** Met when every child is met. An empty group is always met. */
+export interface AllCondition<Id extends string = string> {
+  readonly type: "all";
+  readonly conditions: readonly UnlockCondition<Id>[];
+}
+
+/** Met when at least one child is met. */
+export interface AnyCondition<Id extends string = string> {
+  readonly type: "any";
+  readonly conditions: readonly UnlockCondition<Id>[];
+}
+
+/** Met when at least `count` children are met. */
+export interface AtLeastCondition<Id extends string = string> {
+  readonly type: "atLeast";
+  readonly count: number;
+  readonly conditions: readonly UnlockCondition<Id>[];
+}
+
+/**
+ * User-defined rule deciding when a card unlocks. Stored as JSON, so it is data, never code.
+ *
+ * Add a condition type by extending this union, the schema and `isConditionMet`; the
+ * compiler then points at every other place that must handle it.
+ */
+export type UnlockCondition<Id extends string = string> =
+  | CardDoneCondition<Id>
+  | AllCondition<Id>
+  | AnyCondition<Id>
+  | AtLeastCondition<Id>;
+
+/** What `isConditionMet` needs to know about the board. */
+export interface UnlockContext<Id extends string = string> {
+  categoryOf(card: Id): ColumnCategory;
+}
+
+/** How deep groups (`all`, `any`, `atLeast`) may nest. Bounds parsing and evaluation cost. */
+export const MAX_GROUP_DEPTH = 8;
+
+const GROUP_TYPES: ReadonlySet<unknown> = new Set(["all", "any", "atLeast"]);
+
+const cardDoneSchema = z.strictObject({
+  type: z.literal("cardDone"),
+  card: z.string().min(1),
+});
+
+/**
+ * Built level by level instead of recursively, so input nested past the limit is rejected
+ * without ever being walked further.
+ */
+function conditionSchema(groupLevelsLeft: number): z.ZodType<UnlockCondition> {
+  if (groupLevelsLeft === 0) {
+    return z.discriminatedUnion("type", [cardDoneSchema], {
+      error: (issue) =>
+        isRecord(issue.input) && GROUP_TYPES.has(issue.input.type)
+          ? `Groups can nest at most ${MAX_GROUP_DEPTH} levels deep.`
+          : undefined,
+    });
+  }
+
+  const children = conditionSchema(groupLevelsLeft - 1);
+  return z.discriminatedUnion("type", [
+    cardDoneSchema,
+    z.strictObject({
+      type: z.literal("all"),
+      conditions: z.array(children),
+    }),
+    z.strictObject({
+      type: z.literal("any"),
+      conditions: z.array(children).min(1),
+    }),
+    z
+      .strictObject({
+        type: z.literal("atLeast"),
+        count: z.int().min(1),
+        conditions: z.array(children).min(1),
+      })
+      .refine((condition) => condition.count <= condition.conditions.length, {
+        message: "count cannot exceed the number of conditions.",
+        path: ["count"],
+      }),
+  ]);
+}
+
+/**
+ * Validates untrusted input (API bodies, MCP calls, stored JSON) into an `UnlockCondition`.
+ *
+ * Rejects unknown fields, `any` and `atLeast` groups that can never be met, and nesting past
+ * `MAX_GROUP_DEPTH`.
+ */
+export const unlockConditionSchema: z.ZodType<UnlockCondition> = conditionSchema(MAX_GROUP_DEPTH);
+
+/**
+ * Whether `condition` is met on the board described by `context`.
+ *
+ * Expects a condition that passed `unlockConditionSchema`. Errors from `context`, such as an
+ * unknown card, propagate unchanged.
+ */
+export function isConditionMet<Id extends string>(
+  condition: UnlockCondition<Id>,
+  context: UnlockContext<Id>,
+): boolean {
+  switch (condition.type) {
+    case "cardDone":
+      return context.categoryOf(condition.card) === "done";
+    case "all":
+      return condition.conditions.every((child) => isConditionMet(child, context));
+    case "any":
+      return condition.conditions.some((child) => isConditionMet(child, context));
+    case "atLeast": {
+      let stillNeeded = condition.count;
+      for (const child of condition.conditions) {
+        if (stillNeeded <= 0) {
+          break;
+        }
+        if (isConditionMet(child, context)) {
+          stillNeeded -= 1;
+        }
+      }
+      return stillNeeded <= 0;
+    }
+    default: {
+      const unhandled: never = condition;
+      throw new Error(`Unhandled unlock condition: ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
