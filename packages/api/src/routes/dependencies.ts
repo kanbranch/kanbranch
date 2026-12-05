@@ -3,9 +3,9 @@ import type { Database } from "@kanbranch/db";
 import { graphOf, stripCardFromRules } from "../locks";
 import { createRouter, notFound, ProblemError, problemContent } from "../problem";
 import { dependencySchema, jsonResponse, toDependency } from "../schemas";
-import { loadBoardContents } from "../store/boards";
+import { loadBoardContents, lockBoard } from "../store/boards";
 import { findCard } from "../store/cards";
-import { deleteDependency, insertDependency, lockBoard } from "../store/dependencies";
+import { deleteDependency, insertDependency } from "../store/dependencies";
 
 const tags = ["Dependencies"];
 const dependencyParams = z.object({
@@ -68,7 +68,7 @@ export function dependencyRoutes({ db }: { db: Database }): OpenAPIHono {
           throw new ProblemError(
             409,
             `This dependency would close a cycle: ${cycle.join(" -> ")}.`,
-            { cycle },
+            { kind: "dependencyCycle", cycle },
           );
         }
 

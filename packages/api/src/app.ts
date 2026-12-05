@@ -76,7 +76,7 @@ export function createApp({ db, logRequests = false }: AppOptions): OpenAPIHono 
   app.notFound((c) => problemResponse(c, 404, `No route for ${c.req.method} ${c.req.path}.`));
   app.onError((error, c) => {
     if (error instanceof ProblemError) {
-      return problemResponse(c, error.status, error.message, error.extensions);
+      return problemResponse(c, error.status, error.message, error.options);
     }
     if (error instanceof HTTPException) {
       return problemResponse(c, error.status, error.message);

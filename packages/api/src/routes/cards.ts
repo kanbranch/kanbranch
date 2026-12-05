@@ -1,9 +1,9 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
-import { invalidReferences } from "@kanbranch/core";
+import { invalidReferences, judgeMove } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import { graphOf, lockedCardsOf, stripCardFromRules } from "../locks";
 import { positionBefore } from "../positions";
-import { createRouter, invalidField, notFound, problemContent } from "../problem";
+import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
 import {
   beforeIdSchema,
   cardSchema,
@@ -12,11 +12,13 @@ import {
   hasAnyField,
   jsonBody,
   jsonResponse,
+  movedCardSchema,
   titleSchema,
   toCard,
   unlockConditionField,
+  type Warning,
 } from "../schemas";
-import { findBoard, loadBoardContents } from "../store/boards";
+import { findBoard, loadBoardContents, lockBoard } from "../store/boards";
 import {
   type CardRow,
   deleteCard,
@@ -26,11 +28,12 @@ import {
   updateCard,
 } from "../store/cards";
 import { type ColumnRow, findColumn } from "../store/columns";
-import { listDependentIds, lockBoard } from "../store/dependencies";
+import { listDependentIds } from "../store/dependencies";
 
 const tags = ["Cards"];
 const boardParams = z.object({ boardId: z.uuid() });
 const cardParams = z.object({ cardId: z.uuid() });
+const COLUMN_ID_MESSAGE = "Must be a column on the card's board.";
 const BEFORE_ID_MESSAGE = "Must be another card in the target column.";
 
 const createCardRoute = createRoute({
@@ -99,15 +102,19 @@ const moveCardRoute = createRoute({
   path: "/cards/{cardId}/move",
   tags,
   summary: "Move a card within its column or to another column",
+  description:
+    "Moving a locked card to a later category (not_started, active, done) follows the board's lock policy: `block` refuses it, `warn` makes the move with a `movedWhileLocked` warning.",
   request: {
     params: cardParams,
     body: jsonBody(z.strictObject({ columnId: z.uuid(), beforeId: beforeIdSchema })),
   },
   responses: {
-    200: jsonResponse("The moved card.", cardSchema),
+    200: jsonResponse("The moved card.", movedCardSchema),
     400: problemContent("The body is invalid."),
     404: problemContent("No such card."),
-    409: problemContent("Another change moved cards at the same moment; retry."),
+    409: problemContent(
+      "The board blocks moving this locked card forward (type `/problems/card-locked`), or another change moved cards at the same moment; retry.",
+    ),
   },
 });
 
@@ -129,7 +136,7 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono {
   async function columnOnBoard(columnId: string, boardId: string): Promise<ColumnRow> {
     const column = await findColumn(db, columnId);
     if (column === undefined || column.boardId !== boardId) {
-      throw invalidField("columnId", "Must be a column on the card's board.");
+      throw invalidField("columnId", COLUMN_ID_MESSAGE);
     }
     return column;
   }
@@ -201,24 +208,66 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono {
     .openapi(moveCardRoute, async (c) => {
       const { cardId } = c.req.valid("param");
       const { columnId, beforeId } = c.req.valid("json");
-      const card = await findCard(db, cardId);
-      if (card === undefined) {
-        throw notFound("Card", cardId);
-      }
-      const column = await columnOnBoard(columnId, card.boardId);
-      const siblings = await listCardPositions(db, column.id);
-      const position = positionBefore(
-        siblings.filter((sibling) => sibling.id !== cardId),
-        beforeId,
-      );
-      if (position === undefined) {
-        throw invalidField("beforeId", BEFORE_ID_MESSAGE);
-      }
-      const moved = await updateCard(db, cardId, { columnId: column.id, position });
-      if (moved === undefined) {
-        throw notFound("Card", cardId);
-      }
-      return c.json(await cardResponse(moved), 200);
+      const response = await db.transaction(async (tx) => {
+        const found = await findCard(tx, cardId);
+        if (found === undefined) {
+          throw notFound("Card", cardId);
+        }
+        const board = await lockBoard(tx, found.boardId);
+        const contents = await loadBoardContents(tx, found.boardId);
+        // Read the card again under the lock: a concurrent move may have changed its column.
+        const card = contents.cards.find((candidate) => candidate.id === cardId);
+        if (board === undefined || card === undefined) {
+          throw notFound("Card", cardId);
+        }
+
+        const from = contents.columns.find((column) => column.id === card.columnId);
+        const to = contents.columns.find((column) => column.id === columnId);
+        if (to === undefined) {
+          throw invalidField("columnId", COLUMN_ID_MESSAGE);
+        }
+        if (from === undefined) {
+          throw new Error(`Card ${cardId} sits in column ${card.columnId}, which is not loaded.`);
+        }
+
+        const locked = lockedCardsOf(contents).has(cardId);
+        const verdict = judgeMove(
+          { locked, from: from.category, to: to.category },
+          board.lockPolicy,
+        );
+        if (verdict === "blocked") {
+          throw new ProblemError(
+            409,
+            `Card ${cardId} is locked until its unlock rule is met, and this board blocks moving locked cards forward.`,
+            { kind: "cardLocked" },
+          );
+        }
+
+        const siblings = contents.cards.filter(
+          (sibling) => sibling.columnId === to.id && sibling.id !== cardId,
+        );
+        const position = positionBefore(siblings, beforeId);
+        if (position === undefined) {
+          throw invalidField("beforeId", BEFORE_ID_MESSAGE);
+        }
+        const moved = await updateCard(tx, cardId, { columnId: to.id, position });
+        if (moved === undefined) {
+          throw notFound("Card", cardId);
+        }
+
+        const warnings: Warning[] =
+          verdict === "warned"
+            ? [
+                {
+                  code: "movedWhileLocked",
+                  message: `Card ${cardId} is locked until its unlock rule is met; it was moved anyway because this board only warns.`,
+                },
+              ]
+            : [];
+        // A card's lock depends on its prerequisites, not on its own column.
+        return { ...toCard(moved, locked), warnings };
+      });
+      return c.json(response, 200);
     })
     .openapi(deleteCardRoute, async (c) => {
       const { cardId } = c.req.valid("param");

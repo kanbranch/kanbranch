@@ -2,6 +2,7 @@ import { z } from "@hono/zod-openapi";
 import {
   COLUMN_CATEGORIES,
   type Dependency,
+  LOCK_POLICIES,
   type UnlockCondition,
   unlockConditionSchema,
 } from "@kanbranch/core";
@@ -16,6 +17,10 @@ export const nameSchema = z.string().trim().min(1).max(200);
 export const titleSchema = z.string().trim().min(1).max(500);
 export const descriptionSchema = z.string().max(20_000);
 export const categorySchema = z.enum(COLUMN_CATEGORIES);
+export const lockPolicySchema = z.enum(LOCK_POLICIES).openapi({
+  description:
+    "What happens when a locked card is moved to a later category: `block` refuses the move, `warn` makes it and adds a warning.",
+});
 export const beforeIdSchema = z.uuid().optional().openapi({
   description: "Place the item right before this sibling. Leave out to place it last.",
 });
@@ -72,7 +77,13 @@ export const workspaceSchema = z
   .openapi("Workspace");
 
 export const boardSchema = z
-  .object({ id: z.uuid(), workspaceId: z.uuid(), name: z.string(), ...timestamps })
+  .object({
+    id: z.uuid(),
+    workspaceId: z.uuid(),
+    name: z.string(),
+    lockPolicy: lockPolicySchema,
+    ...timestamps,
+  })
   .openapi("Board");
 
 export const columnSchema = z
@@ -102,6 +113,17 @@ export const cardSchema = z
   })
   .openapi("Card");
 
+export const WARNING_CODES = ["movedWhileLocked"] as const;
+
+/** Something a request did that the client may want to point out to the user. */
+export const warningSchema = z
+  .object({ code: z.enum(WARNING_CODES), message: z.string() })
+  .openapi("Warning");
+
+export const movedCardSchema = cardSchema
+  .extend({ warnings: z.array(warningSchema).openapi({ description: "Empty when all is well." }) })
+  .openapi("MovedCard");
+
 export const dependencySchema = z
   .object({
     prerequisiteId: z.uuid(),
@@ -125,6 +147,7 @@ export type WorkspaceResponse = z.infer<typeof workspaceSchema>;
 export type BoardResponse = z.infer<typeof boardSchema>;
 export type ColumnResponse = z.infer<typeof columnSchema>;
 export type CardResponse = z.infer<typeof cardSchema>;
+export type Warning = z.infer<typeof warningSchema>;
 export type DependencyResponse = z.infer<typeof dependencySchema>;
 export type BoardDetailResponse = z.infer<typeof boardDetailSchema>;
 
@@ -137,7 +160,13 @@ export function toWorkspace(row: WorkspaceRow): WorkspaceResponse {
 }
 
 export function toBoard(row: BoardRow): BoardResponse {
-  return { id: row.id, workspaceId: row.workspaceId, name: row.name, ...timestampsOf(row) };
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    name: row.name,
+    lockPolicy: row.lockPolicy,
+    ...timestampsOf(row),
+  };
 }
 
 export function toColumn(row: ColumnRow): ColumnResponse {

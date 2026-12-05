@@ -21,7 +21,11 @@ describe.skipIf(!hasTestDatabase)("board routes", () => {
       });
 
       expect(created.status).toBe(201);
-      expect(created.body).toMatchObject({ name: "Roadmap", workspaceId: workspace.body.id });
+      expect(created.body).toMatchObject({
+        name: "Roadmap",
+        workspaceId: workspace.body.id,
+        lockPolicy: "block",
+      });
       expect(created.body.columns.map(({ name, category }) => ({ name, category }))).toEqual([
         { name: "To do", category: "not_started" },
         { name: "In progress", category: "active" },
@@ -63,6 +67,23 @@ describe.skipIf(!hasTestDatabase)("board routes", () => {
 
       const empty = await client.patch(`/boards/${boardId}`, {});
       expect(empty.status).toBe(400);
+    });
+  });
+
+  it("sets the lock policy on create and edit", async () => {
+    await withClient(async (client) => {
+      const workspace = await client.post<Ids>("/workspaces", { name: "Acme" });
+      const created = await client.post<Ids>(`/workspaces/${workspace.body.id}/boards`, {
+        name: "Loose",
+        lockPolicy: "warn",
+      });
+      expect(created.body).toMatchObject({ lockPolicy: "warn" });
+
+      const strict = await client.patch(`/boards/${created.body.id}`, { lockPolicy: "block" });
+      expect(strict).toMatchObject({ status: 200, body: { name: "Loose", lockPolicy: "block" } });
+
+      const unknown = await client.patch(`/boards/${created.body.id}`, { lockPolicy: "ignore" });
+      expect(unknown.status).toBe(400);
     });
   });
 

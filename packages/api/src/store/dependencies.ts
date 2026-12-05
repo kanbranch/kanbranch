@@ -1,21 +1,6 @@
 import type { Dependency } from "@kanbranch/core";
-import { boards, type Database, dependencies } from "@kanbranch/db";
+import { type Database, dependencies } from "@kanbranch/db";
 import { and, asc, eq } from "drizzle-orm";
-
-/**
- * Locks the board row until the transaction ends, so graph changes on one board run one at
- * a time. Without it, two requests could each add half of a cycle and both pass the check.
- *
- * @returns False if the board does not exist.
- */
-export async function lockBoard(db: Database, boardId: string): Promise<boolean> {
-  const rows = await db
-    .select({ id: boards.id })
-    .from(boards)
-    .where(eq(boards.id, boardId))
-    .for("update");
-  return rows.length > 0;
-}
 
 /** Oldest first. */
 export async function listDependencies(db: Database, boardId: string): Promise<Dependency[]> {

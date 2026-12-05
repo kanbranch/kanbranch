@@ -1,5 +1,5 @@
 export type { ColumnCategory } from "./column-category";
-export { COLUMN_CATEGORIES } from "./column-category";
+export { advancesCategory, COLUMN_CATEGORIES } from "./column-category";
 export type { Dependency, DependencyGraphInput } from "./graph";
 export {
   CycleError,
@@ -9,6 +9,8 @@ export {
   GraphError,
   UnknownNodeError,
 } from "./graph";
+export type { CardMove, LockPolicy, MoveVerdict } from "./lock-policy";
+export { DEFAULT_LOCK_POLICY, judgeMove, LOCK_POLICIES } from "./lock-policy";
 export type { BoardState, CardState } from "./locks";
 export { defaultUnlockCondition, findLockedCards, invalidReferences } from "./locks";
 export type {

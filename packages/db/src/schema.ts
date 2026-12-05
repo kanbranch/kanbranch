@@ -1,4 +1,9 @@
-import { COLUMN_CATEGORIES, type UnlockCondition } from "@kanbranch/core";
+import {
+  COLUMN_CATEGORIES,
+  DEFAULT_LOCK_POLICY,
+  LOCK_POLICIES,
+  type UnlockCondition,
+} from "@kanbranch/core";
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -38,6 +43,8 @@ const updatedAt = () =>
 
 export const columnCategory = pgEnum("column_category", COLUMN_CATEGORIES);
 
+export const lockPolicy = pgEnum("lock_policy", LOCK_POLICIES);
+
 export const workspaces = pgTable("workspaces", {
   id: id(),
   name: text("name").notNull(),
@@ -53,6 +60,7 @@ export const boards = pgTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    lockPolicy: lockPolicy("lock_policy").notNull().default(DEFAULT_LOCK_POLICY),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -90,11 +90,56 @@ describe.skipIf(!hasTestDatabase)("dependency, rule and lock routes", () => {
 
       const cycle = await client.put(requirePath(a, c));
       expect(cycle.status).toBe(409);
-      expect(cycle.body).toMatchObject({ cycle: [c, a, c] });
+      expect(cycle.body).toMatchObject({ type: "/problems/dependency-cycle", cycle: [c, a, c] });
 
       const self = await client.put(requirePath(a, a));
       expect(self.status).toBe(409);
       expect(self.body).toMatchObject({ cycle: [a, a] });
+    });
+  });
+
+  it("blocks moving a locked card forward, but lets it move within its category or back", async () => {
+    await withClient(async (client) => {
+      const { columnIds, a, b, c } = await seedTree(client);
+      const [todo, doing, done] = columnIds;
+
+      const blocked = await client.post(`/cards/${c}/move`, { columnId: doing });
+      expect(blocked).toMatchObject({
+        status: 409,
+        body: { type: "/problems/card-locked", title: "Card locked", status: 409 },
+      });
+      expect((await client.post(`/cards/${c}/move`, { columnId: todo, beforeId: a })).status).toBe(
+        200,
+      );
+
+      await client.post(`/cards/${a}/move`, { columnId: done });
+      await client.post(`/cards/${b}/move`, { columnId: done });
+      expect((await client.post(`/cards/${c}/move`, { columnId: doing })).status).toBe(200);
+
+      await client.post(`/cards/${a}/move`, { columnId: todo });
+      expect((await client.post(`/cards/${c}/move`, { columnId: done })).status).toBe(409);
+      const back = await client.post(`/cards/${c}/move`, { columnId: todo });
+      expect(back).toMatchObject({ status: 200, body: { locked: true, warnings: [] } });
+    });
+  });
+
+  it("moves a locked card forward with a warning on a board that only warns", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds, a, c } = await seedTree(client);
+      await client.patch(`/boards/${boardId}`, { lockPolicy: "warn" });
+
+      const warned = await client.post(`/cards/${c}/move`, { columnId: columnIds[1] });
+      expect(warned).toMatchObject({
+        status: 200,
+        body: {
+          columnId: columnIds[1],
+          locked: true,
+          warnings: [{ code: "movedWhileLocked" }],
+        },
+      });
+
+      const unlocked = await client.post(`/cards/${a}/move`, { columnId: columnIds[1] });
+      expect(unlocked).toMatchObject({ status: 200, body: { locked: false, warnings: [] } });
     });
   });
 

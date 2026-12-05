@@ -10,6 +10,7 @@ import {
   jsonBody,
   jsonResponse,
   listOf,
+  lockPolicySchema,
   nameSchema,
   toBoard,
   toBoardDetail,
@@ -35,7 +36,12 @@ const createBoardRoute = createRoute({
   summary: "Create a board with the default columns",
   request: {
     params: workspaceParams,
-    body: jsonBody(z.strictObject({ name: nameSchema })),
+    body: jsonBody(
+      z.strictObject({
+        name: nameSchema,
+        lockPolicy: lockPolicySchema.optional().openapi({ description: "Defaults to `block`." }),
+      }),
+    ),
   },
   responses: {
     201: jsonResponse("The new board, with its columns.", boardDetailSchema),
@@ -72,11 +78,13 @@ const updateBoardRoute = createRoute({
   method: "patch",
   path: "/boards/{boardId}",
   tags,
-  summary: "Rename a board",
+  summary: "Rename a board or change its lock policy",
   request: {
     params: boardParams,
     body: jsonBody(
-      z.strictObject({ name: nameSchema.optional() }).refine(hasAnyField, EMPTY_PATCH_MESSAGE),
+      z
+        .strictObject({ name: nameSchema.optional(), lockPolicy: lockPolicySchema.optional() })
+        .refine(hasAnyField, EMPTY_PATCH_MESSAGE),
     ),
   },
   responses: {
@@ -102,11 +110,11 @@ export function boardRoutes({ db }: { db: Database }): OpenAPIHono {
   return createRouter()
     .openapi(createBoardRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
-      const { name } = c.req.valid("json");
+      const { name, lockPolicy } = c.req.valid("json");
       if ((await findWorkspace(db, workspaceId)) === undefined) {
         throw notFound("Workspace", workspaceId);
       }
-      const { board, columns } = await insertBoard(db, workspaceId, name);
+      const { board, columns } = await insertBoard(db, { workspaceId, name, lockPolicy });
       return c.json(toBoardDetail(board, { columns, cards: [], dependencies: [] }, new Set()), 201);
     })
     .openapi(listBoardsRoute, async (c) => {

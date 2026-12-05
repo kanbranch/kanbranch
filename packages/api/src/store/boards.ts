@@ -1,4 +1,4 @@
-import type { ColumnCategory, Dependency } from "@kanbranch/core";
+import type { ColumnCategory, Dependency, LockPolicy } from "@kanbranch/core";
 import { boardColumns, boards, cards, type Database } from "@kanbranch/db";
 import { asc, eq } from "drizzle-orm";
 import { withSequentialPositions } from "../positions";
@@ -28,14 +28,11 @@ export interface BoardContents {
 /** Creates a board with the default columns, atomically. */
 export async function insertBoard(
   db: Database,
-  workspaceId: string,
-  name: string,
+  values: { workspaceId: string; name: string; lockPolicy?: LockPolicy | undefined },
 ): Promise<{ board: BoardRow; columns: ColumnRow[] }> {
+  const { workspaceId } = values;
   return db.transaction(async (tx) => {
-    const board = singleRow(
-      await tx.insert(boards).values({ workspaceId, name }).returning(),
-      "Board insert",
-    );
+    const board = singleRow(await tx.insert(boards).values(values).returning(), "Board insert");
     const columns = await tx
       .insert(boardColumns)
       .values(
@@ -64,6 +61,18 @@ export async function findBoard(db: Database, id: string): Promise<BoardRow | un
   return row;
 }
 
+/**
+ * Locks the board row until the transaction ends, so changes that read the board and then
+ * write run one at a time. Without it, two requests could each add half of a cycle, or move
+ * a card while its prerequisite moves back, and both pass their checks.
+ *
+ * @returns The board, or undefined if it does not exist.
+ */
+export async function lockBoard(db: Database, id: string): Promise<BoardRow | undefined> {
+  const [row] = await db.select().from(boards).where(eq(boards.id, id)).for("update");
+  return row;
+}
+
 export async function loadBoardContents(db: Database, boardId: string): Promise<BoardContents> {
   const [columns, boardCards, boardDependencies] = await Promise.all([
     db
@@ -84,7 +93,7 @@ export async function loadBoardContents(db: Database, boardId: string): Promise<
 export async function updateBoard(
   db: Database,
   id: string,
-  changes: { name?: string | undefined },
+  changes: { name?: string | undefined; lockPolicy?: LockPolicy | undefined },
 ): Promise<BoardRow | undefined> {
   const [row] = await db.update(boards).set(changes).where(eq(boards.id, id)).returning();
   return row;

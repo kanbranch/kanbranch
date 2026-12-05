@@ -5,12 +5,27 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 
 const PROBLEM_CONTENT_TYPE = "application/problem+json";
 
+/**
+ * Problems a client must tell apart from others with the same status, each with its own
+ * `type`. Every other problem is `about:blank` and identified by its status alone.
+ */
+const PROBLEM_TYPES = {
+  dependencyCycle: { type: "/problems/dependency-cycle", title: "Dependency cycle" },
+  cardLocked: { type: "/problems/card-locked", title: "Card locked" },
+} as const;
+
+export type ProblemKind = keyof typeof PROBLEM_TYPES;
+
 const issueSchema = z.object({ path: z.string(), message: z.string() });
 
 /** RFC 9457 problem details: the body of every error response. */
 export const problemSchema = z
   .object({
-    type: z.string(),
+    type: z.string().openapi({
+      description: `\`about:blank\`, or one of these problem types: ${Object.values(PROBLEM_TYPES)
+        .map(({ type }) => `\`${type}\``)
+        .join(", ")}.`,
+    }),
     title: z.string(),
     status: z.int(),
     detail: z.string().optional(),
@@ -28,19 +43,22 @@ export const problemSchema = z
 export type Problem = z.infer<typeof problemSchema>;
 export type Issue = z.infer<typeof issueSchema>;
 
-/** Optional members a problem can carry beyond the standard fields. */
-export type ProblemExtensions = Pick<Problem, "issues" | "cycle">;
+/** What a problem can carry beyond its status and detail. */
+export interface ProblemOptions extends Pick<Problem, "issues" | "cycle"> {
+  /** Gives the problem its own `type` and `title`. Leave out for a plain status problem. */
+  readonly kind?: ProblemKind | undefined;
+}
 
 /** Throw from a handler to answer with a problem response. */
 export class ProblemError extends Error {
   override name = "ProblemError";
   readonly status: ContentfulStatusCode;
-  readonly extensions: ProblemExtensions;
+  readonly options: ProblemOptions;
 
-  constructor(status: ContentfulStatusCode, detail: string, extensions: ProblemExtensions = {}) {
+  constructor(status: ContentfulStatusCode, detail: string, options: ProblemOptions = {}) {
     super(detail);
     this.status = status;
-    this.extensions = extensions;
+    this.options = options;
   }
 }
 
@@ -62,11 +80,13 @@ export function problemResponse(
   c: Context,
   status: ContentfulStatusCode,
   detail?: string,
-  extensions: ProblemExtensions = {},
+  options: ProblemOptions = {},
 ): Response {
+  const { kind, ...extensions } = options;
   const problem: Problem = {
-    type: "about:blank",
-    title: STATUS_CODES[status] ?? "Error",
+    ...(kind === undefined
+      ? { type: "about:blank", title: STATUS_CODES[status] ?? "Error" }
+      : PROBLEM_TYPES[kind]),
     status,
     ...(detail === undefined ? {} : { detail }),
     ...extensions,
