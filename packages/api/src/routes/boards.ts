@@ -1,5 +1,6 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Database } from "@kanbranch/db";
+import { lockedCardsOf } from "../locks";
 import { createRouter, notFound, problemContent } from "../problem";
 import {
   boardDetailSchema,
@@ -59,7 +60,7 @@ const getBoardRoute = createRoute({
   method: "get",
   path: "/boards/{boardId}",
   tags,
-  summary: "Get a board with its columns and cards",
+  summary: "Get a board with its columns, cards, dependencies and lock states",
   request: { params: boardParams },
   responses: {
     200: jsonResponse("The board and everything on it.", boardDetailSchema),
@@ -106,7 +107,7 @@ export function boardRoutes({ db }: { db: Database }): OpenAPIHono {
         throw notFound("Workspace", workspaceId);
       }
       const { board, columns } = await insertBoard(db, workspaceId, name);
-      return c.json(toBoardDetail(board, columns, []), 201);
+      return c.json(toBoardDetail(board, { columns, cards: [], dependencies: [] }, new Set()), 201);
     })
     .openapi(listBoardsRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
@@ -122,8 +123,8 @@ export function boardRoutes({ db }: { db: Database }): OpenAPIHono {
       if (board === undefined) {
         throw notFound("Board", boardId);
       }
-      const { columns, cards } = await loadBoardContents(db, boardId);
-      return c.json(toBoardDetail(board, columns, cards), 200);
+      const contents = await loadBoardContents(db, boardId);
+      return c.json(toBoardDetail(board, contents, lockedCardsOf(contents)), 200);
     })
     .openapi(updateBoardRoute, async (c) => {
       const { boardId } = c.req.valid("param");

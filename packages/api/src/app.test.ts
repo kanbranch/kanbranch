@@ -40,6 +40,26 @@ describe("app without a reachable database", () => {
     expect(Object.keys(document.paths)).toContain("/health");
   });
 
+  it("keeps the OpenAPI document small by documenting unlock rules as one recursive component", async () => {
+    const response = await createApp({ db: connection.db }).request(`${API_PREFIX}/openapi.json`);
+    const text = await response.text();
+    const document = JSON.parse(text) as { components: { schemas: Record<string, unknown> } };
+
+    expect(Object.keys(document.components.schemas)).toContain("UnlockCondition");
+    expect(text.length).toBeLessThan(100_000);
+  });
+
+  it("rejects bodies over the size limit with a 413 problem", async () => {
+    const response = await createApp({ db: connection.db }).request(`${API_PREFIX}/workspaces`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "x".repeat(2 * 1024 * 1024) }),
+    });
+
+    expect(response.status).toBe(413);
+    expect(response.headers.get("Content-Type")).toBe("application/problem+json");
+  });
+
   it("answers unknown routes with a 404 problem", async () => {
     const response = await createApp({ db: connection.db }).request("/nowhere", {
       method: "POST",

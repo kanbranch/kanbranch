@@ -20,6 +20,7 @@ export type {
   UnlockContext,
 } from "./unlock-condition";
 export {
+  createUnlockConditionShape,
   isConditionMet,
   MAX_GROUP_DEPTH,
   referencedCards,

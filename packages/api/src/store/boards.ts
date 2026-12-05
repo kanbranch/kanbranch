@@ -1,9 +1,10 @@
-import type { ColumnCategory } from "@kanbranch/core";
+import type { ColumnCategory, Dependency } from "@kanbranch/core";
 import { boardColumns, boards, cards, type Database } from "@kanbranch/db";
 import { asc, eq } from "drizzle-orm";
 import { withSequentialPositions } from "../positions";
 import type { CardRow } from "./cards";
 import type { ColumnRow } from "./columns";
+import { listDependencies } from "./dependencies";
 import { singleRow } from "./rows";
 
 export type BoardRow = typeof boards.$inferSelect;
@@ -20,6 +21,8 @@ export interface BoardContents {
   readonly columns: ColumnRow[];
   /** Grouped by column, in display order within each column. */
   readonly cards: CardRow[];
+  /** Oldest first. */
+  readonly dependencies: Dependency[];
 }
 
 /** Creates a board with the default columns, atomically. */
@@ -62,7 +65,7 @@ export async function findBoard(db: Database, id: string): Promise<BoardRow | un
 }
 
 export async function loadBoardContents(db: Database, boardId: string): Promise<BoardContents> {
-  const [columns, boardCards] = await Promise.all([
+  const [columns, boardCards, boardDependencies] = await Promise.all([
     db
       .select()
       .from(boardColumns)
@@ -73,8 +76,9 @@ export async function loadBoardContents(db: Database, boardId: string): Promise<
       .from(cards)
       .where(eq(cards.boardId, boardId))
       .orderBy(asc(cards.columnId), asc(cards.position)),
+    listDependencies(db, boardId),
   ]);
-  return { columns, cards: boardCards };
+  return { columns, cards: boardCards, dependencies: boardDependencies };
 }
 
 export async function updateBoard(

@@ -1,3 +1,4 @@
+import type { UnlockCondition } from "@kanbranch/core";
 import { cards, type Database } from "@kanbranch/db";
 import { asc, eq } from "drizzle-orm";
 import type { Positioned } from "../positions";
@@ -41,6 +42,8 @@ export async function updateCard(
     description?: string | undefined;
     columnId?: string | undefined;
     position?: string | undefined;
+    /** Null resets the card to the default rule. */
+    unlockCondition?: UnlockCondition | null | undefined;
   },
 ): Promise<CardRow | undefined> {
   const [row] = await db.update(cards).set(changes).where(eq(cards.id, id)).returning();

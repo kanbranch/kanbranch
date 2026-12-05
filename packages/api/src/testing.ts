@@ -17,6 +17,7 @@ export interface TestResponse<Body> {
 export interface TestClient {
   get<Body = unknown>(path: string): Promise<TestResponse<Body>>;
   post<Body = unknown>(path: string, body?: unknown): Promise<TestResponse<Body>>;
+  put<Body = unknown>(path: string, body?: unknown): Promise<TestResponse<Body>>;
   patch<Body = unknown>(path: string, body?: unknown): Promise<TestResponse<Body>>;
   delete<Body = unknown>(path: string): Promise<TestResponse<Body>>;
 }
@@ -69,6 +70,7 @@ function clientFor(app: OpenAPIHono): TestClient {
   return {
     get: (path) => send("GET", path),
     post: (path, body) => send("POST", path, body),
+    put: (path, body) => send("PUT", path, body),
     patch: (path, body) => send("PATCH", path, body),
     delete: (path) => send("DELETE", path),
   };

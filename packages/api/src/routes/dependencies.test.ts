@@ -1,0 +1,188 @@
+import type { UnlockCondition } from "@kanbranch/core";
+import { describe, expect, it } from "vitest";
+import {
+  hasTestDatabase,
+  type SeededBoard,
+  seedBoard,
+  seedCards,
+  type TestClient,
+  useRollbackClient,
+} from "../testing";
+
+interface CardState {
+  id: string;
+  locked: boolean;
+  unlockCondition: UnlockCondition | null;
+}
+
+interface BoardState {
+  cards: CardState[];
+  dependencies: { prerequisiteId: string; dependentId: string }[];
+}
+
+async function boardState(client: TestClient, boardId: string): Promise<BoardState> {
+  return (await client.get<BoardState>(`/boards/${boardId}`)).body;
+}
+
+async function lockedIds(client: TestClient, boardId: string): Promise<string[]> {
+  const { cards } = await boardState(client, boardId);
+  return cards.filter((card) => card.locked).map((card) => card.id);
+}
+
+function requirePath(cardId: string, prerequisiteId: string): string {
+  return `/cards/${cardId}/prerequisites/${prerequisiteId}`;
+}
+
+function done(card: string): UnlockCondition {
+  return { type: "cardDone", card };
+}
+
+/** A board with cards a, b, c in "To do", and c requiring both a and b. */
+async function seedTree(
+  client: TestClient,
+): Promise<SeededBoard & Record<"a" | "b" | "c", string>> {
+  const board = await seedBoard(client);
+  const [a, b, c] = await seedCards(client, board.boardId, board.columnIds[0], ["A", "B", "C"]);
+  if (a === undefined || b === undefined || c === undefined) {
+    throw new Error("Expected three cards.");
+  }
+  await client.put(requirePath(c, a));
+  await client.put(requirePath(c, b));
+  return { ...board, a, b, c };
+}
+
+describe.skipIf(!hasTestDatabase)("dependency, rule and lock routes", () => {
+  const withClient = useRollbackClient();
+
+  it("adds a prerequisite once and reports it on the board", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds } = await seedBoard(client);
+      const [a, c] = await seedCards(client, boardId, columnIds[0], ["A", "C"]);
+      if (a === undefined || c === undefined) throw new Error("Expected two cards.");
+
+      const added = await client.put(requirePath(c, a));
+      expect(added).toEqual({ status: 201, body: { prerequisiteId: a, dependentId: c } });
+      expect((await client.put(requirePath(c, a))).status).toBe(200);
+
+      const { dependencies } = await boardState(client, boardId);
+      expect(dependencies).toEqual([{ prerequisiteId: a, dependentId: c }]);
+    });
+  });
+
+  it("locks a card until every prerequisite is done, by default", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds, a, b, c } = await seedTree(client);
+      const doneColumn = columnIds[2];
+      expect(await lockedIds(client, boardId)).toEqual([c]);
+
+      await client.post(`/cards/${a}/move`, { columnId: doneColumn });
+      expect(await lockedIds(client, boardId)).toEqual([c]);
+
+      await client.post(`/cards/${b}/move`, { columnId: doneColumn });
+      expect(await lockedIds(client, boardId)).toEqual([]);
+      expect((await client.get<CardState>(`/cards/${c}`)).body.locked).toBe(false);
+    });
+  });
+
+  it("refuses a dependency that would close a cycle and names the cycle", async () => {
+    await withClient(async (client) => {
+      const { a, c } = await seedTree(client);
+
+      const cycle = await client.put(requirePath(a, c));
+      expect(cycle.status).toBe(409);
+      expect(cycle.body).toMatchObject({ cycle: [c, a, c] });
+
+      const self = await client.put(requirePath(a, a));
+      expect(self.status).toBe(409);
+      expect(self.body).toMatchObject({ cycle: [a, a] });
+    });
+  });
+
+  it("refuses a prerequisite from another board", async () => {
+    await withClient(async (client) => {
+      const home = await seedBoard(client, "Home");
+      const away = await seedBoard(client, "Away");
+      const [mine] = await seedCards(client, home.boardId, home.columnIds[0], ["Mine"]);
+      const [theirs] = await seedCards(client, away.boardId, away.columnIds[0], ["Theirs"]);
+
+      const response = await client.put(requirePath(mine ?? "", theirs ?? ""));
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ issues: [{ path: "prerequisiteId" }] });
+    });
+  });
+
+  it("follows a custom rule instead of the default", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds, a, b, c } = await seedTree(client);
+      const either: UnlockCondition = { type: "any", conditions: [done(a), done(b)] };
+
+      const updated = await client.patch(`/cards/${c}`, { unlockCondition: either });
+      expect(updated).toMatchObject({
+        status: 200,
+        body: { unlockCondition: either, locked: true },
+      });
+
+      await client.post(`/cards/${a}/move`, { columnId: columnIds[2] });
+      expect(await lockedIds(client, boardId)).toEqual([]);
+
+      const reset = await client.patch(`/cards/${c}`, { unlockCondition: null });
+      expect(reset).toMatchObject({ status: 200, body: { unlockCondition: null, locked: true } });
+    });
+  });
+
+  it("rejects rules that use non-prerequisites or are malformed", async () => {
+    await withClient(async (client) => {
+      const { a, c } = await seedTree(client);
+
+      const outsider = await client.patch(`/cards/${a}`, { unlockCondition: done(c) });
+      expect(outsider.status).toBe(400);
+      expect(outsider.body).toMatchObject({ issues: [{ path: "unlockCondition" }] });
+
+      const malformed = await client.patch(`/cards/${c}`, {
+        unlockCondition: { type: "any", conditions: [{ type: "cardDone", card: "" }] },
+      });
+      expect(malformed.status).toBe(400);
+      expect(malformed.body).toMatchObject({
+        issues: [{ path: "unlockCondition.conditions.0.card" }],
+      });
+    });
+  });
+
+  it("removes a prerequisite from the card's rule when the dependency is deleted", async () => {
+    await withClient(async (client) => {
+      const { boardId, a, b, c } = await seedTree(client);
+      await client.patch(`/cards/${c}`, {
+        unlockCondition: { type: "any", conditions: [done(a), done(b)] },
+      });
+
+      expect((await client.delete(requirePath(c, a))).status).toBe(204);
+      expect((await client.delete(requirePath(c, a))).status).toBe(404);
+
+      const { cards, dependencies } = await boardState(client, boardId);
+      expect(dependencies).toEqual([{ prerequisiteId: b, dependentId: c }]);
+      expect(cards.find((card) => card.id === c)?.unlockCondition).toEqual({
+        type: "any",
+        conditions: [done(b)],
+      });
+    });
+  });
+
+  it("removes a deleted card from its dependents' rules", async () => {
+    await withClient(async (client) => {
+      const { boardId, a, b, c } = await seedTree(client);
+      await client.patch(`/cards/${c}`, {
+        unlockCondition: { type: "atLeast", count: 2, conditions: [done(a), done(b)] },
+      });
+
+      expect((await client.delete(`/cards/${a}`)).status).toBe(204);
+
+      const { cards, dependencies } = await boardState(client, boardId);
+      expect(dependencies).toEqual([{ prerequisiteId: b, dependentId: c }]);
+      expect(cards.find((card) => card.id === c)?.unlockCondition).toEqual({
+        type: "atLeast",
+        count: 1,
+        conditions: [done(b)],
+      });
+    });
+  });
+});

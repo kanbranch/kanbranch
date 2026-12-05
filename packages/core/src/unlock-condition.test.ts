@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ColumnCategory } from "./column-category";
 import {
+  createUnlockConditionShape,
   isConditionMet,
   MAX_GROUP_DEPTH,
   referencedCards,
@@ -192,6 +193,27 @@ describe("removeCard", () => {
     );
     for (const card of ["a", "b", "c", "missing"]) {
       expect(unlockConditionSchema.safeParse(removeCard(tangled, card)).success).toBe(true);
+    }
+  });
+});
+
+describe("createUnlockConditionShape", () => {
+  const unlockConditionShape = createUnlockConditionShape();
+
+  it("accepts and rejects the same input as the schema below the depth limit", () => {
+    const samples: unknown[] = [
+      done("a"),
+      { type: "all", conditions: [] },
+      { type: "atLeast", count: 2, conditions: [done("a"), done("b")] },
+      { type: "atLeast", count: 3, conditions: [done("a"), done("b")] },
+      { type: "any", conditions: [] },
+      { type: "cardDone", card: "a", extra: true },
+      nestedAll(MAX_GROUP_DEPTH),
+    ];
+    for (const sample of samples) {
+      expect(unlockConditionShape.safeParse(sample).success).toBe(
+        unlockConditionSchema.safeParse(sample).success,
+      );
     }
   });
 });

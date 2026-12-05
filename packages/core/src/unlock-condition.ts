@@ -53,21 +53,8 @@ const cardDoneSchema = z.strictObject({
   card: z.string().min(1),
 });
 
-/**
- * Built level by level instead of recursively, so input nested past the limit is rejected
- * without ever being walked further.
- */
-function conditionSchema(groupLevelsLeft: number): z.ZodType<UnlockCondition> {
-  if (groupLevelsLeft === 0) {
-    return z.discriminatedUnion("type", [cardDoneSchema], {
-      error: (issue) =>
-        isRecord(issue.input) && GROUP_TYPES.has(issue.input.type)
-          ? `Groups can nest at most ${MAX_GROUP_DEPTH} levels deep.`
-          : undefined,
-    });
-  }
-
-  const children = conditionSchema(groupLevelsLeft - 1);
+/** Every condition type, with groups taking `children` as their child schema. */
+function conditionUnion(children: z.ZodType<UnlockCondition>) {
   return z.discriminatedUnion("type", [
     cardDoneSchema,
     z.strictObject({
@@ -92,12 +79,42 @@ function conditionSchema(groupLevelsLeft: number): z.ZodType<UnlockCondition> {
 }
 
 /**
+ * Built level by level instead of recursively, so input nested past the limit is rejected
+ * without ever being walked further.
+ */
+function depthLimitedSchema(groupLevelsLeft: number): z.ZodType<UnlockCondition> {
+  if (groupLevelsLeft === 0) {
+    return z.discriminatedUnion("type", [cardDoneSchema], {
+      error: (issue) =>
+        isRecord(issue.input) && GROUP_TYPES.has(issue.input.type)
+          ? `Groups can nest at most ${MAX_GROUP_DEPTH} levels deep.`
+          : undefined,
+    });
+  }
+  return conditionUnion(depthLimitedSchema(groupLevelsLeft - 1));
+}
+
+/**
  * Validates untrusted input (API bodies, MCP calls, stored JSON) into an `UnlockCondition`.
  *
  * Rejects unknown fields, `any` and `atLeast` groups that can never be met, and nesting past
  * `MAX_GROUP_DEPTH`.
  */
-export const unlockConditionSchema: z.ZodType<UnlockCondition> = conditionSchema(MAX_GROUP_DEPTH);
+export const unlockConditionSchema: z.ZodType<UnlockCondition> =
+  depthLimitedSchema(MAX_GROUP_DEPTH);
+
+/**
+ * The same shape as `unlockConditionSchema`, written recursively. For generating docs and
+ * JSON Schema (it stays small and self-referencing); never use it to validate untrusted
+ * input, since it has no depth limit.
+ *
+ * A factory rather than a constant: libraries that extend zod, such as OpenAPI generators,
+ * only see schemas created after they load.
+ */
+export function createUnlockConditionShape(): z.ZodType<UnlockCondition> {
+  const shape: z.ZodType<UnlockCondition> = z.lazy(() => conditionUnion(shape));
+  return shape;
+}
 
 /**
  * Whether `condition` is met on the board described by `context`.

@@ -1,5 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import { invalidReferences } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
+import { graphOf, lockedCardsOf, stripCardFromRules } from "../locks";
 import { positionBefore } from "../positions";
 import { createRouter, invalidField, notFound, problemContent } from "../problem";
 import {
@@ -12,10 +14,19 @@ import {
   jsonResponse,
   titleSchema,
   toCard,
+  unlockConditionField,
 } from "../schemas";
-import { findBoard } from "../store/boards";
-import { deleteCard, findCard, insertCard, listCardPositions, updateCard } from "../store/cards";
+import { findBoard, loadBoardContents } from "../store/boards";
+import {
+  type CardRow,
+  deleteCard,
+  findCard,
+  insertCard,
+  listCardPositions,
+  updateCard,
+} from "../store/cards";
 import { type ColumnRow, findColumn } from "../store/columns";
+import { listDependentIds, lockBoard } from "../store/dependencies";
 
 const tags = ["Cards"];
 const boardParams = z.object({ boardId: z.uuid() });
@@ -61,12 +72,18 @@ const updateCardRoute = createRoute({
   method: "patch",
   path: "/cards/{cardId}",
   tags,
-  summary: "Edit a card's title or description",
+  summary: "Edit a card's title, description or unlock rule",
+  description:
+    "An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done.",
   request: {
     params: cardParams,
     body: jsonBody(
       z
-        .strictObject({ title: titleSchema.optional(), description: descriptionSchema.optional() })
+        .strictObject({
+          title: titleSchema.optional(),
+          description: descriptionSchema.optional(),
+          unlockCondition: unlockConditionField.optional(),
+        })
         .refine(hasAnyField, EMPTY_PATCH_MESSAGE),
     ),
   },
@@ -99,6 +116,7 @@ const deleteCardRoute = createRoute({
   path: "/cards/{cardId}",
   tags,
   summary: "Delete a card and its dependencies",
+  description: "Cards that required it have it removed from their unlock rules.",
   request: { params: cardParams },
   responses: {
     204: { description: "The card is gone." },
@@ -114,6 +132,12 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono {
       throw invalidField("columnId", "Must be a column on the card's board.");
     }
     return column;
+  }
+
+  /** The card as the API returns it, with its lock state computed from the whole board. */
+  async function cardResponse(card: CardRow) {
+    const contents = await loadBoardContents(db, card.boardId);
+    return toCard(card, lockedCardsOf(contents).has(card.id));
   }
 
   return createRouter()
@@ -137,7 +161,7 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono {
         description,
         position,
       });
-      return c.json(toCard(card), 201);
+      return c.json(await cardResponse(card), 201);
     })
     .openapi(getCardRoute, async (c) => {
       const { cardId } = c.req.valid("param");
@@ -145,15 +169,34 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono {
       if (card === undefined) {
         throw notFound("Card", cardId);
       }
-      return c.json(toCard(card), 200);
+      return c.json(await cardResponse(card), 200);
     })
     .openapi(updateCardRoute, async (c) => {
       const { cardId } = c.req.valid("param");
-      const card = await updateCard(db, cardId, c.req.valid("json"));
-      if (card === undefined) {
+      const changes = c.req.valid("json");
+      const updated = await db.transaction(async (tx) => {
+        const card = await findCard(tx, cardId);
+        if (card === undefined) {
+          throw notFound("Card", cardId);
+        }
+        const rule = changes.unlockCondition;
+        if (rule !== undefined && rule !== null) {
+          await lockBoard(tx, card.boardId);
+          const graph = graphOf(await loadBoardContents(tx, card.boardId));
+          const outsiders = invalidReferences(cardId, rule, graph);
+          if (outsiders.length > 0) {
+            throw invalidField(
+              "unlockCondition",
+              `Only this card's prerequisites can be used; these are not: ${outsiders.join(", ")}.`,
+            );
+          }
+        }
+        return updateCard(tx, cardId, changes);
+      });
+      if (updated === undefined) {
         throw notFound("Card", cardId);
       }
-      return c.json(toCard(card), 200);
+      return c.json(await cardResponse(updated), 200);
     })
     .openapi(moveCardRoute, async (c) => {
       const { cardId } = c.req.valid("param");
@@ -175,13 +218,19 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono {
       if (moved === undefined) {
         throw notFound("Card", cardId);
       }
-      return c.json(toCard(moved), 200);
+      return c.json(await cardResponse(moved), 200);
     })
     .openapi(deleteCardRoute, async (c) => {
       const { cardId } = c.req.valid("param");
-      if (!(await deleteCard(db, cardId))) {
-        throw notFound("Card", cardId);
-      }
+      await db.transaction(async (tx) => {
+        const card = await findCard(tx, cardId);
+        if (card === undefined) {
+          throw notFound("Card", cardId);
+        }
+        await lockBoard(tx, card.boardId);
+        await stripCardFromRules(tx, cardId, await listDependentIds(tx, cardId));
+        await deleteCard(tx, cardId);
+      });
       return c.body(null, 204);
     });
 }

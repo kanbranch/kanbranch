@@ -1,6 +1,11 @@
 import { z } from "@hono/zod-openapi";
-import { COLUMN_CATEGORIES } from "@kanbranch/core";
-import type { BoardRow } from "./store/boards";
+import {
+  COLUMN_CATEGORIES,
+  type Dependency,
+  type UnlockCondition,
+  unlockConditionSchema,
+} from "@kanbranch/core";
+import type { BoardContents, BoardRow } from "./store/boards";
 import type { CardRow } from "./store/cards";
 import type { ColumnRow } from "./store/columns";
 import type { WorkspaceRow } from "./store/workspaces";
@@ -14,6 +19,32 @@ export const categorySchema = z.enum(COLUMN_CATEGORIES);
 export const beforeIdSchema = z.uuid().optional().openapi({
   description: "Place the item right before this sibling. Leave out to place it last.",
 });
+
+/** Name of the OpenAPI component documenting unlock conditions; registered in `createApp`. */
+export const UNLOCK_CONDITION_COMPONENT = "UnlockCondition";
+
+/**
+ * A card's unlock rule, or null for the default rule. Validated by core's depth-limited
+ * schema, so hostile nesting is rejected cheaply, and documented as a reference to the
+ * recursive component, which keeps the OpenAPI document small.
+ */
+export const unlockConditionField = z
+  .custom<UnlockCondition | null>()
+  .superRefine((value, context) => {
+    if (value === null) {
+      return;
+    }
+    const result = unlockConditionSchema.safeParse(value);
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        context.addIssue({ code: "custom", message: issue.message, path: issue.path });
+      }
+    }
+  })
+  .openapi({
+    type: ["object", "null"],
+    anyOf: [{ $ref: `#/components/schemas/${UNLOCK_CONDITION_COMPONENT}` }, { type: "null" }],
+  });
 
 /** Required JSON request body, for `createRoute({ request: { body } })`. */
 export function jsonBody<Schema extends z.ZodType>(schema: Schema) {
@@ -63,14 +94,26 @@ export const cardSchema = z
     title: z.string(),
     description: z.string(),
     position: z.string().openapi({ description: "Sort key within the column, byte-wise." }),
+    unlockCondition: unlockConditionField.openapi({
+      description: "Custom unlock rule. Null means every prerequisite must be done.",
+    }),
+    locked: z.boolean().openapi({ description: "Whether the unlock rule is currently unmet." }),
     ...timestamps,
   })
   .openapi("Card");
+
+export const dependencySchema = z
+  .object({
+    prerequisiteId: z.uuid(),
+    dependentId: z.uuid().openapi({ description: "The card that requires the prerequisite." }),
+  })
+  .openapi("Dependency");
 
 export const boardDetailSchema = boardSchema
   .extend({
     columns: z.array(columnSchema).openapi({ description: "In display order." }),
     cards: z.array(cardSchema).openapi({ description: "Grouped by column, in display order." }),
+    dependencies: z.array(dependencySchema).openapi({ description: "Oldest first." }),
   })
   .openapi("BoardDetail");
 
@@ -82,6 +125,7 @@ export type WorkspaceResponse = z.infer<typeof workspaceSchema>;
 export type BoardResponse = z.infer<typeof boardSchema>;
 export type ColumnResponse = z.infer<typeof columnSchema>;
 export type CardResponse = z.infer<typeof cardSchema>;
+export type DependencyResponse = z.infer<typeof dependencySchema>;
 export type BoardDetailResponse = z.infer<typeof boardDetailSchema>;
 
 function timestampsOf(row: { createdAt: Date; updatedAt: Date }) {
@@ -107,7 +151,7 @@ export function toColumn(row: ColumnRow): ColumnResponse {
   };
 }
 
-export function toCard(row: CardRow): CardResponse {
+export function toCard(row: CardRow, locked: boolean): CardResponse {
   return {
     id: row.id,
     boardId: row.boardId,
@@ -115,14 +159,25 @@ export function toCard(row: CardRow): CardResponse {
     title: row.title,
     description: row.description,
     position: row.position,
+    unlockCondition: row.unlockCondition,
+    locked,
     ...timestampsOf(row),
   };
 }
 
+export function toDependency(dependency: Dependency): DependencyResponse {
+  return { prerequisiteId: dependency.prerequisite, dependentId: dependency.dependent };
+}
+
 export function toBoardDetail(
   board: BoardRow,
-  columns: readonly ColumnRow[],
-  cards: readonly CardRow[],
+  contents: BoardContents,
+  locked: ReadonlySet<string>,
 ): BoardDetailResponse {
-  return { ...toBoard(board), columns: columns.map(toColumn), cards: cards.map(toCard) };
+  return {
+    ...toBoard(board),
+    columns: contents.columns.map(toColumn),
+    cards: contents.cards.map((card) => toCard(card, locked.has(card.id))),
+    dependencies: contents.dependencies.map(toDependency),
+  };
 }
