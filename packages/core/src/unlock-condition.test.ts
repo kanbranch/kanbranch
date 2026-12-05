@@ -3,6 +3,7 @@ import type { ColumnCategory } from "./column-category";
 import {
   isConditionMet,
   MAX_GROUP_DEPTH,
+  referencedCards,
   type UnlockCondition,
   type UnlockContext,
   unlockConditionSchema,
@@ -121,5 +122,20 @@ describe("isConditionMet", () => {
 
   it("lets errors from the context propagate", () => {
     expect(() => isConditionMet(done("ghost"), board)).toThrow('Unknown card "ghost".');
+  });
+});
+
+describe("referencedCards", () => {
+  it("collects cards from every level, each once", () => {
+    const condition: UnlockCondition = {
+      type: "atLeast",
+      count: 1,
+      conditions: [done("a"), { type: "any", conditions: [done("b"), done("a")] }, done("c")],
+    };
+    expect([...referencedCards(condition)]).toEqual(["a", "c", "b"]);
+  });
+
+  it("is empty for an empty group", () => {
+    expect(referencedCards({ type: "all", conditions: [] })).toEqual(new Set());
   });
 });

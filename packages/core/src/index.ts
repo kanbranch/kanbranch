@@ -9,6 +9,8 @@ export {
   GraphError,
   UnknownNodeError,
 } from "./graph";
+export type { BoardState, CardState } from "./locks";
+export { defaultUnlockCondition, findLockedCards, invalidReferences } from "./locks";
 export type {
   AllCondition,
   AnyCondition,
@@ -17,4 +19,9 @@ export type {
   UnlockCondition,
   UnlockContext,
 } from "./unlock-condition";
-export { isConditionMet, MAX_GROUP_DEPTH, unlockConditionSchema } from "./unlock-condition";
+export {
+  isConditionMet,
+  MAX_GROUP_DEPTH,
+  referencedCards,
+  unlockConditionSchema,
+} from "./unlock-condition";

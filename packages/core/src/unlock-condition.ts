@@ -135,6 +135,30 @@ export function isConditionMet<Id extends string>(
   }
 }
 
+/** Every card `condition` mentions, each once, in the order first found. */
+export function referencedCards<Id extends string>(condition: UnlockCondition<Id>): Set<Id> {
+  const cards = new Set<Id>();
+  const pending: UnlockCondition<Id>[] = [condition];
+  // `pending` grows while this loop walks it.
+  for (const current of pending) {
+    switch (current.type) {
+      case "cardDone":
+        cards.add(current.card);
+        break;
+      case "all":
+      case "any":
+      case "atLeast":
+        pending.push(...current.conditions);
+        break;
+      default: {
+        const unhandled: never = current;
+        throw new Error(`Unhandled unlock condition: ${JSON.stringify(unhandled)}`);
+      }
+    }
+  }
+  return cards;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
