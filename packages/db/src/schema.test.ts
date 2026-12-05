@@ -1,0 +1,229 @@
+import type { UnlockCondition } from "@kanbranch/core";
+import { asc, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createDatabase, type Database, type DatabaseConnection } from "./client";
+import { boardColumns, boards, cards, dependencies, workspaces } from "./schema";
+
+// Integration tests against the database in DATABASE_URL (see .env.example). Run
+// `pnpm db:up` and `pnpm db:migrate` first. Every test rolls back, so the data stays clean.
+
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+const databaseUrl = process.env.DATABASE_URL;
+
+class Rollback extends Error {}
+
+describe.skipIf(databaseUrl === undefined)("schema", () => {
+  let connection: DatabaseConnection;
+
+  beforeAll(() => {
+    connection = createDatabase(databaseUrl ?? "");
+  });
+
+  afterAll(async () => {
+    await connection.close();
+  });
+
+  async function inRollback(work: (tx: Transaction) => Promise<void>): Promise<void> {
+    const outcome = connection.db.transaction(async (tx) => {
+      await work(tx);
+      throw new Rollback();
+    });
+    await expect(outcome).rejects.toBeInstanceOf(Rollback);
+  }
+
+  /** Runs `write` in a savepoint and checks Postgres rejected it through `constraint`. */
+  async function expectViolation(
+    tx: Transaction,
+    constraint: string,
+    write: (savepoint: Transaction) => Promise<unknown>,
+  ): Promise<void> {
+    const error: unknown = await tx.transaction(write).then(
+      () => undefined,
+      (rejection: unknown) => rejection,
+    );
+    expect(error, `expected ${constraint} to reject the write`).toBeInstanceOf(Error);
+    const cause = error instanceof Error && error.cause !== undefined ? error.cause : error;
+    expect(cause).toMatchObject({ constraint_name: constraint });
+  }
+
+  /** A workspace with one board, two columns and two cards. */
+  async function seedBoard(tx: Transaction, name = "Board") {
+    const [workspace] = await tx
+      .insert(workspaces)
+      .values({ name: `${name} workspace` })
+      .returning();
+    if (workspace === undefined) throw new Error("Workspace insert returned nothing.");
+    const [board] = await tx.insert(boards).values({ workspaceId: workspace.id, name }).returning();
+    if (board === undefined) throw new Error("Board insert returned nothing.");
+    const scope = { workspaceId: workspace.id, boardId: board.id };
+
+    const [todo, done] = await tx
+      .insert(boardColumns)
+      .values([
+        { ...scope, name: "To do", category: "not_started", position: "a0" },
+        { ...scope, name: "Done", category: "done", position: "a1" },
+      ])
+      .returning();
+    if (todo === undefined || done === undefined) throw new Error("Column insert failed.");
+
+    const [first, second] = await tx
+      .insert(cards)
+      .values([
+        { ...scope, columnId: todo.id, title: "First", position: "a0" },
+        { ...scope, columnId: todo.id, title: "Second", position: "a1" },
+      ])
+      .returning();
+    if (first === undefined || second === undefined) throw new Error("Card insert failed.");
+
+    return { workspace, board, scope, todo, done, first, second };
+  }
+
+  it("generates time-ordered UUIDv7 ids", async () => {
+    await inRollback(async (tx) => {
+      const { first, second } = await seedBoard(tx);
+      expect(first.id[14]).toBe("7");
+      expect(first.id < second.id).toBe(true);
+    });
+  });
+
+  it("stores an unlock condition as JSON", async () => {
+    await inRollback(async (tx) => {
+      const { first, second } = await seedBoard(tx);
+      const condition: UnlockCondition = {
+        type: "any",
+        conditions: [{ type: "cardDone", card: first.id }],
+      };
+      await tx.update(cards).set({ unlockCondition: condition }).where(eq(cards.id, second.id));
+
+      const [stored] = await tx.select().from(cards).where(eq(cards.id, second.id));
+      expect(stored?.unlockCondition).toEqual(condition);
+      expect(first.unlockCondition).toBeNull();
+    });
+  });
+
+  it("sorts positions byte-wise, like JavaScript", async () => {
+    await inRollback(async (tx) => {
+      const { scope, todo } = await seedBoard(tx);
+      const positions = ["b", "Z", "a5", "B"];
+      await tx
+        .insert(cards)
+        .values(
+          positions.map((position) => ({ ...scope, columnId: todo.id, title: position, position })),
+        );
+
+      const rows = await tx
+        .select({ position: cards.position })
+        .from(cards)
+        .where(eq(cards.boardId, scope.boardId))
+        .orderBy(asc(cards.position));
+      const sorted = rows.map((row) => row.position);
+      expect(sorted).toEqual(sorted.toSorted());
+      expect(sorted).toEqual(["B", "Z", "a0", "a1", "a5", "b"]);
+    });
+  });
+
+  it("rejects a dependency between cards of different boards", async () => {
+    await inRollback(async (tx) => {
+      const home = await seedBoard(tx, "Home");
+      const away = await seedBoard(tx, "Away");
+      await expectViolation(tx, "dependencies_prerequisite_fk", (savepoint) =>
+        savepoint.insert(dependencies).values({
+          ...home.scope,
+          prerequisiteId: away.first.id,
+          dependentId: home.first.id,
+        }),
+      );
+    });
+  });
+
+  it("rejects a card that requires itself", async () => {
+    await inRollback(async (tx) => {
+      const { scope, first } = await seedBoard(tx);
+      await expectViolation(tx, "dependencies_not_self", (savepoint) =>
+        savepoint
+          .insert(dependencies)
+          .values({ ...scope, prerequisiteId: first.id, dependentId: first.id }),
+      );
+    });
+  });
+
+  it("rejects the same dependency twice", async () => {
+    await inRollback(async (tx) => {
+      const { scope, first, second } = await seedBoard(tx);
+      const dependency = { ...scope, prerequisiteId: first.id, dependentId: second.id };
+      await tx.insert(dependencies).values(dependency);
+      await expectViolation(tx, "dependencies_pk", (savepoint) =>
+        savepoint.insert(dependencies).values(dependency),
+      );
+    });
+  });
+
+  it("rejects a card whose board belongs to another workspace", async () => {
+    await inRollback(async (tx) => {
+      const home = await seedBoard(tx, "Home");
+      const away = await seedBoard(tx, "Away");
+      await expectViolation(tx, "cards_board_fk", (savepoint) =>
+        savepoint.insert(cards).values({
+          workspaceId: away.workspace.id,
+          boardId: home.board.id,
+          columnId: home.todo.id,
+          title: "Smuggled",
+          position: "z",
+        }),
+      );
+    });
+  });
+
+  it("rejects a card placed in another board's column", async () => {
+    await inRollback(async (tx) => {
+      const home = await seedBoard(tx, "Home");
+      const away = await seedBoard(tx, "Away");
+      await expectViolation(tx, "cards_column_fk", (savepoint) =>
+        savepoint
+          .insert(cards)
+          .values({ ...home.scope, columnId: away.todo.id, title: "Lost", position: "z" }),
+      );
+    });
+  });
+
+  it("refuses to delete a column that still holds cards", async () => {
+    await inRollback(async (tx) => {
+      const { todo } = await seedBoard(tx);
+      await expectViolation(tx, "cards_column_fk", (savepoint) =>
+        savepoint.delete(boardColumns).where(eq(boardColumns.id, todo.id)),
+      );
+    });
+  });
+
+  it("drops a card's dependencies when the card is deleted", async () => {
+    await inRollback(async (tx) => {
+      const { scope, first, second } = await seedBoard(tx);
+      await tx
+        .insert(dependencies)
+        .values({ ...scope, prerequisiteId: first.id, dependentId: second.id });
+      await tx.delete(cards).where(eq(cards.id, first.id));
+
+      const remaining = await tx
+        .select()
+        .from(dependencies)
+        .where(eq(dependencies.boardId, scope.boardId));
+      expect(remaining).toEqual([]);
+    });
+  });
+
+  it("deletes everything on a board with the board", async () => {
+    await inRollback(async (tx) => {
+      const { scope, first, second } = await seedBoard(tx);
+      await tx
+        .insert(dependencies)
+        .values({ ...scope, prerequisiteId: first.id, dependentId: second.id });
+      await tx.delete(boards).where(eq(boards.id, scope.boardId));
+
+      for (const table of [boardColumns, cards, dependencies]) {
+        const rows = await tx.select().from(table).where(eq(table.boardId, scope.boardId));
+        expect(rows).toEqual([]);
+      }
+    });
+  });
+});

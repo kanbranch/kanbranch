@@ -1,0 +1,152 @@
+import { COLUMN_CATEGORIES, type UnlockCondition } from "@kanbranch/core";
+import { sql } from "drizzle-orm";
+import {
+  check,
+  customType,
+  foreignKey,
+  index,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+// Every table carries workspace_id, and composite foreign keys make the database itself
+// refuse rows that mix workspaces or boards, e.g. a dependency between cards of two boards.
+
+/** Fractional-index sort key. "C" collation sorts byte-wise, the same as JavaScript does. */
+const sortKey = customType<{ data: string }>({
+  dataType() {
+    return 'text COLLATE "C"';
+  },
+});
+
+/** Time-ordered UUIDs index better than random ones and still hide row counts. */
+const id = () => uuid("id").primaryKey().default(sql`uuidv7()`);
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+const updatedAt = () =>
+  timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+export const columnCategory = pgEnum("column_category", COLUMN_CATEGORIES);
+
+export const workspaces = pgTable("workspaces", {
+  id: id(),
+  name: text("name").notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const boards = pgTable(
+  "boards",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique("boards_id_workspace_unique").on(table.id, table.workspaceId),
+    index("boards_workspace_idx").on(table.workspaceId),
+  ],
+);
+
+export const boardColumns = pgTable(
+  "board_columns",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id").notNull(),
+    boardId: uuid("board_id").notNull(),
+    name: text("name").notNull(),
+    category: columnCategory("category").notNull(),
+    position: sortKey("position").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "board_columns_board_fk",
+      columns: [table.boardId, table.workspaceId],
+      foreignColumns: [boards.id, boards.workspaceId],
+    }).onDelete("cascade"),
+    unique("board_columns_id_board_unique").on(table.id, table.boardId),
+    index("board_columns_board_idx").on(table.boardId),
+  ],
+);
+
+export const cards = pgTable(
+  "cards",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id").notNull(),
+    boardId: uuid("board_id").notNull(),
+    columnId: uuid("column_id").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    position: sortKey("position").notNull(),
+    /** Custom unlock rule; null means every prerequisite must be done. */
+    unlockCondition: jsonb("unlock_condition").$type<UnlockCondition>(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "cards_board_fk",
+      columns: [table.boardId, table.workspaceId],
+      foreignColumns: [boards.id, boards.workspaceId],
+    }).onDelete("cascade"),
+    // No cascade: a column holding cards cannot be deleted until its cards move.
+    foreignKey({
+      name: "cards_column_fk",
+      columns: [table.columnId, table.boardId],
+      foreignColumns: [boardColumns.id, boardColumns.boardId],
+    }),
+    unique("cards_id_board_unique").on(table.id, table.boardId),
+    index("cards_board_idx").on(table.boardId),
+    index("cards_column_idx").on(table.columnId),
+  ],
+);
+
+/** "dependent requires prerequisite" edges of a board's graph. */
+export const dependencies = pgTable(
+  "dependencies",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    boardId: uuid("board_id").notNull(),
+    prerequisiteId: uuid("prerequisite_id").notNull(),
+    dependentId: uuid("dependent_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ name: "dependencies_pk", columns: [table.prerequisiteId, table.dependentId] }),
+    foreignKey({
+      name: "dependencies_board_fk",
+      columns: [table.boardId, table.workspaceId],
+      foreignColumns: [boards.id, boards.workspaceId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "dependencies_prerequisite_fk",
+      columns: [table.prerequisiteId, table.boardId],
+      foreignColumns: [cards.id, cards.boardId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "dependencies_dependent_fk",
+      columns: [table.dependentId, table.boardId],
+      foreignColumns: [cards.id, cards.boardId],
+    }).onDelete("cascade"),
+    check("dependencies_not_self", sql`${table.prerequisiteId} <> ${table.dependentId}`),
+    index("dependencies_board_idx").on(table.boardId),
+    index("dependencies_dependent_idx").on(table.dependentId),
+  ],
+);
