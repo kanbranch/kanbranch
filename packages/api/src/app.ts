@@ -1,11 +1,25 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import type { Database } from "@kanbranch/db";
+import { type Database, violatedConstraint } from "@kanbranch/db";
 import { HTTPException } from "hono/http-exception";
 import { logger } from "hono/logger";
-import { createRouter, problemResponse } from "./problem";
+import { createRouter, ProblemError, problemResponse } from "./problem";
+import { boardRoutes } from "./routes/boards";
+import { cardRoutes } from "./routes/cards";
+import { columnRoutes } from "./routes/columns";
 import { healthRoutes } from "./routes/health";
+import { workspaceRoutes } from "./routes/workspaces";
 
 export const API_PREFIX = "/api/v1";
+
+/**
+ * Constraints that only fail when two requests race, since handlers check everything else
+ * first. The client should reload and retry.
+ */
+const RACE_CONSTRAINTS: ReadonlySet<string> = new Set([
+  "board_columns_position_unique",
+  "cards_position_unique",
+  "cards_column_fk",
+]);
 
 export interface AppOptions {
   readonly db: Database;
@@ -26,6 +40,10 @@ export function createApp({ db, logRequests = false }: AppOptions): OpenAPIHono 
   }
 
   app.route("/", healthRoutes({ db }));
+  app.route(API_PREFIX, workspaceRoutes({ db }));
+  app.route(API_PREFIX, boardRoutes({ db }));
+  app.route(API_PREFIX, columnRoutes({ db }));
+  app.route(API_PREFIX, cardRoutes({ db }));
 
   app.doc31(`${API_PREFIX}/openapi.json`, {
     openapi: "3.1.0",
@@ -38,8 +56,19 @@ export function createApp({ db, logRequests = false }: AppOptions): OpenAPIHono 
 
   app.notFound((c) => problemResponse(c, 404, `No route for ${c.req.method} ${c.req.path}.`));
   app.onError((error, c) => {
+    if (error instanceof ProblemError) {
+      return problemResponse(c, error.status, error.message, error.issues);
+    }
     if (error instanceof HTTPException) {
       return problemResponse(c, error.status, error.message);
+    }
+    const constraint = violatedConstraint(error);
+    if (constraint !== undefined && RACE_CONSTRAINTS.has(constraint)) {
+      return problemResponse(
+        c,
+        409,
+        "Another change touched the same data at the same moment. Reload and retry.",
+      );
     }
     console.error(`Unhandled error on ${c.req.method} ${c.req.path}:`, error);
     return problemResponse(c, 500, "Unexpected server error.");

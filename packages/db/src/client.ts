@@ -1,9 +1,11 @@
 import { sql } from "drizzle-orm";
-import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import type { PgDatabase } from "drizzle-orm/pg-core";
+import { drizzle, type PostgresJsQueryResultHKT } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
 
-export type Database = PostgresJsDatabase<typeof schema>;
+/** A connection pool or a transaction: code taking a `Database` works inside either. */
+export type Database = PgDatabase<PostgresJsQueryResultHKT, typeof schema>;
 
 export interface DatabaseConnection {
   readonly db: Database;
@@ -32,4 +34,23 @@ export function createDatabase(url: string): DatabaseConnection {
  */
 export async function pingDatabase(db: Database): Promise<void> {
   await db.execute(sql`select 1`);
+}
+
+/**
+ * Name of the constraint a failed query violated, or `undefined` for any other error.
+ *
+ * Constraint names are set explicitly in the schema, so callers can turn specific violations
+ * into specific responses.
+ */
+export function violatedConstraint(error: unknown): string | undefined {
+  const driverError = error instanceof Error && error.cause !== undefined ? error.cause : error;
+  if (
+    typeof driverError === "object" &&
+    driverError !== null &&
+    "constraint_name" in driverError &&
+    typeof driverError.constraint_name === "string"
+  ) {
+    return driverError.constraint_name;
+  }
+  return undefined;
 }

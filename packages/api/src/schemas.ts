@@ -1,0 +1,128 @@
+import { z } from "@hono/zod-openapi";
+import { COLUMN_CATEGORIES } from "@kanbranch/core";
+import type { BoardRow } from "./store/boards";
+import type { CardRow } from "./store/cards";
+import type { ColumnRow } from "./store/columns";
+import type { WorkspaceRow } from "./store/workspaces";
+
+// Request and response shapes shared by the route groups, plus row-to-response mapping.
+
+export const nameSchema = z.string().trim().min(1).max(200);
+export const titleSchema = z.string().trim().min(1).max(500);
+export const descriptionSchema = z.string().max(20_000);
+export const categorySchema = z.enum(COLUMN_CATEGORIES);
+export const beforeIdSchema = z.uuid().optional().openapi({
+  description: "Place the item right before this sibling. Leave out to place it last.",
+});
+
+/** Required JSON request body, for `createRoute({ request: { body } })`. */
+export function jsonBody<Schema extends z.ZodType>(schema: Schema) {
+  return { required: true, content: { "application/json": { schema } } } as const;
+}
+
+/** JSON response entry, for `createRoute({ responses })`. */
+export function jsonResponse<Schema extends z.ZodType>(description: string, schema: Schema) {
+  return { description, content: { "application/json": { schema } } } as const;
+}
+
+/** Refinement for PATCH bodies, which must change something. */
+export function hasAnyField(body: Record<string, unknown>): boolean {
+  return Object.values(body).some((value) => value !== undefined);
+}
+export const EMPTY_PATCH_MESSAGE = "Provide at least one field to change.";
+
+const timestamps = {
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+};
+
+export const workspaceSchema = z
+  .object({ id: z.uuid(), name: z.string(), ...timestamps })
+  .openapi("Workspace");
+
+export const boardSchema = z
+  .object({ id: z.uuid(), workspaceId: z.uuid(), name: z.string(), ...timestamps })
+  .openapi("Board");
+
+export const columnSchema = z
+  .object({
+    id: z.uuid(),
+    boardId: z.uuid(),
+    name: z.string(),
+    category: categorySchema,
+    position: z.string().openapi({ description: "Sort key. Order columns by it, byte-wise." }),
+    ...timestamps,
+  })
+  .openapi("Column");
+
+export const cardSchema = z
+  .object({
+    id: z.uuid(),
+    boardId: z.uuid(),
+    columnId: z.uuid(),
+    title: z.string(),
+    description: z.string(),
+    position: z.string().openapi({ description: "Sort key within the column, byte-wise." }),
+    ...timestamps,
+  })
+  .openapi("Card");
+
+export const boardDetailSchema = boardSchema
+  .extend({
+    columns: z.array(columnSchema).openapi({ description: "In display order." }),
+    cards: z.array(cardSchema).openapi({ description: "Grouped by column, in display order." }),
+  })
+  .openapi("BoardDetail");
+
+export function listOf<Item extends z.ZodType>(item: Item) {
+  return z.object({ items: z.array(item) });
+}
+
+export type WorkspaceResponse = z.infer<typeof workspaceSchema>;
+export type BoardResponse = z.infer<typeof boardSchema>;
+export type ColumnResponse = z.infer<typeof columnSchema>;
+export type CardResponse = z.infer<typeof cardSchema>;
+export type BoardDetailResponse = z.infer<typeof boardDetailSchema>;
+
+function timestampsOf(row: { createdAt: Date; updatedAt: Date }) {
+  return { createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
+}
+
+export function toWorkspace(row: WorkspaceRow): WorkspaceResponse {
+  return { id: row.id, name: row.name, ...timestampsOf(row) };
+}
+
+export function toBoard(row: BoardRow): BoardResponse {
+  return { id: row.id, workspaceId: row.workspaceId, name: row.name, ...timestampsOf(row) };
+}
+
+export function toColumn(row: ColumnRow): ColumnResponse {
+  return {
+    id: row.id,
+    boardId: row.boardId,
+    name: row.name,
+    category: row.category,
+    position: row.position,
+    ...timestampsOf(row),
+  };
+}
+
+export function toCard(row: CardRow): CardResponse {
+  return {
+    id: row.id,
+    boardId: row.boardId,
+    columnId: row.columnId,
+    title: row.title,
+    description: row.description,
+    position: row.position,
+    ...timestampsOf(row),
+  };
+}
+
+export function toBoardDetail(
+  board: BoardRow,
+  columns: readonly ColumnRow[],
+  cards: readonly CardRow[],
+): BoardDetailResponse {
+  return { ...toBoard(board), columns: columns.map(toColumn), cards: cards.map(toCard) };
+}

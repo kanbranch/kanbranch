@@ -81,7 +81,8 @@ export const boardColumns = pgTable(
       foreignColumns: [boards.id, boards.workspaceId],
     }).onDelete("cascade"),
     unique("board_columns_id_board_unique").on(table.id, table.boardId),
-    index("board_columns_board_idx").on(table.boardId),
+    // Equal keys would make the order ambiguous. Also serves lookups by board.
+    unique("board_columns_position_unique").on(table.boardId, table.position),
   ],
 );
 
@@ -113,8 +114,9 @@ export const cards = pgTable(
       foreignColumns: [boardColumns.id, boardColumns.boardId],
     }),
     unique("cards_id_board_unique").on(table.id, table.boardId),
+    // Equal keys would make the order ambiguous. Also serves lookups by column.
+    unique("cards_position_unique").on(table.columnId, table.position),
     index("cards_board_idx").on(table.boardId),
-    index("cards_column_idx").on(table.columnId),
   ],
 );
 

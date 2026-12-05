@@ -1,0 +1,143 @@
+import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import type { Database } from "@kanbranch/db";
+import { createRouter, notFound, problemContent } from "../problem";
+import {
+  boardDetailSchema,
+  boardSchema,
+  EMPTY_PATCH_MESSAGE,
+  hasAnyField,
+  jsonBody,
+  jsonResponse,
+  listOf,
+  nameSchema,
+  toBoard,
+  toBoardDetail,
+} from "../schemas";
+import {
+  deleteBoard,
+  findBoard,
+  insertBoard,
+  listBoards,
+  loadBoardContents,
+  updateBoard,
+} from "../store/boards";
+import { findWorkspace } from "../store/workspaces";
+
+const tags = ["Boards"];
+const workspaceParams = z.object({ workspaceId: z.uuid() });
+const boardParams = z.object({ boardId: z.uuid() });
+
+const createBoardRoute = createRoute({
+  method: "post",
+  path: "/workspaces/{workspaceId}/boards",
+  tags,
+  summary: "Create a board with the default columns",
+  request: {
+    params: workspaceParams,
+    body: jsonBody(z.strictObject({ name: nameSchema })),
+  },
+  responses: {
+    201: jsonResponse("The new board, with its columns.", boardDetailSchema),
+    400: problemContent("The body is invalid."),
+    404: problemContent("No such workspace."),
+  },
+});
+
+const listBoardsRoute = createRoute({
+  method: "get",
+  path: "/workspaces/{workspaceId}/boards",
+  tags,
+  summary: "List a workspace's boards, oldest first",
+  request: { params: workspaceParams },
+  responses: {
+    200: jsonResponse("The workspace's boards, without contents.", listOf(boardSchema)),
+    404: problemContent("No such workspace."),
+  },
+});
+
+const getBoardRoute = createRoute({
+  method: "get",
+  path: "/boards/{boardId}",
+  tags,
+  summary: "Get a board with its columns and cards",
+  request: { params: boardParams },
+  responses: {
+    200: jsonResponse("The board and everything on it.", boardDetailSchema),
+    404: problemContent("No such board."),
+  },
+});
+
+const updateBoardRoute = createRoute({
+  method: "patch",
+  path: "/boards/{boardId}",
+  tags,
+  summary: "Rename a board",
+  request: {
+    params: boardParams,
+    body: jsonBody(
+      z.strictObject({ name: nameSchema.optional() }).refine(hasAnyField, EMPTY_PATCH_MESSAGE),
+    ),
+  },
+  responses: {
+    200: jsonResponse("The updated board.", boardSchema),
+    400: problemContent("The body is invalid."),
+    404: problemContent("No such board."),
+  },
+});
+
+const deleteBoardRoute = createRoute({
+  method: "delete",
+  path: "/boards/{boardId}",
+  tags,
+  summary: "Delete a board with all its columns, cards and dependencies",
+  request: { params: boardParams },
+  responses: {
+    204: { description: "The board is gone." },
+    404: problemContent("No such board."),
+  },
+});
+
+export function boardRoutes({ db }: { db: Database }): OpenAPIHono {
+  return createRouter()
+    .openapi(createBoardRoute, async (c) => {
+      const { workspaceId } = c.req.valid("param");
+      const { name } = c.req.valid("json");
+      if ((await findWorkspace(db, workspaceId)) === undefined) {
+        throw notFound("Workspace", workspaceId);
+      }
+      const { board, columns } = await insertBoard(db, workspaceId, name);
+      return c.json(toBoardDetail(board, columns, []), 201);
+    })
+    .openapi(listBoardsRoute, async (c) => {
+      const { workspaceId } = c.req.valid("param");
+      if ((await findWorkspace(db, workspaceId)) === undefined) {
+        throw notFound("Workspace", workspaceId);
+      }
+      const boards = await listBoards(db, workspaceId);
+      return c.json({ items: boards.map(toBoard) }, 200);
+    })
+    .openapi(getBoardRoute, async (c) => {
+      const { boardId } = c.req.valid("param");
+      const board = await findBoard(db, boardId);
+      if (board === undefined) {
+        throw notFound("Board", boardId);
+      }
+      const { columns, cards } = await loadBoardContents(db, boardId);
+      return c.json(toBoardDetail(board, columns, cards), 200);
+    })
+    .openapi(updateBoardRoute, async (c) => {
+      const { boardId } = c.req.valid("param");
+      const board = await updateBoard(db, boardId, c.req.valid("json"));
+      if (board === undefined) {
+        throw notFound("Board", boardId);
+      }
+      return c.json(toBoard(board), 200);
+    })
+    .openapi(deleteBoardRoute, async (c) => {
+      const { boardId } = c.req.valid("param");
+      if (!(await deleteBoard(db, boardId))) {
+        throw notFound("Board", boardId);
+      }
+      return c.body(null, 204);
+    });
+}

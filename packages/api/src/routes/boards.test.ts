@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import { hasTestDatabase, type Ids, seedBoard, seedCards, useRollbackClient } from "../testing";
+
+const UNKNOWN_ID = "01900000-0000-7000-8000-000000000000";
+
+interface BoardDetail {
+  id: string;
+  name: string;
+  columns: { id: string; name: string; category: string }[];
+  cards: { id: string; title: string; columnId: string }[];
+}
+
+describe.skipIf(!hasTestDatabase)("board routes", () => {
+  const withClient = useRollbackClient();
+
+  it("creates a board with the default columns in order", async () => {
+    await withClient(async (client) => {
+      const workspace = await client.post<Ids>("/workspaces", { name: "Acme" });
+      const created = await client.post<BoardDetail>(`/workspaces/${workspace.body.id}/boards`, {
+        name: "Roadmap",
+      });
+
+      expect(created.status).toBe(201);
+      expect(created.body).toMatchObject({ name: "Roadmap", workspaceId: workspace.body.id });
+      expect(created.body.columns.map(({ name, category }) => ({ name, category }))).toEqual([
+        { name: "To do", category: "not_started" },
+        { name: "In progress", category: "active" },
+        { name: "Done", category: "done" },
+      ]);
+      expect(created.body.cards).toEqual([]);
+    });
+  });
+
+  it("returns a board with its cards grouped by column", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds } = await seedBoard(client);
+      const [todo, , done] = columnIds;
+      await seedCards(client, boardId, done, ["Shipped"]);
+      await seedCards(client, boardId, todo, ["First", "Second"]);
+
+      const fetched = await client.get<BoardDetail>(`/boards/${boardId}`);
+      expect(fetched.status).toBe(200);
+      const titlesByColumn = Object.groupBy(fetched.body.cards, (card) => card.columnId);
+      expect(titlesByColumn[todo]?.map((card) => card.title)).toEqual(["First", "Second"]);
+      expect(titlesByColumn[done]?.map((card) => card.title)).toEqual(["Shipped"]);
+    });
+  });
+
+  it("lists a workspace's boards", async () => {
+    await withClient(async (client) => {
+      const { workspaceId, boardId } = await seedBoard(client);
+      const listed = await client.get<{ items: Ids[] }>(`/workspaces/${workspaceId}/boards`);
+      expect(listed.body.items.map((board) => board.id)).toEqual([boardId]);
+    });
+  });
+
+  it("renames a board and rejects an empty change", async () => {
+    await withClient(async (client) => {
+      const { boardId } = await seedBoard(client);
+
+      const renamed = await client.patch(`/boards/${boardId}`, { name: "Renamed" });
+      expect(renamed).toMatchObject({ status: 200, body: { name: "Renamed" } });
+
+      const empty = await client.patch(`/boards/${boardId}`, {});
+      expect(empty.status).toBe(400);
+    });
+  });
+
+  it("deletes a board with everything on it", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds } = await seedBoard(client);
+      const [cardId] = await seedCards(client, boardId, columnIds[0], ["Doomed"]);
+
+      expect((await client.delete(`/boards/${boardId}`)).status).toBe(204);
+      expect((await client.get(`/boards/${boardId}`)).status).toBe(404);
+      expect((await client.get(`/cards/${cardId}`)).status).toBe(404);
+    });
+  });
+
+  it("answers 404 for unknown workspaces and boards", async () => {
+    await withClient(async (client) => {
+      expect((await client.post(`/workspaces/${UNKNOWN_ID}/boards`, { name: "X" })).status).toBe(
+        404,
+      );
+      expect((await client.get(`/workspaces/${UNKNOWN_ID}/boards`)).status).toBe(404);
+      expect((await client.get(`/boards/${UNKNOWN_ID}`)).status).toBe(404);
+      expect((await client.patch(`/boards/${UNKNOWN_ID}`, { name: "X" })).status).toBe(404);
+      expect((await client.delete(`/boards/${UNKNOWN_ID}`)).status).toBe(404);
+    });
+  });
+});

@@ -1,0 +1,110 @@
+import { describe, expect, it } from "vitest";
+import {
+  hasTestDatabase,
+  type Ids,
+  seedBoard,
+  seedCards,
+  type TestClient,
+  useRollbackClient,
+} from "../testing";
+
+async function columnNames(client: TestClient, boardId: string): Promise<string[]> {
+  const board = await client.get<{ columns: { name: string }[] }>(`/boards/${boardId}`);
+  return board.body.columns.map((column) => column.name);
+}
+
+describe.skipIf(!hasTestDatabase)("column routes", () => {
+  const withClient = useRollbackClient();
+
+  it("adds a column last, or before a named column", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds } = await seedBoard(client);
+
+      const review = await client.post(`/boards/${boardId}/columns`, {
+        name: "Review",
+        category: "active",
+        beforeId: columnIds[2],
+      });
+      expect(review.status).toBe(201);
+      await client.post(`/boards/${boardId}/columns`, { name: "Archive", category: "done" });
+
+      expect(await columnNames(client, boardId)).toEqual([
+        "To do",
+        "In progress",
+        "Review",
+        "Done",
+        "Archive",
+      ]);
+    });
+  });
+
+  it("rejects a beforeId from another board", async () => {
+    await withClient(async (client) => {
+      const home = await seedBoard(client, "Home");
+      const away = await seedBoard(client, "Away");
+      const response = await client.post(`/boards/${home.boardId}/columns`, {
+        name: "Lost",
+        category: "active",
+        beforeId: away.columnIds[0],
+      });
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ issues: [{ path: "beforeId" }] });
+    });
+  });
+
+  it("renames a column and changes its category", async () => {
+    await withClient(async (client) => {
+      const { columnIds } = await seedBoard(client);
+      const updated = await client.patch(`/columns/${columnIds[1]}`, {
+        name: "Doing",
+        category: "done",
+      });
+      expect(updated).toMatchObject({ status: 200, body: { name: "Doing", category: "done" } });
+    });
+  });
+
+  it("moves a column to the front, to the end, and refuses to place it before itself", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds } = await seedBoard(client);
+      const [todo, doing, done] = columnIds;
+
+      await client.post(`/columns/${done}/move`, { beforeId: todo });
+      expect(await columnNames(client, boardId)).toEqual(["Done", "To do", "In progress"]);
+
+      await client.post(`/columns/${done}/move`, {});
+      expect(await columnNames(client, boardId)).toEqual(["To do", "In progress", "Done"]);
+
+      const self = await client.post(`/columns/${doing}/move`, { beforeId: doing });
+      expect(self.status).toBe(400);
+    });
+  });
+
+  it("deletes an empty column but refuses one that holds cards", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds } = await seedBoard(client);
+      const [todo, doing] = columnIds;
+      await seedCards(client, boardId, todo, ["Busy"]);
+
+      const busy = await client.delete(`/columns/${todo}`);
+      expect(busy.status).toBe(409);
+      expect(busy.body).toMatchObject({ detail: expect.stringContaining("1 card") });
+
+      expect((await client.delete(`/columns/${doing}`)).status).toBe(204);
+      expect(await columnNames(client, boardId)).toEqual(["To do", "Done"]);
+    });
+  });
+
+  it("answers 404 for unknown columns", async () => {
+    await withClient(async (client) => {
+      const unknown = "01900000-0000-7000-8000-000000000000";
+      const board = await client.post<Ids>(`/boards/${unknown}/columns`, {
+        name: "X",
+        category: "active",
+      });
+      expect(board.status).toBe(404);
+      expect((await client.patch(`/columns/${unknown}`, { name: "X" })).status).toBe(404);
+      expect((await client.post(`/columns/${unknown}/move`, {})).status).toBe(404);
+      expect((await client.delete(`/columns/${unknown}`)).status).toBe(404);
+    });
+  });
+});

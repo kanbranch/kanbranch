@@ -1,5 +1,5 @@
 export type { Database, DatabaseConnection } from "./client";
-export { createDatabase, pingDatabase } from "./client";
+export { createDatabase, pingDatabase, violatedConstraint } from "./client";
 export {
   boardColumns,
   boards,

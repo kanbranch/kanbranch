@@ -1,13 +1,16 @@
 import type { UnlockCondition } from "@kanbranch/core";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createDatabase, type Database, type DatabaseConnection } from "./client";
+import {
+  createDatabase,
+  type Database,
+  type DatabaseConnection,
+  violatedConstraint,
+} from "./client";
 import { boardColumns, boards, cards, dependencies, workspaces } from "./schema";
 
 // Integration tests against the database in DATABASE_URL (see .env.example). Run
 // `pnpm db:up` and `pnpm db:migrate` first. Every test rolls back, so the data stays clean.
-
-type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -24,7 +27,7 @@ describe.skipIf(databaseUrl === undefined)("schema", () => {
     await connection.close();
   });
 
-  async function inRollback(work: (tx: Transaction) => Promise<void>): Promise<void> {
+  async function inRollback(work: (tx: Database) => Promise<void>): Promise<void> {
     const outcome = connection.db.transaction(async (tx) => {
       await work(tx);
       throw new Rollback();
@@ -34,21 +37,20 @@ describe.skipIf(databaseUrl === undefined)("schema", () => {
 
   /** Runs `write` in a savepoint and checks Postgres rejected it through `constraint`. */
   async function expectViolation(
-    tx: Transaction,
+    tx: Database,
     constraint: string,
-    write: (savepoint: Transaction) => Promise<unknown>,
+    write: (savepoint: Database) => Promise<unknown>,
   ): Promise<void> {
     const error: unknown = await tx.transaction(write).then(
       () => undefined,
       (rejection: unknown) => rejection,
     );
     expect(error, `expected ${constraint} to reject the write`).toBeInstanceOf(Error);
-    const cause = error instanceof Error && error.cause !== undefined ? error.cause : error;
-    expect(cause).toMatchObject({ constraint_name: constraint });
+    expect(violatedConstraint(error)).toBe(constraint);
   }
 
   /** A workspace with one board, two columns and two cards. */
-  async function seedBoard(tx: Transaction, name = "Board") {
+  async function seedBoard(tx: Database, name = "Board") {
     const [workspace] = await tx
       .insert(workspaces)
       .values({ name: `${name} workspace` })
@@ -120,6 +122,28 @@ describe.skipIf(databaseUrl === undefined)("schema", () => {
       const sorted = rows.map((row) => row.position);
       expect(sorted).toEqual(sorted.toSorted());
       expect(sorted).toEqual(["B", "Z", "a0", "a1", "a5", "b"]);
+    });
+  });
+
+  it("rejects two cards with the same position in one column", async () => {
+    await inRollback(async (tx) => {
+      const { scope, todo, first } = await seedBoard(tx);
+      await expectViolation(tx, "cards_position_unique", (savepoint) =>
+        savepoint
+          .insert(cards)
+          .values({ ...scope, columnId: todo.id, title: "Twin", position: first.position }),
+      );
+    });
+  });
+
+  it("rejects two columns with the same position on one board", async () => {
+    await inRollback(async (tx) => {
+      const { scope, todo } = await seedBoard(tx);
+      await expectViolation(tx, "board_columns_position_unique", (savepoint) =>
+        savepoint
+          .insert(boardColumns)
+          .values({ ...scope, name: "Twin", category: "active", position: todo.position }),
+      );
     });
   });
 
