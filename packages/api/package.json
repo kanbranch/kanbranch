@@ -1,0 +1,13 @@
+{
+  "name": "@kanbranch/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kanbranch/core": "workspace:*",
+    "@kanbranch/db": "workspace:*"
+  }
+}
