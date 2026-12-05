@@ -23,5 +23,6 @@ export {
   isConditionMet,
   MAX_GROUP_DEPTH,
   referencedCards,
+  removeCard,
   unlockConditionSchema,
 } from "./unlock-condition";

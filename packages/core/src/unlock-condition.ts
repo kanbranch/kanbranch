@@ -159,6 +159,61 @@ export function referencedCards<Id extends string>(condition: UnlockCondition<Id
   return cards;
 }
 
+/**
+ * `condition` with every reference to `card` taken out. Use when the card, or its dependency
+ * on the rule's card, is deleted.
+ *
+ * The removed card no longer exists, so conditions about it are dropped and the rest keeps
+ * its meaning over the remaining cards:
+ * - a group left with nothing to check disappears from its parent, so "X or (A and B)"
+ *   minus A and B becomes "X", not "X or (always met)";
+ * - `atLeast` asks for no more children than it still has;
+ * - a rule with nothing left becomes an empty `all`, which is always met. It does not fall
+ *   back to the default rule, which could start gating on prerequisites the user left out.
+ *
+ * Returns a new object; the input is not modified. Groups that were already empty stay.
+ */
+export function removeCard<Id extends string>(
+  condition: UnlockCondition<Id>,
+  card: Id,
+): UnlockCondition<Id> {
+  return withoutCard(condition, card) ?? { type: "all", conditions: [] };
+}
+
+/** `undefined` when nothing is left to check. */
+function withoutCard<Id extends string>(
+  condition: UnlockCondition<Id>,
+  card: Id,
+): UnlockCondition<Id> | undefined {
+  switch (condition.type) {
+    case "cardDone":
+      return condition.card === card ? undefined : condition;
+    case "all":
+    case "any":
+    case "atLeast": {
+      if (condition.conditions.length === 0) {
+        return condition;
+      }
+      const remaining = condition.conditions.flatMap((child) => withoutCard(child, card) ?? []);
+      if (remaining.length === 0) {
+        return undefined;
+      }
+      if (condition.type === "atLeast") {
+        return {
+          ...condition,
+          count: Math.min(condition.count, remaining.length),
+          conditions: remaining,
+        };
+      }
+      return { ...condition, conditions: remaining };
+    }
+    default: {
+      const unhandled: never = condition;
+      throw new Error(`Unhandled unlock condition: ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }

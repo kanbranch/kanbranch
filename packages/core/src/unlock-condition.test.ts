@@ -4,6 +4,7 @@ import {
   isConditionMet,
   MAX_GROUP_DEPTH,
   referencedCards,
+  removeCard,
   type UnlockCondition,
   type UnlockContext,
   unlockConditionSchema,
@@ -137,5 +138,60 @@ describe("referencedCards", () => {
 
   it("is empty for an empty group", () => {
     expect(referencedCards({ type: "all", conditions: [] })).toEqual(new Set());
+  });
+});
+
+describe("removeCard", () => {
+  const all = (...conditions: UnlockCondition[]): UnlockCondition => ({ type: "all", conditions });
+  const any = (...conditions: UnlockCondition[]): UnlockCondition => ({ type: "any", conditions });
+  const atLeast = (count: number, ...conditions: UnlockCondition[]): UnlockCondition => ({
+    type: "atLeast",
+    count,
+    conditions,
+  });
+
+  it.each<[string, UnlockCondition, UnlockCondition]>([
+    ["a leaf from all", all(done("a"), done("b")), all(done("b"))],
+    ["an alternative from any", any(done("a"), done("b")), any(done("b"))],
+    ["an option from atLeast", atLeast(1, done("a"), done("b")), atLeast(1, done("b"))],
+    ["every occurrence", any(done("a"), all(done("a"), done("b"))), any(all(done("b")))],
+    ["a group left empty", all(done("x"), any(done("a"))), all(done("x"))],
+    [
+      "an emptied group inside any, instead of making any always met",
+      any(done("x"), all(done("a"))),
+      any(done("x")),
+    ],
+    ["atLeast down to what it still has", atLeast(2, done("a"), done("b")), atLeast(1, done("b"))],
+    ["the whole rule, leaving an empty all", any(done("a"), all(done("a"))), all()],
+    ["a rule that was only the card", done("a"), all()],
+  ])("removes %s", (_, condition, expected) => {
+    expect(removeCard(condition, "a")).toEqual(expected);
+  });
+
+  it("keeps groups that were already empty", () => {
+    const condition = any(done("x"), all());
+    expect(removeCard(condition, "a")).toEqual(condition);
+  });
+
+  it("leaves conditions that do not mention the card unchanged", () => {
+    const condition = atLeast(2, done("x"), any(done("y"), done("z")), done("w"));
+    expect(removeCard(condition, "a")).toEqual(condition);
+  });
+
+  it("does not modify its input", () => {
+    const condition = all(done("a"), any(done("a"), done("b")));
+    const snapshot: unknown = JSON.parse(JSON.stringify(condition));
+    removeCard(condition, "a");
+    expect(condition).toEqual(snapshot);
+  });
+
+  it("always returns a condition the schema accepts", () => {
+    const tangled = any(
+      atLeast(3, done("a"), done("b"), any(done("a")), all(done("a"), done("c"))),
+      all(any(done("a")), atLeast(1, done("a"))),
+    );
+    for (const card of ["a", "b", "c", "missing"]) {
+      expect(unlockConditionSchema.safeParse(removeCard(tangled, card)).success).toBe(true);
+    }
   });
 });
