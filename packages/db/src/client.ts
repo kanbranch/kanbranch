@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
@@ -22,4 +23,13 @@ export function createDatabase(url: string): DatabaseConnection {
     db: drizzle(client, { schema }),
     close: () => client.end(),
   };
+}
+
+/**
+ * Runs a trivial query to prove the database answers.
+ *
+ * @throws The driver's error when the database is unreachable or refuses the connection.
+ */
+export async function pingDatabase(db: Database): Promise<void> {
+  await db.execute(sql`select 1`);
 }

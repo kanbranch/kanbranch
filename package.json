@@ -7,6 +7,7 @@
     "node": ">=22.12"
   },
   "scripts": {
+    "dev:api": "pnpm --filter @kanbranch/api dev",
     "typecheck": "pnpm --recursive typecheck",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",

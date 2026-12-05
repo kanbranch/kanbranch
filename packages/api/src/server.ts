@@ -1,0 +1,32 @@
+import { serve } from "@hono/node-server";
+import { createDatabase } from "@kanbranch/db";
+import { API_PREFIX, createApp } from "./app";
+import { loadConfig } from "./config";
+
+const config = loadConfig(process.env);
+const connection = createDatabase(config.databaseUrl);
+const app = createApp({ db: connection.db, logRequests: true });
+
+const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
+  const origin = `http://${info.address}:${info.port}`;
+  console.log(`KanBranch API listening on ${origin} (spec: ${origin}${API_PREFIX}/openapi.json)`);
+});
+
+function shutDown(signal: NodeJS.Signals): void {
+  console.log(`${signal} received, shutting down.`);
+  server.close((serverError) => {
+    if (serverError !== undefined) {
+      console.error("HTTP server did not close cleanly:", serverError);
+    }
+    connection.close().then(
+      () => process.exit(serverError === undefined ? 0 : 1),
+      (databaseError: unknown) => {
+        console.error("Database pool did not close cleanly:", databaseError);
+        process.exit(1);
+      },
+    );
+  });
+}
+
+process.once("SIGINT", shutDown);
+process.once("SIGTERM", shutDown);
