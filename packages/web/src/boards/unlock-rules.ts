@@ -1,22 +1,10 @@
-import type { BoardDetail, Card, UnlockCondition } from "@kanbranch/api-client";
-import { type UnlockCondition as CoreCondition, defaultUnlockCondition } from "@kanbranch/core";
-
-/** A rule from core in the API's shape: the same data, but core's arrays are readonly. */
-export function toApiCondition(condition: CoreCondition): UnlockCondition {
-  switch (condition.type) {
-    case "cardDone":
-      return { type: "cardDone", card: condition.card };
-    case "all":
-    case "any":
-      return { type: condition.type, conditions: condition.conditions.map(toApiCondition) };
-    case "atLeast":
-      return {
-        type: "atLeast",
-        count: condition.count,
-        conditions: condition.conditions.map(toApiCondition),
-      };
-  }
-}
+import {
+  type BoardDetail,
+  type Card,
+  toApiCondition,
+  type UnlockCondition,
+} from "@kanbranch/api-client";
+import { defaultUnlockCondition } from "@kanbranch/core";
 
 /** Ids of the cards `cardId` requires, in the order the board lists its cards. */
 export function prerequisiteIdsOf(board: BoardDetail, cardId: string): string[] {

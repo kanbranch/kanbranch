@@ -1,0 +1,84 @@
+import { type ApiClient, unwrap } from "@kanbranch/api-client";
+import type { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import { fetchBoard, fetchCardView, jsonResult } from "./results";
+import {
+  boardList,
+  boardListSchema,
+  boardView,
+  boardViewSchema,
+  cardViewSchema,
+  readyCards,
+  readyCardsSchema,
+} from "./views";
+
+/** These tools only read, always see the same data for the same call, and stay within KanBranch. */
+const READ_ONLY = { readOnlyHint: true, idempotentHint: true, openWorldHint: false } as const;
+
+const boardInput = z.object({ boardId: z.uuid().describe("A board id, from list_boards.") });
+
+/** Tools that look at workspaces, boards and cards without changing them. */
+export function registerReadTools(server: McpServer, api: ApiClient): void {
+  server.registerTool(
+    "list_boards",
+    {
+      title: "List boards",
+      description: "List the workspaces you can use, with your role and their boards.",
+      outputSchema: boardListSchema,
+      annotations: READ_ONLY,
+    },
+    async () => {
+      const { items: workspaces } = await unwrap(api.GET("/api/v1/workspaces"));
+      const withBoards = await Promise.all(
+        workspaces.map(async (workspace) => {
+          const { items: boards } = await unwrap(
+            api.GET("/api/v1/workspaces/{workspaceId}/boards", {
+              params: { path: { workspaceId: workspace.id } },
+            }),
+          );
+          return { workspace, boards };
+        }),
+      );
+      return jsonResult(boardList(withBoards));
+    },
+  );
+
+  server.registerTool(
+    "get_board",
+    {
+      title: "Get a board",
+      description:
+        "Get a board column by column: each card with whether it is locked, what it waits on, and the cards it requires.",
+      inputSchema: boardInput,
+      outputSchema: boardViewSchema,
+      annotations: READ_ONLY,
+    },
+    async ({ boardId }) => jsonResult(boardView(await fetchBoard(api, boardId))),
+  );
+
+  server.registerTool(
+    "list_ready_cards",
+    {
+      title: "List ready cards",
+      description:
+        "List a board's cards that are unlocked and not done: those in progress and those that can start now.",
+      inputSchema: boardInput,
+      outputSchema: readyCardsSchema,
+      annotations: READ_ONLY,
+    },
+    async ({ boardId }) => jsonResult(readyCards(await fetchBoard(api, boardId))),
+  );
+
+  server.registerTool(
+    "get_card",
+    {
+      title: "Get a card",
+      description:
+        "Get one card in full: description, column, unlock rule, what it waits on, its prerequisites and the cards that require it.",
+      inputSchema: z.object({ cardId: z.uuid().describe("A card id, from get_board.") }),
+      outputSchema: cardViewSchema,
+      annotations: READ_ONLY,
+    },
+    async ({ cardId }) => jsonResult(await fetchCardView(api, cardId)),
+  );
+}

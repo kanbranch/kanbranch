@@ -22,6 +22,32 @@ export type UnlockCondition = Schemas["UnlockCondition"];
 export type MovedCard = Schemas["MovedCard"];
 export type Problem = Schemas["Problem"];
 
+type DeepReadonly<Value> = Value extends readonly (infer Item)[]
+  ? readonly DeepReadonly<Item>[]
+  : Value extends object
+    ? { readonly [Key in keyof Value]: DeepReadonly<Value[Key]> }
+    : Value;
+
+/** An unlock rule whose arrays may be readonly, such as one built with core's functions. */
+export type ReadonlyUnlockCondition = DeepReadonly<UnlockCondition>;
+
+/** A rule in the API's shape: the same data, with arrays the generated types accept. */
+export function toApiCondition(condition: ReadonlyUnlockCondition): UnlockCondition {
+  switch (condition.type) {
+    case "cardDone":
+      return { type: "cardDone", card: condition.card };
+    case "all":
+    case "any":
+      return { type: condition.type, conditions: condition.conditions.map(toApiCondition) };
+    case "atLeast":
+      return {
+        type: "atLeast",
+        count: condition.count,
+        conditions: condition.conditions.map(toApiCondition),
+      };
+  }
+}
+
 /** Typed client for the KanBranch API. Paths include the `/api/v1` prefix. */
 export type ApiClient = ReturnType<typeof createClient<paths>>;
 

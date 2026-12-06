@@ -1,0 +1,224 @@
+import { type ApiClient, ensureOk, toApiCondition, unwrap } from "@kanbranch/api-client";
+import { createUnlockConditionShape } from "@kanbranch/core";
+import type { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import { explainFailure, type FailedWrite } from "./errors";
+import { fetchBoard, fetchBoardOfCard, fetchCardView, jsonResult } from "./results";
+import { cardViewSchema } from "./views";
+
+/** Write tools change only KanBranch data. Each sets its own destructive and idempotent hints. */
+const WRITES = { readOnlyHint: false, openWorldHint: false } as const;
+
+const cardId = z.uuid().describe("A card id, from get_board.");
+const beforeCardId = z
+  .uuid()
+  .optional()
+  .describe("Place it right before this card of the column. Leave out to place it last.");
+const title = z.string().trim().min(1).max(500);
+const description = z.string().max(20_000).describe("Plain text.");
+
+const movedCardSchema = cardViewSchema.extend({
+  warnings: z.array(z.string()).describe("Things to tell the user about the move. Usually empty."),
+});
+
+const RULE_DESCRIPTION = `The card's unlock rule, or null for the default: every prerequisite done.
+A rule is a tree of conditions over the card's own prerequisites (add them first with add_prerequisite):
+{"type":"cardDone","card":"<prerequisite id>"} is met when that card is in a done column;
+{"type":"all","conditions":[...]} and {"type":"any","conditions":[...]} need all or any of their conditions;
+{"type":"atLeast","count":2,"conditions":[...]} needs that many.
+Prerequisites the rule leaves out don't hold the card back.`;
+
+/** Tools that change cards, their places and the dependencies between them. */
+export function registerWriteTools(server: McpServer, api: ApiClient): void {
+  server.registerTool(
+    "create_card",
+    {
+      title: "Create a card",
+      description:
+        "Add a card to a column. It starts with no prerequisites: link it with add_prerequisite.",
+      inputSchema: z.object({
+        boardId: z.uuid().describe("A board id, from list_boards."),
+        columnId: z.uuid().describe("A column id of that board, from get_board."),
+        title,
+        description: description.optional(),
+        beforeCardId,
+      }),
+      outputSchema: cardViewSchema,
+      annotations: { ...WRITES, destructiveHint: false, idempotentHint: false },
+    },
+    async ({ boardId, beforeCardId, ...fields }) => {
+      const card = await attempt({ board: () => fetchBoard(api, boardId) }, () =>
+        unwrap(
+          api.POST("/api/v1/boards/{boardId}/cards", {
+            params: { path: { boardId } },
+            body: { ...fields, beforeId: beforeCardId },
+          }),
+        ),
+      );
+      return jsonResult(await fetchCardView(api, card.id, boardId));
+    },
+  );
+
+  server.registerTool(
+    "update_card",
+    {
+      title: "Update a card",
+      description: "Change a card's title or description. Give at least one.",
+      inputSchema: z.object({
+        cardId,
+        title: title.optional(),
+        description: description.optional(),
+      }),
+      outputSchema: cardViewSchema,
+      annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
+    },
+    async ({ cardId, ...changes }) => {
+      const card = await attempt(failedOn(api, cardId), () =>
+        unwrap(
+          api.PATCH("/api/v1/cards/{cardId}", { params: { path: { cardId } }, body: changes }),
+        ),
+      );
+      return jsonResult(await fetchCardView(api, cardId, card.boardId));
+    },
+  );
+
+  server.registerTool(
+    "move_card",
+    {
+      title: "Move a card",
+      description:
+        "Move a card to a column, or to another place in its own. Moving a locked card to a later category is refused on boards whose lock policy is block, and warned about on warn boards.",
+      inputSchema: z.object({
+        cardId,
+        columnId: z.uuid().describe("The column to move it to, from get_board."),
+        beforeCardId,
+      }),
+      outputSchema: movedCardSchema,
+      annotations: { ...WRITES, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ cardId, columnId, beforeCardId }) => {
+      const moved = await attempt(failedOn(api, cardId), () =>
+        unwrap(
+          api.POST("/api/v1/cards/{cardId}/move", {
+            params: { path: { cardId } },
+            body: { columnId, beforeId: beforeCardId },
+          }),
+        ),
+      );
+      const card = await fetchCardView(api, cardId, moved.boardId);
+      const warnings = moved.warnings.map((warning) =>
+        warning.code === "movedWhileLocked"
+          ? `${card.title} is still locked: it waits on ${card.waitingOn ?? "its unlock rule"}. This board allows the move but warns about it.`
+          : warning.message,
+      );
+      return jsonResult({ ...card, warnings });
+    },
+  );
+
+  server.registerTool(
+    "delete_card",
+    {
+      title: "Delete a card",
+      description:
+        "Delete a card and its links. Cards that required it drop it from their unlock rules.",
+      inputSchema: z.object({ cardId }),
+      outputSchema: z.object({ deletedCardId: z.string() }),
+      annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
+    },
+    async ({ cardId }) => {
+      await attempt(failedOn(api, cardId), () =>
+        ensureOk(api.DELETE("/api/v1/cards/{cardId}", { params: { path: { cardId } } })),
+      );
+      return jsonResult({ deletedCardId: cardId });
+    },
+  );
+
+  const link = z.object({
+    cardId: cardId.describe("The card that requires the other."),
+    prerequisiteId: z.uuid().describe("The card it requires, on the same board."),
+  });
+
+  server.registerTool(
+    "add_prerequisite",
+    {
+      title: "Add a prerequisite",
+      description:
+        "Make a card require another card of its board. With the default rule the card waits for it right away; a custom rule only counts it once the rule mentions it. Refused if it would close a loop.",
+      inputSchema: link,
+      outputSchema: cardViewSchema,
+      annotations: { ...WRITES, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ cardId, prerequisiteId }) => {
+      await attempt(failedOn(api, cardId), () =>
+        ensureOk(
+          api.PUT("/api/v1/cards/{cardId}/prerequisites/{prerequisiteId}", {
+            params: { path: { cardId, prerequisiteId } },
+          }),
+        ),
+      );
+      return jsonResult(await fetchCardView(api, cardId));
+    },
+  );
+
+  server.registerTool(
+    "remove_prerequisite",
+    {
+      title: "Remove a prerequisite",
+      description:
+        "Stop a card from requiring another. The prerequisite also leaves the card's unlock rule.",
+      inputSchema: link,
+      outputSchema: cardViewSchema,
+      annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
+    },
+    async ({ cardId, prerequisiteId }) => {
+      await attempt(failedOn(api, cardId), () =>
+        ensureOk(
+          api.DELETE("/api/v1/cards/{cardId}/prerequisites/{prerequisiteId}", {
+            params: { path: { cardId, prerequisiteId } },
+          }),
+        ),
+      );
+      return jsonResult(await fetchCardView(api, cardId));
+    },
+  );
+
+  server.registerTool(
+    "set_unlock_rule",
+    {
+      title: "Set an unlock rule",
+      description:
+        "Set which of its prerequisites a card waits on, e.g. any one of them, or at least two.",
+      inputSchema: z.object({
+        cardId,
+        rule: createUnlockConditionShape().nullable().describe(RULE_DESCRIPTION),
+      }),
+      outputSchema: cardViewSchema,
+      annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
+    },
+    async ({ cardId, rule }) => {
+      const card = await attempt(failedOn(api, cardId), () =>
+        unwrap(
+          api.PATCH("/api/v1/cards/{cardId}", {
+            params: { path: { cardId } },
+            body: { unlockCondition: rule === null ? null : toApiCondition(rule) },
+          }),
+        ),
+      );
+      return jsonResult(await fetchCardView(api, cardId, card.boardId));
+    },
+  );
+}
+
+/** A write on an existing card, whose board is fetched only if its failure needs wording. */
+function failedOn(api: ApiClient, cardId: string): FailedWrite {
+  return { board: () => fetchBoardOfCard(api, cardId), cardId };
+}
+
+/** Runs an API write, rewording its failure for agents. */
+async function attempt<Result>(write: FailedWrite, call: () => Promise<Result>): Promise<Result> {
+  try {
+    return await call();
+  } catch (error) {
+    throw await explainFailure(error, write);
+  }
+}

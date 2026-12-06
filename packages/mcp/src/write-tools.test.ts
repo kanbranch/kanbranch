@@ -1,0 +1,264 @@
+import type { Card, UnlockCondition } from "@kanbranch/api-client";
+import { describe, expect, it } from "vitest";
+import { IDS } from "./fixture";
+import { cardOf, fakeApi, json, problem, useMcpClients } from "./testing";
+
+const NEW_CARD = "01900000-0000-7000-8000-00000000000b";
+
+function noContent(): Response {
+  return new Response(null, { status: 204 });
+}
+
+describe("write tools", () => {
+  const connect = useMcpClients();
+
+  it("create_card places a new card and answers with it", async () => {
+    const api = fakeApi().on(`POST /api/v1/boards/${IDS.board}/cards`, () => {
+      const created: Card = {
+        ...cardOf(api.board, IDS.docs),
+        id: NEW_CARD,
+        title: "Ship it",
+        description: "",
+        unlockCondition: null,
+        locked: false,
+      };
+      api.board.cards.push(created);
+      return json(created, 201);
+    });
+    const client = await connect(api.send);
+
+    const result = await client.callTool({
+      name: "create_card",
+      arguments: {
+        boardId: IDS.board,
+        columnId: IDS.todo,
+        title: "  Ship it ",
+        beforeCardId: IDS.launch,
+      },
+    });
+
+    expect(api.requests[0]).toMatchObject({
+      method: "POST",
+      body: { title: "Ship it", columnId: IDS.todo, beforeId: IDS.launch },
+    });
+    expect(result.structuredContent).toMatchObject({
+      id: NEW_CARD,
+      title: "Ship it",
+      column: { name: "To do", category: "not_started" },
+      locked: false,
+      prerequisites: [],
+    });
+  });
+
+  it("update_card changes only the fields given", async () => {
+    const api = fakeApi().on(`PATCH /api/v1/cards/${IDS.docs}`, () => {
+      const card = cardOf(api.board, IDS.docs);
+      card.title = "Write the guide";
+      return json(card);
+    });
+    const client = await connect(api.send);
+
+    const result = await client.callTool({
+      name: "update_card",
+      arguments: { cardId: IDS.docs, title: "Write the guide" },
+    });
+
+    expect(api.requests[0]?.body).toEqual({ title: "Write the guide" });
+    expect(result.structuredContent).toMatchObject({ title: "Write the guide" });
+  });
+
+  it("lists the fields the API rejected", async () => {
+    const api = fakeApi().on(`PATCH /api/v1/cards/${IDS.docs}`, () =>
+      problem({
+        status: 400,
+        detail: "Invalid request body.",
+        issues: [{ path: "", message: "Provide at least one field to change." }],
+      }),
+    );
+    const client = await connect(api.send);
+
+    const result = await client.callTool({ name: "update_card", arguments: { cardId: IDS.docs } });
+
+    expect(result).toMatchObject({
+      isError: true,
+      content: [{ text: "Invalid request body. Provide at least one field to change." }],
+    });
+  });
+
+  it("move_card explains, by title, why a block board refused a locked card", async () => {
+    const api = fakeApi().on(`POST /api/v1/cards/${IDS.launch}/move`, () =>
+      problem({
+        type: "/problems/card-locked",
+        status: 409,
+        detail: `Card ${IDS.launch} is locked until its unlock rule is met.`,
+      }),
+    );
+    const client = await connect(api.send);
+
+    const result = await client.callTool({
+      name: "move_card",
+      arguments: { cardId: IDS.launch, columnId: IDS.doing },
+    });
+
+    expect(api.requests[0]?.body).toEqual({ columnId: IDS.doing });
+    expect(result).toMatchObject({
+      isError: true,
+      content: [
+        {
+          text: "Launch is locked: it waits on Build the API and Write the docs. This board blocks moving locked cards to a later category, so finish those first, or move it within its category.",
+        },
+      ],
+    });
+  });
+
+  it("move_card moves a locked card on a warn board, with the warning in words", async () => {
+    const api = fakeApi().on(`POST /api/v1/cards/${IDS.launch}/move`, () => {
+      const card = cardOf(api.board, IDS.launch);
+      card.columnId = IDS.doing;
+      return json({
+        ...card,
+        warnings: [{ code: "movedWhileLocked", message: `Card ${IDS.launch} is locked.` }],
+      });
+    });
+    api.board.lockPolicy = "warn";
+    const client = await connect(api.send);
+
+    const result = await client.callTool({
+      name: "move_card",
+      arguments: { cardId: IDS.launch, columnId: IDS.doing, beforeCardId: IDS.api },
+    });
+
+    expect(api.requests[0]?.body).toEqual({ columnId: IDS.doing, beforeId: IDS.api });
+    expect(result.structuredContent).toMatchObject({
+      title: "Launch",
+      column: { name: "Doing", category: "active" },
+      locked: true,
+      warnings: [
+        "Launch is still locked: it waits on Build the API and Write the docs. This board allows the move but warns about it.",
+      ],
+    });
+  });
+
+  it("delete_card deletes without reading the board", async () => {
+    const api = fakeApi().on(`DELETE /api/v1/cards/${IDS.beta}`, noContent);
+    const client = await connect(api.send);
+
+    const result = await client.callTool({ name: "delete_card", arguments: { cardId: IDS.beta } });
+
+    expect(result.structuredContent).toEqual({ deletedCardId: IDS.beta });
+    expect(api.requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      `DELETE /api/v1/cards/${IDS.beta}`,
+    ]);
+  });
+
+  it("add_prerequisite and remove_prerequisite answer with the card's prerequisites", async () => {
+    const link = `/api/v1/cards/${IDS.launch}/prerequisites/${IDS.design}`;
+    const api = fakeApi()
+      .on(`PUT ${link}`, () => {
+        const dependency = { prerequisiteId: IDS.design, dependentId: IDS.launch };
+        api.board.dependencies.push(dependency);
+        return json(dependency, 201);
+      })
+      .on(`DELETE ${link}`, () => {
+        api.board.dependencies.pop();
+        return noContent();
+      });
+    const client = await connect(api.send);
+    const edge = { cardId: IDS.launch, prerequisiteId: IDS.design };
+
+    const added = await client.callTool({ name: "add_prerequisite", arguments: edge });
+    const removed = await client.callTool({ name: "remove_prerequisite", arguments: edge });
+
+    expect(added.structuredContent).toMatchObject({
+      prerequisites: [{ title: "Build the API" }, { title: "Write the docs" }, { title: "Design" }],
+    });
+    expect(removed.structuredContent).toMatchObject({
+      prerequisites: [{ title: "Build the API" }, { title: "Write the docs" }],
+    });
+  });
+
+  it("add_prerequisite explains a loop by card titles", async () => {
+    const api = fakeApi()
+      .on(`PUT /api/v1/cards/${IDS.design}/prerequisites/${IDS.launch}`, () =>
+        problem({
+          type: "/problems/dependency-cycle",
+          status: 409,
+          cycle: [IDS.launch, IDS.design, IDS.api, IDS.launch],
+        }),
+      )
+      .on(`PUT /api/v1/cards/${IDS.docs}/prerequisites/${IDS.docs}`, () =>
+        problem({ type: "/problems/dependency-cycle", status: 409, cycle: [IDS.docs, IDS.docs] }),
+      );
+    const client = await connect(api.send);
+
+    const loop = await client.callTool({
+      name: "add_prerequisite",
+      arguments: { cardId: IDS.design, prerequisiteId: IDS.launch },
+    });
+    const itself = await client.callTool({
+      name: "add_prerequisite",
+      arguments: { cardId: IDS.docs, prerequisiteId: IDS.docs },
+    });
+
+    expect(loop).toMatchObject({
+      isError: true,
+      content: [
+        {
+          text: "That would close a loop, each card required by the next: Launch -> Design -> Build the API -> Launch. Prerequisites can't form loops.",
+        },
+      ],
+    });
+    expect(itself).toMatchObject({
+      isError: true,
+      content: [{ text: "Write the docs can't require itself." }],
+    });
+  });
+
+  it("set_unlock_rule sends the rule, or null for the default", async () => {
+    const rule: UnlockCondition = {
+      type: "atLeast",
+      count: 1,
+      conditions: [
+        { type: "cardDone", card: IDS.api },
+        { type: "cardDone", card: IDS.docs },
+      ],
+    };
+    const api = fakeApi().on(`PATCH /api/v1/cards/${IDS.launch}`, () => {
+      const card = cardOf(api.board, IDS.launch);
+      card.unlockCondition = rule;
+      return json(card);
+    });
+    const client = await connect(api.send);
+
+    const custom = await client.callTool({
+      name: "set_unlock_rule",
+      arguments: { cardId: IDS.launch, rule },
+    });
+    await client.callTool({
+      name: "set_unlock_rule",
+      arguments: { cardId: IDS.launch, rule: null },
+    });
+
+    expect(custom.structuredContent).toMatchObject({ unlockCondition: rule });
+    expect(api.requests.filter((request) => request.method === "PATCH")).toMatchObject([
+      { body: { unlockCondition: rule } },
+      { body: { unlockCondition: null } },
+    ]);
+  });
+
+  it("set_unlock_rule refuses rules that can never be met before calling the API", async () => {
+    const api = fakeApi();
+    const client = await connect(api.send);
+
+    const result = await client.callTool({
+      name: "set_unlock_rule",
+      arguments: {
+        cardId: IDS.launch,
+        rule: { type: "atLeast", count: 3, conditions: [{ type: "cardDone", card: IDS.api }] },
+      },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(api.requests).toEqual([]);
+  });
+});

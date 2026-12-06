@@ -1,8 +1,7 @@
-import type { BoardDetail, Dependency } from "@kanbranch/api-client";
+import { type BoardDetail, type Dependency, toApiCondition } from "@kanbranch/api-client";
 import { DependencyGraph, referencedCards, removeCard } from "@kanbranch/core";
 import { titleOf } from "./board-lanes";
 import { withLocks } from "./board-locks";
-import { toApiCondition } from "./unlock-rules";
 
 /** What adding a dependency would do to the board. */
 export type LinkVerdict =
