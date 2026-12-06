@@ -1,0 +1,52 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { api, ensureOk, unwrap } from "@/api/client";
+import { workspaceMembersQuery } from "@/api/queries";
+import type { WorkspaceRole } from "@/api/types";
+
+// Member changes are rare and the API enforces rules the page can't fully see (a workspace
+// keeps an owner), so they wait for the answer instead of showing it first.
+
+export function useAddMember(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { email: string; role: WorkspaceRole }) =>
+      unwrap(
+        api.POST("/api/v1/workspaces/{workspaceId}/members", {
+          params: { path: { workspaceId } },
+          body,
+        }),
+      ),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: workspaceMembersQuery(workspaceId).queryKey }),
+  });
+}
+
+/** Changes a member's role. Refreshes every workspace, since the viewer's own role may change. */
+export function useChangeRole(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, role }: { userId: string; role: WorkspaceRole }) =>
+      unwrap(
+        api.PATCH("/api/v1/workspaces/{workspaceId}/members/{userId}", {
+          params: { path: { workspaceId, userId } },
+          body: { role },
+        }),
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["workspaces"] }),
+  });
+}
+
+/** Removes a member, or the viewer themselves, which is leaving. */
+export function useRemoveMember(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) =>
+      ensureOk(
+        api.DELETE("/api/v1/workspaces/{workspaceId}/members/{userId}", {
+          params: { path: { workspaceId, userId } },
+        }),
+      ),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: workspaceMembersQuery(workspaceId).queryKey }),
+  });
+}

@@ -1,17 +1,5 @@
-import type { WorkspaceRole } from "@kanbranch/core";
-import { type Database, workspaceMembers } from "@kanbranch/db";
 import { describe, expect, it } from "vitest";
-import { hasTestDatabase, type Ids, seedBoard, useRollbackClient } from "../testing";
-
-/** Stands in for member management, which the API does not offer yet. */
-async function addMember(
-  db: Database,
-  workspaceId: string,
-  userId: string,
-  role: WorkspaceRole,
-): Promise<void> {
-  await db.insert(workspaceMembers).values({ workspaceId, userId, role });
-}
+import { addMember, hasTestDatabase, type Ids, seedBoard, useRollbackClient } from "../testing";
 
 describe.skipIf(!hasTestDatabase)("workspace routes", () => {
   const withClient = useRollbackClient();
@@ -63,10 +51,10 @@ describe.skipIf(!hasTestDatabase)("workspace routes", () => {
   });
 
   it("shows a member their own role", async () => {
-    await withClient(async (ada, { db, signUp }) => {
+    await withClient(async (ada, { signUp }) => {
       const workspace = await ada.post<Ids>("/workspaces", { name: "Shared" });
       const bob = await signUp("Bob");
-      await addMember(db, workspace.body.id, bob.userId, "member");
+      await addMember(ada, workspace.body.id, bob, "member");
 
       const listed = await bob.get("/workspaces");
       expect(listed.body).toMatchObject({ items: [{ id: workspace.body.id, role: "member" }] });
@@ -74,13 +62,13 @@ describe.skipIf(!hasTestDatabase)("workspace routes", () => {
   });
 
   it("lets owners and admins rename a workspace, but not members", async () => {
-    await withClient(async (ada, { db, signUp }) => {
+    await withClient(async (ada, { signUp }) => {
       const workspace = await ada.post<Ids>("/workspaces", { name: "Acme" });
       const path = `/workspaces/${workspace.body.id}`;
       const admin = await signUp("Bob");
       const member = await signUp("Cy");
-      await addMember(db, workspace.body.id, admin.userId, "admin");
-      await addMember(db, workspace.body.id, member.userId, "member");
+      await addMember(ada, workspace.body.id, admin, "admin");
+      await addMember(ada, workspace.body.id, member, "member");
 
       const byOwner = await ada.patch(path, { name: "  Acme Labs " });
       expect(byOwner).toMatchObject({ status: 200, body: { name: "Acme Labs", role: "owner" } });
@@ -96,10 +84,10 @@ describe.skipIf(!hasTestDatabase)("workspace routes", () => {
   });
 
   it("lets only owners delete a workspace, with its boards", async () => {
-    await withClient(async (ada, { db, signUp }) => {
+    await withClient(async (ada, { signUp }) => {
       const { workspaceId, boardId } = await seedBoard(ada);
       const admin = await signUp("Bob");
-      await addMember(db, workspaceId, admin.userId, "admin");
+      await addMember(ada, workspaceId, admin, "admin");
 
       expect((await admin.delete(`/workspaces/${workspaceId}`)).status).toBe(403);
       expect((await ada.get(`/boards/${boardId}`)).status).toBe(200);

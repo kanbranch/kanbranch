@@ -13,6 +13,7 @@ import { safeRedirect } from "@/auth/redirect";
 import { SignInPage } from "@/auth/sign-in-page";
 import { BoardPage } from "@/boards/board-page";
 import { HomePage } from "@/home/home-page";
+import { MembersPage } from "@/members/members-page";
 
 export interface RouterContext {
   readonly queryClient: QueryClient;
@@ -106,10 +107,21 @@ function BoardTreeRoute(): JSX.Element {
   return <BoardPage boardId={boardId} view="tree" />;
 }
 
+const workspaceMembersRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/workspaces/$workspaceId/members",
+  component: WorkspaceMembersRoute,
+});
+
+function WorkspaceMembersRoute(): JSX.Element {
+  const { workspaceId } = workspaceMembersRoute.useParams();
+  return <MembersPage workspaceId={workspaceId} />;
+}
+
 const routeTree = rootRoute.addChildren([
   signInRoute,
   signUpRoute,
-  signedInRoute.addChildren([homeRoute, boardRoute, boardTreeRoute]),
+  signedInRoute.addChildren([homeRoute, boardRoute, boardTreeRoute, workspaceMembersRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient) {

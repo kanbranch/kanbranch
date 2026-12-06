@@ -53,6 +53,14 @@ export async function ensureOk(
   }
 }
 
+/** Why a call failed, in words for people: the problem's field messages when it has them. */
+export function errorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.problem?.issues !== undefined) {
+    return error.problem.issues.map((issue) => issue.message).join(" ");
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
 function isProblem(value: unknown): value is Problem {
   return typeof value === "object" && value !== null && "status" in value && "title" in value;
 }

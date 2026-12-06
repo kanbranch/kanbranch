@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { LogOutIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { errorMessage } from "@/api/client";
 import { sessionQuery } from "@/api/queries";
 import { Button } from "@/components/ui/button";
 import { authClient, unwrapAuth } from "./auth-client";
@@ -21,9 +22,7 @@ export function AccountMenu() {
       queryClient.clear();
       await navigate({ to: "/sign-in", search: { redirect: undefined } });
     } catch (error) {
-      toast.error("Could not sign out.", {
-        description: error instanceof Error ? error.message : String(error),
-      });
+      toast.error("Could not sign out.", { description: errorMessage(error) });
       setPending(false);
     }
   }

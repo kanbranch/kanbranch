@@ -19,7 +19,7 @@ import {
 import { LockIcon, XIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ApiError } from "@/api/client";
+import { ApiError, errorMessage } from "@/api/client";
 import type { BoardDetail, Dependency } from "@/api/types";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
@@ -108,7 +108,7 @@ function DependencyTree({ board, layout }: { board: BoardDetail; layout: TreeLay
         {
           description:
             cycle === undefined
-              ? messageOf(error)
+              ? errorMessage(error)
               : refusalOf(board, dependency, { kind: "cycle", cycle }),
         },
       );
@@ -121,7 +121,7 @@ function DependencyTree({ board, layout }: { board: BoardDetail; layout: TreeLay
     } catch (error) {
       toast.error(
         `"${titleOf(board, dependency.dependentId)}" still requires "${titleOf(board, dependency.prerequisiteId)}".`,
-        { description: messageOf(error) },
+        { description: errorMessage(error) },
       );
     }
   }
@@ -288,8 +288,4 @@ function edgeStroke(selected: boolean, data: DependencyEdgeData | undefined): st
     return "stroke-emerald-500 stroke-[1.5]";
   }
   return "stroke-muted-foreground/60 stroke-[1.5]";
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

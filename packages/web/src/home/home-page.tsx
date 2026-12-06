@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { UsersIcon } from "lucide-react";
 import { workspaceBoardsQuery, workspacesQuery } from "@/api/queries";
 import type { Workspace } from "@/api/types";
 import { AccountMenu } from "@/auth/account-menu";
@@ -35,9 +36,20 @@ function WorkspaceBoards({ workspace }: { workspace: Workspace }) {
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h2 id={headingId} className="font-medium text-muted-foreground text-sm">
-        {workspace.name}
-      </h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 id={headingId} className="font-medium text-muted-foreground text-sm">
+          {workspace.name}
+        </h2>
+        <Link
+          to="/workspaces/$workspaceId/members"
+          params={{ workspaceId: workspace.id }}
+          aria-label={`Members of ${workspace.name}`}
+          className="flex items-center gap-1.5 text-muted-foreground text-sm hover:text-foreground"
+        >
+          <UsersIcon className="size-4" aria-hidden />
+          Members
+        </Link>
+      </div>
       {boards.isError && <ErrorMessage title="Could not load boards." error={boards.error} />}
       {boards.isSuccess && boards.data.items.length === 0 && (
         <p className="text-muted-foreground text-sm">No boards yet.</p>

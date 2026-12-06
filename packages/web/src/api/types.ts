@@ -5,6 +5,8 @@ import type { components } from "./schema";
 type Schemas = components["schemas"];
 
 export type Workspace = Schemas["Workspace"];
+export type WorkspaceRole = Schemas["WorkspaceRole"];
+export type Member = Schemas["Member"];
 export type Board = Schemas["Board"];
 export type BoardDetail = Schemas["BoardDetail"];
 export type Column = Schemas["Column"];

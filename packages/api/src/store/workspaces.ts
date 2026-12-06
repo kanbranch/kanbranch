@@ -59,6 +59,18 @@ export async function findWorkspace(
   return row;
 }
 
+/**
+ * Locks the workspace row until the transaction ends, so membership changes run one at a
+ * time. Without it, two owners could each demote the other and leave the workspace with none.
+ */
+export async function lockWorkspace(db: Database, id: string): Promise<void> {
+  await db
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, id))
+    .for("update");
+}
+
 export async function updateWorkspace(
   db: Database,
   id: string,

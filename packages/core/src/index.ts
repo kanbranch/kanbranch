@@ -30,4 +30,9 @@ export {
   unlockConditionSchema,
 } from "./unlock-condition";
 export type { WorkspaceAction, WorkspaceRole } from "./workspace-role";
-export { roleAllows, WORKSPACE_ROLES } from "./workspace-role";
+export {
+  assignableRoles,
+  canManageRole,
+  roleAllows,
+  WORKSPACE_ROLES,
+} from "./workspace-role";

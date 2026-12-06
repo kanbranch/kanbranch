@@ -3,7 +3,7 @@ import { DragDropProvider, useDragOperation, useDroppable } from "@dnd-kit/react
 import { useSortable } from "@dnd-kit/react/sortable";
 import { LockIcon } from "lucide-react";
 import { toast } from "sonner";
-import { ApiError, PROBLEM_TYPES } from "@/api/client";
+import { ApiError, errorMessage, PROBLEM_TYPES } from "@/api/client";
 import type { BoardDetail } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,7 +44,7 @@ export function KanbanView({ board }: { board: BoardDetail }) {
         });
       } else {
         toast.error(`Could not move "${title}".`, {
-          description: error instanceof Error ? error.message : String(error),
+          description: errorMessage(error),
         });
       }
     }

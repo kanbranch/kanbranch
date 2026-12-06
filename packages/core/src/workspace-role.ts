@@ -7,6 +7,7 @@ export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number];
 const ALLOWED_ROLES = {
   renameWorkspace: ["owner", "admin"],
   deleteWorkspace: ["owner"],
+  manageMembers: ["owner", "admin"],
 } as const satisfies Record<string, readonly WorkspaceRole[]>;
 
 export type WorkspaceAction = keyof typeof ALLOWED_ROLES;
@@ -15,4 +16,21 @@ export type WorkspaceAction = keyof typeof ALLOWED_ROLES;
 export function roleAllows(role: WorkspaceRole, action: WorkspaceAction): boolean {
   const allowed: readonly WorkspaceRole[] = ALLOWED_ROLES[action];
   return allowed.includes(role);
+}
+
+/**
+ * Whether a member with `role` may add, change or remove a member holding `memberRole`, or
+ * give someone that role. Managers only handle roles up to their own, so admins can't touch
+ * owners. Leaving a workspace needs no permission.
+ */
+export function canManageRole(role: WorkspaceRole, memberRole: WorkspaceRole): boolean {
+  return (
+    roleAllows(role, "manageMembers") &&
+    WORKSPACE_ROLES.indexOf(memberRole) >= WORKSPACE_ROLES.indexOf(role)
+  );
+}
+
+/** The roles a member with `role` may give, from most to least powerful. */
+export function assignableRoles(role: WorkspaceRole): WorkspaceRole[] {
+  return WORKSPACE_ROLES.filter((candidate) => canManageRole(role, candidate));
 }

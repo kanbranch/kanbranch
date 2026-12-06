@@ -21,6 +21,29 @@ export function workspacesQuery() {
   });
 }
 
+export function workspaceQuery(workspaceId: string) {
+  return queryOptions({
+    queryKey: ["workspaces", workspaceId],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET("/api/v1/workspaces/{workspaceId}", { params: { path: { workspaceId } }, signal }),
+      ),
+  });
+}
+
+export function workspaceMembersQuery(workspaceId: string) {
+  return queryOptions({
+    queryKey: ["workspaces", workspaceId, "members"],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET("/api/v1/workspaces/{workspaceId}/members", {
+          params: { path: { workspaceId } },
+          signal,
+        }),
+      ),
+  });
+}
+
 export function workspaceBoardsQuery(workspaceId: string) {
   return queryOptions({
     queryKey: ["workspaces", workspaceId, "boards"],

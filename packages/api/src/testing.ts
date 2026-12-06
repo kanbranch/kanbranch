@@ -1,3 +1,4 @@
+import type { WorkspaceRole } from "@kanbranch/core";
 import { createDatabase, type Database, type DatabaseConnection } from "@kanbranch/db";
 import { afterAll, beforeAll } from "vitest";
 import { createApp } from "./app";
@@ -23,14 +24,19 @@ const TEST_PASSWORD = "correct horse battery staple";
 
 class Rollback extends Error {}
 
+/** A signed-up test user, acting through their own client. */
+export interface TestUser extends SignedInClient {
+  readonly email: string;
+}
+
 /** What a test gets besides its signed-in client. */
 export interface TestSession {
-  /** The transaction the app runs in, for setups the API does not offer yet. */
+  /** The transaction the app runs in. */
   readonly db: Database;
   /** A client without a session. */
   readonly anonymous: InProcessClient;
   /** Signs up another user and returns a client acting as them. */
-  signUp(name: string): Promise<SignedInClient>;
+  signUp(name: string): Promise<TestUser>;
 }
 
 /**
@@ -39,7 +45,7 @@ export interface TestSession {
  * user, Ada. Call it at the top of a `describe`.
  */
 export function useRollbackClient(): (
-  work: (client: SignedInClient, session: TestSession) => Promise<void>,
+  work: (client: TestUser, session: TestSession) => Promise<void>,
 ) => Promise<void> {
   let connection: DatabaseConnection;
 
@@ -58,12 +64,11 @@ export function useRollbackClient(): (
         const session: TestSession = {
           db: tx,
           anonymous: inProcessClient(app),
-          signUp: (name) =>
-            signUp(app, {
-              name,
-              email: `${name.toLowerCase()}@example.com`,
-              password: TEST_PASSWORD,
-            }),
+          signUp: async (name) => {
+            const email = `${name.toLowerCase()}@example.com`;
+            const client = await signUp(app, { name, email, password: TEST_PASSWORD });
+            return { ...client, email };
+          },
         };
         await work(await session.signUp("Ada"), session);
         throw new Rollback();
@@ -103,6 +108,24 @@ export async function seedBoard(client: InProcessClient, name = "Board"): Promis
     boardId: board.body.id,
     columnIds: [todo.id, doing.id, done.id],
   };
+}
+
+/** Adds a user to a workspace through the API, as `by`, who must be allowed to. */
+export async function addMember(
+  by: InProcessClient,
+  workspaceId: string,
+  member: { readonly email: string },
+  role: WorkspaceRole,
+): Promise<void> {
+  const response = await by.post(`/workspaces/${workspaceId}/members`, {
+    email: member.email,
+    role,
+  });
+  if (response.status !== 201) {
+    throw new Error(
+      `Adding ${member.email} answered ${response.status}: ${JSON.stringify(response.body)}`,
+    );
+  }
 }
 
 /** Creates cards in a column, in order, and returns their ids. */

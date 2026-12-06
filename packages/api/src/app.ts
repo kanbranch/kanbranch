@@ -12,6 +12,7 @@ import { cardRoutes } from "./routes/cards";
 import { columnRoutes } from "./routes/columns";
 import { dependencyRoutes } from "./routes/dependencies";
 import { healthRoutes } from "./routes/health";
+import { memberRoutes } from "./routes/members";
 import { workspaceRoutes } from "./routes/workspaces";
 import { UNLOCK_CONDITION_COMPONENT } from "./schemas";
 
@@ -73,6 +74,7 @@ export function createApp({
 
   app.route("/", healthRoutes({ db }));
   app.route(API_PREFIX, workspaceRoutes({ db }));
+  app.route(API_PREFIX, memberRoutes({ db }));
   app.route(API_PREFIX, boardRoutes({ db }));
   app.route(API_PREFIX, columnRoutes({ db }));
   app.route(API_PREFIX, cardRoutes({ db }));

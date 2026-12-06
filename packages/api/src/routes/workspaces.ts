@@ -1,8 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
-import { roleAllows, type WorkspaceAction } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import { type AppEnv, principalOf } from "../principal";
-import { createRouter, notFound, ProblemError, problemContent } from "../problem";
+import { createRouter, notFound, problemContent } from "../problem";
 import {
   jsonBody,
   jsonResponse,
@@ -13,20 +12,14 @@ import {
 } from "../schemas";
 import {
   deleteWorkspace,
-  findWorkspace,
   insertWorkspace,
   listWorkspaces,
-  type MemberWorkspaceRow,
   updateWorkspace,
 } from "../store/workspaces";
+import { requireWorkspace } from "../workspace-access";
 
 const tags = ["Workspaces"];
 const workspaceParams = z.object({ workspaceId: z.uuid() });
-
-const ACTION_TEXT: Record<WorkspaceAction, string> = {
-  renameWorkspace: "rename",
-  deleteWorkspace: "delete",
-};
 
 const createWorkspaceRoute = createRoute({
   method: "post",
@@ -95,25 +88,6 @@ const deleteWorkspaceRoute = createRoute({
 });
 
 export function workspaceRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
-  /** The workspace, if the user is a member whose role allows `action`. */
-  async function workspaceFor(
-    workspaceId: string,
-    userId: string,
-    action: WorkspaceAction,
-  ): Promise<MemberWorkspaceRow> {
-    const workspace = await findWorkspace(db, workspaceId, userId);
-    if (workspace === undefined) {
-      throw notFound("Workspace", workspaceId);
-    }
-    if (!roleAllows(workspace.role, action)) {
-      throw new ProblemError(
-        403,
-        `Your role in workspace ${workspaceId}, ${workspace.role}, does not allow you to ${ACTION_TEXT[action]} it.`,
-      );
-    }
-    return workspace;
-  }
-
   return createRouter()
     .openapi(createWorkspaceRoute, async (c) => {
       const { name } = c.req.valid("json");
@@ -126,15 +100,17 @@ export function workspaceRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     })
     .openapi(getWorkspaceRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
-      const workspace = await findWorkspace(db, workspaceId, principalOf(c).userId);
-      if (workspace === undefined) {
-        throw notFound("Workspace", workspaceId);
-      }
+      const workspace = await requireWorkspace(db, workspaceId, principalOf(c).userId);
       return c.json(toWorkspace(workspace), 200);
     })
     .openapi(updateWorkspaceRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
-      const { role } = await workspaceFor(workspaceId, principalOf(c).userId, "renameWorkspace");
+      const { role } = await requireWorkspace(
+        db,
+        workspaceId,
+        principalOf(c).userId,
+        "renameWorkspace",
+      );
       const renamed = await updateWorkspace(db, workspaceId, c.req.valid("json"));
       if (renamed === undefined) {
         throw notFound("Workspace", workspaceId);
@@ -143,7 +119,7 @@ export function workspaceRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     })
     .openapi(deleteWorkspaceRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
-      await workspaceFor(workspaceId, principalOf(c).userId, "deleteWorkspace");
+      await requireWorkspace(db, workspaceId, principalOf(c).userId, "deleteWorkspace");
       if (!(await deleteWorkspace(db, workspaceId))) {
         throw notFound("Workspace", workspaceId);
       }

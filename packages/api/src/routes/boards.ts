@@ -24,7 +24,7 @@ import {
   loadBoardContents,
   updateBoard,
 } from "../store/boards";
-import { findWorkspace } from "../store/workspaces";
+import { requireWorkspace } from "../workspace-access";
 
 const tags = ["Boards"];
 const workspaceParams = z.object({ workspaceId: z.uuid() });
@@ -112,17 +112,13 @@ export function boardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     .openapi(createBoardRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
       const { name, lockPolicy } = c.req.valid("json");
-      if ((await findWorkspace(db, workspaceId, principalOf(c).userId)) === undefined) {
-        throw notFound("Workspace", workspaceId);
-      }
+      await requireWorkspace(db, workspaceId, principalOf(c).userId);
       const { board, columns } = await insertBoard(db, { workspaceId, name, lockPolicy });
       return c.json(toBoardDetail(board, { columns, cards: [], dependencies: [] }, new Set()), 201);
     })
     .openapi(listBoardsRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
-      if ((await findWorkspace(db, workspaceId, principalOf(c).userId)) === undefined) {
-        throw notFound("Workspace", workspaceId);
-      }
+      await requireWorkspace(db, workspaceId, principalOf(c).userId);
       const boards = await listBoards(db, workspaceId);
       return c.json({ items: boards.map(toBoard) }, 200);
     })

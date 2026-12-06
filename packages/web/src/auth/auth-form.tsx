@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { errorMessage } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -45,7 +46,7 @@ export function AuthForm({
       }
       await onSignedIn();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
+      setError(errorMessage(caught));
       setPending(false);
     }
   }

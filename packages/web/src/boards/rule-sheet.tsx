@@ -1,6 +1,6 @@
 import { CircleCheckIcon, CircleDashedIcon, PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
-import { ApiError } from "@/api/client";
+import { errorMessage } from "@/api/client";
 import type { BoardDetail, Card, UnlockCondition } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -116,7 +116,7 @@ function RuleForm({
       await setRule.mutateAsync({ cardId: card.id, rule: custom ? draft : null });
       onSaved();
     } catch (error) {
-      setSaveError(reasonOf(error));
+      setSaveError(errorMessage(error));
     }
   }
 
@@ -375,12 +375,4 @@ function previewText(
   return waiting === undefined
     ? `With this rule, "${card.title}" is unlocked now.`
     : `With this rule, "${card.title}" waits on ${waiting}.`;
-}
-
-/** The API's reason for refusing, with its field messages when it gave some. */
-function reasonOf(error: unknown): string {
-  if (error instanceof ApiError && error.problem?.issues !== undefined) {
-    return error.problem.issues.map((issue) => issue.message).join(" ");
-  }
-  return error instanceof Error ? error.message : String(error);
 }

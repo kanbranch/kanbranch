@@ -98,11 +98,14 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         columnId: todo,
         cardId: second,
         prerequisiteId: first,
+        userId: ada.userId,
       };
       /** Valid bodies, so a 404 can't hide behind a 400. */
       const bodies: Record<string, unknown> = {
         "PATCH /workspaces/{workspaceId}": { name: "Taken" },
         "POST /workspaces/{workspaceId}/boards": { name: "Intruder" },
+        "POST /workspaces/{workspaceId}/members": { email: "bob@example.com", role: "owner" },
+        "PATCH /workspaces/{workspaceId}/members/{userId}": { role: "member" },
         "PATCH /boards/{boardId}": { name: "Taken" },
         "POST /boards/{boardId}/columns": { name: "Intruder", category: "active" },
         "POST /boards/{boardId}/cards": { title: "Intruder", columnId: todo },
@@ -113,6 +116,7 @@ describe.skipIf(!hasTestDatabase)("access", () => {
       };
       const before = [
         await ada.get(`/workspaces/${workspaceId}`),
+        await ada.get(`/workspaces/${workspaceId}/members`),
         await ada.get(`/boards/${boardId}`),
       ];
 
@@ -132,6 +136,7 @@ describe.skipIf(!hasTestDatabase)("access", () => {
       expect(statuses).toEqual(Object.fromEntries(scoped.map((op) => [key(op), 404])));
       const after = [
         await ada.get(`/workspaces/${workspaceId}`),
+        await ada.get(`/workspaces/${workspaceId}/members`),
         await ada.get(`/boards/${boardId}`),
       ];
       expect(after).toEqual(before);
