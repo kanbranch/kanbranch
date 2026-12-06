@@ -1,8 +1,18 @@
-import { QueryClient, queryOptions } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient, queryOptions } from "@tanstack/react-query";
+import { authClient, type Session, unwrapAuth } from "@/auth/auth-client";
 import { ApiError, api, unwrap } from "./client";
 
 // Query keys are hierarchical so later writes and live updates can invalidate whole branches,
 // e.g. everything under ["boards", boardId].
+
+/** The signed-in user and their session, or null when signed out. */
+export function sessionQuery() {
+  return queryOptions({
+    queryKey: ["session"],
+    queryFn: (): Promise<Session | null> => unwrapAuth(authClient.getSession()),
+    staleTime: 5 * 60 * 1000,
+  });
+}
 
 export function workspacesQuery() {
   return queryOptions({
@@ -34,9 +44,20 @@ export function boardQuery(boardId: string) {
 
 const MAX_RETRIES = 3;
 
-/** Retries network and server failures, but not client errors such as a 404, which won't change. */
-export function createQueryClient(): QueryClient {
+/**
+ * Retries network and server failures, but not client errors such as a 404, which won't change.
+ *
+ * @param onUnauthorized Called when the API answers 401, e.g. after the session expired.
+ */
+export function createQueryClient(onUnauthorized: () => void): QueryClient {
+  const onError = (error: unknown) => {
+    if (error instanceof ApiError && error.status === 401) {
+      onUnauthorized();
+    }
+  };
   return new QueryClient({
+    queryCache: new QueryCache({ onError }),
+    mutationCache: new MutationCache({ onError }),
     defaultOptions: {
       queries: {
         retry: (failureCount, error) =>

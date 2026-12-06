@@ -1,7 +1,7 @@
 import { DependencyGraph, findLockedCards, referencedCards, removeCard } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import type { BoardContents } from "./store/boards";
-import { findCard, updateCard } from "./store/cards";
+import { listCardsById, updateCard } from "./store/cards";
 
 /** The board's dependency graph, for cycle and rule-reference checks. */
 export function graphOf(contents: BoardContents): DependencyGraph {
@@ -35,11 +35,10 @@ export async function stripCardFromRules(
   removedCardId: string,
   dependentIds: readonly string[],
 ): Promise<void> {
-  for (const dependentId of dependentIds) {
-    const dependent = await findCard(db, dependentId);
-    const rule = dependent?.unlockCondition ?? undefined;
+  for (const dependent of await listCardsById(db, dependentIds)) {
+    const rule = dependent.unlockCondition ?? undefined;
     if (rule !== undefined && referencedCards(rule).has(removedCardId)) {
-      await updateCard(db, dependentId, { unlockCondition: removeCard(rule, removedCardId) });
+      await updateCard(db, dependent.id, { unlockCondition: removeCard(rule, removedCardId) });
     }
   }
 }

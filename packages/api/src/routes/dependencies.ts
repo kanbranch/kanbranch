@@ -1,6 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Database } from "@kanbranch/db";
 import { graphOf, stripCardFromRules } from "../locks";
+import { type AppEnv, principalOf } from "../principal";
 import { createRouter, notFound, ProblemError, problemContent } from "../problem";
 import { dependencySchema, jsonResponse, toDependency } from "../schemas";
 import { loadBoardContents, lockBoard } from "../store/boards";
@@ -43,20 +44,21 @@ const removePrerequisiteRoute = createRoute({
   },
 });
 
-export function dependencyRoutes({ db }: { db: Database }): OpenAPIHono {
+export function dependencyRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
   return createRouter()
     .openapi(addPrerequisiteRoute, async (c) => {
       const { cardId, prerequisiteId } = c.req.valid("param");
+      const { userId } = principalOf(c);
       const dependency = { prerequisite: prerequisiteId, dependent: cardId };
 
       const created = await db.transaction(async (tx) => {
-        const card = await findCard(tx, cardId);
+        const card = await findCard(tx, cardId, userId);
         if (card === undefined) {
           throw notFound("Card", cardId);
         }
         await lockBoard(tx, card.boardId);
 
-        const prerequisite = await findCard(tx, prerequisiteId);
+        const prerequisite = await findCard(tx, prerequisiteId, userId);
         if (prerequisite === undefined || prerequisite.boardId !== card.boardId) {
           throw new ProblemError(400, "Invalid request param.", {
             issues: [{ path: "prerequisiteId", message: "Must be a card on the same board." }],
@@ -86,7 +88,7 @@ export function dependencyRoutes({ db }: { db: Database }): OpenAPIHono {
       const { cardId, prerequisiteId } = c.req.valid("param");
 
       await db.transaction(async (tx) => {
-        const card = await findCard(tx, cardId);
+        const card = await findCard(tx, cardId, principalOf(c).userId);
         if (card === undefined) {
           throw notFound("Card", cardId);
         }

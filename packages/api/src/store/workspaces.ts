@@ -1,19 +1,92 @@
-import { type Database, workspaces } from "@kanbranch/db";
-import { asc, eq } from "drizzle-orm";
+import type { WorkspaceRole } from "@kanbranch/core";
+import { type Database, workspaceMembers, workspaces } from "@kanbranch/db";
+import { and, asc, eq, getTableColumns, inArray, type SQL } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 import { singleRow } from "./rows";
 
 export type WorkspaceRow = typeof workspaces.$inferSelect;
 
-export async function insertWorkspace(db: Database, name: string): Promise<WorkspaceRow> {
-  return singleRow(await db.insert(workspaces).values({ name }).returning(), "Workspace insert");
+/** A workspace as one of its members sees it. */
+export interface MemberWorkspaceRow extends WorkspaceRow {
+  /** The member's role. */
+  readonly role: WorkspaceRole;
 }
 
-/** Oldest first. Ids are UUIDv7, so id order is creation order. */
-export async function listWorkspaces(db: Database): Promise<WorkspaceRow[]> {
-  return db.select().from(workspaces).orderBy(asc(workspaces.id));
+/** Creates a workspace owned by `ownerId`, atomically. */
+export async function insertWorkspace(
+  db: Database,
+  values: { name: string; ownerId: string },
+): Promise<MemberWorkspaceRow> {
+  return db.transaction(async (tx) => {
+    const workspace = singleRow(
+      await tx.insert(workspaces).values({ name: values.name }).returning(),
+      "Workspace insert",
+    );
+    const member = singleRow(
+      await tx
+        .insert(workspaceMembers)
+        .values({ workspaceId: workspace.id, userId: values.ownerId, role: "owner" })
+        .returning(),
+      "Workspace member insert",
+    );
+    return { ...workspace, role: member.role };
+  });
 }
 
-export async function findWorkspace(db: Database, id: string): Promise<WorkspaceRow | undefined> {
-  const [row] = await db.select().from(workspaces).where(eq(workspaces.id, id));
+const memberWorkspaceColumns = { ...getTableColumns(workspaces), role: workspaceMembers.role };
+
+/** The workspaces `userId` is a member of, oldest first. Ids are UUIDv7, so id order is creation order. */
+export async function listWorkspaces(db: Database, userId: string): Promise<MemberWorkspaceRow[]> {
+  return db
+    .select(memberWorkspaceColumns)
+    .from(workspaces)
+    .innerJoin(workspaceMembers, eq(workspaceMembers.workspaceId, workspaces.id))
+    .where(eq(workspaceMembers.userId, userId))
+    .orderBy(asc(workspaces.id));
+}
+
+/** The workspace, if `userId` is a member of it. */
+export async function findWorkspace(
+  db: Database,
+  id: string,
+  userId: string,
+): Promise<MemberWorkspaceRow | undefined> {
+  const [row] = await db
+    .select(memberWorkspaceColumns)
+    .from(workspaces)
+    .innerJoin(workspaceMembers, eq(workspaceMembers.workspaceId, workspaces.id))
+    .where(and(eq(workspaces.id, id), eq(workspaceMembers.userId, userId)));
   return row;
+}
+
+export async function updateWorkspace(
+  db: Database,
+  id: string,
+  changes: { name: string },
+): Promise<WorkspaceRow | undefined> {
+  const [row] = await db.update(workspaces).set(changes).where(eq(workspaces.id, id)).returning();
+  return row;
+}
+
+/**
+ * Condition for queries on workspace tables: the row's workspace, in `workspaceId`, is one
+ * `userId` is a member of.
+ */
+export function inWorkspacesOf(db: Database, workspaceId: PgColumn, userId: string): SQL {
+  return inArray(
+    workspaceId,
+    db
+      .select({ workspaceId: workspaceMembers.workspaceId })
+      .from(workspaceMembers)
+      .where(eq(workspaceMembers.userId, userId)),
+  );
+}
+
+/** Deletes the workspace with its members and boards. False if it did not exist. */
+export async function deleteWorkspace(db: Database, id: string): Promise<boolean> {
+  const deleted = await db
+    .delete(workspaces)
+    .where(eq(workspaces.id, id))
+    .returning({ id: workspaces.id });
+  return deleted.length > 0;
 }

@@ -1,8 +1,9 @@
 import type { UnlockCondition } from "@kanbranch/core";
 import { cards, type Database } from "@kanbranch/db";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Positioned } from "../positions";
 import { singleRow } from "./rows";
+import { inWorkspacesOf } from "./workspaces";
 
 export type CardRow = typeof cards.$inferSelect;
 
@@ -20,9 +21,27 @@ export async function insertCard(
   return singleRow(await db.insert(cards).values(values).returning(), "Card insert");
 }
 
-export async function findCard(db: Database, id: string): Promise<CardRow | undefined> {
-  const [row] = await db.select().from(cards).where(eq(cards.id, id));
+/** The card, if `userId` is a member of its workspace. */
+export async function findCard(
+  db: Database,
+  id: string,
+  userId: string,
+): Promise<CardRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(cards)
+    .where(and(eq(cards.id, id), inWorkspacesOf(db, cards.workspaceId, userId)));
   return row;
+}
+
+/** The cards with these ids, for a caller that already reached them through `findCard`. */
+export async function listCardsById(db: Database, ids: readonly string[]): Promise<CardRow[]> {
+  return ids.length === 0
+    ? []
+    : db
+        .select()
+        .from(cards)
+        .where(inArray(cards.id, [...ids]));
 }
 
 /** The column's cards as `{ id, position }`, in display order. */

@@ -5,7 +5,7 @@ import { loadConfig } from "./config";
 
 const config = loadConfig(process.env);
 const connection = createDatabase(config.databaseUrl);
-const app = createApp({ db: connection.db, logRequests: true });
+const app = createApp({ db: connection.db, auth: config.auth, logRequests: true });
 
 const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
   const origin = `http://${info.address}:${info.port}`;

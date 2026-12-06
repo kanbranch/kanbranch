@@ -1,11 +1,12 @@
 import type { ColumnCategory, Dependency, LockPolicy } from "@kanbranch/core";
 import { boardColumns, boards, cards, type Database } from "@kanbranch/db";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { withSequentialPositions } from "../positions";
 import type { CardRow } from "./cards";
 import type { ColumnRow } from "./columns";
 import { listDependencies } from "./dependencies";
 import { singleRow } from "./rows";
+import { inWorkspacesOf } from "./workspaces";
 
 export type BoardRow = typeof boards.$inferSelect;
 
@@ -56,8 +57,16 @@ export async function listBoards(db: Database, workspaceId: string): Promise<Boa
     .orderBy(asc(boards.id));
 }
 
-export async function findBoard(db: Database, id: string): Promise<BoardRow | undefined> {
-  const [row] = await db.select().from(boards).where(eq(boards.id, id));
+/** The board, if `userId` is a member of its workspace. */
+export async function findBoard(
+  db: Database,
+  id: string,
+  userId: string,
+): Promise<BoardRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(boards)
+    .where(and(eq(boards.id, id), inWorkspacesOf(db, boards.workspaceId, userId)));
   return row;
 }
 

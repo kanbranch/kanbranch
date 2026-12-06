@@ -1,6 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Database } from "@kanbranch/db";
 import { positionBefore } from "../positions";
+import { type AppEnv, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
 import {
   beforeIdSchema,
@@ -96,12 +97,12 @@ const deleteColumnRoute = createRoute({
   },
 });
 
-export function columnRoutes({ db }: { db: Database }): OpenAPIHono {
+export function columnRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
   return createRouter()
     .openapi(createColumnRoute, async (c) => {
       const { boardId } = c.req.valid("param");
       const { name, category, beforeId } = c.req.valid("json");
-      const board = await findBoard(db, boardId);
+      const board = await findBoard(db, boardId, principalOf(c).userId);
       if (board === undefined) {
         throw notFound("Board", boardId);
       }
@@ -120,6 +121,9 @@ export function columnRoutes({ db }: { db: Database }): OpenAPIHono {
     })
     .openapi(updateColumnRoute, async (c) => {
       const { columnId } = c.req.valid("param");
+      if ((await findColumn(db, columnId, principalOf(c).userId)) === undefined) {
+        throw notFound("Column", columnId);
+      }
       const column = await updateColumn(db, columnId, c.req.valid("json"));
       if (column === undefined) {
         throw notFound("Column", columnId);
@@ -129,7 +133,7 @@ export function columnRoutes({ db }: { db: Database }): OpenAPIHono {
     .openapi(moveColumnRoute, async (c) => {
       const { columnId } = c.req.valid("param");
       const { beforeId } = c.req.valid("json");
-      const column = await findColumn(db, columnId);
+      const column = await findColumn(db, columnId, principalOf(c).userId);
       if (column === undefined) {
         throw notFound("Column", columnId);
       }
@@ -149,7 +153,7 @@ export function columnRoutes({ db }: { db: Database }): OpenAPIHono {
     })
     .openapi(deleteColumnRoute, async (c) => {
       const { columnId } = c.req.valid("param");
-      if ((await findColumn(db, columnId)) === undefined) {
+      if ((await findColumn(db, columnId, principalOf(c).userId)) === undefined) {
         throw notFound("Column", columnId);
       }
       const cardCount = await countCardsInColumn(db, columnId);

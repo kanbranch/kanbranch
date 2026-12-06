@@ -1,5 +1,6 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { type Database, pingDatabase } from "@kanbranch/db";
+import type { AppEnv } from "../principal";
 import { createRouter } from "../problem";
 
 const DATABASE_TIMEOUT_MS = 2_000;
@@ -16,6 +17,7 @@ const healthRoute = createRoute({
   path: "/health",
   tags: ["System"],
   summary: "Report whether the API and its database are up",
+  security: [],
   responses: {
     200: {
       description: "The API and its database are up.",
@@ -28,7 +30,7 @@ const healthRoute = createRoute({
   },
 });
 
-export function healthRoutes({ db }: { db: Database }): OpenAPIHono {
+export function healthRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
   return createRouter().openapi(healthRoute, async (c) => {
     if (await isDatabaseReachable(db)) {
       return c.json({ status: "ok", database: "ok" } as const, 200);

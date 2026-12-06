@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { boardQuery } from "@/api/queries";
+import { AccountMenu } from "@/auth/account-menu";
 import { ErrorMessage } from "@/components/error-message";
 import { type CardActions, CardActionsProvider } from "./card-actions";
 import { KanbanView } from "./kanban-view";
@@ -47,6 +48,7 @@ export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewN
             Tree
           </Link>
         </nav>
+        <AccountMenu />
       </header>
       <CardActionsProvider actions={cardActions}>
         {view === "kanban" ? (

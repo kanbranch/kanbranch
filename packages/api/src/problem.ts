@@ -1,7 +1,8 @@
 import { STATUS_CODES } from "node:http";
 import { type Hook, OpenAPIHono, z } from "@hono/zod-openapi";
-import type { Context, Env } from "hono";
+import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import type { AppEnv } from "./principal";
 
 const PROBLEM_CONTENT_TYPE = "application/problem+json";
 
@@ -94,7 +95,7 @@ export function problemResponse(
   return c.body(JSON.stringify(problem), status, { "Content-Type": PROBLEM_CONTENT_TYPE });
 }
 
-const validationHook: Hook<unknown, Env, string, unknown> = (result, c) => {
+const validationHook: Hook<unknown, AppEnv, string, unknown> = (result, c) => {
   if (result.success) {
     return;
   }
@@ -106,6 +107,6 @@ const validationHook: Hook<unknown, Env, string, unknown> = (result, c) => {
 };
 
 /** Router whose request validation failures answer with a 400 problem. Use for every route group. */
-export function createRouter(): OpenAPIHono {
-  return new OpenAPIHono({ defaultHook: validationHook });
+export function createRouter(): OpenAPIHono<AppEnv> {
+  return new OpenAPIHono<AppEnv>({ defaultHook: validationHook });
 }

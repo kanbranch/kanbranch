@@ -3,6 +3,7 @@ import { invalidReferences, judgeMove } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import { graphOf, lockedCardsOf, stripCardFromRules } from "../locks";
 import { positionBefore } from "../positions";
+import { type AppEnv, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
 import {
   beforeIdSchema,
@@ -131,11 +132,15 @@ const deleteCardRoute = createRoute({
   },
 });
 
-export function cardRoutes({ db }: { db: Database }): OpenAPIHono {
-  /** The column a body names, if it is on `boardId`. */
-  async function columnOnBoard(columnId: string, boardId: string): Promise<ColumnRow> {
-    const column = await findColumn(db, columnId);
-    if (column === undefined || column.boardId !== boardId) {
+export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
+  /** The column a body names, if it is on the board, which `userId` can reach. */
+  async function columnOnBoard(
+    columnId: string,
+    board: { id: string },
+    userId: string,
+  ): Promise<ColumnRow> {
+    const column = await findColumn(db, columnId, userId);
+    if (column === undefined || column.boardId !== board.id) {
       throw invalidField("columnId", COLUMN_ID_MESSAGE);
     }
     return column;
@@ -151,11 +156,12 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono {
     .openapi(createCardRoute, async (c) => {
       const { boardId } = c.req.valid("param");
       const { title, description, columnId, beforeId } = c.req.valid("json");
-      const board = await findBoard(db, boardId);
+      const { userId } = principalOf(c);
+      const board = await findBoard(db, boardId, userId);
       if (board === undefined) {
         throw notFound("Board", boardId);
       }
-      const column = await columnOnBoard(columnId, boardId);
+      const column = await columnOnBoard(columnId, board, userId);
       const position = positionBefore(await listCardPositions(db, column.id), beforeId);
       if (position === undefined) {
         throw invalidField("beforeId", BEFORE_ID_MESSAGE);
@@ -172,7 +178,7 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono {
     })
     .openapi(getCardRoute, async (c) => {
       const { cardId } = c.req.valid("param");
-      const card = await findCard(db, cardId);
+      const card = await findCard(db, cardId, principalOf(c).userId);
       if (card === undefined) {
         throw notFound("Card", cardId);
       }
@@ -182,7 +188,7 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono {
       const { cardId } = c.req.valid("param");
       const changes = c.req.valid("json");
       const updated = await db.transaction(async (tx) => {
-        const card = await findCard(tx, cardId);
+        const card = await findCard(tx, cardId, principalOf(c).userId);
         if (card === undefined) {
           throw notFound("Card", cardId);
         }
@@ -209,7 +215,7 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono {
       const { cardId } = c.req.valid("param");
       const { columnId, beforeId } = c.req.valid("json");
       const response = await db.transaction(async (tx) => {
-        const found = await findCard(tx, cardId);
+        const found = await findCard(tx, cardId, principalOf(c).userId);
         if (found === undefined) {
           throw notFound("Card", cardId);
         }
@@ -272,7 +278,7 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono {
     .openapi(deleteCardRoute, async (c) => {
       const { cardId } = c.req.valid("param");
       await db.transaction(async (tx) => {
-        const card = await findCard(tx, cardId);
+        const card = await findCard(tx, cardId, principalOf(c).userId);
         if (card === undefined) {
           throw notFound("Card", cardId);
         }

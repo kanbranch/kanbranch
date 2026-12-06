@@ -56,7 +56,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List workspaces, oldest first */
+        /** List your workspaces, oldest first */
         get: {
             parameters: {
                 query?: never;
@@ -66,7 +66,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description All workspaces. */
+                /** @description The workspaces you are a member of. */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -80,7 +80,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a workspace */
+        /** Create a workspace, with you as its owner */
         post: {
             parameters: {
                 query?: never;
@@ -163,10 +163,109 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a workspace with all its boards
+         * @description Owners only.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The workspace is gone. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Your role does not allow deleting the workspace. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such workspace. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Rename a workspace
+         * @description Owners and admins only.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The renamed workspace. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Workspace"];
+                    };
+                };
+                /** @description The body is invalid. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Your role does not allow renaming the workspace. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such workspace. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/api/v1/workspaces/{workspaceId}/boards": {
@@ -1063,15 +1162,22 @@ export interface components {
             /** @enum {string} */
             database: "ok" | "unreachable";
         };
+        /** @description A workspace you are a member of, with your role in it. */
         Workspace: {
             /** Format: uuid */
             id: string;
             name: string;
+            role: components["schemas"]["WorkspaceRole"];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
         };
+        /**
+         * @description A member's role in a workspace. `owner`: everything, including deleting the workspace. `admin`: everything else, including renaming it. `member`: works on its boards.
+         * @enum {string}
+         */
+        WorkspaceRole: "owner" | "admin" | "member";
         Problem: {
             /** @description `about:blank`, or one of these problem types: `/problems/dependency-cycle`, `/problems/card-locked`. */
             type: string;

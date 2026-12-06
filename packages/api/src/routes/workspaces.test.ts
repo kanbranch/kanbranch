@@ -1,17 +1,29 @@
+import type { WorkspaceRole } from "@kanbranch/core";
+import { type Database, workspaceMembers } from "@kanbranch/db";
 import { describe, expect, it } from "vitest";
-import { hasTestDatabase, type Ids, useRollbackClient } from "../testing";
+import { hasTestDatabase, type Ids, seedBoard, useRollbackClient } from "../testing";
+
+/** Stands in for member management, which the API does not offer yet. */
+async function addMember(
+  db: Database,
+  workspaceId: string,
+  userId: string,
+  role: WorkspaceRole,
+): Promise<void> {
+  await db.insert(workspaceMembers).values({ workspaceId, userId, role });
+}
 
 describe.skipIf(!hasTestDatabase)("workspace routes", () => {
   const withClient = useRollbackClient();
 
-  it("creates, lists and gets workspaces", async () => {
+  it("creates, lists and gets workspaces, with the creator as owner", async () => {
     await withClient(async (client) => {
       const created = await client.post<Ids>("/workspaces", { name: "  Acme  " });
       expect(created.status).toBe(201);
-      expect(created.body).toMatchObject({ name: "Acme" });
+      expect(created.body).toMatchObject({ name: "Acme", role: "owner" });
 
       const listed = await client.get<{ items: Ids[] }>("/workspaces");
-      expect(listed.body.items.map((item) => item.id)).toContain(created.body.id);
+      expect(listed.body.items.map((item) => item.id)).toEqual([created.body.id]);
 
       const fetched = await client.get(`/workspaces/${created.body.id}`);
       expect(fetched).toEqual({ status: 200, body: created.body });
@@ -37,6 +49,73 @@ describe.skipIf(!hasTestDatabase)("workspace routes", () => {
       const malformed = await client.get("/workspaces/not-a-uuid");
       expect(malformed.status).toBe(400);
       expect(malformed.body).toMatchObject({ issues: [{ path: "workspaceId" }] });
+    });
+  });
+
+  it("shows each user only their own workspaces", async () => {
+    await withClient(async (ada, { signUp }) => {
+      const workspace = await ada.post<Ids>("/workspaces", { name: "Ada's" });
+      const bob = await signUp("Bob");
+
+      expect((await bob.get("/workspaces")).body).toEqual({ items: [] });
+      expect((await bob.get(`/workspaces/${workspace.body.id}`)).status).toBe(404);
+    });
+  });
+
+  it("shows a member their own role", async () => {
+    await withClient(async (ada, { db, signUp }) => {
+      const workspace = await ada.post<Ids>("/workspaces", { name: "Shared" });
+      const bob = await signUp("Bob");
+      await addMember(db, workspace.body.id, bob.userId, "member");
+
+      const listed = await bob.get("/workspaces");
+      expect(listed.body).toMatchObject({ items: [{ id: workspace.body.id, role: "member" }] });
+    });
+  });
+
+  it("lets owners and admins rename a workspace, but not members", async () => {
+    await withClient(async (ada, { db, signUp }) => {
+      const workspace = await ada.post<Ids>("/workspaces", { name: "Acme" });
+      const path = `/workspaces/${workspace.body.id}`;
+      const admin = await signUp("Bob");
+      const member = await signUp("Cy");
+      await addMember(db, workspace.body.id, admin.userId, "admin");
+      await addMember(db, workspace.body.id, member.userId, "member");
+
+      const byOwner = await ada.patch(path, { name: "  Acme Labs " });
+      expect(byOwner).toMatchObject({ status: 200, body: { name: "Acme Labs", role: "owner" } });
+
+      const byAdmin = await admin.patch(path, { name: "Acme Inc" });
+      expect(byAdmin).toMatchObject({ status: 200, body: { name: "Acme Inc", role: "admin" } });
+
+      const byMember = await member.patch(path, { name: "Mine now" });
+      expect(byMember.status).toBe(403);
+      expect(byMember.body).toMatchObject({ detail: expect.stringContaining("member") });
+      expect((await ada.get(path)).body).toMatchObject({ name: "Acme Inc" });
+    });
+  });
+
+  it("lets only owners delete a workspace, with its boards", async () => {
+    await withClient(async (ada, { db, signUp }) => {
+      const { workspaceId, boardId } = await seedBoard(ada);
+      const admin = await signUp("Bob");
+      await addMember(db, workspaceId, admin.userId, "admin");
+
+      expect((await admin.delete(`/workspaces/${workspaceId}`)).status).toBe(403);
+      expect((await ada.get(`/boards/${boardId}`)).status).toBe(200);
+
+      expect((await ada.delete(`/workspaces/${workspaceId}`)).status).toBe(204);
+      expect((await ada.get(`/workspaces/${workspaceId}`)).status).toBe(404);
+      expect((await ada.get(`/boards/${boardId}`)).status).toBe(404);
+      expect((await admin.get("/workspaces")).body).toEqual({ items: [] });
+    });
+  });
+
+  it("refuses an empty rename", async () => {
+    await withClient(async (client) => {
+      const workspace = await client.post<Ids>("/workspaces", { name: "Acme" });
+      const empty = await client.patch(`/workspaces/${workspace.body.id}`, {});
+      expect(empty.status).toBe(400);
     });
   });
 });

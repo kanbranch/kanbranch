@@ -1,5 +1,6 @@
-import type { OpenAPIHono } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { API_PREFIX } from "./app";
+import { AUTH_PREFIX } from "./auth";
 
 export interface InProcessResponse<Body> {
   readonly status: number;
@@ -19,13 +20,49 @@ export interface InProcessClient {
   delete<Body = unknown>(path: string): Promise<InProcessResponse<Body>>;
 }
 
-export function inProcessClient(app: OpenAPIHono): InProcessClient {
+/** What the client needs of an app: `createApp`'s result, or any Hono app. */
+export interface RequestHandler {
+  request(path: string, init: RequestInit): Response | Promise<Response>;
+}
+
+/** A client with a session, and the id of the user it acts as. */
+export interface SignedInClient extends InProcessClient {
+  readonly userId: string;
+}
+
+export interface Credentials {
+  readonly email: string;
+  readonly password: string;
+}
+
+/** Better Auth refused to sign a user up or in. */
+export class SignInError extends Error {
+  override name = "SignInError";
+  readonly status: number;
+
+  constructor(status: number, detail: string) {
+    super(detail);
+    this.status = status;
+  }
+}
+
+/**
+ * A client for `app`. Without `cookie` it has no session, so `/api/v1` answers it with 401;
+ * `signUp` and `signIn` return clients that have one.
+ */
+export function inProcessClient(app: RequestHandler, cookie?: string): InProcessClient {
   async function send<Body>(method: string, path: string, body?: unknown) {
+    const headers = new Headers();
+    if (cookie !== undefined) {
+      headers.set("Cookie", cookie);
+    }
+    if (body !== undefined) {
+      headers.set("Content-Type", "application/json");
+    }
     const response = await app.request(`${API_PREFIX}${path}`, {
       method,
-      ...(body === undefined
-        ? {}
-        : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+      headers,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const text = await response.text();
     return { status: response.status, body: (text === "" ? undefined : JSON.parse(text)) as Body };
@@ -38,4 +75,56 @@ export function inProcessClient(app: OpenAPIHono): InProcessClient {
     patch: (path, body) => send("PATCH", path, body),
     delete: (path) => send("DELETE", path),
   };
+}
+
+/**
+ * Creates a user with an email and password, and returns a client signed in as them.
+ *
+ * @throws SignInError when Better Auth refuses, e.g. because the email is taken.
+ */
+export async function signUp(
+  app: RequestHandler,
+  user: Credentials & { readonly name: string },
+): Promise<SignedInClient> {
+  return startSession(app, "/sign-up/email", user);
+}
+
+/**
+ * Returns a client signed in as an existing user.
+ *
+ * @throws SignInError when Better Auth refuses, e.g. for a wrong password.
+ */
+export async function signIn(
+  app: RequestHandler,
+  credentials: Credentials,
+): Promise<SignedInClient> {
+  return startSession(app, "/sign-in/email", credentials);
+}
+
+/** What Better Auth's sign-up and sign-in endpoints answer, as far as we need it. */
+const sessionStartSchema = z.object({ user: z.object({ id: z.string() }) });
+
+/** Posts to a Better Auth endpoint that starts a session, and returns a client using it. */
+async function startSession(
+  app: RequestHandler,
+  path: string,
+  body: unknown,
+): Promise<SignedInClient> {
+  const response = await app.request(`${AUTH_PREFIX}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new SignInError(
+      response.status,
+      `${path} answered ${response.status}: ${await response.text()}`,
+    );
+  }
+  const cookies = response.headers.getSetCookie().map((cookie) => cookie.split(";", 1)[0]);
+  if (cookies.length === 0) {
+    throw new SignInError(response.status, `${path} set no session cookie.`);
+  }
+  const { user } = sessionStartSchema.parse(await response.json());
+  return { ...inProcessClient(app, cookies.join("; ")), userId: user.id };
 }

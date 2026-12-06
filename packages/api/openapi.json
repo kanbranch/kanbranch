@@ -3,9 +3,22 @@
   "info": {
     "title": "KanBranch API",
     "version": "0.0.0",
-    "description": "Kanban boards whose cards unlock through dependency trees."
+    "description": "Kanban boards whose cards unlock through dependency trees.\n\nSign up and in through Better Auth under `/api/auth`. Every route here then needs the session cookie and answers 401 without it.\n\nRows in workspaces you are not a member of answer 404, as if they did not exist."
   },
+  "security": [
+    {
+      "session": []
+    }
+  ],
   "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "kanbranch.session_token",
+        "description": "Set by signing in through Better Auth, e.g. `POST /api/auth/sign-in/email`. Over HTTPS it is named `__Secure-kanbranch.session_token`."
+      }
+    },
     "schemas": {
       "UnlockCondition": {
         "oneOf": [
@@ -137,6 +150,9 @@
           "name": {
             "type": "string"
           },
+          "role": {
+            "$ref": "#/components/schemas/WorkspaceRole"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -149,9 +165,20 @@
         "required": [
           "id",
           "name",
+          "role",
           "createdAt",
           "updatedAt"
-        ]
+        ],
+        "description": "A workspace you are a member of, with your role in it."
+      },
+      "WorkspaceRole": {
+        "type": "string",
+        "enum": [
+          "owner",
+          "admin",
+          "member"
+        ],
+        "description": "A member's role in a workspace. `owner`: everything, including deleting the workspace. `admin`: everything else, including renaming it. `member`: works on its boards."
       },
       "Problem": {
         "type": "object",
@@ -460,6 +487,7 @@
           "System"
         ],
         "summary": "Report whether the API and its database are up",
+        "security": [],
         "responses": {
           "200": {
             "description": "The API and its database are up.",
@@ -489,7 +517,7 @@
         "tags": [
           "Workspaces"
         ],
-        "summary": "Create a workspace",
+        "summary": "Create a workspace, with you as its owner",
         "requestBody": {
           "required": true,
           "content": {
@@ -538,10 +566,10 @@
         "tags": [
           "Workspaces"
         ],
-        "summary": "List workspaces, oldest first",
+        "summary": "List your workspaces, oldest first",
         "responses": {
           "200": {
-            "description": "All workspaces.",
+            "description": "The workspaces you are a member of.",
             "content": {
               "application/json": {
                 "schema": {
@@ -588,6 +616,130 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Workspaces"
+        ],
+        "summary": "Rename a workspace",
+        "description": "Owners and admins only.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The renamed workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role does not allow renaming the workspace.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Workspaces"
+        ],
+        "summary": "Delete a workspace with all its boards",
+        "description": "Owners only.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The workspace is gone."
+          },
+          "403": {
+            "description": "Your role does not allow deleting the workspace.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }

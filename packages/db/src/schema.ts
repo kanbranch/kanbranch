@@ -3,9 +3,11 @@ import {
   DEFAULT_LOCK_POLICY,
   LOCK_POLICIES,
   type UnlockCondition,
+  WORKSPACE_ROLES,
 } from "@kanbranch/core";
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   customType,
   foreignKey,
@@ -20,8 +22,10 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-// Every table carries workspace_id, and composite foreign keys make the database itself
-// refuse rows that mix workspaces or boards, e.g. a dependency between cards of two boards.
+// Every workspace table carries workspace_id, and composite foreign keys make the database
+// itself refuse rows that mix workspaces or boards, e.g. a dependency between cards of two
+// boards. Only Better Auth's tables (users, sessions, accounts, verifications) belong to no
+// workspace.
 
 /** Fractional-index sort key. "C" collation sorts byte-wise, the same as JavaScript does. */
 const sortKey = customType<{ data: string }>({
@@ -45,12 +49,113 @@ export const columnCategory = pgEnum("column_category", COLUMN_CATEGORIES);
 
 export const lockPolicy = pgEnum("lock_policy", LOCK_POLICIES);
 
+export const workspaceRole = pgEnum("workspace_role", WORKSPACE_ROLES);
+
+// Better Auth's tables. Property names are the field names Better Auth uses.
+
+export const users = pgTable(
+  "users",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    /** Stored lowercase by Better Auth. */
+    email: text("email").notNull(),
+    emailVerified: boolean("email_verified").notNull().default(false),
+    image: text("image"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [unique("users_email_unique").on(table.email)],
+);
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    token: text("token").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique("sessions_token_unique").on(table.token),
+    index("sessions_user_idx").on(table.userId),
+  ],
+);
+
+/** Ways to sign in: a password (provider `credential`) or an identity provider's account. */
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    providerId: text("provider_id").notNull(),
+    accountId: text("account_id").notNull(),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    /** Password hash, for the `credential` provider. */
+    password: text("password"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique("accounts_provider_account_unique").on(table.providerId, table.accountId),
+    index("accounts_user_idx").on(table.userId),
+  ],
+);
+
+/** Short-lived values such as email verification and password reset tokens. */
+export const verifications = pgTable(
+  "verifications",
+  {
+    id: id(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index("verifications_identifier_idx").on(table.identifier)],
+);
+
 export const workspaces = pgTable("workspaces", {
   id: id(),
   name: text("name").notNull(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/** Who may use a workspace, and with which role. */
+export const workspaceMembers = pgTable(
+  "workspace_members",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: workspaceRole("role").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique("workspace_members_workspace_user_unique").on(table.workspaceId, table.userId),
+    index("workspace_members_user_idx").on(table.userId),
+  ],
+);
 
 export const boards = pgTable(
   "boards",

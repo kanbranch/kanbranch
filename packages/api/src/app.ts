@@ -4,6 +4,8 @@ import { type Database, violatedConstraint } from "@kanbranch/db";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { logger } from "hono/logger";
+import { AUTH_PREFIX, type AuthSettings, createAuth, SESSION_COOKIE } from "./auth";
+import { type AppEnv, authenticate } from "./principal";
 import { createRouter, ProblemError, problemResponse } from "./problem";
 import { boardRoutes } from "./routes/boards";
 import { cardRoutes } from "./routes/cards";
@@ -14,6 +16,8 @@ import { workspaceRoutes } from "./routes/workspaces";
 import { UNLOCK_CONDITION_COMPONENT } from "./schemas";
 
 export const API_PREFIX = "/api/v1";
+
+const OPENAPI_PATH = `${API_PREFIX}/openapi.json`;
 
 /** Far above any real board edit; stops oversized bodies before they are parsed. */
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -30,6 +34,7 @@ const RACE_CONSTRAINTS: ReadonlySet<string> = new Set([
 
 export interface AppOptions {
   readonly db: Database;
+  readonly auth: AuthSettings;
   /** Log one line per request. Off in tests to keep their output readable. */
   readonly logRequests?: boolean;
 }
@@ -37,21 +42,33 @@ export interface AppOptions {
 /**
  * Builds the HTTP app without binding a port, so tests can call `app.request()` directly.
  *
- * Every error leaves as an RFC 9457 problem; unexpected ones are logged and reported as a 500
- * without internal details.
+ * Better Auth answers under `/api/auth`. Everything under `/api/v1` but the OpenAPI document
+ * needs its session. Every error leaves as an RFC 9457 problem; unexpected ones are logged
+ * and reported as a 500 without internal details.
  */
-export function createApp({ db, logRequests = false }: AppOptions): OpenAPIHono {
+export function createApp({
+  db,
+  auth: authSettings,
+  logRequests = false,
+}: AppOptions): OpenAPIHono<AppEnv> {
   const app = createRouter();
+  const auth = createAuth(db, authSettings);
+  const requireSession = authenticate(auth);
+
   if (logRequests) {
     app.use(logger());
   }
   app.use(
-    `${API_PREFIX}/*`,
+    "/api/*",
     bodyLimit({
       maxSize: MAX_BODY_BYTES,
       onError: (c) =>
         problemResponse(c, 413, `Request bodies are limited to ${MAX_BODY_BYTES} bytes.`),
     }),
+  );
+  app.on(["GET", "POST"], `${AUTH_PREFIX}/*`, (c) => auth.handler(c.req.raw));
+  app.use(`${API_PREFIX}/*`, (c, next) =>
+    c.req.path === OPENAPI_PATH ? next() : requireSession(c, next),
   );
 
   app.route("/", healthRoutes({ db }));
@@ -63,14 +80,25 @@ export function createApp({ db, logRequests = false }: AppOptions): OpenAPIHono 
 
   // Referenced by `unlockConditionField`; recursive, so it stays one small component.
   app.openAPIRegistry.register(UNLOCK_CONDITION_COMPONENT, createUnlockConditionShape());
+  app.openAPIRegistry.registerComponent("securitySchemes", "session", {
+    type: "apiKey",
+    in: "cookie",
+    name: SESSION_COOKIE,
+    description: `Set by signing in through Better Auth, e.g. \`POST ${AUTH_PREFIX}/sign-in/email\`. Over HTTPS it is named \`__Secure-${SESSION_COOKIE}\`.`,
+  });
 
-  app.doc31(`${API_PREFIX}/openapi.json`, {
+  app.doc31(OPENAPI_PATH, {
     openapi: "3.1.0",
     info: {
       title: "KanBranch API",
       version: "0.0.0",
-      description: "Kanban boards whose cards unlock through dependency trees.",
+      description: [
+        "Kanban boards whose cards unlock through dependency trees.",
+        `Sign up and in through Better Auth under \`${AUTH_PREFIX}\`. Every route here then needs the session cookie and answers 401 without it.`,
+        "Rows in workspaces you are not a member of answer 404, as if they did not exist.",
+      ].join("\n\n"),
     },
+    security: [{ session: [] }],
   });
 
   app.notFound((c) => problemResponse(c, 404, `No route for ${c.req.method} ${c.req.path}.`));

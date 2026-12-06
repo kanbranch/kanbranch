@@ -5,11 +5,12 @@ import {
   LOCK_POLICIES,
   type UnlockCondition,
   unlockConditionSchema,
+  WORKSPACE_ROLES,
 } from "@kanbranch/core";
 import type { BoardContents, BoardRow } from "./store/boards";
 import type { CardRow } from "./store/cards";
 import type { ColumnRow } from "./store/columns";
-import type { WorkspaceRow } from "./store/workspaces";
+import type { MemberWorkspaceRow } from "./store/workspaces";
 
 // Request and response shapes shared by the route groups, plus row-to-response mapping.
 
@@ -72,9 +73,19 @@ const timestamps = {
   updatedAt: z.iso.datetime(),
 };
 
+export const workspaceRoleSchema = z.enum(WORKSPACE_ROLES).openapi("WorkspaceRole", {
+  description:
+    "A member's role in a workspace. `owner`: everything, including deleting the workspace. `admin`: everything else, including renaming it. `member`: works on its boards.",
+});
+
 export const workspaceSchema = z
-  .object({ id: z.uuid(), name: z.string(), ...timestamps })
-  .openapi("Workspace");
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    role: workspaceRoleSchema,
+    ...timestamps,
+  })
+  .openapi("Workspace", { description: "A workspace you are a member of, with your role in it." });
 
 export const boardSchema = z
   .object({
@@ -155,8 +166,8 @@ function timestampsOf(row: { createdAt: Date; updatedAt: Date }) {
   return { createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
 }
 
-export function toWorkspace(row: WorkspaceRow): WorkspaceResponse {
-  return { id: row.id, name: row.name, ...timestampsOf(row) };
+export function toWorkspace(row: MemberWorkspaceRow): WorkspaceResponse {
+  return { id: row.id, name: row.name, role: row.role, ...timestampsOf(row) };
 }
 
 export function toBoard(row: BoardRow): BoardResponse {

@@ -1,21 +1,45 @@
-import { createDatabase, type DatabaseConnection } from "@kanbranch/db";
+import { createDatabase, type Database, type DatabaseConnection } from "@kanbranch/db";
 import { afterAll, beforeAll } from "vitest";
 import { createApp } from "./app";
-import { type InProcessClient, inProcessClient } from "./in-process-client";
+import type { AuthSettings } from "./auth";
+import {
+  type InProcessClient,
+  inProcessClient,
+  type SignedInClient,
+  signUp,
+} from "./in-process-client";
 
 // Test-only helpers. Integration tests need DATABASE_URL (see .env.example) and a migrated
 // database; wrap them in `describe.skipIf(!hasTestDatabase)`.
 
 export const hasTestDatabase = process.env.DATABASE_URL !== undefined;
 
+export const TEST_AUTH: AuthSettings = {
+  secret: "test-only-secret-".repeat(2),
+  publicUrl: "http://127.0.0.1:5173",
+};
+
+const TEST_PASSWORD = "correct horse battery staple";
+
 class Rollback extends Error {}
+
+/** What a test gets besides its signed-in client. */
+export interface TestSession {
+  /** The transaction the app runs in, for setups the API does not offer yet. */
+  readonly db: Database;
+  /** A client without a session. */
+  readonly anonymous: InProcessClient;
+  /** Signs up another user and returns a client acting as them. */
+  signUp(name: string): Promise<SignedInClient>;
+}
 
 /**
  * Opens one pool for the test file and returns `withClient`, which runs `work` against an app
- * bound to a transaction that is always rolled back. Call it at the top of a `describe`.
+ * bound to a transaction that is always rolled back. `work` gets a client signed in as a new
+ * user, Ada. Call it at the top of a `describe`.
  */
 export function useRollbackClient(): (
-  work: (client: InProcessClient) => Promise<void>,
+  work: (client: SignedInClient, session: TestSession) => Promise<void>,
 ) => Promise<void> {
   let connection: DatabaseConnection;
 
@@ -30,7 +54,18 @@ export function useRollbackClient(): (
   return async (work) => {
     try {
       await connection.db.transaction(async (tx) => {
-        await work(inProcessClient(createApp({ db: tx })));
+        const app = createApp({ db: tx, auth: TEST_AUTH });
+        const session: TestSession = {
+          db: tx,
+          anonymous: inProcessClient(app),
+          signUp: (name) =>
+            signUp(app, {
+              name,
+              email: `${name.toLowerCase()}@example.com`,
+              password: TEST_PASSWORD,
+            }),
+        };
+        await work(await session.signUp("Ada"), session);
         throw new Rollback();
       });
     } catch (error) {

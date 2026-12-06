@@ -2,13 +2,32 @@ import { createDatabase } from "@kanbranch/db";
 import { createApp } from "./app";
 import { loadConfig } from "./config";
 import { createDemoBoard } from "./demo-board";
-import { inProcessClient } from "./in-process-client";
+import { type InProcessClient, SignInError, signIn, signUp } from "./in-process-client";
+
+/** Development only: anyone who reads this file can sign in as the demo user. */
+const DEMO_USER = { name: "Demo", email: "demo@kanbranch.dev", password: "kanbranch-demo" };
 
 const config = loadConfig(process.env);
 const connection = createDatabase(config.databaseUrl);
 try {
-  const { boardId } = await createDemoBoard(inProcessClient(createApp({ db: connection.db })));
-  console.log(`Created demo board ${boardId}. Start pnpm dev:api and pnpm dev:web to see it.`);
+  const app = createApp({ db: connection.db, auth: config.auth });
+  const client = await demoUserClient(app);
+  const { boardId } = await createDemoBoard(client);
+  console.log(
+    `Created demo board ${boardId}. Start pnpm dev:api and pnpm dev:web, then sign in as ${DEMO_USER.email} with password ${DEMO_USER.password}.`,
+  );
 } finally {
   await connection.close();
+}
+
+/** Signs in as the demo user, signing them up on the first run. */
+async function demoUserClient(app: ReturnType<typeof createApp>): Promise<InProcessClient> {
+  try {
+    return await signIn(app, DEMO_USER);
+  } catch (error) {
+    if (error instanceof SignInError && error.status === 401) {
+      return signUp(app, DEMO_USER);
+    }
+    throw error;
+  }
 }

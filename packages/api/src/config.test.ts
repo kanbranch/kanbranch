@@ -1,40 +1,57 @@
 import { describe, expect, it } from "vitest";
 import { ConfigError, loadConfig } from "./config";
 
-const DATABASE_URL = "postgres://user:secret@localhost:5432/kanbranch";
+const REQUIRED = {
+  DATABASE_URL: "postgres://user:secret@localhost:5432/kanbranch",
+  AUTH_SECRET: "a".repeat(32),
+  PUBLIC_URL: "https://kanbranch.example.com",
+};
+
+function configError(environment: Record<string, string>): unknown {
+  try {
+    loadConfig(environment);
+  } catch (caught) {
+    return caught;
+  }
+  throw new Error("Expected loadConfig to throw.");
+}
 
 describe("loadConfig", () => {
   it("uses loopback and port 3000 by default", () => {
-    expect(loadConfig({ DATABASE_URL })).toEqual({
-      databaseUrl: DATABASE_URL,
+    expect(loadConfig(REQUIRED)).toEqual({
+      databaseUrl: REQUIRED.DATABASE_URL,
       host: "127.0.0.1",
       port: 3000,
+      auth: { secret: REQUIRED.AUTH_SECRET, publicUrl: REQUIRED.PUBLIC_URL },
     });
   });
 
   it("reads HOST and PORT", () => {
-    expect(loadConfig({ DATABASE_URL, HOST: "0.0.0.0", PORT: "8080" })).toMatchObject({
+    expect(loadConfig({ ...REQUIRED, HOST: "0.0.0.0", PORT: "8080" })).toMatchObject({
       host: "0.0.0.0",
       port: 8080,
     });
   });
 
   it("names every invalid variable", () => {
-    const error = (() => {
-      try {
-        loadConfig({ DATABASE_URL: "mysql://localhost/db", PORT: "99999" });
-      } catch (caught) {
-        return caught;
-      }
-      throw new Error("Expected loadConfig to throw.");
-    })();
+    const error = configError({
+      ...REQUIRED,
+      DATABASE_URL: "mysql://localhost/db",
+      PORT: "99999",
+      AUTH_SECRET: "short",
+      PUBLIC_URL: "ftp://example.com",
+    });
 
     expect(error).toBeInstanceOf(ConfigError);
-    expect(String(error)).toContain("DATABASE_URL");
-    expect(String(error)).toContain("PORT");
+    for (const variable of ["DATABASE_URL", "PORT", "AUTH_SECRET", "PUBLIC_URL"]) {
+      expect(String(error)).toContain(variable);
+    }
   });
 
-  it("requires DATABASE_URL", () => {
-    expect(() => loadConfig({})).toThrow(/DATABASE_URL/);
+  it("requires the database, the auth secret and the public URL", () => {
+    const error = String(configError({}));
+    for (const variable of ["DATABASE_URL", "AUTH_SECRET", "PUBLIC_URL"]) {
+      expect(error).toContain(variable);
+    }
   });
 });

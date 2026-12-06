@@ -2,6 +2,7 @@ import { createDatabase, type DatabaseConnection } from "@kanbranch/db";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { API_PREFIX, createApp } from "./app";
 import { readOpenApiFile, servedOpenApiDocument } from "./openapi-file";
+import { TEST_AUTH } from "./testing";
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -25,7 +26,7 @@ describe("app without a reachable database", () => {
 
   it("reports the database as unreachable with a 503", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const response = await createApp({ db: connection.db }).request("/health");
+    const response = await createApp({ db: connection.db, auth: TEST_AUTH }).request("/health");
 
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ status: "unavailable", database: "unreachable" });
@@ -33,7 +34,9 @@ describe("app without a reachable database", () => {
   });
 
   it("serves an OpenAPI 3.1 document listing its routes", async () => {
-    const response = await createApp({ db: connection.db }).request(`${API_PREFIX}/openapi.json`);
+    const response = await createApp({ db: connection.db, auth: TEST_AUTH }).request(
+      `${API_PREFIX}/openapi.json`,
+    );
 
     expect(response.status).toBe(200);
     const document = (await response.json()) as { paths: Record<string, unknown> };
@@ -42,7 +45,9 @@ describe("app without a reachable database", () => {
   });
 
   it("keeps the OpenAPI document small by documenting unlock rules as one recursive component", async () => {
-    const response = await createApp({ db: connection.db }).request(`${API_PREFIX}/openapi.json`);
+    const response = await createApp({ db: connection.db, auth: TEST_AUTH }).request(
+      `${API_PREFIX}/openapi.json`,
+    );
     const text = await response.text();
     const document = JSON.parse(text) as { components: { schemas: Record<string, unknown> } };
 
@@ -55,18 +60,21 @@ describe("app without a reachable database", () => {
   });
 
   it("rejects bodies over the size limit with a 413 problem", async () => {
-    const response = await createApp({ db: connection.db }).request(`${API_PREFIX}/workspaces`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "x".repeat(2 * 1024 * 1024) }),
-    });
+    const response = await createApp({ db: connection.db, auth: TEST_AUTH }).request(
+      `${API_PREFIX}/workspaces`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "x".repeat(2 * 1024 * 1024) }),
+      },
+    );
 
     expect(response.status).toBe(413);
     expect(response.headers.get("Content-Type")).toBe("application/problem+json");
   });
 
   it("answers unknown routes with a 404 problem", async () => {
-    const response = await createApp({ db: connection.db }).request("/nowhere", {
+    const response = await createApp({ db: connection.db, auth: TEST_AUTH }).request("/nowhere", {
       method: "POST",
     });
 
@@ -93,7 +101,7 @@ describe.skipIf(databaseUrl === undefined)("app with the dev database", () => {
   });
 
   it("reports healthy", async () => {
-    const response = await createApp({ db: connection.db }).request("/health");
+    const response = await createApp({ db: connection.db, auth: TEST_AUTH }).request("/health");
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: "ok", database: "ok" });

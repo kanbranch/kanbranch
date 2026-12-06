@@ -1,6 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Database } from "@kanbranch/db";
 import { lockedCardsOf } from "../locks";
+import { type AppEnv, principalOf } from "../principal";
 import { createRouter, notFound, problemContent } from "../problem";
 import {
   boardDetailSchema,
@@ -106,12 +107,12 @@ const deleteBoardRoute = createRoute({
   },
 });
 
-export function boardRoutes({ db }: { db: Database }): OpenAPIHono {
+export function boardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
   return createRouter()
     .openapi(createBoardRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
       const { name, lockPolicy } = c.req.valid("json");
-      if ((await findWorkspace(db, workspaceId)) === undefined) {
+      if ((await findWorkspace(db, workspaceId, principalOf(c).userId)) === undefined) {
         throw notFound("Workspace", workspaceId);
       }
       const { board, columns } = await insertBoard(db, { workspaceId, name, lockPolicy });
@@ -119,7 +120,7 @@ export function boardRoutes({ db }: { db: Database }): OpenAPIHono {
     })
     .openapi(listBoardsRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
-      if ((await findWorkspace(db, workspaceId)) === undefined) {
+      if ((await findWorkspace(db, workspaceId, principalOf(c).userId)) === undefined) {
         throw notFound("Workspace", workspaceId);
       }
       const boards = await listBoards(db, workspaceId);
@@ -127,7 +128,7 @@ export function boardRoutes({ db }: { db: Database }): OpenAPIHono {
     })
     .openapi(getBoardRoute, async (c) => {
       const { boardId } = c.req.valid("param");
-      const board = await findBoard(db, boardId);
+      const board = await findBoard(db, boardId, principalOf(c).userId);
       if (board === undefined) {
         throw notFound("Board", boardId);
       }
@@ -136,6 +137,9 @@ export function boardRoutes({ db }: { db: Database }): OpenAPIHono {
     })
     .openapi(updateBoardRoute, async (c) => {
       const { boardId } = c.req.valid("param");
+      if ((await findBoard(db, boardId, principalOf(c).userId)) === undefined) {
+        throw notFound("Board", boardId);
+      }
       const board = await updateBoard(db, boardId, c.req.valid("json"));
       if (board === undefined) {
         throw notFound("Board", boardId);
@@ -144,6 +148,9 @@ export function boardRoutes({ db }: { db: Database }): OpenAPIHono {
     })
     .openapi(deleteBoardRoute, async (c) => {
       const { boardId } = c.req.valid("param");
+      if ((await findBoard(db, boardId, principalOf(c).userId)) === undefined) {
+        throw notFound("Board", boardId);
+      }
       if (!(await deleteBoard(db, boardId))) {
         throw notFound("Board", boardId);
       }

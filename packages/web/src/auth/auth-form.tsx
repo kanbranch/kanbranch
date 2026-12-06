@@ -1,0 +1,97 @@
+import { type FormEvent, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { authClient, unwrapAuth } from "./auth-client";
+
+export type AuthMode = "sign-in" | "sign-up";
+
+/** Better Auth's default bounds for a password. */
+const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 128;
+
+const SUBMIT_TEXT: Record<AuthMode, { idle: string; pending: string }> = {
+  "sign-in": { idle: "Sign in", pending: "Signing in..." },
+  "sign-up": { idle: "Create account", pending: "Creating account..." },
+};
+
+/**
+ * Signs in with an email and a password, or signs up with a name too. Better Auth sets the
+ * session cookie; `onSignedIn` runs once it has.
+ */
+export function AuthForm({
+  mode,
+  onSignedIn,
+}: {
+  mode: AuthMode;
+  onSignedIn: () => Promise<void> | void;
+}) {
+  const [error, setError] = useState<string | undefined>(undefined);
+  const [pending, setPending] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const email = fieldValue(form, "email");
+    const password = fieldValue(form, "password");
+    setPending(true);
+    setError(undefined);
+    try {
+      if (mode === "sign-in") {
+        await unwrapAuth(authClient.signIn.email({ email, password }));
+      } else {
+        const name = fieldValue(form, "name");
+        await unwrapAuth(authClient.signUp.email({ name, email, password }));
+      }
+      await onSignedIn();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+      setPending(false);
+    }
+  }
+
+  return (
+    <form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
+      {mode === "sign-up" && (
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="auth-name">Name</Label>
+          <Input id="auth-name" name="name" autoComplete="name" required maxLength={200} />
+        </div>
+      )}
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="auth-email">Email</Label>
+        <Input id="auth-email" name="email" type="email" autoComplete="email" required />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="auth-password">Password</Label>
+        <Input
+          id="auth-password"
+          name="password"
+          type="password"
+          autoComplete={mode === "sign-in" ? "current-password" : "new-password"}
+          required
+          minLength={mode === "sign-up" ? MIN_PASSWORD_LENGTH : undefined}
+          maxLength={MAX_PASSWORD_LENGTH}
+        />
+        {mode === "sign-up" && (
+          <p className="text-muted-foreground text-xs">
+            At least {MIN_PASSWORD_LENGTH} characters.
+          </p>
+        )}
+      </div>
+      {error !== undefined && (
+        <p role="alert" className="text-destructive text-sm">
+          {error}
+        </p>
+      )}
+      <Button type="submit" disabled={pending}>
+        {pending ? SUBMIT_TEXT[mode].pending : SUBMIT_TEXT[mode].idle}
+      </Button>
+    </form>
+  );
+}
+
+function fieldValue(form: FormData, name: string): string {
+  const value = form.get(name);
+  return typeof value === "string" ? value : "";
+}

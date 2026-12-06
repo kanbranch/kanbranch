@@ -1,5 +1,5 @@
 import type { UnlockCondition } from "@kanbranch/core";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createDatabase,
@@ -7,7 +7,15 @@ import {
   type DatabaseConnection,
   violatedConstraint,
 } from "./client";
-import { boardColumns, boards, cards, dependencies, workspaces } from "./schema";
+import {
+  boardColumns,
+  boards,
+  cards,
+  dependencies,
+  users,
+  workspaceMembers,
+  workspaces,
+} from "./schema";
 
 // Integration tests against the database in DATABASE_URL (see .env.example). Run
 // `pnpm db:up` and `pnpm db:migrate` first. Every test rolls back, so the data stays clean.
@@ -248,6 +256,48 @@ describe.skipIf(databaseUrl === undefined)("schema", () => {
         const rows = await tx.select().from(table).where(eq(table.boardId, scope.boardId));
         expect(rows).toEqual([]);
       }
+    });
+  });
+
+  /** A user who is the owner of the board's workspace. */
+  async function seedOwner(tx: Database, workspaceId: string) {
+    const [user] = await tx
+      .insert(users)
+      .values({ name: "Ada", email: `ada-${workspaceId}@example.com` })
+      .returning();
+    if (user === undefined) throw new Error("User insert returned nothing.");
+    await tx.insert(workspaceMembers).values({ workspaceId, userId: user.id, role: "owner" });
+    return user;
+  }
+
+  it("rejects a second membership of the same user in one workspace", async () => {
+    await inRollback(async (tx) => {
+      const { workspace } = await seedBoard(tx);
+      const user = await seedOwner(tx, workspace.id);
+      await expectViolation(tx, "workspace_members_workspace_user_unique", (savepoint) =>
+        savepoint
+          .insert(workspaceMembers)
+          .values({ workspaceId: workspace.id, userId: user.id, role: "member" }),
+      );
+    });
+  });
+
+  it("deletes memberships with the workspace and with the user", async () => {
+    await inRollback(async (tx) => {
+      const home = await seedBoard(tx, "Home");
+      const away = await seedBoard(tx, "Away");
+      const homeOwner = await seedOwner(tx, home.workspace.id);
+      const awayOwner = await seedOwner(tx, away.workspace.id);
+
+      await tx.delete(workspaces).where(eq(workspaces.id, home.workspace.id));
+      await tx.delete(users).where(eq(users.id, awayOwner.id));
+
+      const remaining = await tx
+        .select()
+        .from(workspaceMembers)
+        .where(inArray(workspaceMembers.userId, [homeOwner.id, awayOwner.id]));
+      expect(remaining).toEqual([]);
+      expect(await tx.select().from(boards).where(eq(boards.id, home.board.id))).toEqual([]);
     });
   });
 });

@@ -1,8 +1,9 @@
 import type { ColumnCategory } from "@kanbranch/core";
 import { boardColumns, cards, type Database } from "@kanbranch/db";
-import { asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq } from "drizzle-orm";
 import type { Positioned } from "../positions";
 import { singleRow } from "./rows";
+import { inWorkspacesOf } from "./workspaces";
 
 export type ColumnRow = typeof boardColumns.$inferSelect;
 
@@ -19,8 +20,16 @@ export async function insertColumn(
   return singleRow(await db.insert(boardColumns).values(values).returning(), "Column insert");
 }
 
-export async function findColumn(db: Database, id: string): Promise<ColumnRow | undefined> {
-  const [row] = await db.select().from(boardColumns).where(eq(boardColumns.id, id));
+/** The column, if `userId` is a member of its workspace. */
+export async function findColumn(
+  db: Database,
+  id: string,
+  userId: string,
+): Promise<ColumnRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(boardColumns)
+    .where(and(eq(boardColumns.id, id), inWorkspacesOf(db, boardColumns.workspaceId, userId)));
   return row;
 }
 

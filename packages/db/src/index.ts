@@ -1,10 +1,16 @@
 export type { Database, DatabaseConnection } from "./client";
 export { createDatabase, pingDatabase, violatedConstraint } from "./client";
 export {
+  accounts,
   boardColumns,
   boards,
   cards,
   columnCategory,
   dependencies,
+  sessions,
+  users,
+  verifications,
+  workspaceMembers,
+  workspaceRole,
   workspaces,
 } from "./schema";

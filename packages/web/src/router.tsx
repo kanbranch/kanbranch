@@ -1,21 +1,91 @@
-import { createRootRoute, createRoute, createRouter, Outlet } from "@tanstack/react-router";
+import type { QueryClient } from "@tanstack/react-query";
+import {
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+  Outlet,
+  redirect,
+} from "@tanstack/react-router";
 import type { JSX } from "react";
+import { sessionQuery } from "@/api/queries";
+import type { AuthMode } from "@/auth/auth-form";
+import { safeRedirect } from "@/auth/redirect";
+import { SignInPage } from "@/auth/sign-in-page";
 import { BoardPage } from "@/boards/board-page";
 import { HomePage } from "@/home/home-page";
 
-const rootRoute = createRootRoute({
+export interface RouterContext {
+  readonly queryClient: QueryClient;
+}
+
+/** Search params of the sign-in pages: where to go once signed in. */
+interface SignInSearch {
+  readonly redirect?: string | undefined;
+}
+
+function validateSignInSearch(search: Record<string, unknown>): SignInSearch {
+  return { redirect: typeof search.redirect === "string" ? search.redirect : undefined };
+}
+
+const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: Outlet,
   notFoundComponent: () => <p className="p-6 text-muted-foreground">Page not found.</p>,
 });
 
-const homeRoute = createRoute({
+/** Sends people who are already signed in on to where they were headed. */
+async function skipIfSignedIn({
+  context,
+  search,
+}: {
+  context: RouterContext;
+  search: SignInSearch;
+}): Promise<void> {
+  if ((await context.queryClient.ensureQueryData(sessionQuery())) !== null) {
+    throw redirect({ href: safeRedirect(search.redirect) });
+  }
+}
+
+const signInRoute = createRoute({
   getParentRoute: () => rootRoute,
+  path: "/sign-in",
+  validateSearch: validateSignInSearch,
+  beforeLoad: skipIfSignedIn,
+  component: () => <SignInRoute mode="sign-in" />,
+});
+
+const signUpRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/sign-up",
+  validateSearch: validateSignInSearch,
+  beforeLoad: skipIfSignedIn,
+  component: () => <SignInRoute mode="sign-up" />,
+});
+
+function SignInRoute({ mode }: { mode: AuthMode }): JSX.Element {
+  const { redirect } = (mode === "sign-in" ? signInRoute : signUpRoute).useSearch();
+  return <SignInPage mode={mode} redirect={redirect} />;
+}
+
+/** Every page below needs a session; without one, it sends people to sign in first. */
+const signedInRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: "signed-in",
+  beforeLoad: async ({ context, location }) => {
+    if ((await context.queryClient.ensureQueryData(sessionQuery())) === null) {
+      throw redirect({ to: "/sign-in", search: { redirect: location.href } });
+    }
+  },
+  component: Outlet,
+});
+
+const homeRoute = createRoute({
+  getParentRoute: () => signedInRoute,
   path: "/",
   component: HomePage,
 });
 
 const boardRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => signedInRoute,
   path: "/boards/$boardId",
   component: BoardRoute,
 });
@@ -26,7 +96,7 @@ function BoardRoute(): JSX.Element {
 }
 
 const boardTreeRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => signedInRoute,
   path: "/boards/$boardId/tree",
   component: BoardTreeRoute,
 });
@@ -36,12 +106,18 @@ function BoardTreeRoute(): JSX.Element {
   return <BoardPage boardId={boardId} view="tree" />;
 }
 
-export const router = createRouter({
-  routeTree: rootRoute.addChildren([homeRoute, boardRoute, boardTreeRoute]),
-});
+const routeTree = rootRoute.addChildren([
+  signInRoute,
+  signUpRoute,
+  signedInRoute.addChildren([homeRoute, boardRoute, boardTreeRoute]),
+]);
+
+export function createAppRouter(queryClient: QueryClient) {
+  return createRouter({ routeTree, context: { queryClient } });
+}
 
 declare module "@tanstack/react-router" {
   interface Register {
-    router: typeof router;
+    router: ReturnType<typeof createAppRouter>;
   }
 }
