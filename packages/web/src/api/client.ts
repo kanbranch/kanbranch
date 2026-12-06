@@ -5,6 +5,12 @@ import type { Problem } from "./types";
 /** Typed client for the KanBranch API, served from the same origin as the app. */
 export const api = createClient<paths>();
 
+/** Problem `type`s the API uses for errors clients handle specially. */
+export const PROBLEM_TYPES = {
+  cardLocked: "/problems/card-locked",
+  dependencyCycle: "/problems/dependency-cycle",
+} as const;
+
 /** A failed API call, with the RFC 9457 problem when the server sent one. */
 export class ApiError extends Error {
   override name = "ApiError";

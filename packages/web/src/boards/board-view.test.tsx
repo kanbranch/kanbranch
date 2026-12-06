@@ -1,7 +1,16 @@
-import { render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { fixtureBoard } from "./board-fixture";
 import { BoardView } from "./board-view";
+
+function renderBoard(): void {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <BoardView board={fixtureBoard()} />
+    </QueryClientProvider>,
+  );
+}
 
 function lane(name: string): HTMLElement {
   return screen.getByRole("region", { name });
@@ -15,7 +24,7 @@ function cardTitles(laneName: string): (string | null | undefined)[] {
 
 describe("BoardView", () => {
   it("shows each column with its cards in order", () => {
-    render(<BoardView board={fixtureBoard()} />);
+    renderBoard();
 
     const columnNames = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(columnNames).toEqual(["To do", "In progress", "Done", "Archive"]);
@@ -24,8 +33,19 @@ describe("BoardView", () => {
     expect(cardTitles("Archive")).toEqual([]);
   });
 
+  it("makes every card draggable, keyboard included", async () => {
+    renderBoard();
+
+    for (const item of screen.getAllByRole("listitem")) {
+      const card = item.querySelector('[data-slot="card"]');
+      // dnd-kit sets these attributes in a batch after the first render.
+      await waitFor(() => expect(card?.getAttribute("tabindex")).toBe("0"));
+      expect(card?.getAttribute("aria-roledescription")).toBe("draggable");
+    }
+  });
+
   it("marks locked cards and names what they wait on", () => {
-    render(<BoardView board={fixtureBoard()} />);
+    renderBoard();
 
     const launch = within(lane("To do")).getAllByRole("listitem")[2];
     if (launch === undefined) throw new Error("Expected a third card in To do.");

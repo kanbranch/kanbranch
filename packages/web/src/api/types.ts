@@ -9,4 +9,5 @@ export type Board = Schemas["Board"];
 export type BoardDetail = Schemas["BoardDetail"];
 export type Column = Schemas["Column"];
 export type Card = Schemas["Card"];
+export type MovedCard = Schemas["MovedCard"];
 export type Problem = Schemas["Problem"];

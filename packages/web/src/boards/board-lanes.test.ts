@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fixtureBoard } from "./board-fixture";
-import { boardLanes } from "./board-lanes";
+import { boardLanes, cardOrder } from "./board-lanes";
 
 describe("boardLanes", () => {
   it("puts every column in order, with its cards in order", () => {
@@ -11,6 +11,22 @@ describe("boardLanes", () => {
       ["doing", ["api"]],
       ["done", ["spec"]],
       ["archive", []],
+    ]);
+  });
+
+  it("follows the order a drag is previewing", () => {
+    const board = fixtureBoard();
+    const lanes = boardLanes(board, {
+      ...cardOrder(board),
+      todo: ["docs"],
+      archive: ["launch", "repo"],
+    });
+
+    expect(lanes.map((lane) => lane.tiles.map((tile) => tile.card.id))).toEqual([
+      ["docs"],
+      ["api"],
+      ["spec"],
+      ["launch", "repo"],
     ]);
   });
 
