@@ -8,15 +8,18 @@
   },
   "scripts": {
     "dev:api": "pnpm --filter @kanbranch/api dev",
+    "dev:web": "pnpm --filter @kanbranch/web dev",
     "typecheck": "pnpm --recursive typecheck",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "generate:api": "pnpm --filter @kanbranch/api openapi && pnpm --filter @kanbranch/web generate:api",
     "db:up": "docker compose up --detach --wait",
     "db:down": "docker compose down",
     "db:generate": "pnpm --filter @kanbranch/db db:generate",
-    "db:migrate": "pnpm --filter @kanbranch/db db:migrate"
+    "db:migrate": "pnpm --filter @kanbranch/db db:migrate",
+    "db:seed": "pnpm --filter @kanbranch/api seed"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

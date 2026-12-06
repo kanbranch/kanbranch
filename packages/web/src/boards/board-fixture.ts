@@ -1,0 +1,70 @@
+import type { BoardDetail, Card, Column } from "@/api/types";
+
+// Test data shaped like the API's board detail.
+
+const TIMESTAMPS = { createdAt: "2026-12-06T10:00:00.000Z", updatedAt: "2026-12-06T10:00:00.000Z" };
+const BOARD_ID = "board";
+
+function column(id: string, name: string, category: Column["category"], position: string): Column {
+  return { id, boardId: BOARD_ID, name, category, position, ...TIMESTAMPS };
+}
+
+function card(id: string, columnId: string, position: string, fields: Partial<Card> = {}): Card {
+  return {
+    id,
+    boardId: BOARD_ID,
+    columnId,
+    title: id,
+    description: "",
+    position,
+    unlockCondition: null,
+    locked: false,
+    ...TIMESTAMPS,
+    ...fields,
+  };
+}
+
+/**
+ * To do: "docs" (waits on "spec"), "launch" (any of "docs" or "api").
+ * In progress: "api" (waits on "spec" and "repo").
+ * Done: "spec". Archive (done): nothing. "repo" is in To do, so "api" shows locked.
+ */
+export function fixtureBoard(): BoardDetail {
+  return {
+    id: BOARD_ID,
+    workspaceId: "workspace",
+    name: "Launch plan",
+    lockPolicy: "block",
+    ...TIMESTAMPS,
+    columns: [
+      column("todo", "To do", "not_started", "a0"),
+      column("doing", "In progress", "active", "a1"),
+      column("done", "Done", "done", "a2"),
+      column("archive", "Archive", "done", "a3"),
+    ],
+    cards: [
+      card("spec", "done", "a0", { title: "Write the spec" }),
+      card("api", "doing", "a0", { title: "Build the API", locked: true }),
+      card("repo", "todo", "a0", { title: "Set up the repository" }),
+      card("docs", "todo", "a1", { title: "Write the docs", description: "User guide." }),
+      card("launch", "todo", "a2", {
+        title: "Launch",
+        locked: true,
+        unlockCondition: {
+          type: "any",
+          conditions: [
+            { type: "cardDone", card: "docs" },
+            { type: "cardDone", card: "api" },
+          ],
+        },
+      }),
+    ],
+    dependencies: [
+      { prerequisiteId: "spec", dependentId: "api" },
+      { prerequisiteId: "repo", dependentId: "api" },
+      { prerequisiteId: "spec", dependentId: "docs" },
+      { prerequisiteId: "docs", dependentId: "launch" },
+      { prerequisiteId: "api", dependentId: "launch" },
+    ],
+  };
+}

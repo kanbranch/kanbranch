@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
-import {
-  hasTestDatabase,
-  seedBoard,
-  seedCards,
-  type TestClient,
-  useRollbackClient,
-} from "../testing";
+import type { InProcessClient } from "../in-process-client";
+import { hasTestDatabase, seedBoard, seedCards, useRollbackClient } from "../testing";
 
-async function titlesIn(client: TestClient, boardId: string, columnId: string): Promise<string[]> {
+async function titlesIn(
+  client: InProcessClient,
+  boardId: string,
+  columnId: string,
+): Promise<string[]> {
   const board = await client.get<{ cards: { title: string; columnId: string }[] }>(
     `/boards/${boardId}`,
   );

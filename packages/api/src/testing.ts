@@ -1,26 +1,12 @@
-import type { OpenAPIHono } from "@hono/zod-openapi";
 import { createDatabase, type DatabaseConnection } from "@kanbranch/db";
 import { afterAll, beforeAll } from "vitest";
-import { API_PREFIX, createApp } from "./app";
+import { createApp } from "./app";
+import { type InProcessClient, inProcessClient } from "./in-process-client";
 
 // Test-only helpers. Integration tests need DATABASE_URL (see .env.example) and a migrated
 // database; wrap them in `describe.skipIf(!hasTestDatabase)`.
 
 export const hasTestDatabase = process.env.DATABASE_URL !== undefined;
-
-export interface TestResponse<Body> {
-  readonly status: number;
-  readonly body: Body;
-}
-
-/** Calls the app under test. Paths are relative to `/api/v1`. */
-export interface TestClient {
-  get<Body = unknown>(path: string): Promise<TestResponse<Body>>;
-  post<Body = unknown>(path: string, body?: unknown): Promise<TestResponse<Body>>;
-  put<Body = unknown>(path: string, body?: unknown): Promise<TestResponse<Body>>;
-  patch<Body = unknown>(path: string, body?: unknown): Promise<TestResponse<Body>>;
-  delete<Body = unknown>(path: string): Promise<TestResponse<Body>>;
-}
 
 class Rollback extends Error {}
 
@@ -29,7 +15,7 @@ class Rollback extends Error {}
  * bound to a transaction that is always rolled back. Call it at the top of a `describe`.
  */
 export function useRollbackClient(): (
-  work: (client: TestClient) => Promise<void>,
+  work: (client: InProcessClient) => Promise<void>,
 ) => Promise<void> {
   let connection: DatabaseConnection;
 
@@ -44,7 +30,7 @@ export function useRollbackClient(): (
   return async (work) => {
     try {
       await connection.db.transaction(async (tx) => {
-        await work(clientFor(createApp({ db: tx })));
+        await work(inProcessClient(createApp({ db: tx })));
         throw new Rollback();
       });
     } catch (error) {
@@ -52,27 +38,6 @@ export function useRollbackClient(): (
         throw error;
       }
     }
-  };
-}
-
-function clientFor(app: OpenAPIHono): TestClient {
-  async function send<Body>(method: string, path: string, body?: unknown) {
-    const response = await app.request(`${API_PREFIX}${path}`, {
-      method,
-      ...(body === undefined
-        ? {}
-        : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-    });
-    const text = await response.text();
-    return { status: response.status, body: (text === "" ? undefined : JSON.parse(text)) as Body };
-  }
-
-  return {
-    get: (path) => send("GET", path),
-    post: (path, body) => send("POST", path, body),
-    put: (path, body) => send("PUT", path, body),
-    patch: (path, body) => send("PATCH", path, body),
-    delete: (path) => send("DELETE", path),
   };
 }
 
@@ -88,7 +53,7 @@ export interface SeededBoard {
 }
 
 /** Creates a workspace and a board with its default columns. */
-export async function seedBoard(client: TestClient, name = "Board"): Promise<SeededBoard> {
+export async function seedBoard(client: InProcessClient, name = "Board"): Promise<SeededBoard> {
   const workspace = await client.post<Ids>("/workspaces", { name: `${name} workspace` });
   const board = await client.post<{ id: string; columns: Ids[] }>(
     `/workspaces/${workspace.body.id}/boards`,
@@ -107,7 +72,7 @@ export async function seedBoard(client: TestClient, name = "Board"): Promise<See
 
 /** Creates cards in a column, in order, and returns their ids. */
 export async function seedCards(
-  client: TestClient,
+  client: InProcessClient,
   boardId: string,
   columnId: string,
   titles: readonly string[],

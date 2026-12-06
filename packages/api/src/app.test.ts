@@ -1,6 +1,7 @@
 import { createDatabase, type DatabaseConnection } from "@kanbranch/db";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { API_PREFIX, createApp } from "./app";
+import { readOpenApiFile, servedOpenApiDocument } from "./openapi-file";
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -47,6 +48,10 @@ describe("app without a reachable database", () => {
 
     expect(Object.keys(document.components.schemas)).toContain("UnlockCondition");
     expect(text.length).toBeLessThan(100_000);
+  });
+
+  it("serves the same document as the committed openapi.json (else run `pnpm generate:api`)", async () => {
+    expect(await servedOpenApiDocument()).toEqual(await readOpenApiFile());
   });
 
   it("rejects bodies over the size limit with a 413 problem", async () => {

@@ -1,11 +1,11 @@
 import type { UnlockCondition } from "@kanbranch/core";
 import { describe, expect, it } from "vitest";
+import type { InProcessClient } from "../in-process-client";
 import {
   hasTestDatabase,
   type SeededBoard,
   seedBoard,
   seedCards,
-  type TestClient,
   useRollbackClient,
 } from "../testing";
 
@@ -20,11 +20,11 @@ interface BoardState {
   dependencies: { prerequisiteId: string; dependentId: string }[];
 }
 
-async function boardState(client: TestClient, boardId: string): Promise<BoardState> {
+async function boardState(client: InProcessClient, boardId: string): Promise<BoardState> {
   return (await client.get<BoardState>(`/boards/${boardId}`)).body;
 }
 
-async function lockedIds(client: TestClient, boardId: string): Promise<string[]> {
+async function lockedIds(client: InProcessClient, boardId: string): Promise<string[]> {
   const { cards } = await boardState(client, boardId);
   return cards.filter((card) => card.locked).map((card) => card.id);
 }
@@ -39,7 +39,7 @@ function done(card: string): UnlockCondition {
 
 /** A board with cards a, b, c in "To do", and c requiring both a and b. */
 async function seedTree(
-  client: TestClient,
+  client: InProcessClient,
 ): Promise<SeededBoard & Record<"a" | "b" | "c", string>> {
   const board = await seedBoard(client);
   const [a, b, c] = await seedCards(client, board.boardId, board.columnIds[0], ["A", "B", "C"]);

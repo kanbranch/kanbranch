@@ -1,0 +1,38 @@
+import createClient from "openapi-fetch";
+import type { paths } from "./schema";
+import type { Problem } from "./types";
+
+/** Typed client for the KanBranch API, served from the same origin as the app. */
+export const api = createClient<paths>();
+
+/** A failed API call, with the RFC 9457 problem when the server sent one. */
+export class ApiError extends Error {
+  override name = "ApiError";
+  readonly status: number;
+  readonly problem: Problem | undefined;
+
+  constructor(status: number, problem: Problem | undefined) {
+    super(problem?.detail ?? problem?.title ?? `The API answered with status ${status}.`);
+    this.status = status;
+    this.problem = problem;
+  }
+}
+
+/**
+ * The body of an `api` call that answers with one, for use in query functions.
+ *
+ * @throws ApiError when the API answers with an error status.
+ */
+export async function unwrap<Data>(
+  call: Promise<{ data?: Data; error?: unknown; response: Response }>,
+): Promise<Data> {
+  const { data, error, response } = await call;
+  if (!response.ok || data === undefined) {
+    throw new ApiError(response.status, isProblem(error) ? error : undefined);
+  }
+  return data;
+}
+
+function isProblem(value: unknown): value is Problem {
+  return typeof value === "object" && value !== null && "status" in value && "title" in value;
+}

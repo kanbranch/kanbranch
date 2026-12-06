@@ -1,14 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-  hasTestDatabase,
-  type Ids,
-  seedBoard,
-  seedCards,
-  type TestClient,
-  useRollbackClient,
-} from "../testing";
+import type { InProcessClient } from "../in-process-client";
+import { hasTestDatabase, type Ids, seedBoard, seedCards, useRollbackClient } from "../testing";
 
-async function columnNames(client: TestClient, boardId: string): Promise<string[]> {
+async function columnNames(client: InProcessClient, boardId: string): Promise<string[]> {
   const board = await client.get<{ columns: { name: string }[] }>(`/boards/${boardId}`);
   return board.body.columns.map((column) => column.name);
 }
