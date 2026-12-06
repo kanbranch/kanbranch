@@ -1,0 +1,290 @@
+import type { DependencyGraph } from "@kanbranch/core";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  Background,
+  BaseEdge,
+  Controls,
+  type EdgeProps,
+  EdgeToolbar,
+  getBezierPath,
+  Handle,
+  type HandleType,
+  type NodeProps,
+  Panel,
+  Position,
+  ReactFlow,
+  useConnection,
+  useReactFlow,
+} from "@xyflow/react";
+import { LockIcon, XIcon } from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { ApiError } from "@/api/client";
+import type { BoardDetail, Dependency } from "@/api/types";
+import { ErrorMessage } from "@/components/error-message";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { titleOf } from "./board-lanes";
+import { CategoryDot } from "./category-dot";
+import { graphOf, judgeLink, refusalOf } from "./dependency-edits";
+import {
+  type CardNode,
+  type DependencyEdge,
+  type DependencyEdgeData,
+  type DragHint,
+  dependencyOf,
+  dragHint,
+  treeEdges,
+  treeNodes,
+  withSelections,
+} from "./tree-elements";
+import { layoutTree, type TreeLayout, treeShape } from "./tree-layout";
+import { useAddDependency, useRemoveDependency } from "./use-dependency-edits";
+
+const NODE_TYPES = { card: CardNodeView };
+const EDGE_TYPES = { dependency: DependencyEdgeView };
+const DELETE_KEYS = ["Backspace", "Delete"];
+const HANDLE_CLASS = "size-3 border-2 border-muted-foreground bg-background";
+const HELP =
+  "Drag from a card's right edge to the card that should require it. Select a link and press Delete to remove it.";
+
+/**
+ * The board as a dependency tree, each card left of the cards that require it.
+ *
+ * Dragging from one card to another adds a dependency; selecting a link and pressing Delete,
+ * or its Remove button, drops it. A link that would close a loop is refused while dragging,
+ * with the check the API runs.
+ */
+export function TreeView({ board }: { board: BoardDetail }) {
+  const layout = useTreeLayout(board);
+
+  if (layout.isPending) {
+    return <p className="p-6 text-muted-foreground">Laying out the tree...</p>;
+  }
+  if (layout.isError) {
+    return <ErrorMessage title="Could not lay out the tree." error={layout.error} />;
+  }
+  return (
+    <div className="min-h-0 flex-1">
+      <DependencyTree board={board} layout={layout.data} />
+    </div>
+  );
+}
+
+/**
+ * The board's layout, computed once per tree shape. Through the query cache, the last layout
+ * stays on screen while a changed shape is laid out.
+ */
+function useTreeLayout(board: BoardDetail) {
+  const shape = treeShape(board);
+  return useQuery({
+    queryKey: ["tree-layout", shape],
+    queryFn: () => layoutTree(shape),
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+    placeholderData: keepPreviousData,
+  });
+}
+
+function DependencyTree({ board, layout }: { board: BoardDetail; layout: TreeLayout }) {
+  const addDependency = useAddDependency(board.id);
+  const removeDependency = useRemoveDependency(board.id);
+  const [selectedEdgeIds, setSelectedEdgeIds] = useState<ReadonlySet<string>>(() => new Set());
+  const graph = useMemo(() => graphOf(board), [board]);
+  const nodes = useMemo(() => treeNodes(board, layout), [board, layout]);
+  const edges = useMemo(
+    () => treeEdges(board, layout, selectedEdgeIds),
+    [board, layout, selectedEdgeIds],
+  );
+
+  async function link(dependency: Dependency): Promise<void> {
+    try {
+      await addDependency.mutateAsync(dependency);
+    } catch (error) {
+      const cycle = error instanceof ApiError ? error.problem?.cycle : undefined;
+      toast.error(
+        `Could not make "${titleOf(board, dependency.dependentId)}" require "${titleOf(board, dependency.prerequisiteId)}".`,
+        {
+          description:
+            cycle === undefined
+              ? messageOf(error)
+              : refusalOf(board, dependency, { kind: "cycle", cycle }),
+        },
+      );
+    }
+  }
+
+  async function unlink(dependency: Dependency): Promise<void> {
+    try {
+      await removeDependency.mutateAsync(dependency);
+    } catch (error) {
+      toast.error(
+        `"${titleOf(board, dependency.dependentId)}" still requires "${titleOf(board, dependency.prerequisiteId)}".`,
+        { description: messageOf(error) },
+      );
+    }
+  }
+
+  return (
+    <ReactFlow<CardNode, DependencyEdge>
+      nodes={nodes}
+      edges={edges}
+      nodeTypes={NODE_TYPES}
+      edgeTypes={EDGE_TYPES}
+      onEdgesChange={(changes) => {
+        const selections = changes.getByType("select");
+        if (selections.length > 0) {
+          setSelectedEdgeIds((current) => withSelections(current, selections));
+        }
+      }}
+      isValidConnection={(connection) =>
+        judgeLink(graph, dependencyOf(connection)).kind === "allowed"
+      }
+      onConnect={(connection) => void link(dependencyOf(connection))}
+      onConnectEnd={(_event, connection) => {
+        if (connection.isValid === false) {
+          const hint = hintOf(board, graph, connection);
+          if (hint.refused) {
+            toast.error(hint.text);
+          }
+        }
+      }}
+      onDelete={({ edges: removed }) => {
+        for (const edge of removed) {
+          void unlink(dependencyOf(edge));
+        }
+      }}
+      deleteKeyCode={DELETE_KEYS}
+      nodesDraggable={false}
+      fitView
+      minZoom={0.2}
+    >
+      <Background />
+      <Controls showInteractive={false} />
+      <TreeHint board={board} graph={graph} />
+    </ReactFlow>
+  );
+}
+
+/** The part of React Flow's connection state, during or after a drag, that a hint needs. */
+interface ConnectionDrag {
+  readonly fromNode: { readonly id: string };
+  readonly fromHandle: { readonly type: HandleType };
+  readonly toNode: { readonly id: string } | null;
+  readonly toHandle: { readonly type: HandleType } | null;
+}
+
+function hintOf(board: BoardDetail, graph: DependencyGraph, drag: ConnectionDrag): DragHint {
+  const to =
+    drag.toNode === null || drag.toHandle === null
+      ? undefined
+      : { cardId: drag.toNode.id, handle: drag.toHandle.type };
+  return dragHint(board, graph, { cardId: drag.fromNode.id, handle: drag.fromHandle.type }, to);
+}
+
+/** How to edit links, or while a link is dragged, what dropping it would do. */
+function TreeHint({ board, graph }: { board: BoardDetail; graph: DependencyGraph }) {
+  const connection = useConnection();
+  const hint = connection.inProgress
+    ? hintOf(board, graph, connection)
+    : { text: HELP, refused: false };
+
+  return (
+    <Panel
+      position="top-center"
+      role="status"
+      className={cn(
+        "max-w-md rounded-md border bg-background/90 px-3 py-1.5 text-center text-sm shadow-xs",
+        hint.refused ? "border-destructive text-destructive" : "text-muted-foreground",
+      )}
+    >
+      {hint.text}
+    </Panel>
+  );
+}
+
+function CardNodeView({ data: { card, column } }: NodeProps<CardNode>) {
+  return (
+    <div
+      className={cn(
+        "flex size-full flex-col justify-between gap-1 rounded-lg border px-3 py-2 shadow-xs",
+        column.category === "done" ? "border-emerald-500/60" : "border-border",
+        card.locked ? "border-dashed bg-muted text-muted-foreground" : "bg-card",
+      )}
+    >
+      <Handle type="target" position={Position.Left} className={HANDLE_CLASS} />
+      <p className="line-clamp-2 font-medium text-sm leading-snug">{card.title}</p>
+      <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
+        <CategoryDot category={column.category} />
+        <span className="truncate">{column.name}</span>
+        {card.locked && (
+          <span className="ml-auto flex items-center gap-1">
+            <LockIcon className="size-3" aria-hidden />
+            Locked
+          </span>
+        )}
+      </div>
+      <Handle type="source" position={Position.Right} className={HANDLE_CLASS} />
+    </div>
+  );
+}
+
+function DependencyEdgeView({
+  id,
+  sourceX,
+  sourceY,
+  sourcePosition,
+  targetX,
+  targetY,
+  targetPosition,
+  selected,
+  data,
+}: EdgeProps<DependencyEdge>) {
+  const { deleteElements } = useReactFlow();
+  const [path, labelX, labelY] = getBezierPath({
+    sourceX,
+    sourceY,
+    sourcePosition,
+    targetX,
+    targetY,
+    targetPosition,
+  });
+
+  return (
+    <>
+      <BaseEdge
+        id={id}
+        path={path}
+        className={cn(
+          edgeStroke(selected === true, data),
+          data?.gating === false && "[stroke-dasharray:4_4]",
+        )}
+      />
+      <EdgeToolbar edgeId={id} x={labelX} y={labelY}>
+        <Button
+          size="xs"
+          variant="outline"
+          onClick={() => void deleteElements({ edges: [{ id }] })}
+        >
+          <XIcon data-icon="inline-start" aria-hidden />
+          Remove
+        </Button>
+      </EdgeToolbar>
+    </>
+  );
+}
+
+/** Done prerequisites draw green; a selected link stands out over both. */
+function edgeStroke(selected: boolean, data: DependencyEdgeData | undefined): string {
+  if (selected) {
+    return "stroke-primary stroke-2";
+  }
+  if (data?.met) {
+    return "stroke-emerald-500 stroke-[1.5]";
+  }
+  return "stroke-muted-foreground/60 stroke-[1.5]";
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

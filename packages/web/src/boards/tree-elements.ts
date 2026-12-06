@@ -1,0 +1,182 @@
+import { type DependencyGraph, referencedCards } from "@kanbranch/core";
+import type { Edge, HandleType, Node } from "@xyflow/react";
+import type { BoardDetail, Card, Column, Dependency } from "@/api/types";
+import { titleOf } from "./board-lanes";
+import { judgeLink, refusalOf } from "./dependency-edits";
+import { CARD_NODE_SIZE, type TreeLayout } from "./tree-layout";
+
+// React Flow wants node and edge data as object types, not interfaces.
+
+export type CardNodeData = { readonly card: Card; readonly column: Column };
+export type CardNode = Node<CardNodeData, "card">;
+
+export type DependencyEdgeData = {
+  /** Whether the dependent's rule counts this prerequisite. The default rule counts them all. */
+  readonly gating: boolean;
+  /** Whether the prerequisite is done. */
+  readonly met: boolean;
+};
+export type DependencyEdge = Edge<DependencyEdgeData, "dependency">;
+
+/**
+ * The board's cards as React Flow nodes, placed by `layout`. Cards the layout has not placed
+ * yet, such as one created since, are left out until it does.
+ *
+ * @throws Error if a card sits in a column that is not on the board.
+ */
+export function treeNodes(board: BoardDetail, layout: TreeLayout): CardNode[] {
+  const columnsById = new Map(board.columns.map((column) => [column.id, column]));
+  return board.cards.flatMap((card) => {
+    const position = layout[card.id];
+    if (position === undefined) {
+      return [];
+    }
+    const column = columnsById.get(card.columnId);
+    if (column === undefined) {
+      throw new Error(
+        `Card ${card.id} sits in column ${card.columnId}, which is not on the board.`,
+      );
+    }
+    return [
+      {
+        id: card.id,
+        type: "card",
+        position,
+        ...CARD_NODE_SIZE,
+        data: { card, column },
+        draggable: false,
+        selectable: false,
+        deletable: false,
+      },
+    ];
+  });
+}
+
+/**
+ * The board's dependencies as React Flow edges from prerequisite to dependent, skipping those
+ * whose cards `layout` has not placed.
+ *
+ * @throws Error if a dependency or a card's column is not on the board.
+ */
+export function treeEdges(
+  board: BoardDetail,
+  layout: TreeLayout,
+  selectedIds: ReadonlySet<string>,
+): DependencyEdge[] {
+  const cardsById = new Map(board.cards.map((card) => [card.id, card]));
+  const doneColumnIds = new Set(
+    board.columns.filter((column) => column.category === "done").map((column) => column.id),
+  );
+
+  function cardById(cardId: string): Card {
+    const card = cardsById.get(cardId);
+    if (card === undefined) {
+      throw new Error(`Card ${cardId} is not on board ${board.id}.`);
+    }
+    return card;
+  }
+
+  return board.dependencies.flatMap((dependency) => {
+    const { prerequisiteId, dependentId } = dependency;
+    if (layout[prerequisiteId] === undefined || layout[dependentId] === undefined) {
+      return [];
+    }
+    const rule = cardById(dependentId).unlockCondition;
+    const id = edgeIdOf(dependency);
+    return [
+      {
+        id,
+        type: "dependency",
+        source: prerequisiteId,
+        target: dependentId,
+        selected: selectedIds.has(id),
+        data: {
+          gating: rule === null || referencedCards(rule).has(prerequisiteId),
+          met: doneColumnIds.has(cardById(prerequisiteId).columnId),
+        },
+      },
+    ];
+  });
+}
+
+export function edgeIdOf({ prerequisiteId, dependentId }: Dependency): string {
+  return `${prerequisiteId}->${dependentId}`;
+}
+
+/** The dependency an edge, or a connection React Flow proposes, stands for. */
+export function dependencyOf({ source, target }: { source: string; target: string }): Dependency {
+  return { prerequisiteId: source, dependentId: target };
+}
+
+/**
+ * The dependency a connection drag would add, from the card it started at and the card it
+ * hovers. Dragging from a card's source handle makes the hovered card require it; dragging
+ * from its target handle makes it require the hovered card.
+ */
+export function dependencyOfDrag(
+  fromCardId: string,
+  fromHandle: HandleType,
+  toCardId: string,
+): Dependency {
+  return fromHandle === "source"
+    ? { prerequisiteId: fromCardId, dependentId: toCardId }
+    : { prerequisiteId: toCardId, dependentId: fromCardId };
+}
+
+/** The ids selected after React Flow's selection changes. */
+export function withSelections(
+  selectedIds: ReadonlySet<string>,
+  changes: Iterable<{ readonly id: string; readonly selected: boolean }>,
+): ReadonlySet<string> {
+  const next = new Set(selectedIds);
+  for (const change of changes) {
+    if (change.selected) {
+      next.add(change.id);
+    } else {
+      next.delete(change.id);
+    }
+  }
+  return next;
+}
+
+/** One end of a connection drag: a card and the side of it the handle is on. */
+export interface DragEnd {
+  readonly cardId: string;
+  readonly handle: HandleType;
+}
+
+export interface DragHint {
+  readonly text: string;
+  /** Whether dropping here would be refused. */
+  readonly refused: boolean;
+}
+
+/**
+ * What to tell someone dragging a connection from `from`, while it hovers `to` (undefined when
+ * it hovers no handle). Says which dependency the drop would add, or why it would be refused.
+ */
+export function dragHint(
+  board: BoardDetail,
+  graph: DependencyGraph,
+  from: DragEnd,
+  to: DragEnd | undefined,
+): DragHint {
+  const fromTitle = titleOf(board, from.cardId);
+  if (to === undefined || to.handle === from.handle) {
+    return {
+      text:
+        from.handle === "source"
+          ? `Drop on the card that should require "${fromTitle}".`
+          : `Drop on the card "${fromTitle}" should require.`,
+      refused: false,
+    };
+  }
+  const dependency = dependencyOfDrag(from.cardId, from.handle, to.cardId);
+  const refusal = refusalOf(board, dependency, judgeLink(graph, dependency));
+  if (refusal !== undefined) {
+    return { text: refusal, refused: true };
+  }
+  const dependent = titleOf(board, dependency.dependentId);
+  const prerequisite = titleOf(board, dependency.prerequisiteId);
+  return { text: `"${dependent}" will require "${prerequisite}".`, refused: false };
+}

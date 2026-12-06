@@ -29,6 +29,11 @@ export function categoryOfColumn(board: BoardDetail, columnId: string): ColumnCa
   return column.category;
 }
 
+/** A card's title for messages, or a stand-in when the card is gone, e.g. deleted meanwhile. */
+export function titleOf(board: BoardDetail, cardId: string): string {
+  return board.cards.find((card) => card.id === cardId)?.title ?? "A deleted card";
+}
+
 /**
  * The board's cards by column, as the API ordered them.
  *

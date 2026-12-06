@@ -2,12 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { fixtureBoard } from "./board-fixture";
-import { BoardView } from "./board-view";
+import { KanbanView } from "./kanban-view";
 
 function renderBoard(): void {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <BoardView board={fixtureBoard()} />
+      <KanbanView board={fixtureBoard()} />
     </QueryClientProvider>,
   );
 }
@@ -22,7 +22,7 @@ function cardTitles(laneName: string): (string | null | undefined)[] {
     .map((item) => item.querySelector('[data-slot="card-title"]')?.textContent);
 }
 
-describe("BoardView", () => {
+describe("KanbanView", () => {
   it("shows each column with its cards in order", () => {
     renderBoard();
 

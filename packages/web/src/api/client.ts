@@ -39,6 +39,20 @@ export async function unwrap<Data>(
   return data;
 }
 
+/**
+ * Waits for an `api` call that answers without a body, such as a 204.
+ *
+ * @throws ApiError when the API answers with an error status.
+ */
+export async function ensureOk(
+  call: Promise<{ error?: unknown; response: Response }>,
+): Promise<void> {
+  const { error, response } = await call;
+  if (!response.ok) {
+    throw new ApiError(response.status, isProblem(error) ? error : undefined);
+  }
+}
+
 function isProblem(value: unknown): value is Problem {
   return typeof value === "object" && value !== null && "status" in value && "title" in value;
 }

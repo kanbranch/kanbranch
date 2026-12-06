@@ -1,7 +1,6 @@
 import { CollisionPriority } from "@dnd-kit/abstract";
 import { DragDropProvider, useDragOperation, useDroppable } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
-import type { ColumnCategory } from "@kanbranch/core";
 import { LockIcon } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, PROBLEM_TYPES } from "@/api/client";
@@ -9,16 +8,11 @@ import type { BoardDetail } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { boardLanes, type CardTile, type Lane } from "./board-lanes";
+import { boardLanes, type CardTile, type Lane, titleOf } from "./board-lanes";
 import { type CardPlacement, moveVerdict } from "./card-moves";
+import { CategoryDot } from "./category-dot";
 import { useCardDrag } from "./use-card-drag";
 import { useMoveCard } from "./use-move-card";
-
-const CATEGORY_DOT: Record<ColumnCategory, string> = {
-  not_started: "bg-muted-foreground/40",
-  active: "bg-sky-500",
-  done: "bg-emerald-500",
-};
 
 /** Draggable type of cards, so lanes only take cards. */
 const CARD = "card";
@@ -30,7 +24,7 @@ type DropCheck = (cardId: string) => boolean;
  * Kanban view of a board. Cards move by drag and drop, with the mouse, touch or keyboard;
  * a lane that the board's lock policy closes to a locked card refuses it while dragging.
  */
-export function BoardView({ board }: { board: BoardDetail }) {
+export function KanbanView({ board }: { board: BoardDetail }) {
   const moveCard = useMoveCard(board.id);
 
   async function place(placement: CardPlacement): Promise<void> {
@@ -93,7 +87,7 @@ function LaneView({ lane: { column, tiles }, accepts }: { lane: Lane; accepts: D
       )}
     >
       <header className="flex items-center gap-2 px-1 py-0.5">
-        <span aria-hidden className={cn("size-2 rounded-full", CATEGORY_DOT[column.category])} />
+        <CategoryDot category={column.category} />
         <h2 id={headingId} className="font-medium text-sm">
           {column.name}
         </h2>
@@ -168,8 +162,4 @@ function CardTileView({
       )}
     </Card>
   );
-}
-
-function titleOf(board: BoardDetail, cardId: string): string {
-  return board.cards.find((card) => card.id === cardId)?.title ?? "Card";
 }

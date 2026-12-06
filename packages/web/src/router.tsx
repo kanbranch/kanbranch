@@ -22,11 +22,22 @@ const boardRoute = createRoute({
 
 function BoardRoute(): JSX.Element {
   const { boardId } = boardRoute.useParams();
-  return <BoardPage boardId={boardId} />;
+  return <BoardPage boardId={boardId} view="kanban" />;
+}
+
+const boardTreeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/boards/$boardId/tree",
+  component: BoardTreeRoute,
+});
+
+function BoardTreeRoute(): JSX.Element {
+  const { boardId } = boardTreeRoute.useParams();
+  return <BoardPage boardId={boardId} view="tree" />;
 }
 
 export const router = createRouter({
-  routeTree: rootRoute.addChildren([homeRoute, boardRoute]),
+  routeTree: rootRoute.addChildren([homeRoute, boardRoute, boardTreeRoute]),
 });
 
 declare module "@tanstack/react-router" {

@@ -1,10 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 import { boardQuery } from "@/api/queries";
 import { ErrorMessage } from "@/components/error-message";
-import { BoardView } from "./board-view";
+import { KanbanView } from "./kanban-view";
 
-export function BoardPage({ boardId }: { boardId: string }) {
+// React Flow and ELK only download when someone opens a tree.
+const TreeView = lazy(() => import("./tree-view").then(({ TreeView }) => ({ default: TreeView })));
+
+/** The ways a board can be shown. */
+export type BoardViewName = "kanban" | "tree";
+
+const VIEW_LINK_CLASS =
+  "rounded-md px-2.5 py-1 text-muted-foreground text-sm hover:text-foreground data-[status=active]:bg-muted data-[status=active]:text-foreground";
+
+export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewName }) {
   const board = useQuery(boardQuery(boardId));
 
   if (board.isPending) {
@@ -15,13 +25,32 @@ export function BoardPage({ boardId }: { boardId: string }) {
   }
   return (
     <div className="flex h-dvh flex-col">
-      <header className="flex items-baseline gap-3 border-b px-4 py-3">
+      <header className="flex items-center gap-3 border-b px-4 py-2">
         <Link to="/" className="text-muted-foreground text-sm hover:text-foreground">
           Boards
         </Link>
         <h1 className="font-semibold text-lg">{board.data.name}</h1>
+        <nav aria-label="Board views" className="ml-auto flex gap-1">
+          <Link
+            to="/boards/$boardId"
+            params={{ boardId }}
+            activeOptions={{ exact: true }}
+            className={VIEW_LINK_CLASS}
+          >
+            Kanban
+          </Link>
+          <Link to="/boards/$boardId/tree" params={{ boardId }} className={VIEW_LINK_CLASS}>
+            Tree
+          </Link>
+        </nav>
       </header>
-      <BoardView board={board.data} />
+      {view === "kanban" ? (
+        <KanbanView board={board.data} />
+      ) : (
+        <Suspense fallback={<p className="p-6 text-muted-foreground">Loading the tree...</p>}>
+          <TreeView board={board.data} />
+        </Suspense>
+      )}
     </div>
   );
 }

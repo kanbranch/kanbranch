@@ -1,6 +1,7 @@
-import { findLockedCards, judgeMove, type MoveVerdict } from "@kanbranch/core";
+import { judgeMove, type MoveVerdict } from "@kanbranch/core";
 import type { BoardDetail } from "@/api/types";
 import { type CardOrder, cardOrder, categoryOfColumn } from "./board-lanes";
+import { withLocks } from "./board-locks";
 
 /** Where a card goes, as the move endpoint takes it. */
 export interface CardPlacement {
@@ -79,17 +80,5 @@ export function applyPlacement(board: BoardDetail, placement: CardPlacement): Bo
     throw new Error(`Card ${placement.beforeId} is not on board ${board.id}.`);
   }
   const cards = others.toSpliced(insertAt, 0, { ...moving, columnId: placement.columnId });
-
-  const locked = findLockedCards({
-    cards: cards.map((card) => ({
-      id: card.id,
-      category: categoryOfColumn(board, card.columnId),
-      unlockCondition: card.unlockCondition ?? undefined,
-    })),
-    dependencies: board.dependencies.map((edge) => ({
-      prerequisite: edge.prerequisiteId,
-      dependent: edge.dependentId,
-    })),
-  });
-  return { ...board, cards: cards.map((card) => ({ ...card, locked: locked.has(card.id) })) };
+  return withLocks({ ...board, cards });
 }
