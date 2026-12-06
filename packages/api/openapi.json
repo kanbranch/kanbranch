@@ -3,11 +3,14 @@
   "info": {
     "title": "KanBranch API",
     "version": "0.0.0",
-    "description": "Kanban boards whose cards unlock through dependency trees.\n\nSign up and in through Better Auth under `/api/auth`. Every route here then needs the session cookie and answers 401 without it.\n\nRows in workspaces you are not a member of answer 404, as if they did not exist."
+    "description": "Kanban boards whose cards unlock through dependency trees.\n\nPeople sign up and in through Better Auth under `/api/auth` and send its session cookie. Agents send an API token as `Authorization: Bearer <token>`. Every route here answers 401 without one or the other.\n\nRows in workspaces you are not a member of answer 404, as if they did not exist."
   },
   "security": [
     {
       "session": []
+    },
+    {
+      "token": []
     }
   ],
   "components": {
@@ -17,6 +20,11 @@
         "in": "cookie",
         "name": "kanbranch.session_token",
         "description": "Set by signing in through Better Auth, e.g. `POST /api/auth/sign-in/email`. Over HTTPS it is named `__Secure-kanbranch.session_token`."
+      },
+      "token": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An agent's API token, from creating an agent or issuing it a token. A request with an `Authorization` header is judged by it alone, never by cookies."
       }
     },
     "schemas": {
@@ -260,6 +268,121 @@
           "joinedAt"
         ],
         "description": "Someone who can use a workspace, and their role in it."
+      },
+      "Agent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The agent's user id, which acts in the workspace."
+          },
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/WorkspaceRole"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiToken"
+            },
+            "description": "Oldest first."
+          }
+        },
+        "required": [
+          "id",
+          "workspaceId",
+          "name",
+          "role",
+          "createdAt",
+          "tokens"
+        ],
+        "description": "A service account for software, such as an AI agent. It belongs to one workspace, holds a role there like a person, and calls the API with its tokens. Agents are never owners."
+      },
+      "ApiToken": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hint": {
+            "type": "string",
+            "description": "The token's first characters, to tell tokens apart."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null until the token is first used. Updated at most once a minute."
+          }
+        },
+        "required": [
+          "id",
+          "hint",
+          "createdAt",
+          "lastUsedAt"
+        ],
+        "description": "An agent's API token, without the token itself."
+      },
+      "CreatedAgent": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/Agent"
+          },
+          "token": {
+            "$ref": "#/components/schemas/IssuedApiToken"
+          }
+        },
+        "required": [
+          "agent",
+          "token"
+        ]
+      },
+      "IssuedApiToken": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ApiToken"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "secret": {
+                "type": "string",
+                "description": "The token. Send it as `Authorization: Bearer <secret>`. Only this response shows it; it can't be read again."
+              }
+            },
+            "required": [
+              "secret"
+            ]
+          }
+        ],
+        "description": "An agent's API token, without the token itself."
+      },
+      "AgentRole": {
+        "type": "string",
+        "enum": [
+          "admin",
+          "member"
+        ],
+        "description": "The roles an agent may hold. Owners are always people."
       },
       "BoardDetail": {
         "allOf": [
@@ -549,6 +672,7 @@
           "Workspaces"
         ],
         "summary": "Create a workspace, with you as its owner",
+        "description": "People only: agents work in the one workspace they were made in.",
         "requestBody": {
           "required": true,
           "content": {
@@ -583,6 +707,16 @@
           },
           "400": {
             "description": "The body is invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agents can't create workspaces.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -793,7 +927,8 @@
         "tags": [
           "Members"
         ],
-        "summary": "List a workspace's members, in the order they joined",
+        "summary": "List the people in a workspace, in the order they joined",
+        "description": "Agents are members too, but are listed and managed under `/agents`.",
         "parameters": [
           {
             "schema": {
@@ -1085,6 +1220,375 @@
           },
           "409": {
             "description": "The workspace would have no owner left.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/agents": {
+      "get": {
+        "tags": [
+          "Agents"
+        ],
+        "summary": "List a workspace's agents and their tokens, oldest first",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The agents.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Agent"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Create an agent with its first token",
+        "description": "Owners and admins only, and only with a role up to their own. The response is the only place the token appears.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "role": {
+                    "$ref": "#/components/schemas/AgentRole"
+                  }
+                },
+                "required": [
+                  "name",
+                  "role"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new agent and its token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedAgent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role does not allow giving this role.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agents/{agentId}": {
+      "patch": {
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Rename an agent or change its role",
+        "description": "Owners and admins only, for agents whose old and new roles are both up to their own.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "agentId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "role": {
+                    "$ref": "#/components/schemas/AgentRole"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The changed agent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role does not allow this change.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such agent.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Delete an agent, which revokes its tokens",
+        "description": "Owners and admins only.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "agentId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The agent is gone."
+          },
+          "403": {
+            "description": "Your role does not allow managing this agent.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such agent.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agents/{agentId}/tokens": {
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Issue another token for an agent",
+        "description": "Owners and admins only. To replace a token without downtime, issue a new one, switch the agent to it, then revoke the old one.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "agentId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The token. This is the only place it appears.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedApiToken"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role does not allow managing this agent.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such agent.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agents/{agentId}/tokens/{tokenId}": {
+      "delete": {
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Revoke one of an agent's tokens",
+        "description": "Owners and admins only. Requests with the token answer 401 from now on.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "agentId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "tokenId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The token no longer works."
+          },
+          "403": {
+            "description": "Your role does not allow managing this agent.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such agent or token.",
             "content": {
               "application/problem+json": {
                 "schema": {

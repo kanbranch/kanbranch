@@ -80,7 +80,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a workspace, with you as its owner */
+        /**
+         * Create a workspace, with you as its owner
+         * @description People only: agents work in the one workspace they were made in.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -107,6 +110,15 @@ export interface paths {
                 };
                 /** @description The body is invalid. */
                 400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Agents can't create workspaces. */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -275,7 +287,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List a workspace's members, in the order they joined */
+        /**
+         * List the people in a workspace, in the order they joined
+         * @description Agents are members too, but are listed and managed under `/agents`.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -519,6 +534,347 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspaceId}/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List a workspace's agents and their tokens, oldest first */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The agents. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["Agent"][];
+                        };
+                    };
+                };
+                /** @description No such workspace. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Create an agent with its first token
+         * @description Owners and admins only, and only with a role up to their own. The response is the only place the token appears.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        role: components["schemas"]["AgentRole"];
+                    };
+                };
+            };
+            responses: {
+                /** @description The new agent and its token. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreatedAgent"];
+                    };
+                };
+                /** @description The body is invalid. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Your role does not allow giving this role. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such workspace. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/{agentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an agent, which revokes its tokens
+         * @description Owners and admins only.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    agentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The agent is gone. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Your role does not allow managing this agent. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such agent. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Rename an agent or change its role
+         * @description Owners and admins only, for agents whose old and new roles are both up to their own.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    agentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        role?: components["schemas"]["AgentRole"];
+                    };
+                };
+            };
+            responses: {
+                /** @description The changed agent. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Agent"];
+                    };
+                };
+                /** @description The body is invalid. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Your role does not allow this change. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such agent. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/agents/{agentId}/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue another token for an agent
+         * @description Owners and admins only. To replace a token without downtime, issue a new one, switch the agent to it, then revoke the old one.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    agentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The token. This is the only place it appears. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IssuedApiToken"];
+                    };
+                };
+                /** @description Your role does not allow managing this agent. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such agent. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/{agentId}/tokens/{tokenId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke one of an agent's tokens
+         * @description Owners and admins only. Requests with the token answer 401 from now on.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    agentId: string;
+                    tokenId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The token no longer works. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Your role does not allow managing this agent. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such agent or token. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/workspaces/{workspaceId}/boards": {
@@ -1456,6 +1812,50 @@ export interface components {
             /** Format: date-time */
             joinedAt: string;
         };
+        /** @description A service account for software, such as an AI agent. It belongs to one workspace, holds a role there like a person, and calls the API with its tokens. Agents are never owners. */
+        Agent: {
+            /**
+             * Format: uuid
+             * @description The agent's user id, which acts in the workspace.
+             */
+            id: string;
+            /** Format: uuid */
+            workspaceId: string;
+            name: string;
+            role: components["schemas"]["WorkspaceRole"];
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Oldest first. */
+            tokens: components["schemas"]["ApiToken"][];
+        };
+        /** @description An agent's API token, without the token itself. */
+        ApiToken: {
+            /** Format: uuid */
+            id: string;
+            /** @description The token's first characters, to tell tokens apart. */
+            hint: string;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Null until the token is first used. Updated at most once a minute.
+             */
+            lastUsedAt: string | null;
+        };
+        CreatedAgent: {
+            agent: components["schemas"]["Agent"];
+            token: components["schemas"]["IssuedApiToken"];
+        };
+        /** @description An agent's API token, without the token itself. */
+        IssuedApiToken: components["schemas"]["ApiToken"] & {
+            /** @description The token. Send it as `Authorization: Bearer <secret>`. Only this response shows it; it can't be read again. */
+            secret: string;
+        };
+        /**
+         * @description The roles an agent may hold. Owners are always people.
+         * @enum {string}
+         */
+        AgentRole: "admin" | "member";
         BoardDetail: components["schemas"]["Board"] & {
             /** @description In display order. */
             columns: components["schemas"]["Column"][];

@@ -1,10 +1,17 @@
-import type { MiddlewareHandler } from "hono";
+import type { Database } from "@kanbranch/db";
+import type { Context, MiddlewareHandler } from "hono";
+import { bearerToken, hashApiToken } from "./api-tokens";
 import type { Auth } from "./auth";
 import { ProblemError } from "./problem";
+import { findApiTokenByHash, touchApiToken } from "./store/api-tokens";
+
+/** People sign in for a session; agents send an API token. */
+export type PrincipalKind = "person" | "agent";
 
 /** Who a request acts for. Every row a handler touches must be in one of their workspaces. */
 export interface Principal {
   readonly userId: string;
+  readonly kind: PrincipalKind;
 }
 
 /** Hono environment of every router: `authenticate` sets the principal under `/api/v1`. */
@@ -29,23 +36,53 @@ export function principalOf(c: {
 }
 
 /**
- * Answers 401 unless the request carries a valid session, and sets the principal otherwise.
- *
- * Sessions slide: when Better Auth extends one, its refreshed cookie rides on the response.
+ * Answers 401 unless the request carries a valid API token or session, and sets the principal
+ * otherwise. A request with an `Authorization` header is judged by it alone, never by cookies.
  */
-export function authenticate(auth: Auth): MiddlewareHandler<AppEnv> {
+export function authenticate({
+  auth,
+  db,
+}: {
+  auth: Auth;
+  db: Database;
+}): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    const { headers, response: session } = await auth.api.getSession({
-      headers: c.req.raw.headers,
-      returnHeaders: true,
-    });
-    if (session === null) {
-      throw new ProblemError(401, "Sign in to use the API.");
-    }
-    for (const cookie of headers.getSetCookie()) {
-      c.header("Set-Cookie", cookie, { append: true });
-    }
-    c.set("principal", { userId: session.user.id });
+    const authorization = c.req.header("Authorization");
+    const principal =
+      authorization === undefined ? await personOf(c, auth) : await agentOf(db, authorization);
+    c.set("principal", principal);
     await next();
   };
+}
+
+/**
+ * The person whose session cookie the request carries. Sessions slide: when Better Auth
+ * extends one, its refreshed cookie rides on the response.
+ */
+async function personOf(c: Context<AppEnv>, auth: Auth): Promise<Principal> {
+  const { headers, response: session } = await auth.api.getSession({
+    headers: c.req.raw.headers,
+    returnHeaders: true,
+  });
+  if (session === null) {
+    throw new ProblemError(401, "Sign in, or send an API token, to use the API.");
+  }
+  for (const cookie of headers.getSetCookie()) {
+    c.header("Set-Cookie", cookie, { append: true });
+  }
+  return { userId: session.user.id, kind: "person" };
+}
+
+/** The agent whose token the `Authorization` header carries. */
+async function agentOf(db: Database, authorization: string): Promise<Principal> {
+  const secret = bearerToken(authorization);
+  if (secret === undefined) {
+    throw new ProblemError(401, "Send API tokens as `Authorization: Bearer <token>`.");
+  }
+  const token = await findApiTokenByHash(db, hashApiToken(secret));
+  if (token === undefined) {
+    throw new ProblemError(401, "The API token is invalid or was revoked.");
+  }
+  await touchApiToken(db, token.id);
+  return { userId: token.agentId, kind: "agent" };
 }

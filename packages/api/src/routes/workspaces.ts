@@ -1,7 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Database } from "@kanbranch/db";
 import { type AppEnv, principalOf } from "../principal";
-import { createRouter, notFound, problemContent } from "../problem";
+import { createRouter, notFound, ProblemError, problemContent } from "../problem";
 import {
   jsonBody,
   jsonResponse,
@@ -26,10 +26,12 @@ const createWorkspaceRoute = createRoute({
   path: "/workspaces",
   tags,
   summary: "Create a workspace, with you as its owner",
+  description: "People only: agents work in the one workspace they were made in.",
   request: { body: jsonBody(z.strictObject({ name: nameSchema })) },
   responses: {
     201: jsonResponse("The new workspace.", workspaceSchema),
     400: problemContent("The body is invalid."),
+    403: problemContent("Agents can't create workspaces."),
   },
 });
 
@@ -91,7 +93,14 @@ export function workspaceRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
   return createRouter()
     .openapi(createWorkspaceRoute, async (c) => {
       const { name } = c.req.valid("json");
-      const workspace = await insertWorkspace(db, { name, ownerId: principalOf(c).userId });
+      const principal = principalOf(c);
+      if (principal.kind === "agent") {
+        throw new ProblemError(
+          403,
+          "Agents work in the one workspace they were made in and can't create others.",
+        );
+      }
+      const workspace = await insertWorkspace(db, { name, ownerId: principal.userId });
       return c.json(toWorkspace(workspace), 201);
     })
     .openapi(listWorkspacesRoute, async (c) => {

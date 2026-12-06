@@ -1,7 +1,10 @@
 import type { WorkspaceRole } from "@kanbranch/core";
 import { type Database, users, workspaceMembers } from "@kanbranch/db";
 import { and, asc, count, eq } from "drizzle-orm";
+import { isPerson } from "./agents";
 import { singleRow } from "./rows";
+
+// Members here are people. Agents are members too, but have their own routes and store.
 
 /** A workspace member with the account details others see. */
 export interface MemberRow {
@@ -20,15 +23,19 @@ const memberColumns = {
   createdAt: workspaceMembers.createdAt,
 };
 
-/** The workspace's members, in the order they joined. */
+/** The people in the workspace, in the order they joined. */
 export async function listMembers(db: Database, workspaceId: string): Promise<MemberRow[]> {
   return db
     .select(memberColumns)
     .from(workspaceMembers)
     .innerJoin(users, eq(users.id, workspaceMembers.userId))
-    .where(eq(workspaceMembers.workspaceId, workspaceId))
+    .where(
+      and(eq(workspaceMembers.workspaceId, workspaceId), isPerson(db, workspaceMembers.userId)),
+    )
     .orderBy(asc(workspaceMembers.id));
 }
+
+/** The member, unless they are not in the workspace or are an agent. */
 
 export async function findMember(
   db: Database,
@@ -39,7 +46,13 @@ export async function findMember(
     .select(memberColumns)
     .from(workspaceMembers)
     .innerJoin(users, eq(users.id, workspaceMembers.userId))
-    .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)));
+    .where(
+      and(
+        eq(workspaceMembers.workspaceId, workspaceId),
+        eq(workspaceMembers.userId, userId),
+        isPerson(db, workspaceMembers.userId),
+      ),
+    );
   return row;
 }
 

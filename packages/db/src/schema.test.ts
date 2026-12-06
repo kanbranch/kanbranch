@@ -8,6 +8,8 @@ import {
   violatedConstraint,
 } from "./client";
 import {
+  agents,
+  apiTokens,
   boardColumns,
   boards,
   cards,
@@ -298,6 +300,65 @@ describe.skipIf(databaseUrl === undefined)("schema", () => {
         .where(inArray(workspaceMembers.userId, [homeOwner.id, awayOwner.id]));
       expect(remaining).toEqual([]);
       expect(await tx.select().from(boards).where(eq(boards.id, home.board.id))).toEqual([]);
+    });
+  });
+
+  /** An agent user, a member of the workspace, with one token. */
+  async function seedAgent(tx: Database, workspaceId: string) {
+    const [user] = await tx
+      .insert(users)
+      .values({ name: "Robot", email: `robot-${workspaceId}@example.invalid` })
+      .returning();
+    if (user === undefined) throw new Error("User insert returned nothing.");
+    await tx.insert(workspaceMembers).values({ workspaceId, userId: user.id, role: "member" });
+    await tx.insert(agents).values({ userId: user.id, workspaceId });
+    const [token] = await tx
+      .insert(apiTokens)
+      .values({ workspaceId, agentId: user.id, tokenHash: `hash-${user.id}`, hint: "kb_abcde" })
+      .returning();
+    if (token === undefined) throw new Error("Token insert returned nothing.");
+    return { user, token };
+  }
+
+  it("rejects an agent that is not a member of its workspace", async () => {
+    await inRollback(async (tx) => {
+      const home = await seedBoard(tx, "Home");
+      const away = await seedBoard(tx, "Away");
+      const owner = await seedOwner(tx, home.workspace.id);
+      await expectViolation(tx, "agents_member_fk", (savepoint) =>
+        savepoint.insert(agents).values({ userId: owner.id, workspaceId: away.workspace.id }),
+      );
+    });
+  });
+
+  it("rejects a token for an agent of another workspace", async () => {
+    await inRollback(async (tx) => {
+      const home = await seedBoard(tx, "Home");
+      const away = await seedBoard(tx, "Away");
+      const { user } = await seedAgent(tx, home.workspace.id);
+      await expectViolation(tx, "api_tokens_agent_fk", (savepoint) =>
+        savepoint.insert(apiTokens).values({
+          workspaceId: away.workspace.id,
+          agentId: user.id,
+          tokenHash: "another-hash",
+          hint: "kb_fghij",
+        }),
+      );
+    });
+  });
+
+  it("deletes an agent with its membership and tokens when its user goes", async () => {
+    await inRollback(async (tx) => {
+      const { workspace } = await seedBoard(tx);
+      const { user, token } = await seedAgent(tx, workspace.id);
+
+      await tx.delete(users).where(eq(users.id, user.id));
+
+      expect(await tx.select().from(agents).where(eq(agents.userId, user.id))).toEqual([]);
+      expect(await tx.select().from(apiTokens).where(eq(apiTokens.id, token.id))).toEqual([]);
+      expect(
+        await tx.select().from(workspaceMembers).where(eq(workspaceMembers.userId, user.id)),
+      ).toEqual([]);
     });
   });
 });

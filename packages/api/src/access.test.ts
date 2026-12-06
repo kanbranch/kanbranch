@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { API_PREFIX } from "./app";
 import type { InProcessClient, InProcessResponse } from "./in-process-client";
 import { servedOpenApiDocument } from "./openapi-file";
-import { hasTestDatabase, seedBoard, seedCards, useRollbackClient } from "./testing";
+import { addAgent, hasTestDatabase, seedBoard, seedCards, useRollbackClient } from "./testing";
 
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;
 type Method = (typeof METHODS)[number];
@@ -86,12 +86,13 @@ describe.skipIf(!hasTestDatabase)("access", () => {
     });
   });
 
-  it("answers 404 on every route that names a workspace the user is not a member of", async () => {
-    await withClient(async (ada, { signUp }) => {
+  it("answers 404 on every route that names a workspace the caller is not a member of", async () => {
+    await withClient(async (ada, { signUp, withToken }) => {
       const { workspaceId, boardId, columnIds } = await seedBoard(ada);
       const [todo, , done] = columnIds;
       const [first = "", second = ""] = await seedCards(ada, boardId, todo, ["First", "Second"]);
       await ada.put(`/cards/${second}/prerequisites/${first}`);
+      const agent = await addAgent(ada, workspaceId, "member");
       const params = {
         workspaceId,
         boardId,
@@ -99,6 +100,8 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         cardId: second,
         prerequisiteId: first,
         userId: ada.userId,
+        agentId: agent.agentId,
+        tokenId: agent.tokenId,
       };
       /** Valid bodies, so a 404 can't hide behind a 400. */
       const bodies: Record<string, unknown> = {
@@ -106,6 +109,8 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         "POST /workspaces/{workspaceId}/boards": { name: "Intruder" },
         "POST /workspaces/{workspaceId}/members": { email: "bob@example.com", role: "owner" },
         "PATCH /workspaces/{workspaceId}/members/{userId}": { role: "member" },
+        "POST /workspaces/{workspaceId}/agents": { name: "Intruder", role: "member" },
+        "PATCH /agents/{agentId}": { name: "Taken" },
         "PATCH /boards/{boardId}": { name: "Taken" },
         "POST /boards/{boardId}/columns": { name: "Intruder", category: "active" },
         "POST /boards/{boardId}/cards": { title: "Intruder", columnId: todo },
@@ -114,32 +119,36 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         "PATCH /cards/{cardId}": { title: "Taken" },
         "POST /cards/{cardId}/move": { columnId: done },
       };
-      const before = [
+      const snapshot = async () => [
         await ada.get(`/workspaces/${workspaceId}`),
         await ada.get(`/workspaces/${workspaceId}/members`),
+        await ada.get(`/workspaces/${workspaceId}/agents`),
         await ada.get(`/boards/${boardId}`),
       ];
+      const before = await snapshot();
 
       const bob = await signUp("Bob");
+      const bobWorkspace = (await bob.post<{ id: string }>("/workspaces", { name: "Bob's" })).body;
+      const bobAgent = withToken((await addAgent(bob, bobWorkspace.id, "admin")).secret);
       const scoped = operations.filter((operation) => operation.path.includes("{"));
-      const statuses: Record<string, number> = {};
-      for (const operation of scoped) {
-        if (operation.hasBody && !(key(operation) in bodies)) {
-          throw new Error(`Add a valid body for ${key(operation)} to this test.`);
+      for (const [name, outsider] of [
+        ["Bob", bob],
+        ["Bob's agent", bobAgent],
+      ] as const) {
+        const statuses: Record<string, number> = {};
+        for (const operation of scoped) {
+          if (operation.hasBody && !(key(operation) in bodies)) {
+            throw new Error(`Add a valid body for ${key(operation)} to this test.`);
+          }
+          const path = fillPath(operation.path, params);
+          statuses[key(operation)] = (
+            await send(outsider, operation.method, path, bodies[key(operation)])
+          ).status;
         }
-        const path = fillPath(operation.path, params);
-        statuses[key(operation)] = (
-          await send(bob, operation.method, path, bodies[key(operation)])
-        ).status;
+        expect(statuses, name).toEqual(Object.fromEntries(scoped.map((op) => [key(op), 404])));
       }
 
-      expect(statuses).toEqual(Object.fromEntries(scoped.map((op) => [key(op), 404])));
-      const after = [
-        await ada.get(`/workspaces/${workspaceId}`),
-        await ada.get(`/workspaces/${workspaceId}/members`),
-        await ada.get(`/boards/${boardId}`),
-      ];
-      expect(after).toEqual(before);
+      expect(await snapshot()).toEqual(before);
     });
   });
 

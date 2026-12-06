@@ -29,8 +29,9 @@ export {
   removeCard,
   unlockConditionSchema,
 } from "./unlock-condition";
-export type { WorkspaceAction, WorkspaceRole } from "./workspace-role";
+export type { AgentRole, WorkspaceAction, WorkspaceRole } from "./workspace-role";
 export {
+  AGENT_ROLES,
   assignableRoles,
   canManageRole,
   roleAllows,

@@ -1,0 +1,228 @@
+import { users } from "@kanbranch/db";
+import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import {
+  addAgent,
+  addMember,
+  hasTestDatabase,
+  type Ids,
+  seedBoard,
+  type TestUser,
+  useRollbackClient,
+} from "../testing";
+
+interface TokenBody {
+  readonly id: string;
+  readonly hint: string;
+  readonly lastUsedAt: string | null;
+}
+
+interface AgentBody {
+  readonly id: string;
+  readonly name: string;
+  readonly role: string;
+  readonly tokens: readonly TokenBody[];
+}
+
+describe.skipIf(!hasTestDatabase)("agent routes", () => {
+  const withClient = useRollbackClient();
+
+  async function workspaceOf(owner: TestUser): Promise<string> {
+    return (await owner.post<Ids>("/workspaces", { name: "Acme" })).body.id;
+  }
+
+  it("creates an agent whose token acts in its workspace with its role", async () => {
+    await withClient(async (ada, { withToken }) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(ada);
+
+      const created = await ada.post(`/workspaces/${workspaceId}/agents`, {
+        name: "Planner",
+        role: "member",
+      });
+      expect(created).toMatchObject({
+        status: 201,
+        body: {
+          agent: { workspaceId, name: "Planner", role: "member", tokens: [{ lastUsedAt: null }] },
+          token: { secret: expect.stringMatching(/^kb_/), lastUsedAt: null },
+        },
+      });
+      const { secret } = (created.body as { token: { secret: string } }).token;
+      const planner = withToken(secret);
+
+      expect((await planner.get("/workspaces")).body).toMatchObject({
+        items: [{ id: workspaceId, role: "member" }],
+      });
+      const card = await planner.post(`/boards/${boardId}/cards`, {
+        title: "From the planner",
+        columnId: columnIds[0],
+      });
+      expect(card.status).toBe(201);
+      expect((await planner.patch(`/workspaces/${workspaceId}`, { name: "Mine" })).status).toBe(
+        403,
+      );
+    });
+  });
+
+  it("lists agents with token hints and last use, never the token", async () => {
+    await withClient(async (ada, { signUp, withToken }) => {
+      const workspaceId = await workspaceOf(ada);
+      const bob = await signUp("Bob");
+      await addMember(ada, workspaceId, bob, "member");
+      const planner = await addAgent(ada, workspaceId, "member", "Planner");
+      await addAgent(ada, workspaceId, "admin", "Butler");
+      await withToken(planner.secret).get("/workspaces");
+
+      const listed = await bob.get<{ items: AgentBody[] }>(`/workspaces/${workspaceId}/agents`);
+
+      expect(listed.status).toBe(200);
+      expect(listed.body.items.map(({ name, role }) => ({ name, role }))).toEqual([
+        { name: "Planner", role: "member" },
+        { name: "Butler", role: "admin" },
+      ]);
+      const [token] = listed.body.items[0]?.tokens ?? [];
+      expect(token).toMatchObject({ id: planner.tokenId, hint: planner.secret.slice(0, 8) });
+      expect(token?.lastUsedAt).not.toBeNull();
+      expect(JSON.stringify(listed.body)).not.toContain(planner.secret);
+    });
+  });
+
+  it("keeps agents out of the member list and member routes", async () => {
+    await withClient(async (ada, { db }) => {
+      const workspaceId = await workspaceOf(ada);
+      const { agentId } = await addAgent(ada, workspaceId, "member");
+      const members = `/workspaces/${workspaceId}/members`;
+
+      expect((await ada.get<{ items: Ids[] }>(members)).body.items).toHaveLength(1);
+      expect((await ada.patch(`${members}/${agentId}`, { role: "admin" })).status).toBe(404);
+      expect((await ada.delete(`${members}/${agentId}`)).status).toBe(404);
+
+      const [agentUser] = await db.select().from(users).where(eq(users.id, agentId));
+      const other = (await ada.post<Ids>("/workspaces", { name: "Other" })).body.id;
+      const added = await ada.post(`/workspaces/${other}/members`, {
+        email: agentUser?.email,
+        role: "member",
+      });
+      expect(added).toMatchObject({ status: 400, body: { issues: [{ path: "email" }] } });
+    });
+  });
+
+  it("lets only owners and admins manage agents, never as owners", async () => {
+    await withClient(async (ada, { signUp }) => {
+      const workspaceId = await workspaceOf(ada);
+      const bob = await signUp("Bob");
+      await addMember(ada, workspaceId, bob, "member");
+      const agents = `/workspaces/${workspaceId}/agents`;
+
+      expect((await bob.post(agents, { name: "Sneaky", role: "member" })).status).toBe(403);
+      expect((await ada.post(agents, { name: "Boss", role: "owner" })).status).toBe(400);
+
+      const { agentId, tokenId } = await addAgent(ada, workspaceId, "member");
+      expect((await bob.patch(`/agents/${agentId}`, { name: "Renamed" })).status).toBe(403);
+      expect((await bob.post(`/agents/${agentId}/tokens`)).status).toBe(403);
+      expect((await bob.delete(`/agents/${agentId}/tokens/${tokenId}`)).status).toBe(403);
+      expect((await bob.delete(`/agents/${agentId}`)).status).toBe(403);
+      expect((await ada.patch(`/agents/${agentId}`, { role: "owner" })).status).toBe(400);
+    });
+  });
+
+  it("renames agents and changes their role", async () => {
+    await withClient(async (ada, { withToken }) => {
+      const workspaceId = await workspaceOf(ada);
+      const { agentId, secret } = await addAgent(ada, workspaceId, "member");
+
+      const changed = await ada.patch(`/agents/${agentId}`, { name: "Butler", role: "admin" });
+      expect(changed).toMatchObject({
+        status: 200,
+        body: {
+          id: agentId,
+          name: "Butler",
+          role: "admin",
+          tokens: [{ hint: secret.slice(0, 8) }],
+        },
+      });
+      expect((await ada.patch(`/agents/${agentId}`, {})).status).toBe(400);
+
+      const renamed = await withToken(secret).patch(`/workspaces/${workspaceId}`, { name: "Ops" });
+      expect(renamed.status).toBe(200);
+    });
+  });
+
+  it("lets admin agents manage people and agents up to admin", async () => {
+    await withClient(async (ada, { signUp, withToken }) => {
+      const workspaceId = await workspaceOf(ada);
+      const bob = await signUp("Bob");
+      const butler = withToken((await addAgent(ada, workspaceId, "admin", "Butler")).secret);
+      const members = `/workspaces/${workspaceId}/members`;
+
+      expect((await butler.post(members, { email: bob.email, role: "owner" })).status).toBe(403);
+      expect((await butler.post(members, { email: bob.email, role: "admin" })).status).toBe(201);
+      expect((await butler.delete(`${members}/${ada.userId}`)).status).toBe(403);
+      const helper = await butler.post(`/workspaces/${workspaceId}/agents`, {
+        name: "Helper",
+        role: "member",
+      });
+      expect(helper.status).toBe(201);
+    });
+  });
+
+  it("refuses to let agents create workspaces", async () => {
+    await withClient(async (ada, { withToken }) => {
+      const workspaceId = await workspaceOf(ada);
+      const agent = withToken((await addAgent(ada, workspaceId, "admin")).secret);
+
+      const created = await agent.post("/workspaces", { name: "Elsewhere" });
+
+      expect(created.status).toBe(403);
+      expect((await agent.get<{ items: Ids[] }>("/workspaces")).body.items).toHaveLength(1);
+    });
+  });
+
+  it("issues extra tokens and revokes them one at a time", async () => {
+    await withClient(async (ada, { withToken }) => {
+      const workspaceId = await workspaceOf(ada);
+      const first = await addAgent(ada, workspaceId, "member");
+
+      const issued = await ada.post<{ id: string; secret: string }>(
+        `/agents/${first.agentId}/tokens`,
+      );
+      expect(issued.status).toBe(201);
+      expect(issued.body.secret).not.toBe(first.secret);
+
+      const revoked = await ada.delete(`/agents/${first.agentId}/tokens/${first.tokenId}`);
+      expect(revoked.status).toBe(204);
+      expect((await withToken(first.secret).get("/workspaces")).status).toBe(401);
+      expect((await withToken(issued.body.secret).get("/workspaces")).status).toBe(200);
+      expect((await ada.delete(`/agents/${first.agentId}/tokens/${first.tokenId}`)).status).toBe(
+        404,
+      );
+    });
+  });
+
+  it("revokes a token only through its own agent", async () => {
+    await withClient(async (ada) => {
+      const workspaceId = await workspaceOf(ada);
+      const planner = await addAgent(ada, workspaceId, "member", "Planner");
+      const butler = await addAgent(ada, workspaceId, "member", "Butler");
+
+      const crossed = await ada.delete(`/agents/${planner.agentId}/tokens/${butler.tokenId}`);
+
+      expect(crossed.status).toBe(404);
+    });
+  });
+
+  it("deletes an agent with its user and tokens", async () => {
+    await withClient(async (ada, { db, withToken }) => {
+      const workspaceId = await workspaceOf(ada);
+      const { agentId, secret } = await addAgent(ada, workspaceId, "member");
+
+      expect((await ada.delete(`/agents/${agentId}`)).status).toBe(204);
+
+      expect((await withToken(secret).get("/workspaces")).status).toBe(401);
+      expect(await db.select().from(users).where(eq(users.id, agentId))).toEqual([]);
+      expect((await ada.get<{ items: Ids[] }>(`/workspaces/${workspaceId}/agents`)).body).toEqual({
+        items: [],
+      });
+      expect((await ada.delete(`/agents/${agentId}`)).status).toBe(404);
+    });
+  });
+});

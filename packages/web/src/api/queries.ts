@@ -44,6 +44,19 @@ export function workspaceMembersQuery(workspaceId: string) {
   });
 }
 
+export function workspaceAgentsQuery(workspaceId: string) {
+  return queryOptions({
+    queryKey: ["workspaces", workspaceId, "agents"],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET("/api/v1/workspaces/{workspaceId}/agents", {
+          params: { path: { workspaceId } },
+          signal,
+        }),
+      ),
+  });
+}
+
 export function workspaceBoardsQuery(workspaceId: string) {
   return queryOptions({
     queryKey: ["workspaces", workspaceId, "boards"],

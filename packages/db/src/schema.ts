@@ -157,6 +157,56 @@ export const workspaceMembers = pgTable(
   ],
 );
 
+/**
+ * Service accounts: users that act for software through API tokens, each a member of the one
+ * workspace that made it. Deleting the user deletes the agent; nothing else deletes the user.
+ */
+export const agents = pgTable(
+  "agents",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workspaceId: uuid("workspace_id").notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "agents_member_fk",
+      columns: [table.workspaceId, table.userId],
+      foreignColumns: [workspaceMembers.workspaceId, workspaceMembers.userId],
+    }).onDelete("cascade"),
+    unique("agents_user_workspace_unique").on(table.userId, table.workspaceId),
+    index("agents_workspace_idx").on(table.workspaceId),
+  ],
+);
+
+/** Bearer tokens agents call the API with. Only a hash is kept; the token is shown once. */
+export const apiTokens = pgTable(
+  "api_tokens",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id").notNull(),
+    agentId: uuid("agent_id").notNull(),
+    /** SHA-256 of the token, hex. Tokens are random enough that a slow hash adds nothing. */
+    tokenHash: text("token_hash").notNull(),
+    /** The token's first characters, to tell tokens apart. */
+    hint: text("hint").notNull(),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "api_tokens_agent_fk",
+      columns: [table.agentId, table.workspaceId],
+      foreignColumns: [agents.userId, agents.workspaceId],
+    }).onDelete("cascade"),
+    unique("api_tokens_hash_unique").on(table.tokenHash),
+    index("api_tokens_agent_idx").on(table.agentId),
+  ],
+);
+
 export const boards = pgTable(
   "boards",
   {

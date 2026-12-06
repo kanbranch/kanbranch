@@ -7,6 +7,7 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import type { JSX } from "react";
+import { AgentsPage } from "@/agents/agents-page";
 import { sessionQuery } from "@/api/queries";
 import type { AuthMode } from "@/auth/auth-form";
 import { safeRedirect } from "@/auth/redirect";
@@ -118,10 +119,27 @@ function WorkspaceMembersRoute(): JSX.Element {
   return <MembersPage workspaceId={workspaceId} />;
 }
 
+const workspaceAgentsRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/workspaces/$workspaceId/agents",
+  component: WorkspaceAgentsRoute,
+});
+
+function WorkspaceAgentsRoute(): JSX.Element {
+  const { workspaceId } = workspaceAgentsRoute.useParams();
+  return <AgentsPage workspaceId={workspaceId} />;
+}
+
 const routeTree = rootRoute.addChildren([
   signInRoute,
   signUpRoute,
-  signedInRoute.addChildren([homeRoute, boardRoute, boardTreeRoute, workspaceMembersRoute]),
+  signedInRoute.addChildren([
+    homeRoute,
+    boardRoute,
+    boardTreeRoute,
+    workspaceMembersRoute,
+    workspaceAgentsRoute,
+  ]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient) {

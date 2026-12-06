@@ -1,28 +1,19 @@
 import { assignableRoles, roleAllows } from "@kanbranch/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { sessionQuery, workspaceMembersQuery, workspaceQuery } from "@/api/queries";
 import type { Workspace, WorkspaceRole } from "@/api/types";
-import { AccountMenu } from "@/auth/account-menu";
+import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorMessage } from "@/components/error-message";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { choiceOf } from "@/lib/choice";
+import { WorkspaceHeader } from "@/workspaces/workspace-header";
 import { type MemberRow, memberRows, ROLE_LABELS, type Viewer } from "./member-rows";
 import { useAddMember, useChangeRole, useRemoveMember } from "./use-member-edits";
 
@@ -47,17 +38,9 @@ export function MembersPage({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="flex items-center gap-3 border-b px-4 py-2">
-        <Link to="/" className="text-muted-foreground text-sm hover:text-foreground">
-          Boards
-        </Link>
-        <span className="text-muted-foreground text-sm">{workspace.data.name}</span>
-        <h1 className="font-semibold text-lg">Members</h1>
-        <div className="ml-auto">
-          <AccountMenu />
-        </div>
-      </header>
+      <WorkspaceHeader workspace={workspace.data} />
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-8 p-6">
+        <h1 className="font-semibold text-2xl">Members</h1>
         {roleAllows(viewer.role, "manageMembers") && (
           <AddMemberForm workspaceId={workspaceId} roles={assignableRoles(viewer.role)} />
         )}
@@ -124,7 +107,7 @@ function AddMemberForm({
           <NativeSelect
             id="member-role"
             value={role}
-            onChange={(event) => setRole(roleOf(event.target.value, roles))}
+            onChange={(event) => setRole(choiceOf(event.target.value, roles))}
           >
             {roles.map((choice) => (
               <NativeSelectOption key={choice} value={choice}>
@@ -200,7 +183,7 @@ function MemberItem({ row, workspace }: { row: MemberRow; workspace: Workspace }
           aria-label={`Role of ${member.name}`}
           value={member.role}
           disabled={changeRole.isPending}
-          onChange={(event) => void chooseRole(roleOf(event.target.value, row.roleChoices))}
+          onChange={(event) => void chooseRole(choiceOf(event.target.value, row.roleChoices))}
         >
           {row.roleChoices.map((choice) => (
             <NativeSelectOption key={choice} value={choice}>
@@ -211,87 +194,25 @@ function MemberItem({ row, workspace }: { row: MemberRow; workspace: Workspace }
       ) : (
         <span className="text-muted-foreground text-sm">{ROLE_LABELS[member.role]}</span>
       )}
-      {row.exit !== undefined && (
-        <ConfirmExit
-          exit={row.exit}
-          name={row.exit === "leave" ? workspace.name : member.name}
+      {row.exit === "leave" && (
+        <ConfirmButton
+          label="Leave"
+          title={`Leave ${workspace.name}?`}
+          description="You lose access to its boards until someone adds you again."
+          pending={removeMember.isPending}
+          onConfirm={() => void exit()}
+        />
+      )}
+      {row.exit === "remove" && (
+        <ConfirmButton
+          label="Remove"
+          ariaLabel={`Remove ${member.name}`}
+          title={`Remove ${member.name}?`}
+          description="They lose access to this workspace's boards. You can add them again later."
           pending={removeMember.isPending}
           onConfirm={() => void exit()}
         />
       )}
     </li>
   );
-}
-
-const EXIT_TEXT = {
-  leave: {
-    button: "Leave",
-    title: (workspaceName: string) => `Leave ${workspaceName}?`,
-    description: "You lose access to its boards until someone adds you again.",
-  },
-  remove: {
-    button: "Remove",
-    title: (memberName: string) => `Remove ${memberName}?`,
-    description: "They lose access to this workspace's boards. You can add them again later.",
-  },
-} as const;
-
-/** The Leave or Remove button, which asks first. */
-function ConfirmExit({
-  exit,
-  name,
-  pending,
-  onConfirm,
-}: {
-  exit: "leave" | "remove";
-  name: string;
-  pending: boolean;
-  onConfirm: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const text = EXIT_TEXT[exit];
-
-  return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
-      <AlertDialogTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={pending}
-            aria-label={exit === "remove" ? `Remove ${name}` : undefined}
-          />
-        }
-      >
-        {text.button}
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{text.title(name)}</AlertDialogTitle>
-          <AlertDialogDescription>{text.description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            onClick={() => {
-              setOpen(false);
-              onConfirm();
-            }}
-          >
-            {text.button}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
-/** The role a select chose, checked against the ones it offered. */
-function roleOf(value: string, choices: readonly WorkspaceRole[]): WorkspaceRole {
-  const role = choices.find((choice) => choice === value);
-  if (role === undefined) {
-    throw new Error(`"${value}" is not one of the offered roles: ${choices.join(", ")}.`);
-  }
-  return role;
 }

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { UsersIcon } from "lucide-react";
+import { BotIcon, UsersIcon } from "lucide-react";
 import { workspaceBoardsQuery, workspacesQuery } from "@/api/queries";
 import type { Workspace } from "@/api/types";
 import { AccountMenu } from "@/auth/account-menu";
@@ -40,15 +40,26 @@ function WorkspaceBoards({ workspace }: { workspace: Workspace }) {
         <h2 id={headingId} className="font-medium text-muted-foreground text-sm">
           {workspace.name}
         </h2>
-        <Link
-          to="/workspaces/$workspaceId/members"
-          params={{ workspaceId: workspace.id }}
-          aria-label={`Members of ${workspace.name}`}
-          className="flex items-center gap-1.5 text-muted-foreground text-sm hover:text-foreground"
-        >
-          <UsersIcon className="size-4" aria-hidden />
-          Members
-        </Link>
+        <div className="flex items-center gap-4">
+          <Link
+            to="/workspaces/$workspaceId/members"
+            params={{ workspaceId: workspace.id }}
+            aria-label={`Members of ${workspace.name}`}
+            className="flex items-center gap-1.5 text-muted-foreground text-sm hover:text-foreground"
+          >
+            <UsersIcon className="size-4" aria-hidden />
+            Members
+          </Link>
+          <Link
+            to="/workspaces/$workspaceId/agents"
+            params={{ workspaceId: workspace.id }}
+            aria-label={`Agents of ${workspace.name}`}
+            className="flex items-center gap-1.5 text-muted-foreground text-sm hover:text-foreground"
+          >
+            <BotIcon className="size-4" aria-hidden />
+            Agents
+          </Link>
+        </div>
       </div>
       {boards.isError && <ErrorMessage title="Could not load boards." error={boards.error} />}
       {boards.isSuccess && boards.data.items.length === 0 && (

@@ -1,4 +1,10 @@
-import { roleAllows, type WorkspaceAction } from "@kanbranch/core";
+import {
+  assignableRoles,
+  canManageRole,
+  roleAllows,
+  type WorkspaceAction,
+  type WorkspaceRole,
+} from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import { notFound, ProblemError } from "./problem";
 import { findWorkspace, type MemberWorkspaceRow } from "./store/workspaces";
@@ -34,4 +40,14 @@ export async function requireWorkspace(
     );
   }
   return workspace;
+}
+
+/** @throws ProblemError 403 when `role` may not give `memberRole` or handle a member holding it. */
+export function assertCanManageRole(role: WorkspaceRole, memberRole: WorkspaceRole): void {
+  if (!canManageRole(role, memberRole)) {
+    throw new ProblemError(
+      403,
+      `As ${role}, you can only give and manage these roles: ${assignableRoles(role).join(", ")}.`,
+    );
+  }
 }

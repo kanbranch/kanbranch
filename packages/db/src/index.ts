@@ -2,6 +2,8 @@ export type { Database, DatabaseConnection } from "./client";
 export { createDatabase, pingDatabase, violatedConstraint } from "./client";
 export {
   accounts,
+  agents,
+  apiTokens,
   boardColumns,
   boards,
   cards,

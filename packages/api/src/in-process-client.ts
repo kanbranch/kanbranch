@@ -25,6 +25,9 @@ export interface RequestHandler {
   request(path: string, init: RequestInit): Response | Promise<Response>;
 }
 
+/** How a client proves who it is: a person's session cookie, or an agent's API token. */
+export type ClientCredential = { readonly cookie: string } | { readonly token: string };
+
 /** A client with a session, and the id of the user it acts as. */
 export interface SignedInClient extends InProcessClient {
   readonly userId: string;
@@ -47,14 +50,20 @@ export class SignInError extends Error {
 }
 
 /**
- * A client for `app`. Without `cookie` it has no session, so `/api/v1` answers it with 401;
- * `signUp` and `signIn` return clients that have one.
+ * A client for `app`. Without `credential`, `/api/v1` answers it with 401; `signUp` and
+ * `signIn` return clients with a session.
  */
-export function inProcessClient(app: RequestHandler, cookie?: string): InProcessClient {
+export function inProcessClient(
+  app: RequestHandler,
+  credential?: ClientCredential,
+): InProcessClient {
   async function send<Body>(method: string, path: string, body?: unknown) {
     const headers = new Headers();
-    if (cookie !== undefined) {
-      headers.set("Cookie", cookie);
+    if (credential !== undefined && "cookie" in credential) {
+      headers.set("Cookie", credential.cookie);
+    }
+    if (credential !== undefined && "token" in credential) {
+      headers.set("Authorization", `Bearer ${credential.token}`);
     }
     if (body !== undefined) {
       headers.set("Content-Type", "application/json");
@@ -126,5 +135,5 @@ async function startSession(
     throw new SignInError(response.status, `${path} set no session cookie.`);
   }
   const { user } = sessionStartSchema.parse(await response.json());
-  return { ...inProcessClient(app, cookies.join("; ")), userId: user.id };
+  return { ...inProcessClient(app, { cookie: cookies.join("; ") }), userId: user.id };
 }

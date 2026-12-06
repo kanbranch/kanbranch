@@ -1,5 +1,14 @@
+import { users } from "@kanbranch/db";
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { addMember, hasTestDatabase, type Ids, seedBoard, useRollbackClient } from "../testing";
+import {
+  addAgent,
+  addMember,
+  hasTestDatabase,
+  type Ids,
+  seedBoard,
+  useRollbackClient,
+} from "../testing";
 
 describe.skipIf(!hasTestDatabase)("workspace routes", () => {
   const withClient = useRollbackClient();
@@ -96,6 +105,19 @@ describe.skipIf(!hasTestDatabase)("workspace routes", () => {
       expect((await ada.get(`/workspaces/${workspaceId}`)).status).toBe(404);
       expect((await ada.get(`/boards/${boardId}`)).status).toBe(404);
       expect((await admin.get("/workspaces")).body).toEqual({ items: [] });
+    });
+  });
+
+  it("deletes the workspace's agents with it, users included", async () => {
+    await withClient(async (ada, { db, withToken }) => {
+      const workspace = await ada.post<Ids>("/workspaces", { name: "Acme" });
+      const { agentId, secret } = await addAgent(ada, workspace.body.id, "member");
+
+      expect((await ada.delete(`/workspaces/${workspace.body.id}`)).status).toBe(204);
+
+      expect(await db.select().from(users).where(eq(users.id, agentId))).toEqual([]);
+      expect((await withToken(secret).get("/workspaces")).status).toBe(401);
+      expect((await ada.get("/workspaces")).status).toBe(200);
     });
   });
 

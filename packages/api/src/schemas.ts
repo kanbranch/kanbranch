@@ -1,5 +1,6 @@
 import { z } from "@hono/zod-openapi";
 import {
+  AGENT_ROLES,
   COLUMN_CATEGORIES,
   type Dependency,
   LOCK_POLICIES,
@@ -7,6 +8,8 @@ import {
   unlockConditionSchema,
   WORKSPACE_ROLES,
 } from "@kanbranch/core";
+import type { AgentRow } from "./store/agents";
+import type { ApiTokenRow } from "./store/api-tokens";
 import type { BoardContents, BoardRow } from "./store/boards";
 import type { CardRow } from "./store/cards";
 import type { ColumnRow } from "./store/columns";
@@ -98,6 +101,50 @@ export const memberSchema = z
   })
   .openapi("Member", { description: "Someone who can use a workspace, and their role in it." });
 
+export const agentRoleSchema = z.enum(AGENT_ROLES).openapi("AgentRole", {
+  description: "The roles an agent may hold. Owners are always people.",
+});
+
+export const apiTokenSchema = z
+  .object({
+    id: z.uuid(),
+    hint: z
+      .string()
+      .openapi({ description: "The token's first characters, to tell tokens apart." }),
+    createdAt: z.iso.datetime(),
+    lastUsedAt: z.iso.datetime().nullable().openapi({
+      description: "Null until the token is first used. Updated at most once a minute.",
+    }),
+  })
+  .openapi("ApiToken", { description: "An agent's API token, without the token itself." });
+
+export const issuedApiTokenSchema = apiTokenSchema
+  .extend({
+    secret: z.string().openapi({
+      description:
+        "The token. Send it as `Authorization: Bearer <secret>`. Only this response shows it; it can't be read again.",
+    }),
+  })
+  .openapi("IssuedApiToken");
+
+export const agentSchema = z
+  .object({
+    id: z.uuid().openapi({ description: "The agent's user id, which acts in the workspace." }),
+    workspaceId: z.uuid(),
+    name: z.string(),
+    role: workspaceRoleSchema,
+    createdAt: z.iso.datetime(),
+    tokens: z.array(apiTokenSchema).openapi({ description: "Oldest first." }),
+  })
+  .openapi("Agent", {
+    description:
+      "A service account for software, such as an AI agent. It belongs to one workspace, holds a role there like a person, and calls the API with its tokens. Agents are never owners.",
+  });
+
+export const createdAgentSchema = z
+  .object({ agent: agentSchema, token: issuedApiTokenSchema })
+  .openapi("CreatedAgent");
+
 export const boardSchema = z
   .object({
     id: z.uuid(),
@@ -167,6 +214,8 @@ export function listOf<Item extends z.ZodType>(item: Item) {
 
 export type WorkspaceResponse = z.infer<typeof workspaceSchema>;
 export type MemberResponse = z.infer<typeof memberSchema>;
+export type ApiTokenResponse = z.infer<typeof apiTokenSchema>;
+export type AgentResponse = z.infer<typeof agentSchema>;
 export type BoardResponse = z.infer<typeof boardSchema>;
 export type ColumnResponse = z.infer<typeof columnSchema>;
 export type CardResponse = z.infer<typeof cardSchema>;
@@ -189,6 +238,26 @@ export function toMember(row: MemberRow): MemberResponse {
     email: row.email,
     role: row.role,
     joinedAt: row.createdAt.toISOString(),
+  };
+}
+
+export function toApiToken(row: ApiTokenRow): ApiTokenResponse {
+  return {
+    id: row.id,
+    hint: row.hint,
+    createdAt: row.createdAt.toISOString(),
+    lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
+  };
+}
+
+export function toAgent(row: AgentRow, tokens: readonly ApiTokenRow[]): AgentResponse {
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    name: row.name,
+    role: row.role,
+    createdAt: row.createdAt.toISOString(),
+    tokens: tokens.map(toApiToken),
   };
 }
 

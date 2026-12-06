@@ -3,6 +3,11 @@ export const WORKSPACE_ROLES = ["owner", "admin", "member"] as const;
 
 export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number];
 
+/** Roles an agent may hold. Owners are always people. */
+export const AGENT_ROLES = ["admin", "member"] as const satisfies readonly WorkspaceRole[];
+
+export type AgentRole = (typeof AGENT_ROLES)[number];
+
 /** Workspace actions not every member may take, with the roles that may. */
 const ALLOWED_ROLES = {
   renameWorkspace: ["owner", "admin"],

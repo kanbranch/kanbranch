@@ -1,5 +1,5 @@
 import type { WorkspaceRole } from "@kanbranch/core";
-import { type Database, workspaceMembers, workspaces } from "@kanbranch/db";
+import { agents, type Database, users, workspaceMembers, workspaces } from "@kanbranch/db";
 import { and, asc, eq, getTableColumns, inArray, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { singleRow } from "./rows";
@@ -94,11 +94,22 @@ export function inWorkspacesOf(db: Database, workspaceId: PgColumn, userId: stri
   );
 }
 
-/** Deletes the workspace with its members and boards. False if it did not exist. */
+/** Deletes the workspace with its members, agents and boards. False if it did not exist. */
 export async function deleteWorkspace(db: Database, id: string): Promise<boolean> {
-  const deleted = await db
-    .delete(workspaces)
-    .where(eq(workspaces.id, id))
-    .returning({ id: workspaces.id });
-  return deleted.length > 0;
+  return db.transaction(async (tx) => {
+    // Agents' users exist only for this workspace. The membership cascade would leave them behind.
+    await tx
+      .delete(users)
+      .where(
+        inArray(
+          users.id,
+          tx.select({ id: agents.userId }).from(agents).where(eq(agents.workspaceId, id)),
+        ),
+      );
+    const deleted = await tx
+      .delete(workspaces)
+      .where(eq(workspaces.id, id))
+      .returning({ id: workspaces.id });
+    return deleted.length > 0;
+  });
 }

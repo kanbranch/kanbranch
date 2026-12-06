@@ -1,5 +1,4 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
-import { assignableRoles, canManageRole, type WorkspaceRole } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import { type AppEnv, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
@@ -20,9 +19,9 @@ import {
   type MemberRow,
   updateMemberRole,
 } from "../store/members";
-import { findUserByEmail } from "../store/users";
+import { findPersonByEmail } from "../store/users";
 import { lockWorkspace } from "../store/workspaces";
-import { requireWorkspace } from "../workspace-access";
+import { assertCanManageRole, requireWorkspace } from "../workspace-access";
 
 const tags = ["Members"];
 const workspaceParams = z.object({ workspaceId: z.uuid() });
@@ -32,7 +31,8 @@ const listMembersRoute = createRoute({
   method: "get",
   path: "/workspaces/{workspaceId}/members",
   tags,
-  summary: "List a workspace's members, in the order they joined",
+  summary: "List the people in a workspace, in the order they joined",
+  description: "Agents are members too, but are listed and managed under `/agents`.",
   request: { params: workspaceParams },
   responses: {
     200: jsonResponse("The members.", listOf(memberSchema)),
@@ -114,8 +114,8 @@ export function memberRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
           principalOf(c).userId,
           "manageMembers",
         );
-        assertCanManage(workspace.role, role);
-        const user = await findUserByEmail(tx, email);
+        assertCanManageRole(workspace.role, role);
+        const user = await findPersonByEmail(tx, email);
         if (user === undefined) {
           throw invalidField("email", "No account uses this email. They need to sign up first.");
         }
@@ -143,8 +143,8 @@ export function memberRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
           "manageMembers",
         );
         const member = await memberOf(tx, workspaceId, userId);
-        assertCanManage(workspace.role, member.role);
-        assertCanManage(workspace.role, role);
+        assertCanManageRole(workspace.role, member.role);
+        assertCanManageRole(workspace.role, role);
         if (role !== "owner") {
           await assertOwnerRemains(tx, workspaceId, member);
         }
@@ -167,7 +167,7 @@ export function memberRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         );
         const member = await memberOf(tx, workspaceId, userId);
         if (!leaving) {
-          assertCanManage(workspace.role, member.role);
+          assertCanManageRole(workspace.role, member.role);
         }
         await assertOwnerRemains(tx, workspaceId, member);
         await deleteMember(tx, workspaceId, userId);
@@ -183,16 +183,6 @@ async function memberOf(db: Database, workspaceId: string, userId: string): Prom
     throw notFound("Member", userId);
   }
   return member;
-}
-
-/** @throws ProblemError 403 when `role` may not give or handle `memberRole`. */
-function assertCanManage(role: WorkspaceRole, memberRole: WorkspaceRole): void {
-  if (!canManageRole(role, memberRole)) {
-    throw new ProblemError(
-      403,
-      `As ${role}, you can only give and manage these roles: ${assignableRoles(role).join(", ")}.`,
-    );
-  }
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { WorkspaceRole } from "@kanbranch/core";
+import type { AgentRole, WorkspaceRole } from "@kanbranch/core";
 import { createDatabase, type Database, type DatabaseConnection } from "@kanbranch/db";
 import { afterAll, beforeAll } from "vitest";
 import { createApp } from "./app";
@@ -37,6 +37,8 @@ export interface TestSession {
   readonly anonymous: InProcessClient;
   /** Signs up another user and returns a client acting as them. */
   signUp(name: string): Promise<TestUser>;
+  /** A client sending this API token. */
+  withToken(secret: string): InProcessClient;
 }
 
 /**
@@ -69,6 +71,7 @@ export function useRollbackClient(): (
             const client = await signUp(app, { name, email, password: TEST_PASSWORD });
             return { ...client, email };
           },
+          withToken: (secret) => inProcessClient(app, { token: secret }),
         };
         await work(await session.signUp("Ada"), session);
         throw new Rollback();
@@ -126,6 +129,33 @@ export async function addMember(
       `Adding ${member.email} answered ${response.status}: ${JSON.stringify(response.body)}`,
     );
   }
+}
+
+/** An agent made through the API, with its first token. */
+export interface TestAgent {
+  readonly agentId: string;
+  readonly tokenId: string;
+  readonly secret: string;
+}
+
+/** Creates an agent in a workspace through the API, as `by`, who must be allowed to. */
+export async function addAgent(
+  by: InProcessClient,
+  workspaceId: string,
+  role: AgentRole,
+  name = "Robot",
+): Promise<TestAgent> {
+  const response = await by.post<{ agent: Ids; token: Ids & { secret: string } }>(
+    `/workspaces/${workspaceId}/agents`,
+    { name, role },
+  );
+  if (response.status !== 201) {
+    throw new Error(
+      `Creating agent ${name} answered ${response.status}: ${JSON.stringify(response.body)}`,
+    );
+  }
+  const { agent, token } = response.body;
+  return { agentId: agent.id, tokenId: token.id, secret: token.secret };
 }
 
 /** Creates cards in a column, in order, and returns their ids. */

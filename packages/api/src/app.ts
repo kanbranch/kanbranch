@@ -7,6 +7,7 @@ import { logger } from "hono/logger";
 import { AUTH_PREFIX, type AuthSettings, createAuth, SESSION_COOKIE } from "./auth";
 import { type AppEnv, authenticate } from "./principal";
 import { createRouter, ProblemError, problemResponse } from "./problem";
+import { agentRoutes } from "./routes/agents";
 import { boardRoutes } from "./routes/boards";
 import { cardRoutes } from "./routes/cards";
 import { columnRoutes } from "./routes/columns";
@@ -44,7 +45,7 @@ export interface AppOptions {
  * Builds the HTTP app without binding a port, so tests can call `app.request()` directly.
  *
  * Better Auth answers under `/api/auth`. Everything under `/api/v1` but the OpenAPI document
- * needs its session. Every error leaves as an RFC 9457 problem; unexpected ones are logged
+ * needs its session, or an agent's API token. Every error leaves as an RFC 9457 problem; unexpected ones are logged
  * and reported as a 500 without internal details.
  */
 export function createApp({
@@ -54,7 +55,7 @@ export function createApp({
 }: AppOptions): OpenAPIHono<AppEnv> {
   const app = createRouter();
   const auth = createAuth(db, authSettings);
-  const requireSession = authenticate(auth);
+  const requirePrincipal = authenticate({ auth, db });
 
   if (logRequests) {
     app.use(logger());
@@ -69,12 +70,13 @@ export function createApp({
   );
   app.on(["GET", "POST"], `${AUTH_PREFIX}/*`, (c) => auth.handler(c.req.raw));
   app.use(`${API_PREFIX}/*`, (c, next) =>
-    c.req.path === OPENAPI_PATH ? next() : requireSession(c, next),
+    c.req.path === OPENAPI_PATH ? next() : requirePrincipal(c, next),
   );
 
   app.route("/", healthRoutes({ db }));
   app.route(API_PREFIX, workspaceRoutes({ db }));
   app.route(API_PREFIX, memberRoutes({ db }));
+  app.route(API_PREFIX, agentRoutes({ db }));
   app.route(API_PREFIX, boardRoutes({ db }));
   app.route(API_PREFIX, columnRoutes({ db }));
   app.route(API_PREFIX, cardRoutes({ db }));
@@ -88,6 +90,12 @@ export function createApp({
     name: SESSION_COOKIE,
     description: `Set by signing in through Better Auth, e.g. \`POST ${AUTH_PREFIX}/sign-in/email\`. Over HTTPS it is named \`__Secure-${SESSION_COOKIE}\`.`,
   });
+  app.openAPIRegistry.registerComponent("securitySchemes", "token", {
+    type: "http",
+    scheme: "bearer",
+    description:
+      "An agent's API token, from creating an agent or issuing it a token. A request with an `Authorization` header is judged by it alone, never by cookies.",
+  });
 
   app.doc31(OPENAPI_PATH, {
     openapi: "3.1.0",
@@ -96,11 +104,11 @@ export function createApp({
       version: "0.0.0",
       description: [
         "Kanban boards whose cards unlock through dependency trees.",
-        `Sign up and in through Better Auth under \`${AUTH_PREFIX}\`. Every route here then needs the session cookie and answers 401 without it.`,
+        `People sign up and in through Better Auth under \`${AUTH_PREFIX}\` and send its session cookie. Agents send an API token as \`Authorization: Bearer <token>\`. Every route here answers 401 without one or the other.`,
         "Rows in workspaces you are not a member of answer 404, as if they did not exist.",
       ].join("\n\n"),
     },
-    security: [{ session: [] }],
+    security: [{ session: [] }, { token: [] }],
   });
 
   app.notFound((c) => problemResponse(c, 404, `No route for ${c.req.method} ${c.req.path}.`));
