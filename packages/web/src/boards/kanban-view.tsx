@@ -1,10 +1,11 @@
 import { CollisionPriority } from "@dnd-kit/abstract";
 import { DragDropProvider, useDragOperation, useDroppable } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
+import type { BoardDetail } from "@kanbranch/api-client";
+import { ApiError, PROBLEM_TYPES } from "@kanbranch/api-client";
 import { LockIcon } from "lucide-react";
 import { toast } from "sonner";
-import { ApiError, errorMessage, PROBLEM_TYPES } from "@/api/client";
-import type { BoardDetail } from "@/api/types";
+import { errorMessage } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";

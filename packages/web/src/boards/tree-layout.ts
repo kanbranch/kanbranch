@@ -1,5 +1,5 @@
+import type { BoardDetail, Dependency } from "@kanbranch/api-client";
 import type { ELK } from "elkjs/lib/elk-api";
-import type { BoardDetail, Dependency } from "@/api/types";
 
 /** Size of every card in the tree. Fixed, so ELK can lay the tree out before anything renders. */
 export const CARD_NODE_SIZE = { width: 240, height: 76 } as const;

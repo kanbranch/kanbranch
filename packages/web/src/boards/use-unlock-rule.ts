@@ -1,4 +1,5 @@
-import { api, unwrap } from "@/api/client";
+import { unwrap } from "@kanbranch/api-client";
+import { api } from "@/api/client";
 import { type RuleChange, withUnlockRule } from "./rule-edits";
 import { useBoardMutation } from "./use-board-mutation";
 

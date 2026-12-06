@@ -1,5 +1,5 @@
+import type { BoardDetail, Card, UnlockCondition } from "@kanbranch/api-client";
 import { type UnlockCondition as CoreCondition, defaultUnlockCondition } from "@kanbranch/core";
-import type { BoardDetail, Card, UnlockCondition } from "@/api/types";
 
 /** A rule from core in the API's shape: the same data, but core's arrays are readonly. */
 export function toApiCondition(condition: CoreCondition): UnlockCondition {

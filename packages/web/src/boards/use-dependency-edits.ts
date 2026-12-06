@@ -1,5 +1,6 @@
-import { api, ensureOk, unwrap } from "@/api/client";
-import type { Dependency } from "@/api/types";
+import type { Dependency } from "@kanbranch/api-client";
+import { ensureOk, unwrap } from "@kanbranch/api-client";
+import { api } from "@/api/client";
 import { withDependency, withoutDependency } from "./dependency-edits";
 import { useBoardMutation } from "./use-board-mutation";
 

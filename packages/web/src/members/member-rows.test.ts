@@ -1,5 +1,5 @@
+import type { Member, WorkspaceRole } from "@kanbranch/api-client";
 import { describe, expect, it } from "vitest";
-import type { Member, WorkspaceRole } from "@/api/types";
 import { memberRows, type Viewer } from "./member-rows";
 
 function member(name: string, role: WorkspaceRole): Member {

@@ -1,8 +1,8 @@
+import type { Workspace } from "@kanbranch/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { BotIcon, UsersIcon } from "lucide-react";
 import { workspaceBoardsQuery, workspacesQuery } from "@/api/queries";
-import type { Workspace } from "@/api/types";
 import { AccountMenu } from "@/auth/account-menu";
 import { ErrorMessage } from "@/components/error-message";
 

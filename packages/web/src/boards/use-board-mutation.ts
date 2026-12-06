@@ -1,6 +1,6 @@
+import type { BoardDetail } from "@kanbranch/api-client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { boardQuery } from "@/api/queries";
-import type { BoardDetail } from "@/api/types";
 
 export interface BoardMutationOptions<Variables, Data> {
   /** The API call. */

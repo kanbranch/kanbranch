@@ -1,5 +1,5 @@
+import type { BoardDetail } from "@kanbranch/api-client";
 import { judgeMove, type MoveVerdict } from "@kanbranch/core";
-import type { BoardDetail } from "@/api/types";
 import { type CardOrder, cardOrder, categoryOfColumn } from "./board-lanes";
 import { withLocks } from "./board-locks";
 

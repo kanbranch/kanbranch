@@ -1,6 +1,6 @@
+import type { BoardDetail, Card, Column, Dependency } from "@kanbranch/api-client";
 import { type DependencyGraph, referencedCards } from "@kanbranch/core";
 import type { Edge, HandleType, Node } from "@xyflow/react";
-import type { BoardDetail, Card, Column, Dependency } from "@/api/types";
 import { titleOf } from "./board-lanes";
 import { judgeLink, refusalOf } from "./dependency-edits";
 import { CARD_NODE_SIZE, type TreeLayout } from "./tree-layout";

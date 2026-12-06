@@ -1,6 +1,5 @@
-import type { ColumnCategory } from "@kanbranch/core";
-import type { BoardDetail, Card, Column } from "@/api/types";
-import { type RuleTextContext, waitingOnText } from "./rule-text";
+import type { BoardDetail, Card, Column } from "@kanbranch/api-client";
+import { type ColumnCategory, type RuleTextContext, waitingOnText } from "@kanbranch/core";
 import { effectiveRule } from "./unlock-rules";
 
 /** Card ids by column id, each list in display order. Every column has an entry. */

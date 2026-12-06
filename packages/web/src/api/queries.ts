@@ -1,6 +1,7 @@
+import { ApiError, unwrap } from "@kanbranch/api-client";
 import { MutationCache, QueryCache, QueryClient, queryOptions } from "@tanstack/react-query";
 import { authClient, type Session, unwrapAuth } from "@/auth/auth-client";
-import { ApiError, api, unwrap } from "./client";
+import { api } from "./client";
 
 // Query keys are hierarchical so later writes and live updates can invalidate whole branches,
 // e.g. everything under ["boards", boardId].

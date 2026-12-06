@@ -13,6 +13,8 @@ export type { CardMove, LockPolicy, MoveVerdict } from "./lock-policy";
 export { DEFAULT_LOCK_POLICY, judgeMove, LOCK_POLICIES } from "./lock-policy";
 export type { BoardState, CardState } from "./locks";
 export { defaultUnlockCondition, findLockedCards, invalidReferences } from "./locks";
+export type { RuleTextContext } from "./rule-text";
+export { waitingOnText } from "./rule-text";
 export type {
   AllCondition,
   AnyCondition,

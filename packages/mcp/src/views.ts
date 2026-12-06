@@ -1,0 +1,251 @@
+import type { BoardDetail, Card, Column, Workspace } from "@kanbranch/api-client";
+import {
+  COLUMN_CATEGORIES,
+  createUnlockConditionShape,
+  defaultUnlockCondition,
+  LOCK_POLICIES,
+  WORKSPACE_ROLES,
+  waitingOnText,
+} from "@kanbranch/core";
+import { z } from "zod";
+
+// What the tools answer: the API's data reshaped for agents, which read boards column by
+// column and need "why is this locked" in words. Each schema is also a tool's output schema.
+
+const categorySchema = z
+  .enum(COLUMN_CATEGORIES)
+  .describe("not_started, active or done. Unlock rules check this, never column names.");
+
+const cardSummarySchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  locked: z.boolean().describe("Whether its unlock rule is unmet."),
+  waitingOn: z
+    .string()
+    .optional()
+    .describe("For locked cards: what the rule still waits on, by card title."),
+  prerequisiteIds: z.array(z.string()).describe("The cards it requires."),
+});
+
+export const boardListSchema = z.object({
+  workspaces: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      role: z.enum(WORKSPACE_ROLES).describe("Your role in the workspace."),
+      boards: z.array(z.object({ id: z.string(), name: z.string() })),
+    }),
+  ),
+});
+
+export const boardViewSchema = z.object({
+  id: z.string(),
+  workspaceId: z.string(),
+  name: z.string(),
+  lockPolicy: z
+    .enum(LOCK_POLICIES)
+    .describe("block: a locked card can't move to a later category. warn: it can, with a warning."),
+  columns: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        category: categorySchema,
+        cards: z.array(cardSummarySchema).describe("In display order."),
+      }),
+    )
+    .describe("In display order."),
+});
+
+const cardRefSchema = z.object({ id: z.string(), title: z.string() });
+
+export const cardViewSchema = z.object({
+  id: z.string(),
+  boardId: z.string(),
+  title: z.string(),
+  description: z.string(),
+  column: z.object({ id: z.string(), name: z.string(), category: categorySchema }),
+  locked: z.boolean().describe("Whether its unlock rule is unmet."),
+  waitingOn: z.string().optional().describe("For a locked card: what the rule still waits on."),
+  unlockCondition: createUnlockConditionShape()
+    .nullable()
+    .describe(
+      "The custom unlock rule over its prerequisites, or null: then every prerequisite must be done.",
+    ),
+  prerequisites: z
+    .array(cardRefSchema.extend({ category: categorySchema }))
+    .describe("The cards it requires."),
+  dependents: z
+    .array(cardRefSchema.extend({ locked: z.boolean() }))
+    .describe("The cards that require it."),
+});
+
+const readyCardSchema = cardRefSchema.extend({ column: z.string().describe("Column name.") });
+
+export const readyCardsSchema = z.object({
+  inProgress: z.array(readyCardSchema).describe("Unlocked cards in active columns."),
+  canStart: z.array(readyCardSchema).describe("Unlocked cards in not_started columns."),
+});
+
+export type BoardList = z.infer<typeof boardListSchema>;
+export type BoardView = z.infer<typeof boardViewSchema>;
+export type CardView = z.infer<typeof cardViewSchema>;
+export type ReadyCards = z.infer<typeof readyCardsSchema>;
+type CardSummary = z.infer<typeof cardSummarySchema>;
+
+export function boardList(
+  workspaces: readonly { workspace: Workspace; boards: readonly { id: string; name: string }[] }[],
+): BoardList {
+  return {
+    workspaces: workspaces.map(({ workspace, boards }) => ({
+      id: workspace.id,
+      name: workspace.name,
+      role: workspace.role,
+      boards: boards.map(({ id, name }) => ({ id, name })),
+    })),
+  };
+}
+
+/**
+ * The board column by column, each card with its lock state and prerequisites.
+ *
+ * @throws Error if a card sits in a column that is not on the board. The API never sends one.
+ */
+export function boardView(board: BoardDetail): BoardView {
+  const index = new BoardIndex(board);
+  return {
+    id: board.id,
+    workspaceId: board.workspaceId,
+    name: board.name,
+    lockPolicy: board.lockPolicy,
+    columns: board.columns.map((column) => ({
+      id: column.id,
+      name: column.name,
+      category: column.category,
+      cards: index.cardsIn(column.id).map((card) => index.summaryOf(card)),
+    })),
+  };
+}
+
+/**
+ * One card with its description, rule, prerequisites and dependents.
+ *
+ * @throws Error if the card is not on the board.
+ */
+export function cardView(board: BoardDetail, cardId: string): CardView {
+  const index = new BoardIndex(board);
+  const card = index.card(cardId);
+  const column = index.column(card.columnId);
+  const waitingOn = index.waitingOn(card);
+  return {
+    id: card.id,
+    boardId: card.boardId,
+    title: card.title,
+    description: card.description,
+    column: { id: column.id, name: column.name, category: column.category },
+    locked: card.locked,
+    ...(waitingOn === undefined ? {} : { waitingOn }),
+    unlockCondition: card.unlockCondition,
+    prerequisites: index.prerequisiteIdsOf(card.id).map((id) => {
+      const prerequisite = index.card(id);
+      return {
+        id,
+        title: prerequisite.title,
+        category: index.column(prerequisite.columnId).category,
+      };
+    }),
+    dependents: index.dependentIdsOf(card.id).map((id) => {
+      const dependent = index.card(id);
+      return { id, title: dependent.title, locked: dependent.locked };
+    }),
+  };
+}
+
+/** Unlocked cards that are not done, in board order: the work that can go on now. */
+export function readyCards(board: BoardDetail): ReadyCards {
+  const index = new BoardIndex(board);
+  const readyIn = (category: "active" | "not_started") =>
+    board.columns
+      .filter((column) => column.category === category)
+      .flatMap((column) =>
+        index
+          .cardsIn(column.id)
+          .filter((card) => !card.locked)
+          .map((card) => ({ id: card.id, title: card.title, column: column.name })),
+      );
+  return { inProgress: readyIn("active"), canStart: readyIn("not_started") };
+}
+
+/** Lookups over one board answer. */
+class BoardIndex {
+  readonly #board: BoardDetail;
+  readonly #columns: ReadonlyMap<string, Column>;
+  readonly #cards: ReadonlyMap<string, Card>;
+
+  constructor(board: BoardDetail) {
+    this.#board = board;
+    this.#columns = new Map(board.columns.map((column) => [column.id, column]));
+    this.#cards = new Map(board.cards.map((card) => [card.id, card]));
+  }
+
+  /** @throws Error if the column is not on the board. */
+  column(id: string): Column {
+    const column = this.#columns.get(id);
+    if (column === undefined) {
+      throw new Error(`Column ${id} is not on board ${this.#board.id}.`);
+    }
+    return column;
+  }
+
+  /** @throws Error if the card is not on the board. */
+  card(id: string): Card {
+    const card = this.#cards.get(id);
+    if (card === undefined) {
+      throw new Error(`Card ${id} is not on board ${this.#board.id}.`);
+    }
+    return card;
+  }
+
+  /** The column's cards in display order: the API sends them grouped and ordered. */
+  cardsIn(columnId: string): Card[] {
+    return this.#board.cards.filter((card) => card.columnId === columnId);
+  }
+
+  prerequisiteIdsOf(cardId: string): string[] {
+    return this.#board.dependencies
+      .filter((edge) => edge.dependentId === cardId)
+      .map((edge) => edge.prerequisiteId);
+  }
+
+  dependentIdsOf(cardId: string): string[] {
+    return this.#board.dependencies
+      .filter((edge) => edge.prerequisiteId === cardId)
+      .map((edge) => edge.dependentId);
+  }
+
+  summaryOf(card: Card): CardSummary {
+    const waitingOn = this.waitingOn(card);
+    return {
+      id: card.id,
+      title: card.title,
+      locked: card.locked,
+      ...(waitingOn === undefined ? {} : { waitingOn }),
+      prerequisiteIds: this.prerequisiteIdsOf(card.id),
+    };
+  }
+
+  /** What a locked card's rule still waits on, in words. Undefined when unlocked. */
+  waitingOn(card: Card): string | undefined {
+    if (!card.locked) {
+      return undefined;
+    }
+    const rule = card.unlockCondition ?? defaultUnlockCondition(this.prerequisiteIdsOf(card.id));
+    return waitingOnText(rule, {
+      isDone: (id) => {
+        const other = this.#cards.get(id);
+        return other !== undefined && this.column(other.columnId).category === "done";
+      },
+      titleOf: (id) => this.#cards.get(id)?.title ?? "a deleted card",
+    });
+  }
+}

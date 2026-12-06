@@ -1,10 +1,10 @@
+import type { Agent, AgentRole, ApiToken, Workspace } from "@kanbranch/api-client";
 import { canManageRole, roleAllows } from "@kanbranch/core";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { workspaceAgentsQuery, workspaceQuery } from "@/api/queries";
-import type { Agent, AgentRole, ApiToken, Workspace } from "@/api/types";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/ui/button";

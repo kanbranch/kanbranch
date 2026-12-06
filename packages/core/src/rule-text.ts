@@ -1,4 +1,4 @@
-import type { UnlockCondition } from "@/api/types";
+import type { UnlockCondition } from "./unlock-condition";
 
 /** What `waitingOnText` needs to know about the board. */
 export interface RuleTextContext {

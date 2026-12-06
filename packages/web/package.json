@@ -7,8 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit && tsc --noEmit --project tsconfig.node.json",
-    "generate:api": "pnpm dlx --package=openapi-typescript@7.13.0 --package=typescript@5.9.3 openapi-typescript ../api/openapi.json --output src/api/schema.d.ts"
+    "typecheck": "tsc --noEmit && tsc --noEmit --project tsconfig.node.json"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
@@ -16,6 +15,7 @@
     "@dnd-kit/helpers": "0.5.3",
     "@dnd-kit/react": "0.5.3",
     "@fontsource-variable/geist": "5.3.0",
+    "@kanbranch/api-client": "workspace:*",
     "@kanbranch/core": "workspace:*",
     "@tanstack/react-query": "5.108.4",
     "@tanstack/react-router": "1.170.46",
@@ -25,7 +25,6 @@
     "cn": "0.5.2",
     "elkjs": "0.12.2",
     "lucide-react": "1.87.0",
-    "openapi-fetch": "0.17.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "shadcn": "4.24.1",

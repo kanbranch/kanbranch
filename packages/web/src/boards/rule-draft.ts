@@ -1,5 +1,5 @@
+import type { UnlockCondition } from "@kanbranch/api-client";
 import { MAX_GROUP_DEPTH } from "@kanbranch/core";
-import type { UnlockCondition } from "@/api/types";
 
 /** A condition with children: `all`, `any` or `atLeast`. */
 export type RuleGroup = Exclude<UnlockCondition, { type: "cardDone" }>;

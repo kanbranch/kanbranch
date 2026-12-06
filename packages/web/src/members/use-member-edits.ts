@@ -1,7 +1,8 @@
+import type { WorkspaceRole } from "@kanbranch/api-client";
+import { ensureOk, unwrap } from "@kanbranch/api-client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, ensureOk, unwrap } from "@/api/client";
+import { api } from "@/api/client";
 import { workspaceMembersQuery } from "@/api/queries";
-import type { WorkspaceRole } from "@/api/types";
 
 // Member changes are rare and the API enforces rules the page can't fully see (a workspace
 // keeps an owner), so they wait for the answer instead of showing it first.

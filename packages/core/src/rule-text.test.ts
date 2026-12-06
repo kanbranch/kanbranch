@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { UnlockCondition } from "@/api/types";
 import { type RuleTextContext, waitingOnText } from "./rule-text";
+import type { UnlockCondition } from "./unlock-condition";
 
 /** Cards named by their ids; `done` lists the finished ones. */
 function contextWith(...done: string[]): RuleTextContext {

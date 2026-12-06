@@ -1,4 +1,4 @@
-import type { BoardDetail, Card, Column } from "@/api/types";
+import type { BoardDetail, Card, Column } from "@kanbranch/api-client";
 
 // Test data shaped like the API's board detail.
 

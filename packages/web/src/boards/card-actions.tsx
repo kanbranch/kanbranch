@@ -1,6 +1,6 @@
+import type { Card } from "@kanbranch/api-client";
 import { KeyRoundIcon } from "lucide-react";
 import { createContext, type ReactNode, useContext } from "react";
-import type { Card } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 

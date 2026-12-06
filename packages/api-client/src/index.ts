@@ -1,0 +1,95 @@
+import createClient from "openapi-fetch";
+import type { components, paths } from "./schema";
+
+export type { components, paths } from "./schema";
+
+type Schemas = components["schemas"];
+
+// Names for the API's shapes. `schema.d.ts` is generated: run `pnpm generate:api`.
+export type Workspace = Schemas["Workspace"];
+export type WorkspaceRole = Schemas["WorkspaceRole"];
+export type Member = Schemas["Member"];
+export type Agent = Schemas["Agent"];
+export type AgentRole = Schemas["AgentRole"];
+export type ApiToken = Schemas["ApiToken"];
+export type IssuedApiToken = Schemas["IssuedApiToken"];
+export type Board = Schemas["Board"];
+export type BoardDetail = Schemas["BoardDetail"];
+export type Column = Schemas["Column"];
+export type Card = Schemas["Card"];
+export type Dependency = Schemas["Dependency"];
+export type UnlockCondition = Schemas["UnlockCondition"];
+export type MovedCard = Schemas["MovedCard"];
+export type Problem = Schemas["Problem"];
+
+/** Typed client for the KanBranch API. Paths include the `/api/v1` prefix. */
+export type ApiClient = ReturnType<typeof createClient<paths>>;
+
+export interface ApiClientOptions {
+  /** Origin of the deployment, e.g. `https://kanbranch.example.com`. The web app, served from it, leaves this out. */
+  readonly baseUrl?: string | undefined;
+  /** An agent's API token, sent as a bearer token. Leave out to rely on the session cookie. */
+  readonly token?: string | undefined;
+  /** Replaces the global `fetch`, e.g. to call an app in the same process. */
+  readonly fetch?: ((request: Request) => Promise<Response>) | undefined;
+}
+
+export function createApiClient(options: ApiClientOptions = {}): ApiClient {
+  return createClient<paths>({
+    baseUrl: options.baseUrl,
+    headers: options.token === undefined ? {} : { Authorization: `Bearer ${options.token}` },
+    fetch: options.fetch,
+  });
+}
+
+/** Problem `type`s the API uses for errors clients handle specially. */
+export const PROBLEM_TYPES = {
+  cardLocked: "/problems/card-locked",
+  dependencyCycle: "/problems/dependency-cycle",
+} as const;
+
+/** A failed API call, with the RFC 9457 problem when the server sent one. */
+export class ApiError extends Error {
+  override name = "ApiError";
+  readonly status: number;
+  readonly problem: Problem | undefined;
+
+  constructor(status: number, problem: Problem | undefined) {
+    super(problem?.detail ?? problem?.title ?? `The API answered with status ${status}.`);
+    this.status = status;
+    this.problem = problem;
+  }
+}
+
+/**
+ * The body of an API call that answers with one.
+ *
+ * @throws ApiError when the API answers with an error status.
+ */
+export async function unwrap<Data>(
+  call: Promise<{ data?: Data; error?: unknown; response: Response }>,
+): Promise<Data> {
+  const { data, error, response } = await call;
+  if (!response.ok || data === undefined) {
+    throw new ApiError(response.status, isProblem(error) ? error : undefined);
+  }
+  return data;
+}
+
+/**
+ * Waits for an API call that answers without a body, such as a 204.
+ *
+ * @throws ApiError when the API answers with an error status.
+ */
+export async function ensureOk(
+  call: Promise<{ error?: unknown; response: Response }>,
+): Promise<void> {
+  const { error, response } = await call;
+  if (!response.ok) {
+    throw new ApiError(response.status, isProblem(error) ? error : undefined);
+  }
+}
+
+function isProblem(value: unknown): value is Problem {
+  return typeof value === "object" && value !== null && "status" in value && "title" in value;
+}

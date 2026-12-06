@@ -1,5 +1,5 @@
+import type { Workspace } from "@kanbranch/api-client";
 import { Link } from "@tanstack/react-router";
-import type { Workspace } from "@/api/types";
 import { AccountMenu } from "@/auth/account-menu";
 
 const tabClass = "rounded-md px-2 py-1 text-muted-foreground text-sm hover:text-foreground";

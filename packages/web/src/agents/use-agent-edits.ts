@@ -1,7 +1,8 @@
+import type { AgentRole } from "@kanbranch/api-client";
+import { ensureOk, unwrap } from "@kanbranch/api-client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, ensureOk, unwrap } from "@/api/client";
+import { api } from "@/api/client";
 import { workspaceAgentsQuery } from "@/api/queries";
-import type { AgentRole } from "@/api/types";
 
 // Like member changes, agent changes wait for the API's answer: they are rare, and a new
 // token only exists once the API has made it.

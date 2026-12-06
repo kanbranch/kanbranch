@@ -1,3 +1,4 @@
+import type { Workspace, WorkspaceRole } from "@kanbranch/api-client";
 import { assignableRoles, roleAllows } from "@kanbranch/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -5,7 +6,6 @@ import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { sessionQuery, workspaceMembersQuery, workspaceQuery } from "@/api/queries";
-import type { Workspace, WorkspaceRole } from "@/api/types";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/ui/button";

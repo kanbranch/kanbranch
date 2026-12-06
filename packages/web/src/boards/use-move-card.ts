@@ -1,4 +1,5 @@
-import { api, unwrap } from "@/api/client";
+import { unwrap } from "@kanbranch/api-client";
+import { api } from "@/api/client";
 import { applyPlacement, type CardPlacement } from "./card-moves";
 import { useBoardMutation } from "./use-board-mutation";
 

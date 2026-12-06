@@ -1,3 +1,5 @@
+import type { BoardDetail, Dependency } from "@kanbranch/api-client";
+import { ApiError } from "@kanbranch/api-client";
 import type { DependencyGraph } from "@kanbranch/core";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
@@ -19,8 +21,7 @@ import {
 import { LockIcon, XIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ApiError, errorMessage } from "@/api/client";
-import type { BoardDetail, Dependency } from "@/api/types";
+import { errorMessage } from "@/api/client";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";

@@ -1,7 +1,8 @@
+import type { BoardDetail, Card, UnlockCondition } from "@kanbranch/api-client";
+import { type RuleTextContext, waitingOnText } from "@kanbranch/core";
 import { CircleCheckIcon, CircleDashedIcon, PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { errorMessage } from "@/api/client";
-import type { BoardDetail, Card, UnlockCondition } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,7 +34,6 @@ import {
   updateGroupAt,
   withType,
 } from "./rule-draft";
-import { type RuleTextContext, waitingOnText } from "./rule-text";
 import { prerequisiteIdsOf } from "./unlock-rules";
 import { useSetUnlockRule } from "./use-unlock-rule";
 

@@ -1,5 +1,5 @@
+import type { BoardDetail } from "@kanbranch/api-client";
 import { findLockedCards } from "@kanbranch/core";
-import type { BoardDetail } from "@/api/types";
 import { categoryOfColumn } from "./board-lanes";
 
 /**

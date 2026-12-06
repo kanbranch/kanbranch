@@ -1,4 +1,4 @@
-import type { BoardDetail, UnlockCondition } from "@/api/types";
+import type { BoardDetail, UnlockCondition } from "@kanbranch/api-client";
 import { withLocks } from "./board-locks";
 
 /** A new unlock rule for a card. */

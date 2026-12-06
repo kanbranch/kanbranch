@@ -1,5 +1,5 @@
+import type { WorkspaceRole } from "@kanbranch/api-client";
 import { AGENT_ROLES, type AgentRole, canManageRole } from "@kanbranch/core";
-import type { WorkspaceRole } from "@/api/types";
 
 /** The roles a viewer with `role` may give agents, from most to least powerful. */
 export function agentRoleChoices(role: WorkspaceRole): AgentRole[] {

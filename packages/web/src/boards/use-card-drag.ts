@@ -1,7 +1,7 @@
 import { move } from "@dnd-kit/helpers";
 import type { DragDropProvider } from "@dnd-kit/react";
+import type { BoardDetail } from "@kanbranch/api-client";
 import { type ComponentProps, useRef, useState } from "react";
-import type { BoardDetail } from "@/api/types";
 import { type CardOrder, cardOrder } from "./board-lanes";
 import { type CardPlacement, changedPlacement } from "./card-moves";
 

@@ -1,5 +1,5 @@
+import type { BoardDetail, Dependency } from "@kanbranch/api-client";
 import { DependencyGraph, referencedCards, removeCard } from "@kanbranch/core";
-import type { BoardDetail, Dependency } from "@/api/types";
 import { titleOf } from "./board-lanes";
 import { withLocks } from "./board-locks";
 import { toApiCondition } from "./unlock-rules";

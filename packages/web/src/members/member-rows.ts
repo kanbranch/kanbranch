@@ -1,5 +1,5 @@
+import type { Member, WorkspaceRole } from "@kanbranch/api-client";
 import { assignableRoles, canManageRole } from "@kanbranch/core";
-import type { Member, WorkspaceRole } from "@/api/types";
 
 export const ROLE_LABELS: Record<WorkspaceRole, string> = {
   owner: "Owner",
