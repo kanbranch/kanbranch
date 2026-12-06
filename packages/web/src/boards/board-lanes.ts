@@ -1,13 +1,15 @@
-import { type ColumnCategory, defaultUnlockCondition, referencedCards } from "@kanbranch/core";
+import type { ColumnCategory } from "@kanbranch/core";
 import type { BoardDetail, Card, Column } from "@/api/types";
+import { type RuleTextContext, waitingOnText } from "./rule-text";
+import { effectiveRule } from "./unlock-rules";
 
 /** Card ids by column id, each list in display order. Every column has an entry. */
 export type CardOrder = Record<string, string[]>;
 
 export interface CardTile {
   readonly card: Card;
-  /** Cards the rule of a locked card mentions that are not done yet. Empty when unlocked. */
-  readonly waitingOn: readonly Card[];
+  /** What a locked card's rule still waits on, in words. Undefined when unlocked. */
+  readonly waitingOn: string | undefined;
 }
 
 export interface Lane {
@@ -32,6 +34,21 @@ export function categoryOfColumn(board: BoardDetail, columnId: string): ColumnCa
 /** A card's title for messages, or a stand-in when the card is gone, e.g. deleted meanwhile. */
 export function titleOf(board: BoardDetail, cardId: string): string {
   return board.cards.find((card) => card.id === cardId)?.title ?? "A deleted card";
+}
+
+/**
+ * What rule texts need to know about the board's cards. A card that is gone, for example
+ * deleted while a rule was being edited, counts as not done.
+ */
+export function ruleContextOf(board: BoardDetail): RuleTextContext {
+  const cardsById = new Map(board.cards.map((card) => [card.id, card]));
+  return {
+    isDone: (cardId) => {
+      const card = cardsById.get(cardId);
+      return card !== undefined && categoryOfColumn(board, card.columnId) === "done";
+    },
+    titleOf: (cardId) => titleOf(board, cardId),
+  };
 }
 
 /**
@@ -62,7 +79,7 @@ export function cardOrder(board: BoardDetail): CardOrder {
  */
 export function boardLanes(board: BoardDetail, order: CardOrder = cardOrder(board)): Lane[] {
   const cardsById = new Map(board.cards.map((card) => [card.id, card]));
-  const edgesByDependent = Map.groupBy(board.dependencies, (edge) => edge.dependentId);
+  const ruleContext = ruleContextOf(board);
 
   function cardById(id: string): Card {
     const card = cardsById.get(id);
@@ -72,15 +89,8 @@ export function boardLanes(board: BoardDetail, order: CardOrder = cardOrder(boar
     return card;
   }
 
-  function waitingOn(card: Card): Card[] {
-    if (!card.locked) {
-      return [];
-    }
-    const prerequisites = (edgesByDependent.get(card.id) ?? []).map((edge) => edge.prerequisiteId);
-    const rule = card.unlockCondition ?? defaultUnlockCondition(prerequisites);
-    return [...referencedCards(rule)]
-      .map(cardById)
-      .filter((mentioned) => categoryOfColumn(board, mentioned.columnId) !== "done");
+  function waitingOn(card: Card): string | undefined {
+    return card.locked ? waitingOnText(effectiveRule(board, card), ruleContext) : undefined;
   }
 
   return board.columns.map((column) => ({

@@ -2,12 +2,15 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { fixtureBoard } from "./board-fixture";
+import { CardActionsProvider } from "./card-actions";
 import { KanbanView } from "./kanban-view";
 
 function renderBoard(): void {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <KanbanView board={fixtureBoard()} />
+      <CardActionsProvider actions={{ editRule: () => {} }}>
+        <KanbanView board={fixtureBoard()} />
+      </CardActionsProvider>
     </QueryClientProvider>,
   );
 }
@@ -50,7 +53,7 @@ describe("KanbanView", () => {
     const launch = within(lane("To do")).getAllByRole("listitem")[2];
     if (launch === undefined) throw new Error("Expected a third card in To do.");
     expect(within(launch).getByText("Locked")).toBeDefined();
-    expect(within(launch).getByText("Waiting on Write the docs, Build the API")).toBeDefined();
+    expect(within(launch).getByText("Waiting on Write the docs or Build the API")).toBeDefined();
 
     const docs = within(lane("To do")).getAllByRole("listitem")[1];
     if (docs === undefined) throw new Error("Expected a second card in To do.");

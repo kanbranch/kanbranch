@@ -30,18 +30,16 @@ describe("boardLanes", () => {
     ]);
   });
 
-  it("lists what a locked card waits on, under the default or a custom rule", () => {
+  it("says what a locked card waits on, under the default or a custom rule", () => {
     const tiles = boardLanes(fixtureBoard()).flatMap((lane) => lane.tiles);
-    const waitingOn = Object.fromEntries(
-      tiles.map((tile) => [tile.card.id, tile.waitingOn.map((card) => card.id)]),
-    );
+    const waitingOn = Object.fromEntries(tiles.map((tile) => [tile.card.id, tile.waitingOn]));
 
     expect(waitingOn).toEqual({
-      repo: [],
-      docs: [],
-      launch: ["docs", "api"],
-      api: ["repo"],
-      spec: [],
+      repo: undefined,
+      docs: undefined,
+      launch: "Write the docs or Build the API",
+      api: "Set up the repository",
+      spec: undefined,
     });
   });
 

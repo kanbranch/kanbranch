@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { fixtureBoard } from "./board-fixture";
+import { CardActionsProvider } from "./card-actions";
 import { TreeView } from "./tree-view";
 
 // React Flow measures with browser APIs jsdom lacks.
@@ -29,7 +30,9 @@ beforeAll(() => {
 function renderTree(): HTMLElement {
   const { container } = render(
     <QueryClientProvider client={new QueryClient()}>
-      <TreeView board={fixtureBoard()} />
+      <CardActionsProvider actions={{ editRule: () => {} }}>
+        <TreeView board={fixtureBoard()} />
+      </CardActionsProvider>
     </QueryClientProvider>,
   );
   return container;

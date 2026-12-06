@@ -1,5 +1,5 @@
-import type { UnlockCondition as CoreCondition } from "@kanbranch/core";
-import type { UnlockCondition } from "@/api/types";
+import { type UnlockCondition as CoreCondition, defaultUnlockCondition } from "@kanbranch/core";
+import type { BoardDetail, Card, UnlockCondition } from "@/api/types";
 
 /** A rule from core in the API's shape: the same data, but core's arrays are readonly. */
 export function toApiCondition(condition: CoreCondition): UnlockCondition {
@@ -16,4 +16,22 @@ export function toApiCondition(condition: CoreCondition): UnlockCondition {
         conditions: condition.conditions.map(toApiCondition),
       };
   }
+}
+
+/** Ids of the cards `cardId` requires, in the order the board lists its cards. */
+export function prerequisiteIdsOf(board: BoardDetail, cardId: string): string[] {
+  const ids = new Set(
+    board.dependencies
+      .filter((edge) => edge.dependentId === cardId)
+      .map((edge) => edge.prerequisiteId),
+  );
+  return board.cards.filter((card) => ids.has(card.id)).map((card) => card.id);
+}
+
+/** The rule deciding when `card` unlocks: its own, or the default over its prerequisites. */
+export function effectiveRule(board: BoardDetail, card: Card): UnlockCondition {
+  return (
+    card.unlockCondition ??
+    toApiCondition(defaultUnlockCondition(prerequisiteIdsOf(board, card.id)))
+  );
 }

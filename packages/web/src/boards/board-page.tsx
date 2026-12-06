@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { boardQuery } from "@/api/queries";
 import { ErrorMessage } from "@/components/error-message";
+import { type CardActions, CardActionsProvider } from "./card-actions";
 import { KanbanView } from "./kanban-view";
+import { RuleSheet } from "./rule-sheet";
 
 // React Flow and ELK only download when someone opens a tree.
 const TreeView = lazy(() => import("./tree-view").then(({ TreeView }) => ({ default: TreeView })));
@@ -16,6 +18,8 @@ const VIEW_LINK_CLASS =
 
 export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewName }) {
   const board = useQuery(boardQuery(boardId));
+  const [ruleCardId, setRuleCardId] = useState<string | undefined>(undefined);
+  const cardActions = useMemo<CardActions>(() => ({ editRule: setRuleCardId }), []);
 
   if (board.isPending) {
     return <p className="p-6 text-muted-foreground">Loading board...</p>;
@@ -44,13 +48,16 @@ export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewN
           </Link>
         </nav>
       </header>
-      {view === "kanban" ? (
-        <KanbanView board={board.data} />
-      ) : (
-        <Suspense fallback={<p className="p-6 text-muted-foreground">Loading the tree...</p>}>
-          <TreeView board={board.data} />
-        </Suspense>
-      )}
+      <CardActionsProvider actions={cardActions}>
+        {view === "kanban" ? (
+          <KanbanView board={board.data} />
+        ) : (
+          <Suspense fallback={<p className="p-6 text-muted-foreground">Loading the tree...</p>}>
+            <TreeView board={board.data} />
+          </Suspense>
+        )}
+      </CardActionsProvider>
+      <RuleSheet board={board.data} cardId={ruleCardId} onClose={() => setRuleCardId(undefined)} />
     </div>
   );
 }

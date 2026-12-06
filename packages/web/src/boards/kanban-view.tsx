@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { boardLanes, type CardTile, type Lane, titleOf } from "./board-lanes";
+import { EditRuleButton } from "./card-actions";
 import { type CardPlacement, moveVerdict } from "./card-moves";
 import { CategoryDot } from "./category-dot";
 import { useCardDrag } from "./use-card-drag";
@@ -125,7 +126,7 @@ function CardTileView({
     type: CARD,
     accept: (source) => source.type === CARD && accepts(String(source.id)),
   });
-  const hasContent = card.description !== "" || waitingOn.length > 0;
+  const hasContent = card.description !== "" || waitingOn !== undefined;
 
   return (
     <Card
@@ -139,25 +140,22 @@ function CardTileView({
     >
       <CardHeader>
         <CardTitle>{card.title}</CardTitle>
-        {card.locked && (
-          <CardAction>
+        <CardAction className="flex items-center gap-1">
+          {card.locked && (
             <Badge variant="outline">
               <LockIcon data-icon="inline-start" aria-hidden />
               Locked
             </Badge>
-          </CardAction>
-        )}
+          )}
+          <EditRuleButton card={card} />
+        </CardAction>
       </CardHeader>
       {hasContent && (
         <CardContent className="flex flex-col gap-1">
           {card.description !== "" && (
             <p className="line-clamp-2 text-muted-foreground">{card.description}</p>
           )}
-          {waitingOn.length > 0 && (
-            <p className="text-xs">
-              Waiting on {waitingOn.map((prerequisite) => prerequisite.title).join(", ")}
-            </p>
-          )}
+          {waitingOn !== undefined && <p className="text-xs">Waiting on {waitingOn}</p>}
         </CardContent>
       )}
     </Card>
