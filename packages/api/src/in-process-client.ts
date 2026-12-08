@@ -18,6 +18,8 @@ export interface InProcessClient {
   put<Body = unknown>(path: string, body?: unknown): Promise<InProcessResponse<Body>>;
   patch<Body = unknown>(path: string, body?: unknown): Promise<InProcessResponse<Body>>;
   delete<Body = unknown>(path: string): Promise<InProcessResponse<Body>>;
+  /** GETs `path` and returns the response unread, e.g. to follow an event stream. */
+  stream(path: string): Promise<Response>;
 }
 
 /** What the client needs of an app: `createApp`'s result, or any Hono app. */
@@ -57,7 +59,7 @@ export function inProcessClient(
   app: RequestHandler,
   credential?: ClientCredential,
 ): InProcessClient {
-  async function send<Body>(method: string, path: string, body?: unknown) {
+  function request(method: string, path: string, body?: unknown): Promise<Response> {
     const headers = new Headers();
     if (credential !== undefined && "cookie" in credential) {
       headers.set("Cookie", credential.cookie);
@@ -68,11 +70,17 @@ export function inProcessClient(
     if (body !== undefined) {
       headers.set("Content-Type", "application/json");
     }
-    const response = await app.request(`${API_PREFIX}${path}`, {
-      method,
-      headers,
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    return Promise.resolve(
+      app.request(`${API_PREFIX}${path}`, {
+        method,
+        headers,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    );
+  }
+
+  async function send<Body>(method: string, path: string, body?: unknown) {
+    const response = await request(method, path, body);
     const text = await response.text();
     return { status: response.status, body: (text === "" ? undefined : JSON.parse(text)) as Body };
   }
@@ -83,6 +91,7 @@ export function inProcessClient(
     put: (path, body) => send("PUT", path, body),
     patch: (path, body) => send("PATCH", path, body),
     delete: (path) => send("DELETE", path),
+    stream: (path) => request("GET", path),
   };
 }
 

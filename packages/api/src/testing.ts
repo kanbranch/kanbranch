@@ -3,12 +3,14 @@ import { createDatabase, type Database, type DatabaseConnection } from "@kanbran
 import { afterAll, beforeAll } from "vitest";
 import { createApp } from "./app";
 import type { AuthSettings } from "./auth";
+import { BoardEvents } from "./board-events";
 import {
   type InProcessClient,
   inProcessClient,
   type SignedInClient,
   signUp,
 } from "./in-process-client";
+import type { StreamLimits } from "./routes/board-events";
 
 // Test-only helpers. Integration tests need DATABASE_URL (see .env.example) and a migrated
 // database; wrap them in `describe.skipIf(!hasTestDatabase)`.
@@ -33,6 +35,11 @@ export interface TestUser extends SignedInClient {
 export interface TestSession {
   /** The transaction the app runs in. */
   readonly db: Database;
+  /**
+   * What the app's event streams pass on. Nothing commits in a test, so Postgres never
+   * notifies: publish to it to stand in for a change.
+   */
+  readonly events: BoardEvents;
   /** A client without a session. */
   readonly anonymous: InProcessClient;
   /** Signs up another user and returns a client acting as them. */
@@ -45,10 +52,12 @@ export interface TestSession {
  * Opens one pool for the test file and returns `withClient`, which runs `work` against an app
  * bound to a transaction that is always rolled back. `work` gets a client signed in as a new
  * user, Ada. Call it at the top of a `describe`.
+ *
+ * @param streamLimits Replaces the app's event stream limits, e.g. to see them end quickly.
  */
-export function useRollbackClient(): (
-  work: (client: TestUser, session: TestSession) => Promise<void>,
-) => Promise<void> {
+export function useRollbackClient(
+  streamLimits?: StreamLimits,
+): (work: (client: TestUser, session: TestSession) => Promise<void>) => Promise<void> {
   let connection: DatabaseConnection;
 
   beforeAll(() => {
@@ -62,9 +71,11 @@ export function useRollbackClient(): (
   return async (work) => {
     try {
       await connection.db.transaction(async (tx) => {
-        const app = createApp({ db: tx, auth: TEST_AUTH });
+        const events = new BoardEvents();
+        const app = createApp({ db: tx, auth: TEST_AUTH, events, streamLimits });
         const session: TestSession = {
           db: tx,
+          events,
           anonymous: inProcessClient(app),
           signUp: async (name) => {
             const email = `${name.toLowerCase()}@example.com`;

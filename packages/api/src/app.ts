@@ -5,9 +5,11 @@ import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { logger } from "hono/logger";
 import { AUTH_PREFIX, type AuthSettings, createAuth, SESSION_COOKIE } from "./auth";
+import { BoardEvents } from "./board-events";
 import { type AppEnv, authenticate } from "./principal";
 import { createRouter, ProblemError, problemResponse } from "./problem";
 import { agentRoutes } from "./routes/agents";
+import { boardEventRoutes, DEFAULT_STREAM_LIMITS, type StreamLimits } from "./routes/board-events";
 import { boardRoutes } from "./routes/boards";
 import { cardRoutes } from "./routes/cards";
 import { columnRoutes } from "./routes/columns";
@@ -37,6 +39,13 @@ const RACE_CONSTRAINTS: ReadonlySet<string> = new Set([
 export interface AppOptions {
   readonly db: Database;
   readonly auth: AuthSettings;
+  /**
+   * Board changes for event streams to pass on. The server feeds them from Postgres; without
+   * them, streams only send heartbeats.
+   */
+  readonly events?: BoardEvents;
+  /** Defaults to `DEFAULT_STREAM_LIMITS`. */
+  readonly streamLimits?: StreamLimits;
   /** Log one line per request. Off in tests to keep their output readable. */
   readonly logRequests?: boolean;
 }
@@ -51,6 +60,8 @@ export interface AppOptions {
 export function createApp({
   db,
   auth: authSettings,
+  events = new BoardEvents(),
+  streamLimits = DEFAULT_STREAM_LIMITS,
   logRequests = false,
 }: AppOptions): OpenAPIHono<AppEnv> {
   const app = createRouter();
@@ -78,6 +89,7 @@ export function createApp({
   app.route(API_PREFIX, memberRoutes({ db }));
   app.route(API_PREFIX, agentRoutes({ db }));
   app.route(API_PREFIX, boardRoutes({ db }));
+  app.route(API_PREFIX, boardEventRoutes({ db, events, limits: streamLimits }));
   app.route(API_PREFIX, columnRoutes({ db }));
   app.route(API_PREFIX, cardRoutes({ db }));
   app.route(API_PREFIX, dependencyRoutes({ db }));

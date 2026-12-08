@@ -1878,6 +1878,48 @@
         }
       }
     },
+    "/api/v1/boards/{boardId}/events": {
+      "get": {
+        "tags": [
+          "Boards"
+        ],
+        "summary": "Follow a board's changes as server-sent events",
+        "description": "Sends a `change` event, with data `{\"boardId\": \"...\"}`, after every committed change to the board, its columns, cards or dependencies, whoever made it. Fetch the board again to see what changed.\n\nA `ping` event every 15 seconds keeps the stream alive. A client that hears nothing for longer should treat the stream as dead and reconnect.\n\nThe stream ends after 5 minutes or when the server shuts down. Browsers' `EventSource` reconnects by itself. After any reconnection, fetch the board again: changes made in between sent no event.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "boardId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A stream of `change` and `ping` events.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/boards/{boardId}/columns": {
       "post": {
         "tags": [

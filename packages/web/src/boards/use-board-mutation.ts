@@ -23,6 +23,8 @@ export function useBoardMutation<Variables, Data>(
   const { queryKey } = boardQuery(boardId);
 
   return useMutation({
+    // Shares the board's key, so live updates can tell a write is in progress.
+    mutationKey: queryKey,
     mutationFn,
     onMutate: async (variables: Variables) => {
       await queryClient.cancelQueries({ queryKey });

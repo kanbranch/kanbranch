@@ -1,0 +1,77 @@
+import { eq, sql } from "drizzle-orm";
+import { describe, expect, it, vi } from "vitest";
+import { BOARD_CHANGES_CHANNEL, createDatabase } from "./client";
+import { boardColumns, boards, cards, dependencies, workspaces } from "./schema";
+
+// Postgres only sends notifications on commit, so unlike the other database tests this one
+// commits its writes, and deletes its workspace afterwards.
+
+const databaseUrl = process.env.DATABASE_URL;
+
+describe.skipIf(databaseUrl === undefined)("board change notifications", () => {
+  it("name the changed board once per transaction, for every table on a board", async () => {
+    const connection = createDatabase(databaseUrl ?? "");
+    const { db } = connection;
+    const notified: string[] = [];
+    const listening = await connection.listen(
+      BOARD_CHANGES_CHANNEL,
+      (payload) => notified.push(payload),
+      () => {},
+    );
+    let workspaceId: string | undefined;
+    try {
+      const { boardId, columnId } = await db.transaction(async (tx) => {
+        const [workspace] = await tx.insert(workspaces).values({ name: "Notify" }).returning();
+        if (workspace === undefined) throw new Error("Workspace insert returned nothing.");
+        workspaceId = workspace.id;
+        const [board] = await tx
+          .insert(boards)
+          .values({ workspaceId: workspace.id, name: "Notify" })
+          .returning();
+        if (board === undefined) throw new Error("Board insert returned nothing.");
+        const [column] = await tx
+          .insert(boardColumns)
+          .values({
+            workspaceId: workspace.id,
+            boardId: board.id,
+            name: "To do",
+            category: "not_started",
+            position: "a0",
+          })
+          .returning();
+        if (column === undefined) throw new Error("Column insert returned nothing.");
+        return { boardId: board.id, columnId: column.id };
+      });
+      const scope = { workspaceId: workspaceId ?? "", boardId, columnId };
+      const [first, second] = await db
+        .insert(cards)
+        .values([
+          { ...scope, title: "First", position: "a0" },
+          { ...scope, title: "Second", position: "a1" },
+        ])
+        .returning();
+      if (first === undefined || second === undefined) throw new Error("Card insert failed.");
+      await db.insert(dependencies).values({
+        workspaceId: scope.workspaceId,
+        boardId,
+        prerequisiteId: first.id,
+        dependentId: second.id,
+      });
+      await db.update(boards).set({ name: "Renamed" }).where(eq(boards.id, boardId));
+      await db.delete(workspaces).where(eq(workspaces.id, scope.workspaceId));
+      workspaceId = undefined;
+      // Notifications arrive in commit order, so once this one is in, all of the above are.
+      await db.execute(sql`select pg_notify(${BOARD_CHANGES_CHANNEL}, 'done')`);
+
+      await vi.waitFor(() => expect(notified).toContain("done"));
+      // Board created with a column, two cards, a dependency, a rename, the cascading delete.
+      expect(notified.filter((payload) => payload === boardId)).toHaveLength(5);
+    } finally {
+      if (workspaceId !== undefined) {
+        await db.delete(workspaces).where(eq(workspaces.id, workspaceId));
+      }
+      await listening.unlisten();
+      await connection.close();
+    }
+  });
+});

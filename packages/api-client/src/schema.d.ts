@@ -1104,6 +1104,60 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/v1/boards/{boardId}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow a board's changes as server-sent events
+         * @description Sends a `change` event, with data `{"boardId": "..."}`, after every committed change to the board, its columns, cards or dependencies, whoever made it. Fetch the board again to see what changed.
+         *
+         *     A `ping` event every 15 seconds keeps the stream alive. A client that hears nothing for longer should treat the stream as dead and reconnect.
+         *
+         *     The stream ends after 5 minutes or when the server shuts down. Browsers' `EventSource` reconnects by itself. After any reconnection, fetch the board again: changes made in between sent no event.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    boardId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description A stream of `change` and `ping` events. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/event-stream": string;
+                    };
+                };
+                /** @description No such board. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/boards/{boardId}/columns": {
         parameters: {
             query?: never;

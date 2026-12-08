@@ -1,11 +1,14 @@
 import { serve } from "@hono/node-server";
 import { createDatabase } from "@kanbranch/db";
 import { API_PREFIX, createApp } from "./app";
+import { BoardEvents, feedFromDatabase } from "./board-events";
 import { loadConfig } from "./config";
 
 const config = loadConfig(process.env);
 const connection = createDatabase(config.databaseUrl);
-const app = createApp({ db: connection.db, auth: config.auth, logRequests: true });
+const events = new BoardEvents();
+void feedFromDatabase(connection, events);
+const app = createApp({ db: connection.db, auth: config.auth, events, logRequests: true });
 
 const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
   const origin = `http://${info.address}:${info.port}`;
@@ -14,6 +17,8 @@ const server = serve({ fetch: app.fetch, hostname: config.host, port: config.por
 
 function shutDown(signal: NodeJS.Signals): void {
   console.log(`${signal} received, shutting down.`);
+  // Event streams would otherwise hold the server open until they expire.
+  events.close();
   server.close((serverError) => {
     if (serverError !== undefined) {
       console.error("HTTP server did not close cleanly:", serverError);

@@ -1,5 +1,10 @@
-export type { Database, DatabaseConnection } from "./client";
-export { createDatabase, pingDatabase, violatedConstraint } from "./client";
+export type { Database, DatabaseConnection, Listening } from "./client";
+export {
+  BOARD_CHANGES_CHANNEL,
+  createDatabase,
+  pingDatabase,
+  violatedConstraint,
+} from "./client";
 export {
   accounts,
   agents,

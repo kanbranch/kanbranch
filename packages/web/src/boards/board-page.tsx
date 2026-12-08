@@ -7,6 +7,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { type CardActions, CardActionsProvider } from "./card-actions";
 import { KanbanView } from "./kanban-view";
 import { RuleSheet } from "./rule-sheet";
+import { useBoardEvents } from "./use-board-events";
 
 // React Flow and ELK only download when someone opens a tree.
 const TreeView = lazy(() => import("./tree-view").then(({ TreeView }) => ({ default: TreeView })));
@@ -19,6 +20,7 @@ const VIEW_LINK_CLASS =
 
 export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewName }) {
   const board = useQuery(boardQuery(boardId));
+  useBoardEvents(boardId);
   const [ruleCardId, setRuleCardId] = useState<string | undefined>(undefined);
   const cardActions = useMemo<CardActions>(() => ({ editRule: setRuleCardId }), []);
 

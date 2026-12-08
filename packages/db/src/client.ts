@@ -7,9 +7,30 @@ import * as schema from "./schema";
 /** A connection pool or a transaction: code taking a `Database` works inside either. */
 export type Database = PgDatabase<PostgresJsQueryResultHKT, typeof schema>;
 
+/** Channel the board triggers notify on commit, with the changed board's id as payload. */
+export const BOARD_CHANGES_CHANNEL = "board_changes";
+
+/** A channel being listened to. */
+export interface Listening {
+  /** Stops listening. */
+  unlisten(): Promise<void>;
+}
+
 export interface DatabaseConnection {
   readonly db: Database;
-  /** Closes every pooled connection. Call once on shutdown. */
+  /**
+   * Listens on a Postgres notification channel over a dedicated connection, which reconnects
+   * by itself. Notifications sent while it was disconnected are lost, so `onReconnect` runs
+   * each time it listens again.
+   *
+   * @throws The driver's error when the first connection fails.
+   */
+  listen(
+    channel: string,
+    onNotify: (payload: string) => void,
+    onReconnect: () => void,
+  ): Promise<Listening>;
+  /** Closes every connection, listening ones included. Call once on shutdown. */
   close(): Promise<void>;
 }
 
@@ -23,6 +44,16 @@ export function createDatabase(url: string): DatabaseConnection {
   const client = postgres(url);
   return {
     db: drizzle(client, { schema }),
+    listen: async (channel, onNotify, onReconnect) => {
+      let listenedBefore = false;
+      const { unlisten } = await client.listen(channel, onNotify, () => {
+        if (listenedBefore) {
+          onReconnect();
+        }
+        listenedBefore = true;
+      });
+      return { unlisten };
+    },
     close: () => client.end(),
   };
 }
