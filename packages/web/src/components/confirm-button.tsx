@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 export function ConfirmButton({
   label,
   ariaLabel,
+  variant = "ghost",
   title,
   description,
   pending,
@@ -25,6 +26,8 @@ export function ConfirmButton({
   label: string;
   /** For buttons whose label alone doesn't say what they act on, e.g. in a list. */
   ariaLabel?: string | undefined;
+  /** Quiet by default, for lists; `destructive` where deleting is the point, e.g. in settings. */
+  variant?: "ghost" | "destructive";
   title: string;
   description: string;
   pending: boolean;
@@ -35,7 +38,7 @@ export function ConfirmButton({
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
       <AlertDialogTrigger
-        render={<Button variant="ghost" size="sm" disabled={pending} aria-label={ariaLabel} />}
+        render={<Button variant={variant} size="sm" disabled={pending} aria-label={ariaLabel} />}
       >
         {label}
       </AlertDialogTrigger>

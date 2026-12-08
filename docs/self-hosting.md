@@ -23,9 +23,7 @@ Then build and start:
 docker compose up --detach --build
 ```
 
-The first build takes a few minutes. On every start, KanBranch applies any pending database migrations before it listens. Open `PUBLIC_URL` and create an account.
-
-The web app can't create workspaces or boards yet. Until it can, create them through the API from your browser's console while signed in, or with an agent's token. See the API description at `/api/v1/openapi.json`.
+The first build takes a few minutes. On every start, KanBranch applies any pending database migrations before it listens. Open `PUBLIC_URL`, create an account, then a workspace and a board.
 
 ## Put it behind HTTPS
 

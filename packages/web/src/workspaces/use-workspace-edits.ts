@@ -1,0 +1,68 @@
+import { ensureOk, unwrap } from "@kanbranch/api-client";
+import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { api } from "@/api/client";
+import { workspaceQuery, workspacesQuery } from "@/api/queries";
+
+// Workspace changes wait for the API's answer: they are rare, and a new workspace only has an
+// id once the API has made it.
+
+/** Refreshes the list of the viewer's workspaces, leaving each workspace's own queries be. */
+function refreshWorkspaces(queryClient: QueryClient): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: workspacesQuery().queryKey, exact: true });
+}
+
+/**
+ * Forgets a workspace the viewer can no longer open, after leaving or deleting it. Call it once
+ * no page shows the workspace, or that page would fetch it again and fail.
+ */
+export async function forgetWorkspace(
+  queryClient: QueryClient,
+  workspaceId: string,
+): Promise<void> {
+  queryClient.removeQueries({ queryKey: workspaceQuery(workspaceId).queryKey });
+  await refreshWorkspaces(queryClient);
+}
+
+/** Creates a workspace with the viewer as its owner. */
+export function useCreateWorkspace() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => unwrap(api.POST("/api/v1/workspaces", { body: { name } })),
+    onSuccess: (workspace) =>
+      queryClient.setQueryData(workspaceQuery(workspace.id).queryKey, workspace),
+    onSettled: () => refreshWorkspaces(queryClient),
+  });
+}
+
+export function useRenameWorkspace(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) =>
+      unwrap(
+        api.PATCH("/api/v1/workspaces/{workspaceId}", {
+          params: { path: { workspaceId } },
+          body: { name },
+        }),
+      ),
+    onSuccess: (workspace) =>
+      queryClient.setQueryData(workspaceQuery(workspaceId).queryKey, workspace),
+    onSettled: () => refreshWorkspaces(queryClient),
+  });
+}
+
+/** Deletes a workspace with everything in it, then goes to the home page. */
+export function useDeleteWorkspace(workspaceId: string) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  return useMutation({
+    mutationFn: () =>
+      ensureOk(
+        api.DELETE("/api/v1/workspaces/{workspaceId}", { params: { path: { workspaceId } } }),
+      ),
+    onSuccess: async () => {
+      await navigate({ to: "/" });
+      await forgetWorkspace(queryClient, workspaceId);
+    },
+  });
+}

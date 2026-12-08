@@ -1,9 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { SettingsIcon } from "lucide-react";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { boardQuery } from "@/api/queries";
 import { AccountMenu } from "@/auth/account-menu";
 import { ErrorMessage } from "@/components/error-message";
+import { Button } from "@/components/ui/button";
+import { BoardSettingsSheet } from "./board-settings-sheet";
 import { type CardActions, CardActionsProvider } from "./card-actions";
 import { KanbanView } from "./kanban-view";
 import { RuleSheet } from "./rule-sheet";
@@ -22,6 +25,7 @@ export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewN
   const board = useQuery(boardQuery(boardId));
   useBoardEvents(boardId);
   const [ruleCardId, setRuleCardId] = useState<string | undefined>(undefined);
+  const [showingSettings, setShowingSettings] = useState(false);
   const cardActions = useMemo<CardActions>(() => ({ editRule: setRuleCardId }), []);
 
   if (board.isPending) {
@@ -37,6 +41,14 @@ export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewN
           Boards
         </Link>
         <h1 className="font-semibold text-lg">{board.data.name}</h1>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Board settings"
+          onClick={() => setShowingSettings(true)}
+        >
+          <SettingsIcon aria-hidden />
+        </Button>
         <nav aria-label="Board views" className="ml-auto flex gap-1">
           <Link
             to="/boards/$boardId"
@@ -62,6 +74,11 @@ export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewN
         )}
       </CardActionsProvider>
       <RuleSheet board={board.data} cardId={ruleCardId} onClose={() => setRuleCardId(undefined)} />
+      <BoardSettingsSheet
+        board={board.data}
+        open={showingSettings}
+        onClose={() => setShowingSettings(false)}
+      />
     </div>
   );
 }

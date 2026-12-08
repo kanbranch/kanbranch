@@ -7,6 +7,8 @@ import { errorMessage } from "@/api/client";
 import { workspaceAgentsQuery, workspaceQuery } from "@/api/queries";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorMessage } from "@/components/error-message";
+import { InlineRename } from "@/components/inline-rename";
+import { MAX_NAME_LENGTH } from "@/components/name-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,11 +19,11 @@ import { WorkspaceHeader } from "@/workspaces/workspace-header";
 import { agentRoleChoices, timeAgo, tokenUseText } from "./agent-text";
 import { type IssuedToken, IssuedTokenDialog } from "./issued-token-dialog";
 import {
-  useChangeAgentRole,
   useCreateAgent,
   useDeleteAgent,
   useIssueToken,
   useRevokeToken,
+  useUpdateAgent,
 } from "./use-agent-edits";
 
 /** A workspace's agents and their tokens, with creating, changing and deleting both. */
@@ -129,7 +131,7 @@ function AddAgentForm({
           <Input
             id="agent-name"
             required
-            maxLength={200}
+            maxLength={MAX_NAME_LENGTH}
             placeholder="e.g. Planning assistant"
             value={name}
             onChange={(event) => setName(event.target.value)}
@@ -171,7 +173,7 @@ function AgentItem({
   workspace: Workspace;
   onIssued: (issued: IssuedToken) => void;
 }) {
-  const changeRole = useChangeAgentRole(workspace.id);
+  const updateAgent = useUpdateAgent(workspace.id);
   const deleteAgent = useDeleteAgent(workspace.id);
   const issueToken = useIssueToken(workspace.id);
   const canManage = canManageRole(workspace.role, agent.role);
@@ -179,7 +181,7 @@ function AgentItem({
 
   async function chooseRole(role: AgentRole): Promise<void> {
     try {
-      await changeRole.mutateAsync({ agentId: agent.id, role });
+      await updateAgent.mutateAsync({ agentId: agent.id, changes: { role } });
     } catch (error) {
       toast.error(`Could not change the role of ${agent.name}.`, {
         description: errorMessage(error),
@@ -211,7 +213,16 @@ function AgentItem({
     <li className="flex flex-col gap-2 px-3 py-2">
       <div className="flex items-center gap-3">
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate font-medium text-sm">{agent.name}</span>
+          {canManage ? (
+            <InlineRename
+              className="font-medium text-sm"
+              name={agent.name}
+              label={`agent ${agent.name}`}
+              onRename={(name) => updateAgent.mutateAsync({ agentId: agent.id, changes: { name } })}
+            />
+          ) : (
+            <span className="truncate font-medium text-sm">{agent.name}</span>
+          )}
           <span className="text-muted-foreground text-xs">
             Created {timeAgo(agent.createdAt, new Date())}
           </span>
@@ -221,7 +232,7 @@ function AgentItem({
             size="sm"
             aria-label={`Role of ${agent.name}`}
             value={agent.role}
-            disabled={changeRole.isPending}
+            disabled={updateAgent.isPending}
             onChange={(event) => void chooseRole(choiceOf(event.target.value, roleChoices))}
           >
             {roleChoices.map((choice) => (

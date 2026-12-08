@@ -4,6 +4,7 @@ import {
   createRoute,
   createRouter,
   Outlet,
+  type RouterHistory,
   redirect,
 } from "@tanstack/react-router";
 import type { JSX } from "react";
@@ -15,6 +16,7 @@ import { SignInPage } from "@/auth/sign-in-page";
 import { BoardPage } from "@/boards/board-page";
 import { HomePage } from "@/home/home-page";
 import { MembersPage } from "@/members/members-page";
+import { WorkspaceSettingsPage } from "@/workspaces/workspace-settings-page";
 
 export interface RouterContext {
   readonly queryClient: QueryClient;
@@ -130,6 +132,17 @@ function WorkspaceAgentsRoute(): JSX.Element {
   return <AgentsPage workspaceId={workspaceId} />;
 }
 
+const workspaceSettingsRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/workspaces/$workspaceId/settings",
+  component: WorkspaceSettingsRoute,
+});
+
+function WorkspaceSettingsRoute(): JSX.Element {
+  const { workspaceId } = workspaceSettingsRoute.useParams();
+  return <WorkspaceSettingsPage workspaceId={workspaceId} />;
+}
+
 const routeTree = rootRoute.addChildren([
   signInRoute,
   signUpRoute,
@@ -139,11 +152,18 @@ const routeTree = rootRoute.addChildren([
     boardTreeRoute,
     workspaceMembersRoute,
     workspaceAgentsRoute,
+    workspaceSettingsRoute,
   ]),
 ]);
 
-export function createAppRouter(queryClient: QueryClient) {
-  return createRouter({ routeTree, context: { queryClient } });
+/**
+ * The web app's router.
+ *
+ * @param history Where the location lives. Defaults to the browser's address bar; tests pass
+ *   a memory history.
+ */
+export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
+  return createRouter({ routeTree, context: { queryClient }, history });
 }
 
 declare module "@tanstack/react-router" {

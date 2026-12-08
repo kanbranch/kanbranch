@@ -32,6 +32,14 @@ export function WorkspaceHeader({ workspace }: { workspace: Workspace }) {
         >
           Agents
         </Link>
+        <Link
+          to="/workspaces/$workspaceId/settings"
+          params={params}
+          className={tabClass}
+          activeProps={{ className: activeTabClass }}
+        >
+          Settings
+        </Link>
       </nav>
       <div className="ml-auto">
         <AccountMenu />

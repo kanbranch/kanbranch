@@ -7,6 +7,8 @@ export interface BoardMutationOptions<Variables, Data> {
   readonly mutationFn: (variables: Variables) => Promise<Data>;
   /** The board as the change will leave it, shown until the API answers. */
   readonly expected: (board: BoardDetail, variables: Variables) => BoardDetail;
+  /** Runs once the API took the change, e.g. to refresh other queries that show the board. */
+  readonly onSuccess?: (data: Data, variables: Variables) => unknown;
 }
 
 /**
@@ -17,7 +19,7 @@ export interface BoardMutationOptions<Variables, Data> {
  */
 export function useBoardMutation<Variables, Data>(
   boardId: string,
-  { mutationFn, expected }: BoardMutationOptions<Variables, Data>,
+  { mutationFn, expected, onSuccess }: BoardMutationOptions<Variables, Data>,
 ) {
   const queryClient = useQueryClient();
   const { queryKey } = boardQuery(boardId);
@@ -34,6 +36,7 @@ export function useBoardMutation<Variables, Data>(
       }
       return { previous };
     },
+    onSuccess: (data, variables) => onSuccess?.(data, variables),
     onError: (_error, _variables, context) => {
       if (context?.previous !== undefined) {
         queryClient.setQueryData(queryKey, context.previous);

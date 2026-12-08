@@ -29,12 +29,19 @@ export function useCreateAgent(workspaceId: string) {
   });
 }
 
-export function useChangeAgentRole(workspaceId: string) {
+/** What an agent update sends: a new name, a new role, or both. */
+export interface AgentChanges {
+  readonly name?: string;
+  readonly role?: AgentRole;
+}
+
+/** Renames an agent or changes its role. */
+export function useUpdateAgent(workspaceId: string) {
   const refresh = useRefreshAgents(workspaceId);
   return useMutation({
-    mutationFn: ({ agentId, role }: { agentId: string; role: AgentRole }) =>
+    mutationFn: ({ agentId, changes }: { agentId: string; changes: AgentChanges }) =>
       unwrap(
-        api.PATCH("/api/v1/agents/{agentId}", { params: { path: { agentId } }, body: { role } }),
+        api.PATCH("/api/v1/agents/{agentId}", { params: { path: { agentId } }, body: changes }),
       ),
     onSettled: refresh,
   });

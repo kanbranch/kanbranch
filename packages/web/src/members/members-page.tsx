@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { choiceOf } from "@/lib/choice";
+import { forgetWorkspace } from "@/workspaces/use-workspace-edits";
 import { WorkspaceHeader } from "@/workspaces/workspace-header";
 import { type MemberRow, memberRows, ROLE_LABELS, type Viewer } from "./member-rows";
 import { useAddMember, useChangeRole, useRemoveMember } from "./use-member-edits";
@@ -160,8 +161,7 @@ function MemberItem({ row, workspace }: { row: MemberRow; workspace: Workspace }
     }
     if (row.isViewer) {
       await navigate({ to: "/" });
-      queryClient.removeQueries({ queryKey: ["workspaces", workspace.id] });
-      await queryClient.invalidateQueries({ queryKey: ["workspaces"] });
+      await forgetWorkspace(queryClient, workspace.id);
       toast.success(`You left ${workspace.name}.`);
     } else {
       toast.success(`Removed ${member.name}.`);
