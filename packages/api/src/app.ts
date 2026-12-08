@@ -4,6 +4,7 @@ import { type Database, violatedConstraint } from "@kanbranch/db";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { logger } from "hono/logger";
+import { secureHeaders } from "hono/secure-headers";
 import { AUTH_PREFIX, type AuthSettings, createAuth, SESSION_COOKIE } from "./auth";
 import { BoardEvents } from "./board-events";
 import { type AppEnv, authenticate } from "./principal";
@@ -18,6 +19,7 @@ import { healthRoutes } from "./routes/health";
 import { memberRoutes } from "./routes/members";
 import { workspaceRoutes } from "./routes/workspaces";
 import { UNLOCK_CONDITION_COMPONENT } from "./schemas";
+import { webApp } from "./web-app";
 
 export const API_PREFIX = "/api/v1";
 
@@ -46,6 +48,8 @@ export interface AppOptions {
   readonly events?: BoardEvents;
   /** Defaults to `DEFAULT_STREAM_LIMITS`. */
   readonly streamLimits?: StreamLimits;
+  /** The web app's build to serve beside the API, as the production image does. */
+  readonly webRoot?: string | undefined;
   /** Log one line per request. Off in tests to keep their output readable. */
   readonly logRequests?: boolean;
 }
@@ -62,6 +66,7 @@ export function createApp({
   auth: authSettings,
   events = new BoardEvents(),
   streamLimits = DEFAULT_STREAM_LIMITS,
+  webRoot,
   logRequests = false,
 }: AppOptions): OpenAPIHono<AppEnv> {
   const app = createRouter();
@@ -69,8 +74,12 @@ export function createApp({
   const requirePrincipal = authenticate({ auth, db });
 
   if (logRequests) {
-    app.use(logger());
+    const logRequest = logger();
+    // Container health checks would fill the log.
+    app.use((c, next) => (c.req.path === "/health" ? next() : logRequest(c, next)));
   }
+  // HSTS is left to the TLS proxy in front, which knows whether the site is all HTTPS.
+  app.use(secureHeaders({ strictTransportSecurity: false }));
   app.use(
     "/api/*",
     bodyLimit({
@@ -122,6 +131,10 @@ export function createApp({
     },
     security: [{ session: [] }, { token: [] }],
   });
+
+  if (webRoot !== undefined) {
+    app.use(webApp(webRoot));
+  }
 
   app.notFound((c) => problemResponse(c, 404, `No route for ${c.req.method} ${c.req.path}.`));
   app.onError((error, c) => {

@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+.git
+.env
+.env.*
+deploy
+docs
+.vscode
+.claude
+CLAUDE.md
+CLAUDE.local.md
+BACKLOG.md

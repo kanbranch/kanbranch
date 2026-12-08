@@ -1,14 +1,24 @@
 import { serve } from "@hono/node-server";
-import { createDatabase } from "@kanbranch/db";
+import { createDatabase, migrateDatabase } from "@kanbranch/db";
 import { API_PREFIX, createApp } from "./app";
 import { BoardEvents, feedFromDatabase } from "./board-events";
 import { loadConfig } from "./config";
 
 const config = loadConfig(process.env);
+if (config.migrationsDir !== undefined) {
+  console.log(`Applying database migrations from ${config.migrationsDir}.`);
+  await migrateDatabase(config.databaseUrl, config.migrationsDir);
+}
 const connection = createDatabase(config.databaseUrl);
 const events = new BoardEvents();
 void feedFromDatabase(connection, events);
-const app = createApp({ db: connection.db, auth: config.auth, events, logRequests: true });
+const app = createApp({
+  db: connection.db,
+  auth: config.auth,
+  events,
+  webRoot: config.webRoot,
+  logRequests: true,
+});
 
 const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
   const origin = `http://${info.address}:${info.port}`;

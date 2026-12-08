@@ -5,6 +5,7 @@ export {
   pingDatabase,
   violatedConstraint,
 } from "./client";
+export { migrateDatabase } from "./migrate";
 export {
   accounts,
   agents,

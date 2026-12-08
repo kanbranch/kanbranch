@@ -33,6 +33,13 @@ describe("loadConfig", () => {
     });
   });
 
+  it("leaves the web app and migrations to development tools unless given", () => {
+    expect(loadConfig(REQUIRED)).toMatchObject({ webRoot: undefined, migrationsDir: undefined });
+    expect(
+      loadConfig({ ...REQUIRED, WEB_ROOT: "/app/web", MIGRATIONS_DIR: "/app/migrations" }),
+    ).toMatchObject({ webRoot: "/app/web", migrationsDir: "/app/migrations" });
+  });
+
   it("names every invalid variable", () => {
     const error = configError({
       ...REQUIRED,

@@ -1,0 +1,74 @@
+# Self-hosting KanBranch
+
+KanBranch runs as two containers: one serving the web app and its API, one running PostgreSQL. You need Docker with Compose v2.
+
+## Start
+
+From a clone of the repository:
+
+```sh
+cd deploy
+cp .env.example .env
+```
+
+Fill in `.env`:
+
+- `PUBLIC_URL`: the address people type to open KanBranch, such as `https://kanbranch.example.com`. Sign-in only accepts requests from it.
+- `AUTH_SECRET`: signs session cookies. Generate one with `openssl rand -base64 32`.
+- `POSTGRES_PASSWORD`: letters and digits only, since it goes into a URL. Generate one with `openssl rand -hex 24`.
+
+Then build and start:
+
+```sh
+docker compose up --detach --build
+```
+
+The first build takes a few minutes. On every start, KanBranch applies any pending database migrations before it listens. Open `PUBLIC_URL` and create an account.
+
+The web app can't create workspaces or boards yet. Until it can, create them through the API from your browser's console while signed in, or with an agent's token. See the API description at `/api/v1/openapi.json`.
+
+## Put it behind HTTPS
+
+KanBranch listens on `127.0.0.1:3000` on the host, so only a proxy on the same machine can reach it. With Caddy, which also gets the certificate:
+
+```
+kanbranch.example.com {
+	reverse_proxy 127.0.0.1:3000
+}
+```
+
+Any proxy works. Boards update live over server-sent events: KanBranch sends `X-Accel-Buffering: no`, which stops nginx from holding them back, and a ping every 15 seconds, so the default read timeouts are fine. Set HSTS in the proxy if the whole site is HTTPS.
+
+To serve plain HTTP on your network instead, change the address in `deploy/compose.yaml` from `127.0.0.1:` to the one to listen on, and set `PUBLIC_URL` to match.
+
+## Upgrade
+
+```sh
+git pull
+docker compose up --detach --build
+```
+
+## Back up and restore
+
+The database is in the `postgres-data` volume. To copy it to a file:
+
+```sh
+docker compose exec postgres pg_dump --username=kanbranch kanbranch > kanbranch.sql
+```
+
+To restore into a fresh install, start only the database, load the file, then start everything:
+
+```sh
+docker compose up --detach postgres
+docker compose exec -T postgres psql --username=kanbranch kanbranch < kanbranch.sql
+docker compose up --detach
+```
+
+## Agents
+
+Agents use boards through the MCP server, with an API token from the workspace's Agents page. For now the MCP server runs from a clone of the repository with Node 22.12 or newer and pnpm:
+
+```sh
+pnpm install
+KANBRANCH_URL=https://kanbranch.example.com KANBRANCH_TOKEN=kb_... pnpm --silent mcp
+```

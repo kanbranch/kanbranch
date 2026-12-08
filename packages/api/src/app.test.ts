@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createDatabase, type DatabaseConnection } from "@kanbranch/db";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { API_PREFIX, createApp } from "./app";
@@ -53,6 +56,27 @@ describe("app without a reachable database", () => {
 
     expect(Object.keys(document.components.schemas)).toContain("UnlockCondition");
     expect(text.length).toBeLessThan(100_000);
+  });
+
+  it("serves the web app beside the API, with security headers on both", async () => {
+    const webRoot = mkdtempSync(join(tmpdir(), "kanbranch-web-"));
+    try {
+      writeFileSync(join(webRoot, "index.html"), "<title>KanBranch</title>");
+      const app = createApp({ db: connection.db, auth: TEST_AUTH, webRoot });
+
+      const page = await app.request("/boards/01900000-0000-7000-8000-000000000002");
+      const api = await app.request(`${API_PREFIX}/nowhere`);
+
+      expect(await page.text()).toBe("<title>KanBranch</title>");
+      expect(api.headers.get("Content-Type")).toBe("application/problem+json");
+      for (const response of [page, api]) {
+        expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+        expect(response.headers.get("X-Frame-Options")).toBe("SAMEORIGIN");
+        expect(response.headers.has("Strict-Transport-Security")).toBe(false);
+      }
+    } finally {
+      rmSync(webRoot, { recursive: true, force: true });
+    }
   });
 
   it("serves the same document as the committed openapi.json (else run `pnpm generate:api`)", async () => {

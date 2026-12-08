@@ -1,0 +1,39 @@
+# KanBranch with its database, for self-hosting. See docs/self-hosting.md.
+# Run from this folder, next to a .env made from .env.example: docker compose up --detach
+# Named apart from the development database's project, so the two never share a volume.
+name: kanbranch-server
+
+services:
+  kanbranch:
+    image: kanbranch:latest
+    build:
+      context: ..
+    environment:
+      DATABASE_URL: postgres://kanbranch:${POSTGRES_PASSWORD:?set it in .env}@postgres:5432/kanbranch
+      AUTH_SECRET: ${AUTH_SECRET:?set it in .env}
+      PUBLIC_URL: ${PUBLIC_URL:?set it in .env}
+    ports:
+      # Loopback only: put a TLS proxy in front, or change the address to open it up.
+      - "127.0.0.1:${PORT:-3000}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:19.0-alpine
+    environment:
+      POSTGRES_USER: kanbranch
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      POSTGRES_DB: kanbranch
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --username=kanbranch --dbname=kanbranch"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  postgres-data:

@@ -59,6 +59,8 @@ export function boardEventRoutes({
     if ((await findBoard(db, boardId, principalOf(c).userId)) === undefined) {
       throw notFound("Board", boardId);
     }
+    // nginx buffers responses by default, which would hold events back.
+    c.header("X-Accel-Buffering", "no");
     return streamSSE(c, (stream) => followBoard(stream, boardId, events, limits));
   });
 }

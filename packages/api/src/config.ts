@@ -7,6 +7,10 @@ export interface Config {
   readonly host: string;
   readonly port: number;
   readonly auth: AuthSettings;
+  /** The web app's build to serve beside the API. Development leaves it out: Vite serves it. */
+  readonly webRoot: string | undefined;
+  /** Migrations to apply on startup. Development leaves it out and runs `pnpm db:migrate`. */
+  readonly migrationsDir: string | undefined;
 }
 
 /** Better Auth's own floor for a secret it signs cookies with. */
@@ -20,6 +24,8 @@ const environmentSchema = z.object({
     .string()
     .min(MIN_SECRET_LENGTH, `Use at least ${MIN_SECRET_LENGTH} random characters.`),
   PUBLIC_URL: z.url({ protocol: /^https?$/ }),
+  WEB_ROOT: z.string().min(1).optional(),
+  MIGRATIONS_DIR: z.string().min(1).optional(),
 });
 
 export class ConfigError extends Error {
@@ -41,5 +47,7 @@ export function loadConfig(environment: Record<string, string | undefined>): Con
     host: result.data.HOST,
     port: result.data.PORT,
     auth: { secret: result.data.AUTH_SECRET, publicUrl: result.data.PUBLIC_URL },
+    webRoot: result.data.WEB_ROOT,
+    migrationsDir: result.data.MIGRATIONS_DIR,
   };
 }
