@@ -3,12 +3,12 @@ import { LOCK_POLICIES } from "@kanbranch/core";
 import { useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
+import { ChoiceRadios } from "@/components/choice-radios";
 import { ConfirmButton } from "@/components/confirm-button";
 import { MAX_NAME_LENGTH } from "@/components/name-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Sheet,
   SheetClose,
@@ -18,7 +18,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { choiceOf } from "@/lib/choice";
 import { type BoardSettings, boardChanges, LOCK_POLICY_TEXT } from "./board-settings";
 import { useDeleteBoard, useUpdateBoard } from "./use-board-edits";
 
@@ -96,22 +95,12 @@ function SettingsForm({ board, onSaved }: { board: BoardDetail; onSaved: () => v
         </div>
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 font-medium">Moving locked cards</legend>
-          <RadioGroup
+          <ChoiceRadios
+            choices={LOCK_POLICIES}
+            text={LOCK_POLICY_TEXT}
             value={draft.lockPolicy}
-            onValueChange={(value) =>
-              setDraft({ ...draft, lockPolicy: choiceOf(String(value), LOCK_POLICIES) })
-            }
-          >
-            {LOCK_POLICIES.map((policy) => (
-              <Label key={policy} className="items-start font-normal">
-                <RadioGroupItem value={policy} className="mt-0.5" />
-                <span className="flex flex-col gap-0.5">
-                  <span className="font-medium">{LOCK_POLICY_TEXT[policy].label}</span>
-                  <span className="text-muted-foreground">{LOCK_POLICY_TEXT[policy].detail}</span>
-                </span>
-              </Label>
-            ))}
-          </RadioGroup>
+            onChange={(lockPolicy) => setDraft({ ...draft, lockPolicy })}
+          />
         </fieldset>
         {saveError !== undefined && (
           <p role="alert" className="text-destructive">

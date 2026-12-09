@@ -3,16 +3,20 @@ import { DragDropProvider, useDragOperation, useDroppable } from "@dnd-kit/react
 import { useSortable } from "@dnd-kit/react/sortable";
 import type { BoardDetail } from "@kanbranch/api-client";
 import { ApiError, PROBLEM_TYPES } from "@kanbranch/api-client";
-import { LockIcon } from "lucide-react";
+import { LockIcon, PlusIcon, Settings2Icon } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { boardLanes, type CardTile, type Lane, titleOf } from "./board-lanes";
 import { EditRuleButton } from "./card-actions";
 import { type CardPlacement, moveVerdict } from "./card-moves";
 import { CategoryDot } from "./category-dot";
+import { PENDING_COLUMN_ID } from "./column-edits";
+import { ColumnSheet, type ColumnTarget } from "./column-sheet";
 import { useCardDrag } from "./use-card-drag";
 import { useMoveCard } from "./use-move-card";
 
@@ -25,9 +29,11 @@ type DropCheck = (cardId: string) => boolean;
 /**
  * Kanban view of a board. Cards move by drag and drop, with the mouse, touch or keyboard;
  * a lane that the board's lock policy closes to a locked card refuses it while dragging.
+ * Columns are added and changed from a side panel.
  */
 export function KanbanView({ board }: { board: BoardDetail }) {
   const moveCard = useMoveCard(board.id);
+  const [columnTarget, setColumnTarget] = useState<ColumnTarget | undefined>(undefined);
 
   async function place(placement: CardPlacement): Promise<void> {
     const title = titleOf(board, placement.cardId);
@@ -61,14 +67,33 @@ export function KanbanView({ board }: { board: BoardDetail }) {
             key={lane.column.id}
             lane={lane}
             accepts={(cardId) => moveVerdict(board, cardId, lane.column.id) !== "blocked"}
+            onEdit={() => setColumnTarget({ kind: "column", id: lane.column.id })}
           />
         ))}
+        <Button
+          variant="ghost"
+          className="w-72 shrink-0 justify-start text-muted-foreground"
+          onClick={() => setColumnTarget({ kind: "new" })}
+        >
+          <PlusIcon data-icon="inline-start" aria-hidden />
+          Add column
+        </Button>
       </div>
+      <ColumnSheet board={board} target={columnTarget} onClose={() => setColumnTarget(undefined)} />
     </DragDropProvider>
   );
 }
 
-function LaneView({ lane: { column, tiles }, accepts }: { lane: Lane; accepts: DropCheck }) {
+function LaneView({
+  lane: { column, tiles },
+  accepts,
+  onEdit,
+}: {
+  lane: Lane;
+  accepts: DropCheck;
+  /** Opens the column's settings. */
+  onEdit: () => void;
+}) {
   const headingId = `column-${column.id}`;
   const { ref } = useDroppable({
     id: column.id,
@@ -94,6 +119,16 @@ function LaneView({ lane: { column, tiles }, accepts }: { lane: Lane; accepts: D
           {column.name}
         </h2>
         <span className="ml-auto text-muted-foreground text-xs">{tiles.length}</span>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Settings of column ${column.name}`}
+          className="text-muted-foreground"
+          disabled={column.id === PENDING_COLUMN_ID}
+          onClick={onEdit}
+        >
+          <Settings2Icon aria-hidden />
+        </Button>
       </header>
       {closed && (
         <p className="px-1 text-muted-foreground text-xs">Locked cards can't move here.</p>
