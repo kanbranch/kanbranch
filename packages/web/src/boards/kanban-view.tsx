@@ -1,23 +1,27 @@
 import { CollisionPriority } from "@dnd-kit/abstract";
 import { DragDropProvider, useDragOperation, useDroppable } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
-import type { BoardDetail } from "@kanbranch/api-client";
+import type { BoardDetail, Column } from "@kanbranch/api-client";
 import { ApiError, PROBLEM_TYPES } from "@kanbranch/api-client";
 import { LockIcon, PlusIcon, Settings2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
+import { NameForm } from "@/components/name-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useReturnFocus } from "@/components/use-return-focus";
 import { cn } from "@/lib/utils";
 import { boardLanes, type CardTile, type Lane, titleOf } from "./board-lanes";
-import { EditRuleButton } from "./card-actions";
+import { CardButtons } from "./card-actions";
+import { MAX_TITLE_LENGTH } from "./card-edits";
 import { type CardPlacement, moveVerdict } from "./card-moves";
 import { CategoryDot } from "./category-dot";
 import { PENDING_COLUMN_ID } from "./column-edits";
 import { ColumnSheet, type ColumnTarget } from "./column-sheet";
 import { useCardDrag } from "./use-card-drag";
+import { useCreateCard } from "./use-card-edits";
 import { useMoveCard } from "./use-move-card";
 
 /** Draggable type of cards, so lanes only take cards. */
@@ -140,7 +144,43 @@ function LaneView({
           </li>
         ))}
       </ol>
+      {column.id !== PENDING_COLUMN_ID && <AddCard column={column} />}
     </section>
+  );
+}
+
+/** A button at the foot of a lane that opens a field for new cards, one after another. */
+function AddCard({ column }: { column: Column }) {
+  const [adding, setAdding] = useState(false);
+  const addButton = useReturnFocus<HTMLButtonElement>(adding);
+  const createCard = useCreateCard(column.boardId);
+
+  if (adding) {
+    return (
+      <NameForm
+        label={`New card in ${column.name}`}
+        hideLabel
+        placeholder="Card title"
+        maxLength={MAX_TITLE_LENGTH}
+        submitLabel="Add"
+        pendingLabel="Adding..."
+        focusOnMount
+        onSubmit={(title) => createCard.mutateAsync({ columnId: column.id, title })}
+        onCancel={() => setAdding(false)}
+      />
+    );
+  }
+  return (
+    <Button
+      ref={addButton}
+      variant="ghost"
+      size="sm"
+      className="justify-start text-muted-foreground"
+      onClick={() => setAdding(true)}
+    >
+      <PlusIcon data-icon="inline-start" aria-hidden />
+      Add card
+    </Button>
   );
 }
 
@@ -183,7 +223,7 @@ function CardTileView({
               Locked
             </Badge>
           )}
-          <EditRuleButton card={card} />
+          <CardButtons card={card} />
         </CardAction>
       </CardHeader>
       {hasContent && (

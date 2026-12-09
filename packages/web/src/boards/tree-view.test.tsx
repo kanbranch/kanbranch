@@ -30,7 +30,7 @@ beforeAll(() => {
 function renderTree(): HTMLElement {
   const { container } = render(
     <QueryClientProvider client={new QueryClient()}>
-      <CardActionsProvider actions={{ editRule: () => {} }}>
+      <CardActionsProvider actions={{ editCard: () => {}, editRule: () => {} }}>
         <TreeView board={fixtureBoard()} />
       </CardActionsProvider>
     </QueryClientProvider>,

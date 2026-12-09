@@ -26,7 +26,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { titleOf } from "./board-lanes";
-import { EditRuleButton } from "./card-actions";
+import { CardButtons } from "./card-actions";
 import { CategoryDot } from "./category-dot";
 import { graphOf, judgeLink, refusalOf } from "./dependency-edits";
 import {
@@ -218,7 +218,9 @@ function CardNodeView({ data: { card, column } }: NodeProps<CardNode>) {
       <div className="flex items-start gap-1">
         <p className="line-clamp-2 flex-1 font-medium text-sm leading-snug">{card.title}</p>
         {/* React Flow turns pointer events off on nodes that can't be selected or dragged. */}
-        <EditRuleButton card={card} className="nodrag nopan pointer-events-auto -mt-0.5 -mr-1.5" />
+        <div className="nodrag nopan pointer-events-auto -mt-0.5 -mr-1.5 flex">
+          <CardButtons card={card} />
+        </div>
       </div>
       <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
         <CategoryDot category={column.category} />

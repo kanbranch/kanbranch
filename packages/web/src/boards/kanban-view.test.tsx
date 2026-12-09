@@ -8,7 +8,7 @@ import { KanbanView } from "./kanban-view";
 function renderBoard(): void {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <CardActionsProvider actions={{ editRule: () => {} }}>
+      <CardActionsProvider actions={{ editCard: () => {}, editRule: () => {} }}>
         <KanbanView board={fixtureBoard()} />
       </CardActionsProvider>
     </QueryClientProvider>,

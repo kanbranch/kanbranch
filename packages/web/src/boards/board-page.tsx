@@ -8,6 +8,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { BoardSettingsSheet } from "./board-settings-sheet";
 import { type CardActions, CardActionsProvider } from "./card-actions";
+import { CardSheet } from "./card-sheet";
 import { KanbanView } from "./kanban-view";
 import { RuleSheet } from "./rule-sheet";
 import { useBoardEvents } from "./use-board-events";
@@ -25,8 +26,12 @@ export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewN
   const board = useQuery(boardQuery(boardId));
   useBoardEvents(boardId);
   const [ruleCardId, setRuleCardId] = useState<string | undefined>(undefined);
+  const [editedCardId, setEditedCardId] = useState<string | undefined>(undefined);
   const [showingSettings, setShowingSettings] = useState(false);
-  const cardActions = useMemo<CardActions>(() => ({ editRule: setRuleCardId }), []);
+  const cardActions = useMemo<CardActions>(
+    () => ({ editCard: setEditedCardId, editRule: setRuleCardId }),
+    [],
+  );
 
   if (board.isPending) {
     return <p className="p-6 text-muted-foreground">Loading board...</p>;
@@ -74,6 +79,11 @@ export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewN
         )}
       </CardActionsProvider>
       <RuleSheet board={board.data} cardId={ruleCardId} onClose={() => setRuleCardId(undefined)} />
+      <CardSheet
+        board={board.data}
+        cardId={editedCardId}
+        onClose={() => setEditedCardId(undefined)}
+      />
       <BoardSettingsSheet
         board={board.data}
         open={showingSettings}

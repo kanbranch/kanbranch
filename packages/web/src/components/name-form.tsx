@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 export const MAX_NAME_LENGTH = 200;
 
 /**
- * A one-field form for naming something new or renaming it.
+ * A one-field form for naming something new or renaming it, such as a board, or titling a card.
  *
  * Names are trimmed, as the API stores them. While `onSubmit` runs the form waits; if it
  * fails, the reason shows below and the name stays, so it can be fixed. A form without
@@ -20,6 +20,7 @@ export function NameForm({
   hideLabel = false,
   initialName = "",
   placeholder,
+  maxLength = MAX_NAME_LENGTH,
   submitLabel,
   pendingLabel = submitLabel,
   focusOnMount = false,
@@ -32,6 +33,8 @@ export function NameForm({
   hideLabel?: boolean;
   initialName?: string;
   placeholder?: string;
+  /** Defaults to the longest name the API takes; card titles may be longer. */
+  maxLength?: number;
   submitLabel: string;
   pendingLabel?: string;
   /** Puts the cursor in the field when the form appears, e.g. after a Rename button. */
@@ -92,7 +95,7 @@ export function NameForm({
           ref={input}
           id={inputId}
           required
-          maxLength={MAX_NAME_LENGTH}
+          maxLength={maxLength}
           placeholder={placeholder}
           value={draft}
           readOnly={pending}

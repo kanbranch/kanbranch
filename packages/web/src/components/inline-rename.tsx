@@ -1,8 +1,9 @@
 import { PencilIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { NameForm } from "./name-form";
+import { useReturnFocus } from "./use-return-focus";
 
 /**
  * A name with a button that turns it into a field, for renaming things in a list.
@@ -24,15 +25,7 @@ export function InlineRename({
   className?: string;
 }) {
   const [editing, setEditing] = useState(false);
-  const wasEditing = useRef(false);
-  const renameButton = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!editing && wasEditing.current) {
-      renameButton.current?.focus();
-    }
-    wasEditing.current = editing;
-  }, [editing]);
+  const renameButton = useReturnFocus<HTMLButtonElement>(editing);
 
   if (editing) {
     return (
