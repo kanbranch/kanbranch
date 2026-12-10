@@ -70,3 +70,7 @@ Agents use boards through the MCP server, with an API token from the workspace's
 pnpm install
 KANBRANCH_URL=https://kanbranch.example.com KANBRANCH_TOKEN=kb_... pnpm --silent mcp
 ```
+
+## License
+
+KanBranch is licensed under the [GNU Affero General Public License v3.0](../LICENSE). Running it as it is asks nothing of you. If you change it and let people use your changed version over a network, offer them its source code under the same license.
