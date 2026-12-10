@@ -19,9 +19,30 @@ describe("IssuedTokenDialog", () => {
       "value",
       "kb_secret-value",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy the token" }));
 
     expect(writeText).toHaveBeenCalledWith("kb_secret-value");
+  });
+
+  it("shows how to connect an agent with the token, on this page's origin", async () => {
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    render(<IssuedTokenDialog issued={issued} open onClose={() => {}} />);
+    const url = `${window.location.origin}/api/mcp`;
+    const command = `claude mcp add --transport http kanbranch ${url} --header "Authorization: Bearer kb_secret-value"`;
+
+    expect(await screen.findByRole("region", { name: "Connect the agent" })).toBeDefined();
+    expect(screen.getByText(url)).toBeDefined();
+    expect(screen.getByText(command)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Copy the command" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy the configuration" }));
+
+    expect(writeText).toHaveBeenNthCalledWith(1, command);
+    expect(JSON.parse(writeText.mock.calls[1]?.[0] ?? "")).toEqual({
+      mcpServers: {
+        kanbranch: { type: "http", url, headers: { Authorization: "Bearer kb_secret-value" } },
+      },
+    });
   });
 
   it("closes through Done only", async () => {

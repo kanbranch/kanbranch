@@ -18,6 +18,7 @@ import { ROLE_LABELS } from "@/members/member-rows";
 import { WorkspaceHeader } from "@/workspaces/workspace-header";
 import { agentRoleChoices, timeAgo, tokenUseText } from "./agent-text";
 import { type IssuedToken, IssuedTokenDialog } from "./issued-token-dialog";
+import { mcpUrl } from "./mcp-connection";
 import {
   useCreateAgent,
   useDeleteAgent,
@@ -57,7 +58,12 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
           <h1 className="font-semibold text-2xl">Agents</h1>
           <p className="text-muted-foreground text-sm">
             Agents let software, such as AI assistants, work in this workspace through the API. Each
-            acts with the role you give it and signs its requests with a token.
+            acts with the role you give it and signs its requests with a token. They connect to the
+            MCP server at{" "}
+            <code className="font-mono text-xs wrap-anywhere">
+              {mcpUrl(window.location.origin)}
+            </code>
+            .
           </p>
         </div>
         {roleAllows(viewerRole, "manageMembers") && (
