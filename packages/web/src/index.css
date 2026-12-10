@@ -1,9 +1,13 @@
+/*
+ * React Flow keeps its CSS in its own layer: after Tailwind's reset, which would clear its
+ * margins and borders, and before the utilities, which override it on nodes, edges and handles.
+ */
+@layer theme, base, xyflow, components, utilities;
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
-/* In the base layer, so Tailwind utilities on nodes, edges and handles win over its defaults. */
-@import "@xyflow/react/dist/style.css" layer(base);
+@import "@xyflow/react/dist/style.css";
 
 @custom-variant dark (&:is(.dark *));
 

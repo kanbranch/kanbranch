@@ -4,6 +4,7 @@ import { fixtureBoard } from "./board-fixture";
 import { cardOrder } from "./board-lanes";
 import {
   cardChanges,
+  columnForNewCard,
   dependentCount,
   isPendingCard,
   pendingCardId,
@@ -17,6 +18,24 @@ function cardOf(board: BoardDetail, cardId: string) {
   if (card === undefined) throw new Error(`No card ${cardId}.`);
   return card;
 }
+
+describe("columnForNewCard", () => {
+  it("takes the chosen column while it is on the board, else the first not-started one", () => {
+    const board = fixtureBoard();
+
+    expect(columnForNewCard(board)?.id).toBe("todo");
+    expect(columnForNewCard(board, "done")?.id).toBe("done");
+    expect(columnForNewCard(board, "deleted")?.id).toBe("todo");
+  });
+
+  it("falls back to the first column, or nothing on a board without columns", () => {
+    const board = fixtureBoard();
+    const columns = board.columns.filter(({ category }) => category !== "not_started");
+
+    expect(columnForNewCard({ ...board, columns })?.id).toBe("doing");
+    expect(columnForNewCard({ ...board, columns: [] })).toBe(undefined);
+  });
+});
 
 describe("cardChanges", () => {
   const docs = cardOf(fixtureBoard(), "docs");

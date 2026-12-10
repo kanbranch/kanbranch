@@ -1,4 +1,4 @@
-import { type BoardDetail, type Card, toApiCondition } from "@kanbranch/api-client";
+import { type BoardDetail, type Card, type Column, toApiCondition } from "@kanbranch/api-client";
 import { referencedCards, removeCard } from "@kanbranch/core";
 import { withLocks } from "./board-locks";
 
@@ -31,6 +31,19 @@ export function pendingCardId(columnId: string): string {
 /** Whether `cardId` is a stand-in for a card the API is still creating. */
 export function isPendingCard(cardId: string): boolean {
   return cardId.startsWith("pending-card-");
+}
+
+/**
+ * Where a new card goes when no lane says: the column `chosenId` while it is still on the
+ * board, else the first not-started column, else the first. Undefined on a board without
+ * columns.
+ */
+export function columnForNewCard(board: BoardDetail, chosenId?: string): Column | undefined {
+  return (
+    board.columns.find((column) => column.id === chosenId) ??
+    board.columns.find((column) => column.category === "not_started") ??
+    board.columns[0]
+  );
 }
 
 /**

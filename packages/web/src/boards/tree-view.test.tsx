@@ -1,33 +1,14 @@
+import type { BoardDetail, Card } from "@kanbranch/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { type FakeApi, fakeApi, json, renderApp, stubReactFlowApis } from "@/testing";
 import { fixtureBoard } from "./board-fixture";
 import { CardActionsProvider } from "./card-actions";
 import { TreeView } from "./tree-view";
 
-// React Flow measures with browser APIs jsdom lacks.
-beforeAll(() => {
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe(): void {}
-      unobserve(): void {}
-      disconnect(): void {}
-    },
-  );
-  vi.stubGlobal(
-    "DOMMatrixReadOnly",
-    class {
-      readonly m22: number;
-      constructor(transform: string) {
-        const scale = /scale\(([\d.]+)\)/.exec(transform)?.[1];
-        this.m22 = scale === undefined ? 1 : Number(scale);
-      }
-    },
-  );
-});
-
 function renderTree(): HTMLElement {
+  stubReactFlowApis();
   const { container } = render(
     <QueryClientProvider client={new QueryClient()}>
       <CardActionsProvider actions={{ editCard: () => {}, editRule: () => {} }}>
@@ -36,6 +17,31 @@ function renderTree(): HTMLElement {
     </QueryClientProvider>,
   );
   return container;
+}
+
+/** A fake API serving the fixture board, which new cards join. */
+function apiFor(board: BoardDetail): FakeApi {
+  let created = 0;
+  return fakeApi()
+    .on("GET /api/v1/boards/board", () => json(board))
+    .on("POST /api/v1/boards/board/cards", (body) => {
+      const { columnId, title } = body as Pick<Card, "columnId" | "title">;
+      created += 1;
+      const card: Card = {
+        id: `new-${created}`,
+        boardId: board.id,
+        columnId,
+        title,
+        description: "",
+        position: `z${created}`,
+        unlockCondition: null,
+        locked: false,
+        createdAt: board.createdAt,
+        updatedAt: board.createdAt,
+      };
+      board.cards.push(card);
+      return json(card, 201);
+    });
 }
 
 describe("TreeView", () => {
@@ -53,5 +59,37 @@ describe("TreeView", () => {
     renderTree();
 
     expect((await screen.findByRole("status")).textContent).toMatch(/^Drag from a card's right/);
+  });
+});
+
+describe("adding cards in the tree", () => {
+  it("adds to the first not-started column unless another is chosen", async () => {
+    stubReactFlowApis();
+    const api = apiFor(fixtureBoard());
+    renderApp("/boards/board/tree", api);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add card" }));
+    const form = screen.getByRole("group", { name: "New card" });
+    const column = within(form).getByRole("combobox", { name: "Column" });
+    const title = within(form).getByRole("textbox", { name: "Title" });
+    expect(column).toHaveProperty("value", "todo");
+    expect(document.activeElement).toBe(title);
+
+    fireEvent.change(title, { target: { value: "Write the tests" } });
+    fireEvent.submit(title);
+    await waitFor(() => expect(title).toHaveProperty("value", ""));
+    fireEvent.change(column, { target: { value: "doing" } });
+    fireEvent.change(title, { target: { value: "Review the API" } });
+    fireEvent.submit(title);
+    expect(await screen.findByText("Review the API")).toBeDefined();
+    expect(await screen.findByText("Write the tests")).toBeDefined();
+    fireEvent.keyDown(title, { key: "Escape" });
+
+    expect(api.sent("POST").map(({ body }) => body)).toEqual([
+      { columnId: "todo", title: "Write the tests" },
+      { columnId: "doing", title: "Review the API" },
+    ]);
+    expect(screen.queryByRole("group", { name: "New card" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add card" }));
   });
 });

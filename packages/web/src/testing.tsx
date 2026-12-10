@@ -106,6 +106,31 @@ class SilentEventSource extends EventTarget {
   }
 }
 
+/** Stands in, until the test ends, for the browser APIs React Flow measures with. */
+export function stubReactFlowApis(): void {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  vi.stubGlobal(
+    "DOMMatrixReadOnly",
+    class {
+      readonly m22: number;
+      constructor(transform: string) {
+        const scale = /scale\(([\d.]+)\)/.exec(transform)?.[1];
+        this.m22 = scale === undefined ? 1 : Number(scale);
+      }
+    },
+  );
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+}
+
 /**
  * Renders the whole app at `path`, signed in as Ada, with `api` answering its calls.
  *

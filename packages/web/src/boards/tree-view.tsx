@@ -29,6 +29,7 @@ import { titleOf } from "./board-lanes";
 import { CardButtons } from "./card-actions";
 import { CategoryDot } from "./category-dot";
 import { graphOf, judgeLink, refusalOf } from "./dependency-edits";
+import { TreeAddCard } from "./tree-add-card";
 import {
   type CardNode,
   type DependencyEdge,
@@ -46,6 +47,8 @@ import { useAddDependency, useRemoveDependency } from "./use-dependency-edits";
 const NODE_TYPES = { card: CardNodeView };
 const EDGE_TYPES = { dependency: DependencyEdgeView };
 const DELETE_KEYS = ["Backspace", "Delete"];
+/** Fitting a small tree never zooms past full size, so a lone card doesn't fill the screen. */
+const FIT_VIEW_OPTIONS = { maxZoom: 1 };
 const HANDLE_CLASS = "size-3 border-2 border-muted-foreground bg-background";
 const HELP =
   "Drag from a card's right edge to the card that should require it. Select a link and press Delete to remove it.";
@@ -55,7 +58,7 @@ const HELP =
  *
  * Dragging from one card to another adds a dependency; selecting a link and pressing Delete,
  * or its Remove button, drops it. A link that would close a loop is refused while dragging,
- * with the check the API runs.
+ * with the check the API runs. New cards are added from a panel in the corner.
  */
 export function TreeView({ board }: { board: BoardDetail }) {
   const layout = useTreeLayout(board);
@@ -159,10 +162,12 @@ function DependencyTree({ board, layout }: { board: BoardDetail; layout: TreeLay
       deleteKeyCode={DELETE_KEYS}
       nodesDraggable={false}
       fitView
+      fitViewOptions={FIT_VIEW_OPTIONS}
       minZoom={0.2}
     >
       <Background />
-      <Controls showInteractive={false} />
+      <Controls showInteractive={false} fitViewOptions={FIT_VIEW_OPTIONS} />
+      <TreeAddCard board={board} />
       <TreeHint board={board} graph={graph} />
     </ReactFlow>
   );
