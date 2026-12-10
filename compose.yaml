@@ -7,7 +7,8 @@ services:
       POSTGRES_PASSWORD: kanbranch
       POSTGRES_DB: kanbranch
     ports:
-      - "127.0.0.1:5432:5432"
+      # POSTGRES_PORT comes from the root .env, like DATABASE_URL, whose port must match it.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:

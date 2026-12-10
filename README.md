@@ -71,6 +71,8 @@ pnpm dev:api      # API on http://127.0.0.1:3000
 pnpm dev:web      # web app on http://127.0.0.1:5173
 ```
 
+If another program holds port 5432 or 3000, set `POSTGRES_PORT` or `PORT` in `.env` (see `.env.example`).
+
 Before a pull request, `pnpm typecheck`, `pnpm lint` and `pnpm test` must pass. The code is TypeScript throughout, in pnpm workspaces:
 
 | Package      | What it holds                                                                        |
