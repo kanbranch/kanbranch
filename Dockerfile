@@ -24,6 +24,8 @@ ENV NODE_ENV=production \
     WEB_ROOT=/app/web \
     MIGRATIONS_DIR=/app/migrations
 WORKDIR /app
+# Each build writes third-party-notices.txt beside its bundle; the web app's is served too.
+COPY LICENSE ./
 COPY --from=build /repo/packages/api/dist/ ./
 COPY --from=build /repo/packages/web/dist/ ./web/
 COPY --from=build /repo/packages/db/migrations/ ./migrations/

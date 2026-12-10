@@ -74,3 +74,5 @@ KANBRANCH_URL=https://kanbranch.example.com KANBRANCH_TOKEN=kb_... pnpm --silent
 ## License
 
 KanBranch is licensed under the [GNU Affero General Public License v3.0](../LICENSE). Running it as it is asks nothing of you. If you change it and let people use your changed version over a network, offer them its source code under the same license.
+
+The image holds that license in `/app/LICENSE`, and the licenses of the open source packages bundled into it in `/app/third-party-notices.txt` (the server) and `/app/web/third-party-notices.txt` (the web app). KanBranch serves the web app's at `/third-party-notices.txt`.

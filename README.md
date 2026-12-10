@@ -81,6 +81,7 @@ Before a pull request, `pnpm typecheck`, `pnpm lint` and `pnpm test` must pass. 
 | `api-client` | Typed API client generated from that document                                        |
 | `web`        | The React app                                                                        |
 | `mcp`        | The MCP server, a client of the API                                                  |
+| `notices`    | Build-time notices of the licenses of the packages bundled into the app              |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to send a change.
 
