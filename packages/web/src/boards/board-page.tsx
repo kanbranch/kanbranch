@@ -41,11 +41,11 @@ export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewN
   }
   return (
     <div className="flex h-dvh flex-col">
-      <header className="flex items-center gap-3 border-b px-4 py-2">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2">
         <Link to="/" className="text-muted-foreground text-sm hover:text-foreground">
           Boards
         </Link>
-        <h1 className="font-semibold text-lg">{board.data.name}</h1>
+        <h1 className="min-w-0 font-semibold text-lg wrap-anywhere">{board.data.name}</h1>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -54,20 +54,22 @@ export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewN
         >
           <SettingsIcon aria-hidden />
         </Button>
-        <nav aria-label="Board views" className="ml-auto flex gap-1">
-          <Link
-            to="/boards/$boardId"
-            params={{ boardId }}
-            activeOptions={{ exact: true }}
-            className={VIEW_LINK_CLASS}
-          >
-            Kanban
-          </Link>
-          <Link to="/boards/$boardId/tree" params={{ boardId }} className={VIEW_LINK_CLASS}>
-            Tree
-          </Link>
-        </nav>
-        <AccountMenu />
+        <div className="ml-auto flex items-center gap-3">
+          <nav aria-label="Board views" className="flex gap-1">
+            <Link
+              to="/boards/$boardId"
+              params={{ boardId }}
+              activeOptions={{ exact: true }}
+              className={VIEW_LINK_CLASS}
+            >
+              Kanban
+            </Link>
+            <Link to="/boards/$boardId/tree" params={{ boardId }} className={VIEW_LINK_CLASS}>
+              Tree
+            </Link>
+          </nav>
+          <AccountMenu />
+        </div>
       </header>
       <CardActionsProvider actions={cardActions}>
         {view === "kanban" ? (

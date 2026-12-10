@@ -10,11 +10,11 @@ export function WorkspaceHeader({ workspace }: { workspace: Workspace }) {
   const params = { workspaceId: workspace.id };
 
   return (
-    <header className="flex items-center gap-3 border-b px-4 py-2">
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2">
       <Link to="/" className="text-muted-foreground text-sm hover:text-foreground">
         Boards
       </Link>
-      <span className="font-semibold">{workspace.name}</span>
+      <span className="min-w-0 font-semibold wrap-anywhere">{workspace.name}</span>
       <nav aria-label={`${workspace.name} settings`} className="flex gap-1">
         <Link
           to="/workspaces/$workspaceId/members"

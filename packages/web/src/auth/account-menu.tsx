@@ -8,7 +8,7 @@ import { sessionQuery } from "@/api/queries";
 import { Button } from "@/components/ui/button";
 import { authClient, unwrapAuth } from "./auth-client";
 
-/** Who is signed in, and a way to sign out. */
+/** Who is signed in, and a way to sign out. On phones it shrinks to the sign-out icon. */
 export function AccountMenu() {
   const session = useQuery(sessionQuery());
   const queryClient = useQueryClient();
@@ -32,10 +32,10 @@ export function AccountMenu() {
   }
   return (
     <div className="flex items-center gap-1 text-sm">
-      <span className="text-muted-foreground">{session.data.user.name}</span>
+      <span className="hidden text-muted-foreground sm:inline">{session.data.user.name}</span>
       <Button variant="ghost" size="sm" disabled={pending} onClick={() => void signOut()}>
         <LogOutIcon data-icon="inline-start" aria-hidden />
-        Sign out
+        <span className="sr-only sm:not-sr-only">Sign out</span>
       </Button>
     </div>
   );
