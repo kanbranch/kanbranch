@@ -13,8 +13,8 @@ const nothing = async (): Promise<void> => {};
 /**
  * Serves the web app's build from `root`, so one server answers both the app and its API.
  *
- * Files are served as they are. Other paths outside `/api`, except those that look like files,
- * get `index.html`, where the app's router takes over. Everything else falls through, so the
+ * Files are served as they are. Other paths outside `/api`, except those that look like files
+ * and `/.well-known/` ones, get `index.html`, where the app's router takes over. Everything else falls through, so the
  * API's own 404s stay problems.
  *
  * @param root The folder `vite build` wrote, holding `index.html`.
@@ -38,11 +38,19 @@ export function webApp(root: string): MiddlewareHandler {
       return file;
     }
     const looksLikeFile = path.slice(path.lastIndexOf("/") + 1).includes(".");
-    const app = looksLikeFile ? undefined : await page(c, nothing);
+    const app = looksLikeFile || isWellKnown(path) ? undefined : await page(c, nothing);
     if (app === undefined) {
       return next();
     }
     app.headers.set("Cache-Control", PAGE_CACHE);
     return app;
   };
+}
+
+/**
+ * Clients look for metadata under `/.well-known/`, such as MCP clients for OAuth settings
+ * after a 401: they must get a 404, not the app's page.
+ */
+function isWellKnown(path: string): boolean {
+  return path === "/.well-known" || path.startsWith("/.well-known/");
 }

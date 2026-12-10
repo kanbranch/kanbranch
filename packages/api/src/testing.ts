@@ -42,6 +42,8 @@ export interface TestSession {
   readonly events: BoardEvents;
   /** A client without a session. */
   readonly anonymous: InProcessClient;
+  /** Sends a raw request to the app, for protocols the clients don't speak, such as MCP. */
+  fetch(request: Request): Promise<Response>;
   /** Signs up another user and returns a client acting as them. */
   signUp(name: string): Promise<TestUser>;
   /** A client sending this API token. */
@@ -77,6 +79,7 @@ export function useRollbackClient(
           db: tx,
           events,
           anonymous: inProcessClient(app),
+          fetch: async (request) => app.request(request),
           signUp: async (name) => {
             const email = `${name.toLowerCase()}@example.com`;
             const client = await signUp(app, { name, email, password: TEST_PASSWORD });

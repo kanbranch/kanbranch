@@ -57,6 +57,13 @@ describe("webApp", () => {
     expect((await app.request("/assets/index-old999.js")).status).toBe(404);
   });
 
+  it("answers 404 for well-known metadata, which clients would misread the page as", async () => {
+    const response = await app.request("/.well-known/oauth-protected-resource");
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ title: "Not Found" });
+  });
+
   it("leaves the API alone, its unknown routes included", async () => {
     expect(await (await app.request("/api/v1/boards")).json()).toEqual({ items: [] });
     expect(await (await app.request("/health")).json()).toEqual({ status: "ok" });

@@ -66,12 +66,7 @@ docker compose up --detach
 
 ## Agents
 
-Agents use boards through the MCP server, with an API token from the workspace's Agents page. For now the MCP server runs from a clone of the repository with Node 22.12 or newer and pnpm:
-
-```sh
-pnpm install
-KANBRANCH_URL=https://kanbranch.example.com KANBRANCH_TOKEN=kb_... pnpm --silent mcp
-```
+Agents use boards through the MCP server, with an API token from the workspace's Agents page. KanBranch serves it over HTTP at `/api/mcp`, through the same proxy as the app, so there is nothing more to set up: agents connect to `https://kanbranch.example.com/api/mcp` and send `Authorization: Bearer <token>`. The [README](../README.md#connect-an-agent) shows how to add it to an agent.
 
 ## License
 

@@ -56,6 +56,21 @@ export function authenticate({
 }
 
 /**
+ * Answers 401 unless the request carries a valid API token, and sets the principal, always an
+ * agent. For endpoints only agents use, such as MCP, where session cookies don't count.
+ */
+export function authenticateAgent({ db }: { db: Database }): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    const authorization = c.req.header("Authorization");
+    if (authorization === undefined) {
+      throw new ProblemError(401, "Send an agent's API token as `Authorization: Bearer <token>`.");
+    }
+    c.set("principal", await agentOf(db, authorization));
+    await next();
+  };
+}
+
+/**
  * The person whose session cookie the request carries. Sessions slide: when Better Auth
  * extends one, its refreshed cookie rides on the response.
  */

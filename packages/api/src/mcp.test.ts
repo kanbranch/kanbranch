@@ -1,0 +1,112 @@
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { describe, expect, it } from "vitest";
+import { MCP_PATH } from "./app";
+import {
+  addAgent,
+  hasTestDatabase,
+  seedBoard,
+  type TestSession,
+  useRollbackClient,
+} from "./testing";
+
+const ORIGIN = "http://127.0.0.1:3000";
+
+const INITIALIZE = {
+  jsonrpc: "2.0",
+  id: 1,
+  method: "initialize",
+  params: {
+    protocolVersion: "2025-06-18",
+    capabilities: {},
+    clientInfo: { name: "test", version: "0.0.0" },
+  },
+};
+
+/** Connects an MCP client to the app's endpoint, sending `token`. */
+async function connectAgent(session: TestSession, token: string): Promise<Client> {
+  const transport = new StreamableHTTPClientTransport(new URL(`${ORIGIN}${MCP_PATH}`), {
+    fetch: (url, init) => session.fetch(new Request(url, init)),
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  });
+  const client = new Client({ name: "test", version: "0.0.0" });
+  await client.connect(transport);
+  return client;
+}
+
+/** POSTs an MCP initialize request with `headers`, as a client would start. */
+function initialize(session: TestSession, headers: Record<string, string>): Promise<Response> {
+  return session.fetch(
+    new Request(`${ORIGIN}${MCP_PATH}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        ...headers,
+      },
+      body: JSON.stringify(INITIALIZE),
+    }),
+  );
+}
+
+describe.skipIf(!hasTestDatabase)("MCP endpoint", () => {
+  const withClient = useRollbackClient();
+
+  it("serves an agent tools that act with its token, in its own workspace only", () =>
+    withClient(async (ada, session) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(ada, "Launch");
+      await seedBoard(ada, "Elsewhere");
+      const agent = await addAgent(ada, workspaceId, "member");
+      const client = await connectAgent(session, agent.secret);
+      try {
+        const boards = await client.callTool({ name: "list_boards", arguments: {} });
+        const created = await client.callTool({
+          name: "create_card",
+          arguments: { boardId, columnId: columnIds[0], title: "Written by the agent" },
+        });
+
+        expect(boards.isError).toBeFalsy();
+        expect(boards.structuredContent).toMatchObject({
+          workspaces: [{ id: workspaceId, role: "member", boards: [{ id: boardId }] }],
+        });
+        expect(created.isError).toBeFalsy();
+        const board = await ada.get<{ cards: { title: string }[] }>(`/boards/${boardId}`);
+        expect(board.body.cards.map((card) => card.title)).toEqual(["Written by the agent"]);
+      } finally {
+        await client.close();
+      }
+    }));
+
+  it("refuses requests without a valid agent token, session cookies included", () =>
+    withClient(async (_ada, session) => {
+      const signUp = await session.fetch(
+        new Request(`${ORIGIN}/api/auth/sign-up/email`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: "Cookie",
+            email: "cookie@example.com",
+            password: "correct horse battery staple",
+          }),
+        }),
+      );
+      const cookie = signUp.headers
+        .getSetCookie()
+        .map((setCookie) => setCookie.split(";", 1)[0])
+        .join("; ");
+
+      const answers = await Promise.all([
+        initialize(session, {}),
+        initialize(session, { Cookie: cookie }),
+        initialize(session, { Authorization: "Bearer kb_not-a-real-token" }),
+      ]);
+
+      expect(signUp.status).toBe(200);
+      expect(answers.map((answer) => answer.status)).toEqual([401, 401, 401]);
+      expect(answers.map((answer) => answer.headers.get("Content-Type"))).toEqual(
+        answers.map(() => "application/problem+json"),
+      );
+      expect(await answers[0]?.json()).toMatchObject({
+        detail: "Send an agent's API token as `Authorization: Bearer <token>`.",
+      });
+    }));
+});

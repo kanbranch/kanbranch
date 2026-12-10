@@ -12,12 +12,14 @@ if (config.migrationsDir !== undefined) {
 const connection = createDatabase(config.databaseUrl);
 const events = new BoardEvents();
 void feedFromDatabase(connection, events);
+const shutdown = new AbortController();
 const app = createApp({
   db: connection.db,
   auth: config.auth,
   events,
   webRoot: config.webRoot,
   logRequests: true,
+  signal: shutdown.signal,
 });
 
 const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
@@ -27,8 +29,9 @@ const server = serve({ fetch: app.fetch, hostname: config.host, port: config.por
 
 function shutDown(signal: NodeJS.Signals): void {
   console.log(`${signal} received, shutting down.`);
-  // Event streams would otherwise hold the server open until they expire.
+  // Event and MCP streams would otherwise hold the server open.
   events.close();
+  shutdown.abort();
   server.close((serverError) => {
     if (serverError !== undefined) {
       console.error("HTTP server did not close cleanly:", serverError);

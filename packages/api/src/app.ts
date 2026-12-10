@@ -1,13 +1,16 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import { createUnlockConditionShape } from "@kanbranch/core";
 import { type Database, violatedConstraint } from "@kanbranch/db";
+import { type Agent, createKanbranchHttpHandler } from "@kanbranch/mcp";
+import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { logger } from "hono/logger";
 import { secureHeaders } from "hono/secure-headers";
+import { bearerToken } from "./api-tokens";
 import { AUTH_PREFIX, type AuthSettings, createAuth, SESSION_COOKIE } from "./auth";
 import { BoardEvents } from "./board-events";
-import { type AppEnv, authenticate } from "./principal";
+import { type AppEnv, authenticate, authenticateAgent, principalOf } from "./principal";
 import { createRouter, ProblemError, problemResponse } from "./problem";
 import { agentRoutes } from "./routes/agents";
 import { boardEventRoutes, DEFAULT_STREAM_LIMITS, type StreamLimits } from "./routes/board-events";
@@ -22,6 +25,9 @@ import { UNLOCK_CONDITION_COMPONENT } from "./schemas";
 import { webApp } from "./web-app";
 
 export const API_PREFIX = "/api/v1";
+
+/** Where agents reach the MCP server over Streamable HTTP, with their API token. */
+export const MCP_PATH = "/api/mcp";
 
 const OPENAPI_PATH = `${API_PREFIX}/openapi.json`;
 
@@ -66,13 +72,16 @@ export interface AppOptions {
   readonly webRoot?: string | undefined;
   /** Log one line per request. Off in tests to keep their output readable. */
   readonly logRequests?: boolean;
+  /** Aborted when the server shuts down: open MCP streams end then, so it can close. */
+  readonly signal?: AbortSignal;
 }
 
 /**
  * Builds the HTTP app without binding a port, so tests can call `app.request()` directly.
  *
  * Better Auth answers under `/api/auth`. Everything under `/api/v1` but the OpenAPI document
- * needs its session, or an agent's API token. Every error leaves as an RFC 9457 problem; unexpected ones are logged
+ * needs its session, or an agent's API token. Agents also reach the MCP server at `/api/mcp`
+ * with their token; its tools call the API in-process with it. Every error leaves as an RFC 9457 problem; unexpected ones are logged
  * and reported as a 500 without internal details.
  */
 export function createApp({
@@ -82,6 +91,7 @@ export function createApp({
   streamLimits = DEFAULT_STREAM_LIMITS,
   webRoot,
   logRequests = false,
+  signal,
 }: AppOptions): OpenAPIHono<AppEnv> {
   const app = createRouter();
   const auth = createAuth(db, authSettings);
@@ -111,6 +121,19 @@ export function createApp({
   app.use(`${API_PREFIX}/*`, (c, next) =>
     c.req.path === OPENAPI_PATH ? next() : requirePrincipal(c, next),
   );
+
+  const mcp = createKanbranchHttpHandler(
+    async (request) => app.request(request),
+    (error) => console.error("MCP error:", error),
+  );
+  signal?.addEventListener(
+    "abort",
+    () => {
+      mcp.close().catch((error: unknown) => console.error("MCP did not close cleanly:", error));
+    },
+    { once: true },
+  );
+  app.all(MCP_PATH, authenticateAgent({ db }), (c) => mcp.fetch(c.req.raw, mcpAgent(c)));
 
   app.route("/", healthRoutes({ db }));
   app.route(API_PREFIX, workspaceRoutes({ db }));
@@ -176,4 +199,13 @@ export function createApp({
   });
 
   return app;
+}
+
+/** The agent `authenticateAgent` let through to the MCP endpoint, with the token it sent. */
+function mcpAgent(c: Context<AppEnv>): Agent {
+  const token = bearerToken(c.req.header("Authorization") ?? "");
+  if (token === undefined) {
+    throw new Error(`${MCP_PATH} ran without authenticateAgent().`);
+  }
+  return { agentId: principalOf(c).userId, token };
 }

@@ -25,37 +25,40 @@ docker compose up --detach --build
 
 ## Connect an agent
 
-Agents use KanBranch through its MCP server. They can list boards and the cards ready to start, create, edit and move cards, link prerequisites and set unlock rules, with exactly the permissions of their role.
+Agents use KanBranch through its MCP server, which KanBranch serves at `/api/mcp`. They can list boards and the cards ready to start, create, edit and move cards, link prerequisites and set unlock rules, with exactly the permissions of their role.
 
 1. In KanBranch, open your workspace's **Agents** page, create an agent and copy its token. It is shown only once.
-2. In a clone of this repository, run `pnpm install` (Node 22.12 or newer, and pnpm).
-3. Add the server to your agent. With Claude Code:
+2. Add the server to your agent, with the token in an `Authorization` header. With Claude Code:
 
    ```sh
-   claude mcp add kanbranch \
-     -e KANBRANCH_URL=https://kanbranch.example.com \
-     -e KANBRANCH_TOKEN=kb_... \
-     -- pnpm --silent --dir /path/to/kanbranch mcp
+   claude mcp add --transport http kanbranch https://kanbranch.example.com/api/mcp \
+     --header "Authorization: Bearer kb_..."
    ```
 
-   Clients configured with JSON take the same command:
+   Clients configured with JSON:
 
    ```json
    {
      "mcpServers": {
        "kanbranch": {
-         "command": "pnpm",
-         "args": ["--silent", "--dir", "/path/to/kanbranch", "mcp"],
-         "env": {
-           "KANBRANCH_URL": "https://kanbranch.example.com",
-           "KANBRANCH_TOKEN": "kb_..."
-         }
+         "type": "http",
+         "url": "https://kanbranch.example.com/api/mcp",
+         "headers": { "Authorization": "Bearer kb_..." }
        }
      }
    }
    ```
 
-   On Windows, clients that can't start `pnpm` directly take `"command": "cmd"` with `"/c", "pnpm"` in front of the arguments.
+Clients that only start local servers can run the MCP server from a clone of this repository instead, with Node 22.12 or newer and pnpm. Run `pnpm install` there, then add it with the address and token in its environment:
+
+```sh
+claude mcp add kanbranch \
+  -e KANBRANCH_URL=https://kanbranch.example.com \
+  -e KANBRANCH_TOKEN=kb_... \
+  -- pnpm --silent --dir /path/to/kanbranch mcp
+```
+
+On Windows, clients that can't start `pnpm` directly take `cmd` as the command, with `/c pnpm` in front of the arguments.
 
 ## Develop
 
