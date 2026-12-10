@@ -1,4 +1,10 @@
-import { DependencyGraph, findLockedCards, referencedCards, removeCard } from "@kanbranch/core";
+import {
+  type ColumnCategory,
+  DependencyGraph,
+  findLockedCards,
+  referencedCards,
+  removeCard,
+} from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import type { BoardContents } from "./store/boards";
 import { listCardsById, updateCard } from "./store/cards";
@@ -24,6 +30,25 @@ export function lockedCardsOf(contents: BoardContents): Set<string> {
     }),
     dependencies: contents.dependencies,
   });
+}
+
+/**
+ * Ids of the cards in column `columnId` that stay locked once it takes `category`. Cards are
+ * judged as the change leaves the board, so cards that wait only on others in the same column
+ * advance together with them.
+ */
+export function lockedAfterRecategorizing(
+  contents: BoardContents,
+  columnId: string,
+  category: ColumnCategory,
+): string[] {
+  const columns = contents.columns.map((column) =>
+    column.id === columnId ? { ...column, category } : column,
+  );
+  const locked = lockedCardsOf({ ...contents, columns });
+  return contents.cards
+    .filter((card) => card.columnId === columnId && locked.has(card.id))
+    .map((card) => card.id);
 }
 
 /**

@@ -1,7 +1,8 @@
 import type { BoardDetail, Column } from "@kanbranch/api-client";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import { type FakeApi, fakeApi, json, renderApp } from "@/testing";
+import { toast } from "sonner";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { type FakeApi, fakeApi, json, problem, renderApp } from "@/testing";
 import { fixtureBoard } from "./board-fixture";
 import { columnOf, type NewColumn } from "./column-edits";
 
@@ -22,7 +23,7 @@ function apiFor(board: BoardDetail): FakeApi {
       return json(column, 201);
     })
     .on("PATCH /api/v1/columns/todo", (body) =>
-      json(Object.assign(columnOf(board, "todo"), body as Partial<Column>)),
+      json({ ...Object.assign(columnOf(board, "todo"), body as Partial<Column>), warnings: [] }),
     )
     .on("POST /api/v1/columns/todo/move", (body) => {
       const todo = columnOf(board, "todo");
@@ -75,21 +76,88 @@ describe("ColumnSheet", () => {
     const api = apiFor(fixtureBoard());
     renderApp("/boards/board", api);
 
+    // "Launch" waits on "Write the docs", which becomes done with it: nothing stays locked.
     const sheet = await openColumn("To do");
     fireEvent.change(within(sheet).getByRole("textbox", { name: "Name" }), {
-      target: { value: "Backlog" },
+      target: { value: "Finished" },
     });
-    fireEvent.click(within(sheet).getByRole("radio", { name: /^In progress/ }));
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^Done/ }));
     fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByRole("heading", { name: "Backlog", level: 2 })).toBeDefined();
+    expect(await screen.findByRole("heading", { name: "Finished", level: 2 })).toBeDefined();
     expect(api.sent("PATCH")).toEqual([
       {
         method: "PATCH",
         path: "/api/v1/columns/todo",
-        body: { name: "Backlog", category: "active" },
+        body: { name: "Finished", category: "done" },
       },
     ]);
+  });
+
+  it("refuses a category that would move locked cards forward on a board that blocks", async () => {
+    const api = apiFor(fixtureBoard());
+    renderApp("/boards/board", api);
+
+    const sheet = await openColumn("To do");
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^In progress/ }));
+
+    expect(
+      within(sheet).getByText(
+        '"Launch" would still be locked, and this board keeps locked cards from moving forward. Finish what it waits on, or move it to another column first.',
+      ),
+    ).toBeDefined();
+    expect(within(sheet).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true);
+
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^Done/ }));
+    expect(within(sheet).queryByText(/would still be locked/)).toBeNull();
+    expect(within(sheet).getByRole("button", { name: "Save" })).toHaveProperty("disabled", false);
+    expect(api.sent("PATCH")).toEqual([]);
+  });
+
+  it("names the locked cards when the API refuses a category", async () => {
+    // Someone else moved "Write the docs" meanwhile, so the API judges otherwise.
+    const api = apiFor(fixtureBoard()).on("PATCH /api/v1/columns/todo", () =>
+      problem({ type: "/problems/card-locked", status: 409, lockedCards: ["launch"] }),
+    );
+    renderApp("/boards/board", api);
+
+    const sheet = await openColumn("To do");
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^Done/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+
+    expect((await within(sheet).findByRole("alert")).textContent).toBe(
+      'Could not save the column. "Launch" would still be locked, and this board keeps locked cards from moving forward. Finish what it waits on, or move it to another column first.',
+    );
+  });
+
+  it("moves locked cards forward with a warning on a board that only warns", async () => {
+    const warning = vi.spyOn(toast, "warning");
+    onTestFinished(() => warning.mockRestore());
+    const api = apiFor({ ...fixtureBoard(), lockPolicy: "warn" }).on(
+      "PATCH /api/v1/columns/todo",
+      (body) =>
+        json({
+          ...fixtureBoard().columns[0],
+          ...(body as Partial<Column>),
+          warnings: [{ code: "movedWhileLocked", message: "Card launch is locked." }],
+        }),
+    );
+    renderApp("/boards/board", api);
+
+    const sheet = await openColumn("To do");
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^In progress/ }));
+    expect(
+      within(sheet).getByText(
+        '"Launch" would still be locked. This board lets locked cards move forward anyway.',
+      ),
+    ).toBeDefined();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(warning).toHaveBeenCalledWith('"Launch" is still locked.', {
+      description: "This board lets locked cards move forward anyway.",
+    });
+    expect(api.sent("PATCH").map(({ body }) => body)).toEqual([{ category: "active" }]);
   });
 
   it("moves a column right at once", async () => {

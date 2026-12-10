@@ -1,5 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import { judgeMove } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
+import { lockedAfterRecategorizing } from "../locks";
 import { positionBefore } from "../positions";
 import { type AppEnv, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
@@ -13,8 +15,10 @@ import {
   jsonResponse,
   nameSchema,
   toColumn,
+  updatedColumnSchema,
+  type Warning,
 } from "../schemas";
-import { findBoard } from "../store/boards";
+import { findBoard, loadBoardContents, lockBoard } from "../store/boards";
 import {
   countCardsInColumn,
   deleteColumn,
@@ -52,6 +56,8 @@ const updateColumnRoute = createRoute({
   path: "/columns/{columnId}",
   tags,
   summary: "Rename a column or change its category",
+  description:
+    "A later category moves the column's cards forward, so it follows the board's lock policy for the cards still locked once it changes: `block` refuses it, `warn` makes it with a `movedWhileLocked` warning. Cards that wait only on cards in the same column are not locked once it changes to `done`.",
   request: {
     params: columnParams,
     body: jsonBody(
@@ -61,9 +67,12 @@ const updateColumnRoute = createRoute({
     ),
   },
   responses: {
-    200: jsonResponse("The updated column.", columnSchema),
+    200: jsonResponse("The updated column.", updatedColumnSchema),
     400: problemContent("The body is invalid."),
     404: problemContent("No such column."),
+    409: problemContent(
+      "The board blocks moving the column's locked cards forward (type `/problems/card-locked`, with their ids in `lockedCards`).",
+    ),
   },
 });
 
@@ -121,14 +130,50 @@ export function columnRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     })
     .openapi(updateColumnRoute, async (c) => {
       const { columnId } = c.req.valid("param");
-      if ((await findColumn(db, columnId, principalOf(c).userId)) === undefined) {
-        throw notFound("Column", columnId);
-      }
-      const column = await updateColumn(db, columnId, c.req.valid("json"));
-      if (column === undefined) {
-        throw notFound("Column", columnId);
-      }
-      return c.json(toColumn(column), 200);
+      const changes = c.req.valid("json");
+      const response = await db.transaction(async (tx) => {
+        const found = await findColumn(tx, columnId, principalOf(c).userId);
+        if (found === undefined) {
+          throw notFound("Column", columnId);
+        }
+        const board = await lockBoard(tx, found.boardId);
+        const contents = await loadBoardContents(tx, found.boardId);
+        // Read the column again under the lock: a concurrent change may have recategorized it.
+        const column = contents.columns.find((candidate) => candidate.id === columnId);
+        if (board === undefined || column === undefined) {
+          throw notFound("Column", columnId);
+        }
+
+        const category = changes.category ?? column.category;
+        const lockedCards = lockedAfterRecategorizing(contents, columnId, category);
+        const verdict = judgeMove(
+          { locked: lockedCards.length > 0, from: column.category, to: category },
+          board.lockPolicy,
+        );
+        if (verdict === "blocked") {
+          throw new ProblemError(
+            409,
+            `${lockedCardsText(lockedCards)}, and this board blocks moving locked cards forward.`,
+            { kind: "cardLocked", lockedCards },
+          );
+        }
+
+        const updated = await updateColumn(tx, columnId, changes);
+        if (updated === undefined) {
+          throw notFound("Column", columnId);
+        }
+        const warnings: Warning[] =
+          verdict === "warned"
+            ? [
+                {
+                  code: "movedWhileLocked",
+                  message: `${lockedCardsText(lockedCards)}; the column moved them forward anyway because this board only warns.`,
+                },
+              ]
+            : [];
+        return { ...toColumn(updated), warnings };
+      });
+      return c.json(response, 200);
     })
     .openapi(moveColumnRoute, async (c) => {
       const { columnId } = c.req.valid("param");
@@ -166,4 +211,11 @@ export function columnRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       await deleteColumn(db, columnId);
       return c.body(null, 204);
     });
+}
+
+/** Says which cards are locked, to start a sentence. */
+function lockedCardsText(cardIds: readonly string[]): string {
+  return cardIds.length === 1
+    ? `Card ${cardIds[0]} is locked until its unlock rule is met`
+    : `Cards ${cardIds.join(", ")} are locked until their unlock rules are met`;
 }

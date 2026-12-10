@@ -230,6 +230,14 @@
               "format": "uuid"
             },
             "description": "Present when a dependency would close a cycle: card ids in dependency order, the first repeated at the end."
+          },
+          "lockedCards": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Present when locked cards keep a column from changing to a later category: their ids."
           }
         },
         "required": [
@@ -591,10 +599,10 @@
           "updatedAt"
         ]
       },
-      "MovedCard": {
+      "UpdatedColumn": {
         "allOf": [
           {
-            "$ref": "#/components/schemas/Card"
+            "$ref": "#/components/schemas/Column"
           },
           {
             "type": "object",
@@ -629,6 +637,28 @@
         "required": [
           "code",
           "message"
+        ]
+      },
+      "MovedCard": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Card"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Warning"
+                },
+                "description": "Empty when all is well."
+              }
+            },
+            "required": [
+              "warnings"
+            ]
+          }
         ]
       }
     },
@@ -2012,6 +2042,7 @@
           "Columns"
         ],
         "summary": "Rename a column or change its category",
+        "description": "A later category moves the column's cards forward, so it follows the board's lock policy for the cards still locked once it changes: `block` refuses it, `warn` makes it with a `movedWhileLocked` warning. Cards that wait only on cards in the same column are not locked once it changes to `done`.",
         "parameters": [
           {
             "schema": {
@@ -2055,7 +2086,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Column"
+                  "$ref": "#/components/schemas/UpdatedColumn"
                 }
               }
             }
@@ -2072,6 +2103,16 @@
           },
           "404": {
             "description": "No such column.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The board blocks moving the column's locked cards forward (type `/problems/card-locked`, with their ids in `lockedCards`).",
             "content": {
               "application/problem+json": {
                 "schema": {

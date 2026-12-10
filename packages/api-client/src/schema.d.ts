@@ -1278,7 +1278,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Rename a column or change its category */
+        /**
+         * Rename a column or change its category
+         * @description A later category moves the column's cards forward, so it follows the board's lock policy for the cards still locked once it changes: `block` refuses it, `warn` makes it with a `movedWhileLocked` warning. Cards that wait only on cards in the same column are not locked once it changes to `done`.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -1304,7 +1307,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Column"];
+                        "application/json": components["schemas"]["UpdatedColumn"];
                     };
                 };
                 /** @description The body is invalid. */
@@ -1318,6 +1321,15 @@ export interface paths {
                 };
                 /** @description No such column. */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description The board blocks moving the column's locked cards forward (type `/problems/card-locked`, with their ids in `lockedCards`). */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1854,6 +1866,8 @@ export interface components {
             }[];
             /** @description Present when a dependency would close a cycle: card ids in dependency order, the first repeated at the end. */
             cycle?: string[];
+            /** @description Present when locked cards keep a column from changing to a later category: their ids. */
+            lockedCards?: string[];
         };
         /** @description Someone who can use a workspace, and their role in it. */
         Member: {
@@ -1978,7 +1992,7 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
-        MovedCard: components["schemas"]["Card"] & {
+        UpdatedColumn: components["schemas"]["Column"] & {
             /** @description Empty when all is well. */
             warnings: components["schemas"]["Warning"][];
         };
@@ -1986,6 +2000,10 @@ export interface components {
             /** @enum {string} */
             code: "movedWhileLocked";
             message: string;
+        };
+        MovedCard: components["schemas"]["Card"] & {
+            /** @description Empty when all is well. */
+            warnings: components["schemas"]["Warning"][];
         };
     };
     responses: never;

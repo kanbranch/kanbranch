@@ -193,6 +193,10 @@ export const movedCardSchema = cardSchema
   .extend({ warnings: z.array(warningSchema).openapi({ description: "Empty when all is well." }) })
   .openapi("MovedCard");
 
+export const updatedColumnSchema = columnSchema
+  .extend({ warnings: z.array(warningSchema).openapi({ description: "Empty when all is well." }) })
+  .openapi("UpdatedColumn");
+
 export const dependencySchema = z
   .object({
     prerequisiteId: z.uuid(),

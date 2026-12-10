@@ -1,5 +1,10 @@
-import type { BoardDetail, Column } from "@kanbranch/api-client";
-import { COLUMN_CATEGORIES, type ColumnCategory } from "@kanbranch/core";
+import type { BoardDetail, Card, Column } from "@kanbranch/api-client";
+import {
+  COLUMN_CATEGORIES,
+  type ColumnCategory,
+  judgeMove,
+  type MoveVerdict,
+} from "@kanbranch/core";
 import { withLocks } from "./board-locks";
 
 /** A column's settings as the column form edits them. */
@@ -114,6 +119,64 @@ export function withColumnChanged(
     column.id === columnId ? { ...column, ...changes } : column,
   );
   return withLocks({ ...board, columns });
+}
+
+/** What the lock policy says about a column's new category. */
+export interface CategoryVerdict {
+  readonly verdict: MoveVerdict;
+  /** The column's cards still locked once it changes, which the verdict is about. */
+  readonly lockedCards: readonly Card[];
+}
+
+/**
+ * What the board's lock policy says about giving column `columnId` the category `category`,
+ * judged the way the API judges it: the change moves the column's cards, each judged as the
+ * change leaves it, so cards that wait only on others in the column advance with them.
+ *
+ * @throws Error if the column is not on the board.
+ */
+export function categoryVerdict(
+  board: BoardDetail,
+  columnId: string,
+  category: ColumnCategory,
+): CategoryVerdict {
+  const from = columnOf(board, columnId).category;
+  const lockedCards = withColumnChanged(board, columnId, { category }).cards.filter(
+    (card) => card.columnId === columnId && card.locked,
+  );
+  return {
+    verdict: judgeMove({ locked: lockedCards.length > 0, from, to: category }, board.lockPolicy),
+    lockedCards,
+  };
+}
+
+/**
+ * What the column panel says about cards a new category would leave locked, by `verdict`, or
+ * undefined when the policy allows it without a word.
+ */
+export function lockedCardsNote(
+  titles: readonly string[],
+  verdict: MoveVerdict,
+): string | undefined {
+  if (verdict === "allowed" || titles.length === 0) {
+    return undefined;
+  }
+  const stillLocked = `${titlesText(titles)} would still be locked`;
+  if (verdict === "warned") {
+    return `${stillLocked}. This board lets locked cards move forward anyway.`;
+  }
+  const [waits, them] = titles.length === 1 ? ["it waits", "it"] : ["they wait", "them"];
+  return `${stillLocked}, and this board keeps locked cards from moving forward. Finish what ${waits} on, or move ${them} to another column first.`;
+}
+
+/** Card titles for a sentence: "A", "A" and "B", or "A", "B", "C" and 2 more. */
+export function titlesText(titles: readonly string[]): string {
+  const quoted = titles.map((title) => `"${title}"`);
+  if (quoted.length > 3) {
+    return `${quoted.slice(0, 3).join(", ")} and ${quoted.length - 3} more`;
+  }
+  const last = quoted.at(-1) ?? "";
+  return quoted.length === 1 ? last : `${quoted.slice(0, -1).join(", ")} and ${last}`;
 }
 
 /** The board without the column `columnId`. The API only deletes empty columns. */

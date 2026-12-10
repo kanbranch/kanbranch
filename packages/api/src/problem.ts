@@ -38,6 +38,10 @@ export const problemSchema = z
       description:
         "Present when a dependency would close a cycle: card ids in dependency order, the first repeated at the end.",
     }),
+    lockedCards: z.array(z.uuid()).optional().openapi({
+      description:
+        "Present when locked cards keep a column from changing to a later category: their ids.",
+    }),
   })
   .openapi("Problem");
 
@@ -45,7 +49,7 @@ export type Problem = z.infer<typeof problemSchema>;
 export type Issue = z.infer<typeof issueSchema>;
 
 /** What a problem can carry beyond its status and detail. */
-export interface ProblemOptions extends Pick<Problem, "issues" | "cycle"> {
+export interface ProblemOptions extends Pick<Problem, "issues" | "cycle" | "lockedCards"> {
   /** Gives the problem its own `type` and `title`. Leave out for a plain status problem. */
   readonly kind?: ProblemKind | undefined;
 }

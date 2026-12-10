@@ -143,6 +143,74 @@ describe.skipIf(!hasTestDatabase)("dependency, rule and lock routes", () => {
     });
   });
 
+  it("blocks a column change that leaves its cards locked, judged as the change leaves them", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds, b, c } = await seedTree(client);
+      const [todo, doing] = columnIds;
+
+      const active = await client.patch(`/columns/${todo}`, { category: "active" });
+      expect(active).toMatchObject({
+        status: 409,
+        body: { type: "/problems/card-locked", lockedCards: [c] },
+      });
+
+      // c waits on a and b: once b sits elsewhere, making To do a done column can't unlock c.
+      await client.post(`/cards/${b}/move`, { columnId: doing });
+      const withB = await client.patch(`/columns/${todo}`, { category: "done" });
+      expect(withB).toMatchObject({ status: 409, body: { lockedCards: [c] } });
+      const board = await client.get<{ columns: { category: string }[] }>(`/boards/${boardId}`);
+      expect(board.body.columns.map((column) => column.category)).toEqual([
+        "not_started",
+        "active",
+        "done",
+      ]);
+
+      // With a and b beside it, c's rule is met as the column becomes done.
+      await client.post(`/cards/${b}/move`, { columnId: todo });
+      const together = await client.patch(`/columns/${todo}`, {
+        name: "Shipped",
+        category: "done",
+      });
+      expect(together).toMatchObject({
+        status: 200,
+        body: { name: "Shipped", category: "done", warnings: [] },
+      });
+      expect(await lockedIds(client, boardId)).toEqual([]);
+    });
+  });
+
+  it("lets a column holding locked cards be renamed or move back", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds, c } = await seedTree(client);
+      const done = columnIds[2];
+      await client.patch(`/boards/${boardId}`, { lockPolicy: "warn" });
+      await client.post(`/cards/${c}/move`, { columnId: done });
+      await client.patch(`/boards/${boardId}`, { lockPolicy: "block" });
+
+      const renamed = await client.patch(`/columns/${done}`, { name: "Shipped" });
+      expect(renamed).toMatchObject({ status: 200, body: { warnings: [] } });
+      const back = await client.patch(`/columns/${done}`, { category: "active" });
+      expect(back).toMatchObject({ status: 200, body: { category: "active", warnings: [] } });
+      expect((await client.patch(`/columns/${done}`, { category: "done" })).status).toBe(409);
+    });
+  });
+
+  it("changes a column holding locked cards with a warning on a board that only warns", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds, c } = await seedTree(client);
+      await client.patch(`/boards/${boardId}`, { lockPolicy: "warn" });
+
+      const warned = await client.patch(`/columns/${columnIds[0]}`, { category: "active" });
+      expect(warned).toMatchObject({
+        status: 200,
+        body: {
+          category: "active",
+          warnings: [{ code: "movedWhileLocked", message: expect.stringContaining(c) }],
+        },
+      });
+    });
+  });
+
   it("refuses a prerequisite from another board", async () => {
     await withClient(async (client) => {
       const home = await seedBoard(client, "Home");

@@ -1,4 +1,4 @@
-import type { BoardDetail, Column } from "@kanbranch/api-client";
+import { ApiError, type BoardDetail, type Card, type Column } from "@kanbranch/api-client";
 import { COLUMN_CATEGORIES } from "@kanbranch/core";
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import { useState } from "react";
@@ -19,13 +19,18 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
+import { titleOf } from "./board-lanes";
 import {
   CATEGORY_TEXT,
   type ColumnPlacement,
   type ColumnSettings,
+  categoryVerdict,
   columnChanges,
   defaultBeforeId,
+  lockedCardsNote,
   neighborPlacement,
+  titlesText,
 } from "./column-edits";
 import {
   useCreateColumn,
@@ -40,8 +45,9 @@ export type ColumnTarget =
   | { readonly kind: "column"; readonly id: string };
 
 /**
- * Side panel to add a column, or to rename, recategorize, move or delete one. It closes by
- * itself if its column disappears, e.g. deleted by someone else.
+ * Side panel to add a column, or to rename, recategorize, move or delete one. A new category
+ * that moves locked cards forward follows the board's lock policy, as the API does. The panel
+ * closes by itself if its column disappears, e.g. deleted by someone else.
  */
 export function ColumnSheet({
   board,
@@ -94,6 +100,16 @@ function ColumnForm({
   const createColumn = useCreateColumn(board.id);
   const updateColumn = useUpdateColumn(board.id);
   const pending = createColumn.isPending || updateColumn.isPending;
+  const verdict =
+    column === undefined ? undefined : categoryVerdict(board, column.id, draft.category);
+  const lockNote =
+    verdict === undefined
+      ? undefined
+      : lockedCardsNote(
+          verdict.lockedCards.map((card) => card.title),
+          verdict.verdict,
+        );
+  const blocked = verdict?.verdict === "blocked";
 
   async function save(): Promise<void> {
     setSaveError(undefined);
@@ -107,12 +123,15 @@ function ColumnForm({
       } else {
         const changes = columnChanges(column, draft);
         if (changes !== undefined) {
-          await updateColumn.mutateAsync({ columnId: column.id, changes });
+          const updated = await updateColumn.mutateAsync({ columnId: column.id, changes });
+          if (updated.warnings.length > 0) {
+            warnStillLocked(verdict?.lockedCards ?? []);
+          }
         }
       }
       onDone();
     } catch (error) {
-      setSaveError(errorMessage(error));
+      setSaveError(saveErrorText(board, error));
     }
   }
 
@@ -151,6 +170,11 @@ function ColumnForm({
             value={draft.category}
             onChange={(category) => setDraft({ ...draft, category })}
           />
+          {lockNote !== undefined && (
+            <p className={cn("mt-1", blocked ? "text-destructive" : "text-muted-foreground")}>
+              {lockNote}
+            </p>
+          )}
         </fieldset>
         {saveError !== undefined && (
           <p role="alert" className="text-destructive">
@@ -166,12 +190,36 @@ function ColumnForm({
       </div>
       <SheetFooter className="flex-row justify-end">
         <SheetClose render={<Button type="button" variant="outline" />}>Cancel</SheetClose>
-        <Button type="submit" disabled={draft.name.trim() === "" || pending}>
+        <Button type="submit" disabled={draft.name.trim() === "" || pending || blocked}>
           {saveLabel(column === undefined, pending)}
         </Button>
       </SheetFooter>
     </form>
   );
+}
+
+/** Why a save failed, with locked cards named by title when the lock policy refused it. */
+function saveErrorText(board: BoardDetail, error: unknown): string {
+  const lockedIds = error instanceof ApiError ? error.problem?.lockedCards : undefined;
+  const note =
+    lockedIds === undefined
+      ? undefined
+      : lockedCardsNote(
+          lockedIds.map((id) => titleOf(board, id)),
+          "blocked",
+        );
+  return note ?? errorMessage(error);
+}
+
+function warnStillLocked(cards: readonly Card[]): void {
+  const titles = cards.map((card) => card.title);
+  const subject =
+    titles.length === 0
+      ? "Some cards are"
+      : `${titlesText(titles)} ${titles.length === 1 ? "is" : "are"}`;
+  toast.warning(`${subject} still locked.`, {
+    description: "This board lets locked cards move forward anyway.",
+  });
 }
 
 function saveLabel(adding: boolean, pending: boolean): string {
