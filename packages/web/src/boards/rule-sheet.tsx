@@ -1,7 +1,7 @@
-import type { BoardDetail, Card, UnlockCondition } from "@kanbranch/api-client";
+import type { BoardDetail, Card } from "@kanbranch/api-client";
 import { type RuleTextContext, waitingOnText } from "@kanbranch/core";
 import { CircleCheckIcon, CircleDashedIcon, PlusIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { errorMessage } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,14 +21,20 @@ import { cn } from "@/lib/utils";
 import { ruleContextOf } from "./board-lanes";
 import {
   canNestAt,
-  cardCondition,
+  type DraftCard,
+  type DraftCondition,
+  type DraftGroup,
   draftOf,
+  type FocusTarget,
+  focusAfterRemoving,
   GROUP_LABELS,
   isGroupType,
+  newCardCondition,
+  newGroup,
   nextCardFor,
-  type RuleGroup,
   type RulePath,
   removeAt,
+  ruleOf,
   ruleProblems,
   updateAt,
   updateGroupAt,
@@ -79,9 +85,19 @@ interface DraftEditor {
   readonly context: RuleTextContext;
   /** Problems by path, joined with dots. */
   readonly problems: ReadonlyMap<string, string>;
-  update(path: RulePath, update: (condition: UnlockCondition) => UnlockCondition): void;
-  updateGroup(path: RulePath, update: (group: RuleGroup) => RuleGroup): void;
+  update(path: RulePath, update: (condition: DraftCondition) => DraftCondition): void;
+  updateGroup(path: RulePath, update: (group: DraftGroup) => DraftGroup): void;
+  /** Removes the condition at `path` and moves focus to what `focusAfterRemoving` picks. */
   remove(path: RulePath): void;
+}
+
+/** Marks a control `focusAfterRemoving` may send focus to. */
+function focusMark(target: FocusTarget): { "data-focus-target": string } {
+  return { "data-focus-target": focusName(target) };
+}
+
+function focusName(target: FocusTarget): string {
+  return `${target.control}:${target.key}`;
 }
 
 function RuleForm({
@@ -98,6 +114,19 @@ function RuleForm({
   const [draft, setDraft] = useState(() => draftOf(card.unlockCondition, prerequisiteIds));
   const [saveError, setSaveError] = useState<string | undefined>(undefined);
   const setRule = useSetUnlockRule(board.id);
+  const formRef = useRef<HTMLFormElement>(null);
+  const pendingFocus = useRef<FocusTarget | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    const target = pendingFocus.current;
+    if (target === undefined) {
+      return;
+    }
+    pendingFocus.current = undefined;
+    formRef.current
+      ?.querySelector<HTMLElement>(`[data-focus-target="${focusName(target)}"]`)
+      ?.focus();
+  });
 
   const problems = custom ? ruleProblems(draft) : [];
   const context = ruleContextOf(board);
@@ -107,13 +136,16 @@ function RuleForm({
     problems: new Map(problems.map((problem) => [problem.path.join("."), problem.message])),
     update: (path, update) => setDraft((current) => updateAt(current, path, update)),
     updateGroup: (path, update) => setDraft((current) => updateGroupAt(current, path, update)),
-    remove: (path) => setDraft((current) => removeAt(current, path)),
+    remove: (path) => {
+      pendingFocus.current = focusAfterRemoving(draft, path);
+      setDraft((current) => removeAt(current, path));
+    },
   };
 
   async function save(): Promise<void> {
     setSaveError(undefined);
     try {
-      await setRule.mutateAsync({ cardId: card.id, rule: custom ? draft : null });
+      await setRule.mutateAsync({ cardId: card.id, rule: custom ? ruleOf(draft) : null });
       onSaved();
     } catch (error) {
       setSaveError(errorMessage(error));
@@ -122,6 +154,7 @@ function RuleForm({
 
   return (
     <form
+      ref={formRef}
       className="flex min-h-0 flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
@@ -189,7 +222,7 @@ function GroupEditor({
   path,
   editor,
 }: {
-  group: RuleGroup;
+  group: DraftGroup;
   path: RulePath;
   editor: DraftEditor;
 }) {
@@ -197,7 +230,7 @@ function GroupEditor({
   const prerequisiteIds = editor.prerequisites.map((prerequisite) => prerequisite.id);
   const nested = path.length > 0;
 
-  function add(condition: UnlockCondition): void {
+  function add(condition: DraftCondition): void {
     editor.updateGroup(path, (current) => ({
       ...current,
       conditions: [...current.conditions, condition],
@@ -255,6 +288,7 @@ function GroupEditor({
             size="icon-xs"
             className="ml-auto"
             aria-label="Remove group"
+            {...focusMark({ control: "remove", key: group.key })}
             onClick={() => editor.remove(path)}
           >
             <XIcon />
@@ -266,10 +300,9 @@ function GroupEditor({
           {group.conditions.map((child, index) => {
             const childPath = [...path, index];
             return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: conditions have no ids, and every input is controlled by the draft.
-              <li key={index}>
+              <li key={child.key}>
                 {child.type === "cardDone" ? (
-                  <CardConditionRow cardId={child.card} path={childPath} editor={editor} />
+                  <CardConditionRow condition={child} path={childPath} editor={editor} />
                 ) : (
                   <GroupEditor group={child} path={childPath} editor={editor} />
                 )}
@@ -284,10 +317,11 @@ function GroupEditor({
           type="button"
           size="xs"
           variant="outline"
+          {...focusMark({ control: "addCard", key: group.key })}
           onClick={() => {
             const next = nextCardFor(group, prerequisiteIds);
             if (next !== undefined) {
-              add(cardCondition(next));
+              add(newCardCondition(next));
             }
           }}
         >
@@ -299,7 +333,7 @@ function GroupEditor({
           size="xs"
           variant="outline"
           disabled={!canNestAt(path)}
-          onClick={() => add({ type: "any", conditions: [] })}
+          onClick={() => add(newGroup("any"))}
         >
           <PlusIcon data-icon="inline-start" />
           Group
@@ -310,14 +344,15 @@ function GroupEditor({
 }
 
 function CardConditionRow({
-  cardId,
+  condition,
   path,
   editor,
 }: {
-  cardId: string;
+  condition: DraftCard;
   path: RulePath;
   editor: DraftEditor;
 }) {
+  const cardId = condition.card;
   const title = editor.context.titleOf(cardId);
 
   return (
@@ -328,7 +363,9 @@ function CardConditionRow({
         aria-label="Card"
         className="min-w-0 flex-1"
         value={cardId}
-        onChange={(event) => editor.update(path, () => cardCondition(event.target.value))}
+        onChange={(event) =>
+          editor.update(path, () => ({ ...condition, card: event.target.value }))
+        }
       >
         {editor.prerequisites.map((prerequisite) => (
           <NativeSelectOption key={prerequisite.id} value={prerequisite.id}>
@@ -341,6 +378,7 @@ function CardConditionRow({
         variant="ghost"
         size="icon-xs"
         aria-label={`Remove "${title}"`}
+        {...focusMark({ control: "remove", key: condition.key })}
         onClick={() => editor.remove(path)}
       >
         <XIcon />
@@ -364,7 +402,7 @@ function MetMark({ met }: { met: boolean }) {
 
 function previewText(
   card: Card,
-  rule: RuleGroup,
+  rule: DraftGroup,
   problemCount: number,
   context: RuleTextContext,
 ): string {

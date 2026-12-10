@@ -1,129 +1,206 @@
+import type { UnlockCondition } from "@kanbranch/api-client";
 import { MAX_GROUP_DEPTH } from "@kanbranch/core";
 import { describe, expect, it } from "vitest";
 import {
   canNestAt,
-  cardCondition,
+  type DraftCondition,
+  type DraftGroup,
   draftOf,
+  focusAfterRemoving,
+  newCardCondition,
   nextCardFor,
-  type RuleGroup,
+  type RulePath,
   removeAt,
+  ruleOf,
   ruleProblems,
   updateAt,
   updateGroupAt,
   withType,
 } from "./rule-draft";
 
-const a = cardCondition("a");
-const b = cardCondition("b");
-const c = cardCondition("c");
+const a: UnlockCondition = { type: "cardDone", card: "a" };
+const b: UnlockCondition = { type: "cardDone", card: "b" };
+const c: UnlockCondition = { type: "cardDone", card: "c" };
 
 /** all(a, any(b, c)) */
-function nestedRule(): RuleGroup {
-  return { type: "all", conditions: [a, { type: "any", conditions: [b, c] }] };
+const NESTED: UnlockCondition = {
+  type: "all",
+  conditions: [a, { type: "any", conditions: [b, c] }],
+};
+
+/** A draft of `rule`, a group. */
+function draft(rule: UnlockCondition): DraftGroup {
+  return draftOf(rule, []);
 }
 
-describe("draftOf", () => {
-  it("spells out the default rule when the card has none", () => {
-    expect(draftOf(null, ["a", "b"])).toEqual({ type: "all", conditions: [a, b] });
+function keyAt(root: DraftGroup, path: RulePath): string {
+  let condition: DraftCondition = root;
+  for (const index of path) {
+    const child: DraftCondition | undefined =
+      condition.type === "cardDone" ? undefined : condition.conditions[index];
+    if (child === undefined) {
+      throw new Error(`No condition at ${path.join(".")}.`);
+    }
+    condition = child;
+  }
+  return condition.key;
+}
+
+function allKeys(condition: DraftCondition): string[] {
+  return condition.type === "cardDone"
+    ? [condition.key]
+    : [condition.key, ...condition.conditions.flatMap(allKeys)];
+}
+
+describe("draftOf and ruleOf", () => {
+  it("spell out the default rule when the card has none", () => {
+    expect(ruleOf(draftOf(null, ["a", "b"]))).toEqual({ type: "all", conditions: [a, b] });
   });
 
-  it("wraps a lone card condition in a group", () => {
-    expect(draftOf(a, ["a"])).toEqual({ type: "all", conditions: [a] });
+  it("wrap a lone card condition in a group", () => {
+    expect(ruleOf(draftOf(a, ["a"]))).toEqual({ type: "all", conditions: [a] });
   });
 
-  it("keeps a group as it is", () => {
-    const rule = nestedRule();
-    expect(draftOf(rule, ["a", "b", "c"])).toBe(rule);
+  it("keep a group as it is, giving every condition its own key", () => {
+    const nested = draft(NESTED);
+
+    expect(ruleOf(nested)).toEqual(NESTED);
+    expect(new Set(allKeys(nested)).size).toBe(5);
   });
 });
 
 describe("updateAt and updateGroupAt", () => {
-  it("replace a nested condition without touching the input", () => {
-    const rule = nestedRule();
-    const updated = updateAt(rule, [1, 0], () => cardCondition("d"));
+  it("replace a nested condition, leaving the others and the input as they were", () => {
+    const rule = draft(NESTED);
+    const updated = updateAt(rule, [1, 0], () => newCardCondition("d"));
 
-    expect(updated).toEqual({
+    expect(ruleOf(updated)).toEqual({
       type: "all",
-      conditions: [a, { type: "any", conditions: [cardCondition("d"), c] }],
+      conditions: [a, { type: "any", conditions: [{ type: "cardDone", card: "d" }, c] }],
     });
-    expect(rule).toEqual(nestedRule());
+    expect(updated.key).toBe(rule.key);
+    expect(updated.conditions[0]).toBe(rule.conditions[0]);
+    expect(ruleOf(rule)).toEqual(NESTED);
   });
 
   it("change a nested group", () => {
-    const updated = updateGroupAt(nestedRule(), [1], (group) => withType(group, "atLeast"));
+    const rule = draft(NESTED);
+    const updated = updateGroupAt(rule, [1], (group) => withType(group, "atLeast"));
 
-    expect(updated.conditions[1]).toEqual({ type: "atLeast", count: 1, conditions: [b, c] });
+    expect(ruleOf(updated)).toEqual({
+      type: "all",
+      conditions: [a, { type: "atLeast", count: 1, conditions: [b, c] }],
+    });
+    expect(keyAt(updated, [1])).toBe(keyAt(rule, [1]));
   });
 
   it("refuse paths that lead nowhere or through a card", () => {
-    expect(() => updateAt(nestedRule(), [5], () => a)).toThrow(/leads nowhere/);
-    expect(() => updateAt(nestedRule(), [0, 0], () => a)).toThrow(/card condition/);
-    expect(() => updateGroupAt(nestedRule(), [0], (group) => group)).toThrow(/card condition/);
+    const rule = draft(NESTED);
+    const card = newCardCondition("a");
+
+    expect(() => updateAt(rule, [5], () => card)).toThrow(/leads nowhere/);
+    expect(() => updateAt(rule, [0, 0], () => card)).toThrow(/card condition/);
+    expect(() => updateGroupAt(rule, [0], (group) => group)).toThrow(/card condition/);
   });
 
   it("keep the root a group", () => {
-    expect(() => updateAt(nestedRule(), [], () => a)).toThrow(/root/);
+    expect(() => updateAt(draft(NESTED), [], () => newCardCondition("a"))).toThrow(/root/);
   });
 });
 
 describe("removeAt", () => {
   it("removes a nested condition", () => {
-    expect(removeAt(nestedRule(), [1, 1])).toEqual({
+    expect(ruleOf(removeAt(draft(NESTED), [1, 1]))).toEqual({
       type: "all",
       conditions: [a, { type: "any", conditions: [b] }],
     });
   });
 
-  it("refuses to remove the root", () => {
-    expect(() => removeAt(nestedRule(), [])).toThrow(/root/);
+  it("refuses to remove the root, or what is not there", () => {
+    expect(() => removeAt(draft(NESTED), [])).toThrow(/root/);
+    expect(() => removeAt(draft(NESTED), [1, 2])).toThrow(/leads nowhere/);
+  });
+});
+
+describe("focusAfterRemoving", () => {
+  it("picks the Remove button of the condition after, else of the one before", () => {
+    const rule = draft(NESTED);
+
+    expect(focusAfterRemoving(rule, [1, 0])).toEqual({
+      control: "remove",
+      key: keyAt(rule, [1, 1]),
+    });
+    expect(focusAfterRemoving(rule, [1, 1])).toEqual({
+      control: "remove",
+      key: keyAt(rule, [1, 0]),
+    });
+    expect(focusAfterRemoving(rule, [1])).toEqual({ control: "remove", key: keyAt(rule, [0]) });
+  });
+
+  it("falls back to the group's button to add a card once it is empty", () => {
+    const rule = draft({ type: "all", conditions: [{ type: "any", conditions: [a] }] });
+
+    expect(focusAfterRemoving(rule, [0, 0])).toEqual({
+      control: "addCard",
+      key: keyAt(rule, [0]),
+    });
+    expect(focusAfterRemoving(rule, [0])).toEqual({ control: "addCard", key: rule.key });
+  });
+
+  it("refuses the root, or what is not there", () => {
+    expect(() => focusAfterRemoving(draft(NESTED), [])).toThrow(/root/);
+    expect(() => focusAfterRemoving(draft(NESTED), [2])).toThrow(/leads nowhere/);
   });
 });
 
 describe("withType", () => {
-  it("starts an at-least group at one and keeps its count afterwards", () => {
-    const atLeast = withType({ type: "any", conditions: [a, b] }, "atLeast");
-    expect(atLeast).toEqual({ type: "atLeast", count: 1, conditions: [a, b] });
+  it("keeps the key and children, starting an at-least group at one", () => {
+    const group = draft({ type: "any", conditions: [a, b] });
+    const atLeast = withType(group, "atLeast");
 
-    const counted = { type: "atLeast", count: 2, conditions: [a, b] } as const;
-    expect(withType({ ...counted, conditions: [a, b] }, "atLeast")).toMatchObject({ count: 2 });
-    expect(withType({ ...counted, conditions: [a, b] }, "all")).toEqual({
-      type: "all",
-      conditions: [a, b],
-    });
+    expect(atLeast).toMatchObject({ key: group.key, type: "atLeast", count: 1 });
+    expect(atLeast.conditions).toBe(group.conditions);
+  });
+
+  it("keeps an at-least count, and drops it for other types", () => {
+    const counted = draft({ type: "atLeast", count: 2, conditions: [a, b] });
+
+    expect(withType(counted, "atLeast")).toMatchObject({ count: 2 });
+    expect(ruleOf(withType(counted, "all"))).toEqual({ type: "all", conditions: [a, b] });
   });
 });
 
 describe("nextCardFor", () => {
   it("picks the first prerequisite the group does not list yet", () => {
-    expect(nextCardFor({ type: "all", conditions: [a] }, ["a", "b", "c"])).toBe("b");
+    expect(nextCardFor(draft({ type: "all", conditions: [a] }), ["a", "b", "c"])).toBe("b");
   });
 
   it("falls back to the first one when the group lists them all, and to none without any", () => {
-    expect(nextCardFor({ type: "all", conditions: [a, b] }, ["a", "b"])).toBe("a");
-    expect(nextCardFor({ type: "all", conditions: [] }, [])).toBeUndefined();
+    expect(nextCardFor(draft({ type: "all", conditions: [a, b] }), ["a", "b"])).toBe("a");
+    expect(nextCardFor(draft({ type: "all", conditions: [] }), [])).toBeUndefined();
   });
 });
 
 describe("ruleProblems", () => {
   it("accepts a valid rule, and an empty root 'all of', which always unlocks", () => {
-    expect(ruleProblems(nestedRule())).toEqual([]);
-    expect(ruleProblems({ type: "all", conditions: [] })).toEqual([]);
+    expect(ruleProblems(draft(NESTED))).toEqual([]);
+    expect(ruleProblems(draft({ type: "all", conditions: [] }))).toEqual([]);
   });
 
   it("asks for content in groups that need some", () => {
-    expect(ruleProblems({ type: "any", conditions: [] })).toEqual([
+    expect(ruleProblems(draft({ type: "any", conditions: [] }))).toEqual([
       { path: [], message: "Add a card or a group." },
     ]);
-    expect(ruleProblems({ type: "all", conditions: [a, { type: "all", conditions: [] }] })).toEqual(
-      [{ path: [1], message: "Add a card or a group, or remove this group." }],
-    );
+    expect(
+      ruleProblems(draft({ type: "all", conditions: [a, { type: "all", conditions: [] }] })),
+    ).toEqual([{ path: [1], message: "Add a card or a group, or remove this group." }]);
   });
 
   it("checks at-least counts", () => {
-    expect(ruleProblems({ type: "atLeast", count: 3, conditions: [a, b] })).toEqual([
+    expect(ruleProblems(draft({ type: "atLeast", count: 3, conditions: [a, b] }))).toEqual([
       { path: [], message: "Needs 3, but only 2 listed." },
     ]);
-    expect(ruleProblems({ type: "atLeast", count: Number.NaN, conditions: [a] })).toEqual([
+    expect(ruleProblems(draft({ type: "atLeast", count: Number.NaN, conditions: [a] }))).toEqual([
       { path: [], message: "Enter a whole number, 1 or more." },
     ]);
   });

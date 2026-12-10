@@ -65,6 +65,28 @@ describe("RuleSheet", () => {
     expect(saveButton().disabled).toBe(false);
   });
 
+  it("keeps focus in the rule as conditions are removed", async () => {
+    renderSheet("launch");
+    function removeFocused(): void {
+      const button = document.activeElement;
+      if (!(button instanceof HTMLButtonElement)) throw new Error("No button has focus.");
+      fireEvent.click(button);
+    }
+
+    fireEvent.click(await screen.findByRole("button", { name: "Group" }));
+    screen.getByRole("button", { name: 'Remove "Write the docs"' }).focus();
+
+    removeFocused();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: 'Remove "Build the API"' }),
+    );
+    removeFocused();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove group" }));
+
+    removeFocused();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Card" }));
+  });
+
   it("starts a custom rule from the default for a card without one", async () => {
     renderSheet("api");
 
