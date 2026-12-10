@@ -29,6 +29,20 @@ const OPENAPI_PATH = `${API_PREFIX}/openapi.json`;
 const MAX_BODY_BYTES = 1024 * 1024;
 
 /**
+ * Pages may only load the server's own scripts, styles, fonts and images, and only talk to it,
+ * so injected markup can't pull code from elsewhere or send data out. Styles may also be inline:
+ * React Flow, sonner and dnd-kit set them from scripts.
+ */
+const CONTENT_SECURITY_POLICY = {
+  defaultSrc: ["'self'"],
+  styleSrc: ["'self'", "'unsafe-inline'"],
+  objectSrc: ["'none'"],
+  baseUri: ["'self'"],
+  formAction: ["'self'"],
+  frameAncestors: ["'self'"],
+};
+
+/**
  * Constraints that only fail when two requests race, since handlers check everything else
  * first. The client should reload and retry.
  */
@@ -79,7 +93,12 @@ export function createApp({
     app.use((c, next) => (c.req.path === "/health" ? next() : logRequest(c, next)));
   }
   // HSTS is left to the TLS proxy in front, which knows whether the site is all HTTPS.
-  app.use(secureHeaders({ strictTransportSecurity: false }));
+  app.use(
+    secureHeaders({
+      strictTransportSecurity: false,
+      contentSecurityPolicy: CONTENT_SECURITY_POLICY,
+    }),
+  );
   app.use(
     "/api/*",
     bodyLimit({

@@ -73,6 +73,10 @@ describe("app without a reachable database", () => {
         expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
         expect(response.headers.get("X-Frame-Options")).toBe("SAMEORIGIN");
         expect(response.headers.has("Strict-Transport-Security")).toBe(false);
+        expect(response.headers.get("Content-Security-Policy")).toBe(
+          "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; " +
+            "base-uri 'self'; form-action 'self'; frame-ancestors 'self'",
+        );
       }
     } finally {
       rmSync(webRoot, { recursive: true, force: true });

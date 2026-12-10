@@ -37,6 +37,8 @@ kanbranch.example.com {
 
 Any proxy works. Boards update live over server-sent events: KanBranch sends `X-Accel-Buffering: no`, which stops nginx from holding them back, and a ping every 15 seconds, so the default read timeouts are fine. Set HSTS in the proxy if the whole site is HTTPS.
 
+KanBranch's Content-Security-Policy only lets pages run its own scripts and load its own files, so a proxy or CDN that injects scripts or styles from elsewhere, such as analytics, is blocked.
+
 To serve plain HTTP on your network instead, change the address in `deploy/compose.yaml` from `127.0.0.1:` to the one to listen on, and set `PUBLIC_URL` to match.
 
 ## Upgrade
