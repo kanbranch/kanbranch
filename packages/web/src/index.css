@@ -127,6 +127,141 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
+/*
+ * Floating windows (`FloatingWindow`). Their sizes, blur and dim are tuned here; their colors are
+ * the app's own, from the tokens above.
+ */
+:root {
+  --win-width: 800px;
+  --win-radius: 16px;
+  /* From the top of the content area to where a window opens. In px: JavaScript reads it. */
+  --win-offset-top: 64px;
+  /* The bar is never shorter than the close button and 8px. */
+  --win-bar-height: 39px;
+  --win-backdrop-dim: 50%;
+
+  /* Dark text needs a fill to stay readable (4.5:1) over the dimmed page. */
+  --win-glass-opacity: 75%;
+  --win-glass-blur: 10px;
+  --win-glass-saturate: 170%;
+  --win-edge: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --win-divider: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --win-highlight: rgb(255 255 255 / 0.8);
+  --win-shadow: 0 24px 64px rgb(0 0 0 / 0.5);
+  --win-shadow-dragging: 0 24px 64px rgb(0 0 0 / 0.6);
+
+  --win-close-size: 31px;
+  --win-close-radius: 10px;
+  --win-close-icon: 16px;
+  --win-close-border: 0;
+  --win-close-bg: transparent;
+  --win-close-color: var(--muted-foreground);
+
+  --win-grip-dot: 2px;
+  --win-grip-gap: 2.4px;
+  --win-grip-opacity: 0.8;
+
+  --menu-radius: 12px;
+  --menu-opacity: 85%;
+  --menu-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+}
+
+.dark {
+  /* Clear glass. Raise it for a frosted fill. */
+  --win-glass-opacity: 0%;
+  --win-highlight: rgb(255 255 255 / 0.1);
+}
+
+@utility win-backdrop {
+  background: color-mix(in srgb, black var(--win-backdrop-dim), transparent);
+}
+
+@utility win-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(var(--win-width), calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  border: 1px solid var(--win-edge);
+  border-radius: var(--win-radius);
+  background: color-mix(in srgb, var(--popover) var(--win-glass-opacity), transparent);
+  -webkit-backdrop-filter: blur(var(--win-glass-blur)) saturate(var(--win-glass-saturate));
+  backdrop-filter: blur(var(--win-glass-blur)) saturate(var(--win-glass-saturate));
+  box-shadow:
+    inset 0 1px 0 var(--win-highlight),
+    var(--win-shadow);
+
+  &[data-dragging] {
+    box-shadow:
+      inset 0 1px 0 var(--win-highlight),
+      var(--win-shadow-dragging);
+  }
+}
+
+@utility win-bar {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: max(var(--win-bar-height), calc(var(--win-close-size) + 8px));
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--win-divider);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+
+  [data-dragging] > & {
+    cursor: grabbing;
+  }
+}
+
+@utility win-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--win-close-size);
+  height: var(--win-close-size);
+  border: var(--win-close-border);
+  border-radius: var(--win-close-radius);
+  background: var(--win-close-bg);
+  color: var(--win-close-color);
+
+  &:hover {
+    background: var(--accent);
+    color: var(--foreground);
+  }
+  & svg {
+    width: var(--win-close-icon);
+    height: var(--win-close-icon);
+  }
+}
+
+@utility win-grip {
+  display: flex;
+  gap: var(--win-grip-gap);
+  opacity: var(--win-grip-opacity);
+
+  & > * {
+    width: var(--win-grip-dot);
+    height: var(--win-grip-dot);
+    border-radius: 50%;
+    background: var(--muted-foreground);
+  }
+}
+
+/* Every menu is the glass of the windows it may open over, whichever component draws it. */
+[data-slot="dropdown-menu-content"],
+[data-slot="select-content"] {
+  border: 1px solid var(--win-edge);
+  border-radius: var(--menu-radius);
+  background: color-mix(in srgb, var(--popover) var(--menu-opacity), transparent);
+  -webkit-backdrop-filter: blur(var(--win-glass-blur)) saturate(var(--win-glass-saturate));
+  backdrop-filter: blur(var(--win-glass-blur)) saturate(var(--win-glass-saturate));
+  box-shadow:
+    inset 0 1px 0 var(--win-highlight),
+    var(--menu-shadow);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
