@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { ColorChoice } from "./color-choice";
+import { DEFAULT_THEME_COLOR, THEME_COLORS } from "./custom-theme";
 import {
   chooseGlass,
   chooseGlassBlur,
@@ -22,12 +24,23 @@ import {
   useGlass,
   useGlassBlur,
 } from "./glass";
-import { chooseTheme, DEFAULT_THEME, resetTheme, THEMES, type Theme, useTheme } from "./theme";
+import {
+  chooseTheme,
+  chooseThemeColor,
+  DEFAULT_THEME,
+  resetTheme,
+  resetThemeColor,
+  THEMES,
+  type Theme,
+  useTheme,
+  useThemeColor,
+} from "./theme";
 
 const THEME_LABELS: Readonly<Record<Theme, string>> = {
   light: "Light",
   dark: "Dark",
   system: "System",
+  custom: "Custom",
 };
 
 /** The viewer's own settings, in a window over whatever page they are on. */
@@ -38,6 +51,8 @@ export function SettingsWindow({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const theme = useTheme();
+
   return (
     <FloatingWindow
       title="Settings"
@@ -48,6 +63,7 @@ export function SettingsWindow({
     >
       <div className="flex flex-col gap-6">
         <ThemeSetting />
+        {theme === "custom" && <ThemeColorSetting />}
         <GlassSetting />
         <GlassBlurSetting />
       </div>
@@ -78,7 +94,9 @@ function SettingRow({
   function reset(): void {
     onReset?.();
     // The button goes away, and would take the focus with it.
-    controlRef.current?.querySelector<HTMLElement>("button, input, [role=switch]")?.focus();
+    controlRef.current
+      ?.querySelector<HTMLElement>("button, input, [role=switch], [role=radio]")
+      ?.focus();
   }
 
   return (
@@ -143,6 +161,27 @@ function ThemeSetting() {
           </SelectGroup>
         </SelectContent>
       </Select>
+    </SettingRow>
+  );
+}
+
+/** The color a custom theme is made from, which changes the page while it is picked. */
+function ThemeColorSetting() {
+  const color = useThemeColor();
+
+  return (
+    <SettingRow
+      id="theme-color"
+      label="Theme color"
+      detail="The page's background. Every other color follows from it."
+      onReset={color === DEFAULT_THEME_COLOR ? undefined : resetThemeColor}
+    >
+      <ColorChoice
+        id="theme-color"
+        colors={THEME_COLORS}
+        value={color}
+        onChange={chooseThemeColor}
+      />
     </SettingRow>
   );
 }

@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type FakeApi, fakeApi, fixtureWorkspace, json, renderApp } from "@/testing";
 import themeScript from "../../public/theme.js?raw";
 import styles from "../index.css?raw";
+import { customTheme, DEFAULT_THEME_COLOR } from "./custom-theme";
 import { GLASS_BLUR } from "./glass";
+import { refreshCustomTheme } from "./theme";
 
 /** The device's setting, which tests change with `set`. */
 class SystemTheme extends EventTarget {
@@ -24,6 +26,11 @@ function shownTheme(): string {
   const { classList, style } = document.documentElement;
   expect(style.colorScheme).toBe(classList.contains("dark") ? "dark" : "light");
   return style.colorScheme;
+}
+
+/** A color token a custom theme put on the page, or nothing when index.css gives it. */
+function shownToken(token: `--${string}`): string {
+  return document.documentElement.style.getPropertyValue(token);
 }
 
 /** Whether pages have glass, and its blur when one was chosen. */
@@ -77,6 +84,7 @@ describe("SettingsWindow", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
+    document.documentElement.removeAttribute("style");
   });
 
   it("follows the device until a theme is chosen", async () => {
@@ -119,6 +127,82 @@ describe("SettingsWindow", () => {
 
     expect(shownTheme()).toBe("dark");
     expect(await within(select).findByText("Dark")).toBeDefined();
+  });
+
+  it("makes a custom theme from an offered color and keeps it on the next visit", async () => {
+    loadPage();
+    renderApp("/", fakeApi());
+    const select = await openSettings();
+    expect(screen.queryByRole("radiogroup", { name: "Theme color" })).toBeNull();
+
+    await choose(select, "Custom");
+    expect(shownTheme()).toBe("dark");
+    expect(shownToken("--background")).toBe(DEFAULT_THEME_COLOR);
+    expect(screen.getByRole("radio", { name: "Midnight" }).ariaChecked).toBe("true");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Sand" }));
+    expect(shownTheme()).toBe("light");
+    expect(shownToken("--background")).toBe("#f0e4cc");
+    expect(shownToken("--card")).toBe(customTheme("#f0e4cc").tokens["--card"]);
+
+    document.documentElement.removeAttribute("style");
+    loadPage();
+    expect(shownTheme()).toBe("light");
+    expect(shownToken("--background")).toBe("#f0e4cc");
+  });
+
+  it("makes a custom theme from any color picked", async () => {
+    loadPage();
+    renderApp("/", fakeApi());
+    await choose(await openSettings(), "Custom");
+
+    fireEvent.change(screen.getByLabelText("Pick a color"), { target: { value: "#3b5b8c" } });
+
+    expect(shownToken("--background")).toBe("#3b5b8c");
+    expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+  });
+
+  it("takes a custom theme's colors off the page with the theme, and remembers its color", async () => {
+    loadPage();
+    renderApp("/", fakeApi());
+    const select = await openSettings();
+    await choose(select, "Custom");
+    fireEvent.click(screen.getByRole("radio", { name: "Rose" }));
+
+    await choose(select, "Dark");
+    expect(shownTheme()).toBe("dark");
+    expect(shownToken("--background")).toBe("");
+    expect(shownToken("--card")).toBe("");
+
+    await choose(select, "Custom");
+    expect(screen.getByRole("radio", { name: "Rose" }).ariaChecked).toBe("true");
+    expect(shownTheme()).toBe("light");
+  });
+
+  it("goes back to the default color of custom themes", async () => {
+    loadPage();
+    renderApp("/", fakeApi());
+    await choose(await openSettings(), "Custom");
+    expect(screen.queryByRole("button", { name: "Reset Theme color" })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Rose" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset Theme color" }));
+
+    expect(shownToken("--background")).toBe(DEFAULT_THEME_COLOR);
+    expect(document.activeElement).toBe(screen.getByRole("radio", { name: "Midnight" }));
+    expect(screen.queryByRole("button", { name: "Reset Theme color" })).toBeNull();
+  });
+
+  it("derives a stored custom theme again when the app starts", () => {
+    const outdated = { ...customTheme("#f0e4cc"), tokens: { "--background": "#f0e4cc" } };
+    localStorage.setItem("kanbranch-theme", "custom");
+    localStorage.setItem("kanbranch-custom-theme", JSON.stringify(outdated));
+    loadPage();
+    expect(shownToken("--card")).toBe("");
+
+    refreshCustomTheme();
+
+    expect(shownToken("--card")).toBe(customTheme("#f0e4cc").tokens["--card"]);
   });
 
   it("turns the glass off at once and keeps it off on the next visit", async () => {

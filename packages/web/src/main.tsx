@@ -6,12 +6,15 @@ import { createRoot } from "react-dom/client";
 import { createQueryClient, sessionQuery } from "@/api/queries";
 import { AppToaster } from "@/components/app-toaster";
 import { createAppRouter } from "@/router";
+import { refreshCustomTheme } from "@/settings/theme";
 import "./index.css";
 
 const rootElement = document.getElementById("root");
 if (rootElement === null) {
   throw new Error("index.html has no #root element.");
 }
+
+refreshCustomTheme();
 
 // The API answering 401 means the session ended elsewhere: sign in again, then come back.
 const queryClient = createQueryClient(() => {

@@ -5,13 +5,24 @@
 {
   const system = window.matchMedia("(prefers-color-scheme: dark)");
   const page = document.documentElement;
+  // The color tokens a custom theme put on the page.
+  let customTokens = {};
 
   function showTheme() {
     const theme = localStorage.getItem("kanbranch-theme");
-    const dark = theme === "dark" || (theme !== "light" && system.matches);
+    const custom =
+      theme === "custom" ? JSON.parse(localStorage.getItem("kanbranch-custom-theme")) : null;
+    const dark = custom?.dark ?? (theme === "dark" || (theme !== "light" && system.matches));
     page.classList.toggle("dark", dark);
     // For what the browser draws: scrollbars, select menus, the page before its styles load.
     page.style.colorScheme = dark ? "dark" : "light";
+    for (const token of Object.keys(customTokens)) {
+      page.style.removeProperty(token);
+    }
+    customTokens = custom?.tokens ?? {};
+    for (const [token, color] of Object.entries(customTokens)) {
+      page.style.setProperty(token, color);
+    }
   }
 
   function showGlass() {
