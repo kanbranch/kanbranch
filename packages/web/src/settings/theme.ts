@@ -1,31 +1,25 @@
-import { useSyncExternalStore } from "react";
+import { clearSetting, storeSetting, useStoredSetting } from "./stored-setting";
 
 /** The themes people can choose. `system` follows the device. */
 export const THEMES = ["light", "dark", "system"] as const;
 export type Theme = (typeof THEMES)[number];
+export const DEFAULT_THEME: Theme = "system";
 
 /** Where `public/theme.js`, which gives pages their colors, reads the choice. */
 const STORAGE_KEY = "kanbranch-theme";
 
-/** The theme chosen in this browser, `system` until someone chooses. */
-function chosenTheme(): Theme {
-  const stored = localStorage.getItem(STORAGE_KEY);
-  return THEMES.find((theme) => theme === stored) ?? "system";
-}
-
 /** Changes the theme in this browser, in every open tab at once. */
 export function chooseTheme(theme: Theme): void {
-  localStorage.setItem(STORAGE_KEY, theme);
-  // Browsers send this event to the other tabs only.
-  window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEY, newValue: theme }));
+  storeSetting(STORAGE_KEY, theme);
 }
 
-function subscribe(onChange: () => void): () => void {
-  window.addEventListener("storage", onChange);
-  return () => window.removeEventListener("storage", onChange);
+/** Goes back to the default theme, in every open tab at once. */
+export function resetTheme(): void {
+  clearSetting(STORAGE_KEY);
 }
 
-/** The theme chosen in this browser, current as it changes, here or in another tab. */
+/** The theme chosen in this browser, or the default until someone chooses. */
 export function useTheme(): Theme {
-  return useSyncExternalStore(subscribe, chosenTheme);
+  const stored = useStoredSetting(STORAGE_KEY);
+  return THEMES.find((theme) => theme === stored) ?? DEFAULT_THEME;
 }

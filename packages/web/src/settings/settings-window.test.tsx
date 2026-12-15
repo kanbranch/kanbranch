@@ -2,6 +2,8 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type FakeApi, fakeApi, fixtureWorkspace, json, renderApp } from "@/testing";
 import themeScript from "../../public/theme.js?raw";
+import styles from "../index.css?raw";
+import { GLASS_BLUR } from "./glass";
 
 /** The device's setting, which tests change with `set`. */
 class SystemTheme extends EventTarget {
@@ -24,6 +26,15 @@ function shownTheme(): string {
   return style.colorScheme;
 }
 
+/** Whether pages have glass, and its blur when one was chosen. */
+function shownGlass(): { on: boolean; blur: string } {
+  const page = document.documentElement;
+  return {
+    on: !page.hasAttribute("data-glass-off"),
+    blur: page.style.getPropertyValue("--glass-blur"),
+  };
+}
+
 function apiWithWorkspace(): FakeApi {
   return fakeApi()
     .on("GET /api/v1/workspaces", () => json({ items: [fixtureWorkspace()] }))
@@ -38,6 +49,12 @@ async function openSettings(): Promise<HTMLElement> {
   fireEvent.click(screen.getByRole("button", { name: "Settings" }));
   const settings = await screen.findByRole("dialog", { name: "Settings" });
   return within(settings).getByRole("combobox", { name: "Theme" });
+}
+
+/** The slider, whose thumb stays hidden in jsdom, which can't measure where it goes. */
+function blurSlider(): HTMLInputElement {
+  const slider = screen.getByRole("group", { name: "Glass blur" });
+  return within(slider).getByRole("slider", { hidden: true });
 }
 
 async function choose(select: HTMLElement, theme: string): Promise<void> {
@@ -102,6 +119,82 @@ describe("SettingsWindow", () => {
 
     expect(shownTheme()).toBe("dark");
     expect(await within(select).findByText("Dark")).toBeDefined();
+  });
+
+  it("turns the glass off at once and keeps it off on the next visit", async () => {
+    loadPage();
+    expect(shownGlass().on).toBe(true);
+    renderApp("/", fakeApi());
+    await openSettings();
+    const glass = screen.getByRole("switch", { name: "Glass" });
+    const blur = blurSlider();
+
+    fireEvent.click(glass);
+    expect(shownGlass().on).toBe(false);
+    expect(blur.disabled).toBe(true);
+
+    document.documentElement.removeAttribute("data-glass-off");
+    loadPage();
+    expect(shownGlass().on).toBe(false);
+
+    fireEvent.click(glass);
+    expect(shownGlass().on).toBe(true);
+    expect(blur.disabled).toBe(false);
+  });
+
+  it("changes the blur of the glass at once and keeps it on the next visit", async () => {
+    loadPage();
+    expect(shownGlass().blur).toBe("");
+    renderApp("/", fakeApi());
+    await openSettings();
+    const blur = blurSlider();
+    expect(blur.value).toBe("32");
+
+    fireEvent.change(blur, { target: { value: "12" } });
+    expect(shownGlass().blur).toBe("12px");
+    expect(screen.getByText("12 px")).toBeDefined();
+
+    document.documentElement.removeAttribute("style");
+    loadPage();
+    expect(shownGlass().blur).toBe("12px");
+  });
+
+  it("offers to reset only what was changed, and forgets the choice", async () => {
+    loadPage();
+    renderApp("/", fakeApi());
+    const theme = await openSettings();
+    const glass = screen.getByRole("switch", { name: "Glass" });
+    const blur = blurSlider();
+    const resets = () =>
+      screen.queryAllByRole("button", { name: /^Reset / }).map(({ ariaLabel }) => ariaLabel);
+    const reset = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    expect(resets()).toEqual([]);
+
+    await choose(theme, "Dark");
+    fireEvent.change(blur, { target: { value: "3" } });
+    expect(resets()).toEqual(["Reset Theme", "Reset Glass blur"]);
+
+    reset("Reset Glass blur");
+    expect(blur.value).toBe("32");
+    expect(shownGlass().blur).toBe("");
+    expect(document.activeElement).toBe(blur);
+
+    reset("Reset Theme");
+    expect(shownTheme()).toBe("light");
+    expect(document.activeElement).toBe(theme);
+
+    fireEvent.click(glass);
+    expect(resets()).toEqual(["Reset Glass"]);
+    reset("Reset Glass");
+    expect(shownGlass().on).toBe(true);
+    expect(document.activeElement).toBe(glass);
+
+    expect(resets()).toEqual([]);
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("starts the slider at the blur of the styles", () => {
+    expect(styles).toContain(`--glass-blur: ${GLASS_BLUR.default}px;`);
   });
 
   it("stays open while the page behind it changes", async () => {

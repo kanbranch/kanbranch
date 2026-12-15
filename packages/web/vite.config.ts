@@ -34,5 +34,7 @@ export default defineConfig(({ mode }) => ({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],
+    // Vitest empties stylesheets, also those imported as text, unless told otherwise.
+    css: { include: [/\.css\?raw$/] },
   },
 }));
