@@ -225,8 +225,10 @@ function CardNodeView({ data: { card, column } }: NodeProps<CardNode>) {
       className={cn(
         // React Flow turns pointer events off on nodes that can't be selected or dragged.
         "pointer-events-auto flex size-full flex-col justify-between gap-1 rounded-lg border px-3 py-2 shadow-xs",
-        column.category === "done" ? "border-emerald-500/60" : "border-border",
-        card.locked ? "border-dashed bg-muted text-muted-foreground" : "bg-card",
+        column.category === "done"
+          ? "border-emerald-500/60"
+          : "border-border dark:border-muted-foreground/40",
+        card.locked ? "border-dashed bg-muted text-muted-foreground dark:bg-background" : "bg-card",
       )}
     >
       <Handle type="target" position={Position.Left} className={HANDLE_CLASS} />

@@ -1,4 +1,5 @@
 import { Toaster } from "@/components/ui/sonner";
+import { useTheme } from "@/settings/theme";
 
 /** Side panels end in a 64px row of buttons; toasts float clear above it. */
 const PANEL_FOOTER_CLEARANCE = { bottom: 80 };
@@ -10,6 +11,7 @@ const PANEL_FOOTER_CLEARANCE = { bottom: 80 };
 export function AppToaster() {
   return (
     <Toaster
+      theme={useTheme()}
       position="bottom-center"
       offset={PANEL_FOOTER_CLEARANCE}
       mobileOffset={PANEL_FOOTER_CLEARANCE}

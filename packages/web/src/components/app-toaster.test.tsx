@@ -14,6 +14,7 @@ describe("AppToaster", () => {
     await waitFor(() => expect(document.querySelector("[data-sonner-toaster]")).not.toBeNull());
     const toaster = document.querySelector<HTMLElement>("[data-sonner-toaster]");
     expect(toaster?.dataset).toMatchObject({ yPosition: "bottom", xPosition: "center" });
+    expect(toaster?.dataset.sonnerTheme).toBe("light");
     expect(toaster?.style.getPropertyValue("--offset-bottom")).toBe("80px");
     expect(toaster?.style.getPropertyValue("--mobile-offset-bottom")).toBe("80px");
   });
