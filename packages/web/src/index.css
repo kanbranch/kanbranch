@@ -187,6 +187,8 @@
   --sidebar-inset: 5px;
   --sidebar-radius: 15px;
   --sidebar-glass-opacity: 80%;
+  /* What its glass mixes with; an open window's dim must not darken it, so the page shows instead. */
+  --sidebar-glass-behind: transparent;
   --sidebar-glass-blur: var(--glass-blur);
   --sidebar-glass-saturate: 170%;
   --sidebar-edge: var(--win-edge);
@@ -211,7 +213,11 @@
 @utility glass-sidebar {
   border: 1px solid var(--sidebar-edge);
   border-radius: var(--sidebar-radius);
-  background: color-mix(in srgb, var(--sidebar) var(--sidebar-glass-opacity), transparent);
+  background: color-mix(
+    in srgb,
+    var(--sidebar) var(--sidebar-glass-opacity),
+    var(--sidebar-glass-behind)
+  );
   -webkit-backdrop-filter: blur(var(--sidebar-glass-blur)) saturate(var(--sidebar-glass-saturate));
   backdrop-filter: blur(var(--sidebar-glass-blur)) saturate(var(--sidebar-glass-saturate));
   box-shadow:
@@ -223,7 +229,12 @@
   background: color-mix(in srgb, black var(--win-backdrop-dim), transparent);
 }
 
-/* A window's outline in the dim, which is its shadow, cut off by the edges of the content area. */
+/* The sidebar stays above an open window's dim and in use, looking as it does over the page. */
+[data-slot="app-frame"]:has([data-slot="content-backdrop"]) {
+  --sidebar-glass-behind: var(--background);
+}
+
+/* A window's outline in the dim, which is its shadow, cut off by the edges of the screen. */
 @utility win-backdrop-hole {
   border-radius: var(--win-radius);
   background: color-mix(

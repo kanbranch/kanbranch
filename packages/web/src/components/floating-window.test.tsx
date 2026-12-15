@@ -160,23 +160,17 @@ describe("FloatingWindow", () => {
     expect(window.style.transform).toBe("translate(224px, 40px)");
   });
 
-  it("dims the content area around it, never under it, wherever it goes", () => {
+  it("dims the page around it, never under it, wherever it goes", () => {
     render(<App />);
     openWindow();
-    expect(hole()).toMatchObject({ left: "200px", top: "0px", width: "400px", height: "100px" });
+    expect(hole()).toMatchObject({ left: "400px", top: "40px", width: "400px", height: "100px" });
 
     fireEvent.pointerUp(dragBar(-150, 80), { pointerId: 1 });
-    expect(hole()).toMatchObject({ left: "50px", top: "80px" });
+    expect(hole()).toMatchObject({ left: "250px", top: "120px" });
 
     content = new DOMRect(48, 40, 952, 560);
     resized();
-    expect(hole()).toMatchObject({ left: "202px", top: "80px" });
-
-    content = new DOMRect(48, -260, 952, 860);
-    act(() => {
-      globalThis.dispatchEvent(new Event("scroll"));
-    });
-    expect(hole()).toMatchObject({ left: "202px", top: "380px" });
+    expect(hole()).toMatchObject({ left: "250px", top: "120px" });
   });
 
   it("closes by its X or Escape only, and opens in its first place again", () => {

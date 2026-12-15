@@ -1,7 +1,6 @@
 import {
   createContext,
   type ReactNode,
-  type RefObject,
   useContext,
   useLayoutEffect,
   useMemo,
@@ -9,12 +8,12 @@ import {
   useState,
 } from "react";
 import { cn } from "@/lib/utils";
-import { type Point, type Rect, relativeRect, sameRect } from "./window-position";
+import { type Rect, sameRect } from "./window-position";
 
 interface ContentAreaHandle {
   /** Where the area is on the screen. It reaches past it when the page is long or scrolled. */
   readonly bounds: () => DOMRect;
-  /** Dims the area and puts it out of reach, until the function it returns is called. */
+  /** Dims the page and puts the area out of reach, until the function it returns is called. */
   readonly cover: () => () => void;
   /**
    * Leaves `rect`, a box on the screen such as a window's, out of the dim, until the function it
@@ -32,7 +31,7 @@ const ContentAreaContext = createContext<ContentAreaHandle | null>(null);
 
 /**
  * The part of the app beside the sidebar, where pages go. Floating windows open over its center
- * and dim it, but not under them, while the sidebar stays in use.
+ * and dim the page, but not under them. The sidebar stays in use above the dim.
  */
 export function ContentArea({ children }: { children: ReactNode }) {
   const areaRef = useRef<HTMLDivElement>(null);
@@ -67,71 +66,39 @@ export function ContentArea({ children }: { children: ReactNode }) {
         <div inert={covered} className="flex min-w-0 flex-1 flex-col">
           {children}
         </div>
-        {covered && <Backdrop areaRef={areaRef} clearRect={clearRect} />}
+        {covered && <Backdrop clearRect={clearRect} />}
       </div>
     </ContentAreaContext>
   );
 }
 
 /**
- * The dim over the area. It leaves `clearRect` out, with a window's rounded corners: the dim is
- * that box's shadow, which the area cuts off at its edges.
+ * The dim over the screen. It leaves `clearRect` out, with a window's rounded corners: the dim is
+ * that box's shadow, which the screen cuts off at its edges.
  */
-function Backdrop({
-  areaRef,
-  clearRect,
-}: {
-  areaRef: RefObject<HTMLElement | null>;
-  clearRect: Rect | undefined;
-}) {
-  const origin = useScreenOrigin(areaRef);
-  const hole = clearRect && origin && relativeRect(clearRect, origin);
-
+function Backdrop({ clearRect }: { clearRect: Rect | undefined }) {
   return (
     <div
       data-slot="content-backdrop"
-      className={cn("absolute inset-0 z-40 overflow-hidden", hole === undefined && "win-backdrop")}
+      className={cn(
+        "fixed inset-0 z-40 overflow-hidden",
+        clearRect === undefined && "win-backdrop",
+      )}
     >
-      {hole && (
+      {clearRect && (
         <div
           data-slot="content-backdrop-hole"
           className="win-backdrop-hole absolute"
-          style={{ left: hole.x, top: hole.y, width: hole.width, height: hole.height }}
+          style={{
+            left: clearRect.x,
+            top: clearRect.y,
+            width: clearRect.width,
+            height: clearRect.height,
+          }}
         />
       )}
     </div>
   );
-}
-
-/**
- * Where the top left corner of `ref`'s element is on the screen, kept current as it changes size,
- * the page scrolls or the browser resizes.
- */
-function useScreenOrigin(ref: RefObject<HTMLElement | null>): Point | undefined {
-  const [origin, setOrigin] = useState<Point | undefined>(undefined);
-
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (element === null) {
-      return;
-    }
-    const measure = () => {
-      const { x, y } = element.getBoundingClientRect();
-      setOrigin((current) => (current?.x === x && current.y === y ? current : { x, y }));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    window.addEventListener("resize", measure);
-    window.addEventListener("scroll", measure, { passive: true });
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", measure);
-      window.removeEventListener("scroll", measure);
-    };
-  }, [ref]);
-
-  return origin;
 }
 
 /**

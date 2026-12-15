@@ -13,7 +13,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
   return (
     <TooltipProvider>
-      <div className="dot-grid flex min-h-svh">
+      <div data-slot="app-frame" className="dot-grid flex min-h-svh">
         <AppSidebar settingsOpen={settingsOpen} onOpenSettings={() => setSettingsOpen(true)} />
         <ContentArea>
           {children}

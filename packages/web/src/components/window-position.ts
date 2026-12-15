@@ -12,11 +12,6 @@ export interface Size {
 /** A box on the screen: its top left corner and its size. */
 export interface Rect extends Point, Size {}
 
-/** `rect` as seen from `origin`, e.g. a window's box from the top left corner of the page under it. */
-export function relativeRect(rect: Rect, origin: Point): Rect {
-  return { x: rect.x - origin.x, y: rect.y - origin.y, width: rect.width, height: rect.height };
-}
-
 /** Whether two boxes, or their absence, are the same. */
 export function sameRect(first: Rect | undefined, second: Rect | undefined): boolean {
   return (
