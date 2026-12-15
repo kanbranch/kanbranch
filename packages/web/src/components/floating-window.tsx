@@ -26,9 +26,10 @@ interface WindowProps {
 
 /**
  * A window of clear glass over the page, for every pop-up that isn't a question to answer first.
- * It opens over the content area, which it dims, and its title bar drags it anywhere on the
- * screen. The sidebar stays in use, and the window stays open while the page behind changes. Only
- * its X or Escape closes it, and it opens in its first place again.
+ * It opens over the content area, which it dims around it but not under it, so the glass stays
+ * clear. Its title bar drags it anywhere on the screen. The sidebar stays in use, and the window
+ * stays open while the page behind changes. Only its X or Escape closes it, and it opens in its
+ * first place again.
  *
  * Its looks come from the `--win-*` tokens in `index.css`. Use it within `ContentArea`.
  */
@@ -56,6 +57,11 @@ function WindowPanel({
 }: WindowProps & { contentArea: ContentArea }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const { position, dragging, barHandlers } = useWindowPosition(panelRef, contentArea);
+  const size = useSize(panelRef);
+  useLayoutEffect(
+    () => (size === undefined ? undefined : contentArea.clearUnder({ ...position, ...size })),
+    [contentArea, position, size],
+  );
 
   return (
     <DialogPrimitive.Popup
@@ -183,6 +189,30 @@ function useWindowPosition(
       onPointerCancel: endDrag,
     },
   };
+}
+
+/** The size of `ref`'s element, kept current as it changes. */
+function useSize(ref: RefObject<HTMLElement | null>): Size | undefined {
+  const [size, setSize] = useState<Size | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (element === null) {
+      return;
+    }
+    const measure = () => {
+      const { width, height } = element.getBoundingClientRect();
+      setSize((current) =>
+        current?.width === width && current.height === height ? current : { width, height },
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+
+  return size;
 }
 
 /** The screen without the page's scrollbar, which a window would slide under. */

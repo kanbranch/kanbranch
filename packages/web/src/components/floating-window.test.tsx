@@ -7,7 +7,21 @@ import { FloatingWindow } from "./floating-window";
 const WINDOW = { width: 400, height: 100 };
 let content: DOMRect;
 let screenWidth: number;
-let areaResized: () => void;
+/** The callbacks of the `ResizeObserver`s observing something. */
+let observing: Set<() => void>;
+
+/** What a `ResizeObserver` calls back when anything changes size. */
+function resized(): void {
+  act(() => {
+    for (const callback of observing) {
+      callback();
+    }
+  });
+}
+
+function hole(): CSSStyleDeclaration | undefined {
+  return document.querySelector<HTMLElement>("[data-slot=content-backdrop-hole]")?.style;
+}
 
 /** A page with a sidebar beside it, whose button opens a window. */
 function App() {
@@ -56,14 +70,20 @@ describe("FloatingWindow", () => {
         : content;
     });
     Element.prototype.setPointerCapture = vi.fn();
+    observing = new Set();
     vi.stubGlobal(
       "ResizeObserver",
       class {
+        readonly #callback: () => void;
         constructor(callback: () => void) {
-          areaResized = callback;
+          this.#callback = callback;
         }
-        observe(): void {}
-        disconnect(): void {}
+        observe(): void {
+          observing.add(this.#callback);
+        }
+        disconnect(): void {
+          observing.delete(this.#callback);
+        }
       },
     );
   });
@@ -131,13 +151,32 @@ describe("FloatingWindow", () => {
     const window = openWindow();
 
     content = new DOMRect(48, 40, 952, 560);
-    act(() => areaResized());
+    resized();
     expect(window.style.transform).toBe("translate(324px, 40px)");
 
     fireEvent.pointerUp(dragBar(-100, 0), { pointerId: 1 });
     content = new DOMRect(200, 40, 800, 560);
-    act(() => areaResized());
+    resized();
     expect(window.style.transform).toBe("translate(224px, 40px)");
+  });
+
+  it("dims the content area around it, never under it, wherever it goes", () => {
+    render(<App />);
+    openWindow();
+    expect(hole()).toMatchObject({ left: "200px", top: "0px", width: "400px", height: "100px" });
+
+    fireEvent.pointerUp(dragBar(-150, 80), { pointerId: 1 });
+    expect(hole()).toMatchObject({ left: "50px", top: "80px" });
+
+    content = new DOMRect(48, 40, 952, 560);
+    resized();
+    expect(hole()).toMatchObject({ left: "202px", top: "80px" });
+
+    content = new DOMRect(48, -260, 952, 860);
+    act(() => {
+      globalThis.dispatchEvent(new Event("scroll"));
+    });
+    expect(hole()).toMatchObject({ left: "202px", top: "380px" });
   });
 
   it("closes by its X or Escape only, and opens in its first place again", () => {

@@ -139,6 +139,8 @@
   /* The bar is never shorter than the close button and 8px. */
   --win-bar-height: 39px;
   --win-backdrop-dim: 50%;
+  /* 1 dims only around a window, leaving the page under its glass clear; 0 dims that too. */
+  --win-clear-behind: 1;
 
   /* Dark text needs a fill to stay readable (4.5:1) over the dimmed page. */
   --win-glass-opacity: 75%;
@@ -218,6 +220,17 @@
 
 @utility win-backdrop {
   background: color-mix(in srgb, black var(--win-backdrop-dim), transparent);
+}
+
+/* A window's outline in the dim, which is its shadow, cut off by the edges of the content area. */
+@utility win-backdrop-hole {
+  border-radius: var(--win-radius);
+  background: color-mix(
+    in srgb,
+    black calc(var(--win-backdrop-dim) * (1 - var(--win-clear-behind))),
+    transparent
+  );
+  box-shadow: 0 0 0 100vmax color-mix(in srgb, black var(--win-backdrop-dim), transparent);
 }
 
 @utility win-panel {

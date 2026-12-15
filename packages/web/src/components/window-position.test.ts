@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keptOnScreen, openingPosition } from "./window-position";
+import { keptOnScreen, openingPosition, relativeRect, sameRect } from "./window-position";
 
 const SCREEN = { width: 1280, height: 800 };
 const WINDOW = { width: 800, height: 200 };
@@ -19,6 +19,42 @@ describe("keptOnScreen", () => {
       x: 0,
       y: 0,
     });
+  });
+});
+
+describe("relativeRect", () => {
+  const box = { x: 400, y: 64, width: 800, height: 200 };
+
+  it("measures from the origin, keeping the size", () => {
+    expect(relativeRect(box, { x: 256, y: 0 })).toEqual({ x: 144, y: 64, width: 800, height: 200 });
+  });
+
+  it("goes negative for a box left of or above the origin", () => {
+    expect(relativeRect({ ...box, x: 100 }, { x: 256, y: 100 })).toEqual({
+      x: -156,
+      y: -36,
+      width: 800,
+      height: 200,
+    });
+  });
+
+  it("counts the part of the page scrolled out of sight", () => {
+    expect(relativeRect(box, { x: 256, y: -500 })).toEqual({
+      x: 144,
+      y: 564,
+      width: 800,
+      height: 200,
+    });
+  });
+});
+
+describe("sameRect", () => {
+  it("compares boxes by value", () => {
+    const box = { x: 1, y: 2, width: 3, height: 4 };
+    expect(sameRect(box, { ...box })).toBe(true);
+    expect(sameRect(box, { ...box, height: 5 })).toBe(false);
+    expect(sameRect(box, undefined)).toBe(false);
+    expect(sameRect(undefined, undefined)).toBe(true);
   });
 });
 
