@@ -51,8 +51,8 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <WorkspaceHeader workspace={workspace.data} />
+    <div className="flex flex-col">
+      <WorkspaceHeader workspace={workspace.data} page="Agents" />
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-8 p-6">
         <div className="flex flex-col gap-1">
           <h1 className="font-semibold text-2xl">Agents</h1>
@@ -80,7 +80,7 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
           {count === 0 ? (
             <p className="text-muted-foreground text-sm">No agents yet.</p>
           ) : (
-            <ul className="flex flex-col divide-y rounded-lg border">
+            <ul className="flex flex-col divide-y rounded-lg border bg-card">
               {agents.data.items.map((agent) => (
                 <AgentItem
                   key={agent.id}

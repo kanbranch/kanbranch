@@ -1,49 +1,85 @@
 import type { Workspace } from "@kanbranch/api-client";
-import { Link } from "@tanstack/react-router";
-import { AccountMenu } from "@/auth/account-menu";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { BotIcon, EllipsisIcon, SettingsIcon, UsersIcon } from "lucide-react";
+import { ClosePageButton } from "@/components/close-page-button";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { WorkspacePath } from "./workspace-path";
 
-const tabClass = "rounded-md px-2 py-1 text-muted-foreground text-sm hover:text-foreground";
-const activeTabClass = "bg-muted font-medium text-foreground";
-
-/** Header of a workspace's own pages, with links between them. */
-export function WorkspaceHeader({ workspace }: { workspace: Workspace }) {
+/**
+ * Header of a workspace's own pages, with a menu of those beside its boards. These show the path
+ * to them and, below the header, an X, also bound to Escape, that goes back to the boards.
+ */
+export function WorkspaceHeader({
+  workspace,
+  page,
+}: {
+  workspace: Workspace;
+  /** The page's name, e.g. "Members". Left out on the boards, where a workspace opens. */
+  page?: string;
+}) {
   const params = { workspaceId: workspace.id };
+  const navigate = useNavigate();
 
   return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2">
-      <Link to="/" className="text-muted-foreground text-sm hover:text-foreground">
-        Boards
-      </Link>
-      <span className="min-w-0 font-semibold wrap-anywhere">{workspace.name}</span>
-      <nav aria-label={`${workspace.name} settings`} className="flex gap-1">
-        <Link
-          to="/workspaces/$workspaceId/members"
-          params={params}
-          className={tabClass}
-          activeProps={{ className: activeTabClass }}
-        >
-          Members
-        </Link>
-        <Link
-          to="/workspaces/$workspaceId/agents"
-          params={params}
-          className={tabClass}
-          activeProps={{ className: activeTabClass }}
-        >
-          Agents
-        </Link>
-        <Link
-          to="/workspaces/$workspaceId/settings"
-          params={params}
-          className={tabClass}
-          activeProps={{ className: activeTabClass }}
-        >
-          Settings
-        </Link>
-      </nav>
-      <div className="ml-auto">
-        <AccountMenu />
-      </div>
-    </header>
+    <div className="relative">
+      <header className="flex items-center gap-3 border-b px-4 py-2">
+        {page === undefined ? (
+          <span className="min-w-0 font-semibold text-lg wrap-anywhere">{workspace.name}</span>
+        ) : (
+          <WorkspacePath workspace={workspace}>
+            <span className="font-semibold">{page}</span>
+          </WorkspacePath>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="ml-auto"
+                aria-label={`More of ${workspace.name}`}
+              />
+            }
+          >
+            <EllipsisIcon aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-40">
+            <DropdownMenuItem
+              render={<Link to="/workspaces/$workspaceId/members" params={params} />}
+            >
+              <UsersIcon aria-hidden />
+              Members
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              render={<Link to="/workspaces/$workspaceId/agents" params={params} />}
+            >
+              <BotIcon aria-hidden />
+              Agents
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              render={<Link to="/workspaces/$workspaceId/settings" params={params} />}
+            >
+              <SettingsIcon aria-hidden />
+              Settings
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </header>
+      {page !== undefined && (
+        // Beside the page's content where there is room, above it on narrower screens.
+        <div className="px-4 pt-2 lg:absolute lg:top-full lg:left-0">
+          <ClosePageButton
+            label="Back to boards"
+            onClose={() => void navigate({ to: "/workspaces/$workspaceId", params })}
+          />
+        </div>
+      )}
+    </div>
   );
 }

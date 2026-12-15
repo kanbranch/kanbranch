@@ -68,10 +68,13 @@ const SESSION: Session = {
   },
 };
 
-/** An API with no routes yet: everything answers 404 until a test adds it with `on`. */
+/**
+ * An API that answers 404 to everything until a test adds it with `on`, except for the sidebar's
+ * list of workspaces, which starts empty.
+ */
 export function fakeApi(): FakeApi {
   const requests: RecordedRequest[] = [];
-  const routes = new Map<string, Answer>();
+  const routes = new Map<string, Answer>([["GET /api/v1/workspaces", () => json({ items: [] })]]);
 
   const fake: FakeApi = {
     requests,

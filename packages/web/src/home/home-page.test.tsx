@@ -1,83 +1,42 @@
-import type { Board, Workspace } from "@kanbranch/api-client";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { fixtureBoard } from "@/boards/board-fixture";
-import { type FakeApi, fakeApi, fixtureWorkspace, json, problem, renderApp } from "@/testing";
-
-/** A fake API whose workspace list grows as the app creates workspaces. */
-function apiWith(workspaces: Workspace[], boards: Board[] = []): FakeApi {
-  const api = fakeApi()
-    .on("GET /api/v1/workspaces", () => json({ items: workspaces }))
-    .on("POST /api/v1/workspaces", (body) => {
-      const workspace = fixtureWorkspace({ id: "new", name: (body as { name: string }).name });
-      workspaces.push(workspace);
-      return json(workspace, 201);
-    })
-    .on("GET /api/v1/workspaces/new/boards", () => json({ items: [] }));
-  for (const workspace of workspaces) {
-    api.on(`GET /api/v1/workspaces/${workspace.id}/boards`, () => json({ items: boards }));
-  }
-  return api;
-}
-
-function nameField(label: string): HTMLElement {
-  return screen.getByRole("textbox", { name: label });
-}
+import { fakeApi, fixtureWorkspace, json, problem, renderApp } from "@/testing";
 
 describe("HomePage", () => {
-  it("invites a new account to create its first workspace", async () => {
-    const api = apiWith([]);
+  it("shows every workspace with its boards", async () => {
+    const labs = fixtureWorkspace({ id: "labs", name: "Labs" });
+    const api = fakeApi()
+      .on("GET /api/v1/workspaces", () => json({ items: [fixtureWorkspace(), labs] }))
+      .on("GET /api/v1/workspaces/workspace/boards", () => json({ items: [fixtureBoard()] }))
+      .on("GET /api/v1/workspaces/labs/boards", () => json({ items: [] }));
     renderApp("/", api);
 
-    fireEvent.change(await screen.findByRole("textbox", { name: "Workspace name" }), {
-      target: { value: " Acme " },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
-
-    const workspace = await screen.findByRole("region", { name: "Acme" });
-    expect(await within(workspace).findByText("No boards yet.")).toBeDefined();
-    expect(api.sent("POST")).toEqual([
-      { method: "POST", path: "/api/v1/workspaces", body: { name: "Acme" } },
-    ]);
-    expect(nameField("Workspace name")).toHaveProperty("value", "");
-    expect(screen.queryByText(/Start with one/)).toBeNull();
-  });
-
-  it("opens a new board once it is created", async () => {
-    const board = { ...fixtureBoard(), name: "Launch plan" };
-    const api = apiWith([fixtureWorkspace()])
-      .on("POST /api/v1/workspaces/workspace/boards", () => json(board, 201))
-      .on("GET /api/v1/boards/board", () => json(board));
-    const router = renderApp("/", api);
-
-    fireEvent.change(await screen.findByRole("textbox", { name: "New board in Acme" }), {
-      target: { value: "Launch plan" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Create board" }));
-
-    expect(await screen.findByRole("heading", { name: "Launch plan", level: 1 })).toBeDefined();
-    expect(router.state.location.pathname).toBe("/boards/board");
-    expect(api.sent("POST")).toEqual([
-      {
-        method: "POST",
-        path: "/api/v1/workspaces/workspace/boards",
-        body: { name: "Launch plan" },
-      },
+    const page = within(await screen.findByRole("main"));
+    expect(await page.findByText("No boards yet.")).toBeDefined();
+    const links = page
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("href")]);
+    expect(links).toEqual([
+      ["New workspace", "/workspaces/new"],
+      ["AAcme", "/workspaces/workspace"],
+      ["Launch plan", "/boards/board"],
+      ["LLabs", "/workspaces/labs"],
     ]);
   });
 
-  it("says why a board could not be created and keeps the name", async () => {
-    const api = apiWith([fixtureWorkspace()]).on("POST /api/v1/workspaces/workspace/boards", () =>
-      problem({ status: 404, detail: "No workspace workspace." }),
+  it("invites a new account to start with a workspace", async () => {
+    renderApp("/", fakeApi());
+
+    expect(await screen.findByText(/Start with one/)).toBeDefined();
+  });
+
+  it("says why the workspaces could not load", async () => {
+    const api = fakeApi().on("GET /api/v1/workspaces", () =>
+      problem({ status: 500, detail: "The database is away." }),
     );
     renderApp("/", api);
 
-    fireEvent.change(await screen.findByRole("textbox", { name: "New board in Acme" }), {
-      target: { value: "Launch plan" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Create board" }));
-
-    expect((await screen.findByRole("alert")).textContent).toBe("No workspace workspace.");
-    expect(nameField("New board in Acme")).toHaveProperty("value", "Launch plan");
+    expect((await screen.findByRole("alert")).textContent).toContain("The database is away.");
   });
 });

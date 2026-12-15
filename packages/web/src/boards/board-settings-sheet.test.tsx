@@ -57,7 +57,7 @@ describe("BoardSettingsSheet", () => {
     expect(api.sent("PATCH")[0]?.body).toEqual({ lockPolicy: "warn" });
   });
 
-  it("deletes the board after asking, then goes home", async () => {
+  it("deletes the board after asking, then goes to its workspace", async () => {
     const api = apiFor(fixtureBoard()).on(
       "DELETE /api/v1/boards/board",
       () => new Response(null, { status: 204 }),
@@ -71,7 +71,7 @@ describe("BoardSettingsSheet", () => {
     expect(api.sent("PATCH")).toEqual([]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete board" }));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/workspaces/workspace"));
     expect(api.sent("DELETE")).toEqual([
       { method: "DELETE", path: "/api/v1/boards/board", body: undefined },
     ]);

@@ -15,7 +15,10 @@ import { safeRedirect } from "@/auth/redirect";
 import { SignInPage } from "@/auth/sign-in-page";
 import { BoardPage } from "@/boards/board-page";
 import { HomePage } from "@/home/home-page";
+import { AppLayout } from "@/layout/app-layout";
 import { MembersPage } from "@/members/members-page";
+import { NewWorkspacePage } from "@/workspaces/new-workspace-page";
+import { WorkspaceBoardsPage } from "@/workspaces/workspace-boards-page";
 import { WorkspaceSettingsPage } from "@/workspaces/workspace-settings-page";
 
 export interface RouterContext {
@@ -79,7 +82,11 @@ const signedInRoute = createRoute({
       throw redirect({ to: "/sign-in", search: { redirect: location.href } });
     }
   },
-  component: Outlet,
+  component: () => (
+    <AppLayout>
+      <Outlet />
+    </AppLayout>
+  ),
 });
 
 const homeRoute = createRoute({
@@ -108,6 +115,23 @@ const boardTreeRoute = createRoute({
 function BoardTreeRoute(): JSX.Element {
   const { boardId } = boardTreeRoute.useParams();
   return <BoardPage boardId={boardId} view="tree" />;
+}
+
+const newWorkspaceRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/workspaces/new",
+  component: NewWorkspacePage,
+});
+
+const workspaceBoardsRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/workspaces/$workspaceId",
+  component: WorkspaceBoardsRoute,
+});
+
+function WorkspaceBoardsRoute(): JSX.Element {
+  const { workspaceId } = workspaceBoardsRoute.useParams();
+  return <WorkspaceBoardsPage workspaceId={workspaceId} />;
 }
 
 const workspaceMembersRoute = createRoute({
@@ -150,6 +174,8 @@ const routeTree = rootRoute.addChildren([
     homeRoute,
     boardRoute,
     boardTreeRoute,
+    newWorkspaceRoute,
+    workspaceBoardsRoute,
     workspaceMembersRoute,
     workspaceAgentsRoute,
     workspaceSettingsRoute,

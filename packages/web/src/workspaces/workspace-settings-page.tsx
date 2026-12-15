@@ -23,8 +23,8 @@ export function WorkspaceSettingsPage({ workspaceId }: { workspaceId: string }) 
   const { role } = workspace.data;
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <WorkspaceHeader workspace={workspace.data} />
+    <div className="flex flex-col">
+      <WorkspaceHeader workspace={workspace.data} page="Settings" />
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-8 p-6">
         <h1 className="font-semibold text-2xl">Settings</h1>
         {roleAllows(role, "renameWorkspace") ? (

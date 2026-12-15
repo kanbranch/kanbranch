@@ -1,139 +1,83 @@
 import type { Workspace } from "@kanbranch/api-client";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { BotIcon, SettingsIcon, UsersIcon } from "lucide-react";
-import { toast } from "sonner";
+import { Link } from "@tanstack/react-router";
+import { PlusIcon } from "lucide-react";
+import { errorMessage } from "@/api/client";
 import { workspaceBoardsQuery, workspacesQuery } from "@/api/queries";
-import { AccountMenu } from "@/auth/account-menu";
-import { useCreateBoard } from "@/boards/use-board-edits";
 import { ErrorMessage } from "@/components/error-message";
-import { NameForm } from "@/components/name-form";
-import { useCreateWorkspace } from "@/workspaces/use-workspace-edits";
+import { NameInitial } from "@/components/name-initial";
+import { buttonVariants } from "@/components/ui/button";
 
-const WORKSPACE_LINK_CLASS =
-  "flex items-center gap-1.5 text-muted-foreground text-sm hover:text-foreground";
-
-/** The signed-in user's workspaces with their boards, and making new ones. */
+/** Every workspace of the viewer, each with its boards. */
 export function HomePage() {
   const workspaces = useQuery(workspacesQuery());
 
+  if (workspaces.isError) {
+    return <ErrorMessage title="Could not load your workspaces." error={workspaces.error} />;
+  }
+  if (workspaces.isPending) {
+    return <p className="p-6 text-muted-foreground">Loading workspaces...</p>;
+  }
+  const { items } = workspaces.data;
+
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-8 p-6">
-      <header className="flex items-center justify-between gap-3">
-        <h1 className="font-semibold text-2xl">KanBranch</h1>
-        <AccountMenu />
-      </header>
-      {workspaces.isPending && <p className="text-muted-foreground">Loading workspaces...</p>}
-      {workspaces.isError && (
-        <ErrorMessage title="Could not load workspaces." error={workspaces.error} />
+    <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-semibold text-2xl">Workspaces</h1>
+        <Link to="/workspaces/new" className={buttonVariants()}>
+          <PlusIcon data-icon="inline-start" aria-hidden />
+          New workspace
+        </Link>
+      </div>
+      {items.length === 0 ? (
+        <p className="text-muted-foreground text-sm">
+          A workspace holds boards, and the people and agents who work on them. Start with one.
+        </p>
+      ) : (
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
+          {items.map((workspace) => (
+            <WorkspaceCard key={workspace.id} workspace={workspace} />
+          ))}
+        </ul>
       )}
-      {workspaces.data?.items.map((workspace) => (
-        <WorkspaceBoards key={workspace.id} workspace={workspace} />
-      ))}
-      {workspaces.isSuccess && <CreateWorkspace firstOne={workspaces.data.items.length === 0} />}
     </main>
   );
 }
 
-function CreateWorkspace({ firstOne }: { firstOne: boolean }) {
-  const createWorkspace = useCreateWorkspace();
+function WorkspaceCard({ workspace }: { workspace: Workspace }) {
+  const boards = useQuery(workspaceBoardsQuery(workspace.id));
 
   return (
-    <section aria-labelledby="new-workspace" className="flex flex-col gap-2">
-      <h2 id="new-workspace" className="font-medium text-muted-foreground text-sm">
-        New workspace
-      </h2>
-      {firstOne && (
-        <p className="text-sm">
-          A workspace holds boards, and the people and agents who work on them. Start with one.
+    <li className="flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-3">
+      <Link
+        to="/workspaces/$workspaceId"
+        params={{ workspaceId: workspace.id }}
+        className="flex items-center gap-2 rounded-lg p-1 font-medium hover:bg-muted"
+      >
+        <NameInitial name={workspace.name} className="border" />
+        <span className="min-w-0 wrap-anywhere">{workspace.name}</span>
+      </Link>
+      {boards.isError && (
+        <p role="alert" className="px-2 text-destructive text-sm">
+          {errorMessage(boards.error)}
         </p>
       )}
-      <NameForm
-        label="Workspace name"
-        hideLabel
-        placeholder="e.g. Acme"
-        submitLabel="Create workspace"
-        pendingLabel="Creating..."
-        onSubmit={async (name) => {
-          await createWorkspace.mutateAsync(name);
-          toast.success(`Created ${name}.`);
-        }}
-      />
-    </section>
-  );
-}
-
-function WorkspaceBoards({ workspace }: { workspace: Workspace }) {
-  const boards = useQuery(workspaceBoardsQuery(workspace.id));
-  const createBoard = useCreateBoard(workspace.id);
-  const navigate = useNavigate();
-  const headingId = `workspace-${workspace.id}`;
-  const params = { workspaceId: workspace.id };
-
-  return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id={headingId} className="font-medium text-muted-foreground text-sm">
-          {workspace.name}
-        </h2>
-        <div className="flex items-center gap-4">
-          <Link
-            to="/workspaces/$workspaceId/members"
-            params={params}
-            aria-label={`Members of ${workspace.name}`}
-            className={WORKSPACE_LINK_CLASS}
-          >
-            <UsersIcon className="size-4" aria-hidden />
-            Members
-          </Link>
-          <Link
-            to="/workspaces/$workspaceId/agents"
-            params={params}
-            aria-label={`Agents of ${workspace.name}`}
-            className={WORKSPACE_LINK_CLASS}
-          >
-            <BotIcon className="size-4" aria-hidden />
-            Agents
-          </Link>
-          <Link
-            to="/workspaces/$workspaceId/settings"
-            params={params}
-            aria-label={`Settings of ${workspace.name}`}
-            className={WORKSPACE_LINK_CLASS}
-          >
-            <SettingsIcon className="size-4" aria-hidden />
-            Settings
-          </Link>
-        </div>
-      </div>
-      {boards.isError && <ErrorMessage title="Could not load boards." error={boards.error} />}
-      {boards.isSuccess && boards.data.items.length === 0 && (
-        <p className="text-muted-foreground text-sm">No boards yet.</p>
+      {boards.data?.items.length === 0 && (
+        <p className="px-2 py-1 text-muted-foreground text-sm">No boards yet.</p>
       )}
-      <ul className="flex flex-col gap-1">
+      <ul className="flex flex-col">
         {boards.data?.items.map((board) => (
           <li key={board.id}>
             <Link
               to="/boards/$boardId"
               params={{ boardId: board.id }}
-              className="block rounded-lg px-3 py-2 hover:bg-muted"
+              className="block rounded-lg px-2 py-1 text-sm wrap-anywhere hover:bg-muted"
             >
               {board.name}
             </Link>
           </li>
         ))}
       </ul>
-      <NameForm
-        label={`New board in ${workspace.name}`}
-        hideLabel
-        placeholder="New board"
-        submitLabel="Create board"
-        pendingLabel="Creating..."
-        onSubmit={async (name) => {
-          const board = await createBoard.mutateAsync(name);
-          await navigate({ to: "/boards/$boardId", params: { boardId: board.id } });
-        }}
-      />
-    </section>
+    </li>
   );
 }

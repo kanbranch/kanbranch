@@ -13,15 +13,26 @@ function refreshWorkspaces(queryClient: QueryClient): Promise<void> {
 }
 
 /**
- * Forgets a workspace the viewer can no longer open, after leaving or deleting it. Call it once
- * no page shows the workspace, or that page would fetch it again and fail.
+ * Goes home from a workspace the viewer can no longer open, after leaving or deleting it, and
+ * forgets the workspace.
  */
-export async function forgetWorkspace(
-  queryClient: QueryClient,
-  workspaceId: string,
-): Promise<void> {
-  queryClient.removeQueries({ queryKey: workspaceQuery(workspaceId).queryKey });
-  await refreshWorkspaces(queryClient);
+export function useExitWorkspace(workspaceId: string): () => Promise<void> {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const { queryKey } = workspacesQuery();
+
+  return async () => {
+    // Home lists every workspace with its boards, so this one has to leave the list before.
+    await queryClient.cancelQueries({ queryKey, exact: true });
+    queryClient.setQueryData(
+      queryKey,
+      (list) => list && { ...list, items: list.items.filter(({ id }) => id !== workspaceId) },
+    );
+    await navigate({ to: "/" });
+    // Only once no page shows the workspace, or that page would fetch it again and fail.
+    queryClient.removeQueries({ queryKey: workspaceQuery(workspaceId).queryKey });
+    await refreshWorkspaces(queryClient);
+  };
 }
 
 /** Creates a workspace with the viewer as its owner. */
@@ -53,16 +64,12 @@ export function useRenameWorkspace(workspaceId: string) {
 
 /** Deletes a workspace with everything in it, then goes to the home page. */
 export function useDeleteWorkspace(workspaceId: string) {
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const exitWorkspace = useExitWorkspace(workspaceId);
   return useMutation({
     mutationFn: () =>
       ensureOk(
         api.DELETE("/api/v1/workspaces/{workspaceId}", { params: { path: { workspaceId } } }),
       ),
-    onSuccess: async () => {
-      await navigate({ to: "/" });
-      await forgetWorkspace(queryClient, workspaceId);
-    },
+    onSuccess: exitWorkspace,
   });
 }

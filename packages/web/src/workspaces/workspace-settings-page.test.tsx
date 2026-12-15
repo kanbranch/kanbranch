@@ -31,11 +31,17 @@ describe("WorkspaceSettingsPage", () => {
     ]);
   });
 
-  it("deletes the workspace after asking, then goes home", async () => {
-    const api = apiFor(fixtureWorkspace()).on(
-      "DELETE /api/v1/workspaces/workspace",
-      () => new Response(null, { status: 204 }),
-    );
+  it("deletes the workspace after asking, then goes home to those left", async () => {
+    const labs = fixtureWorkspace({ id: "labs", name: "Labs" });
+    const workspaces = [fixtureWorkspace(), labs];
+    const api = apiFor(fixtureWorkspace())
+      .on("GET /api/v1/workspaces", () => json({ items: workspaces }))
+      .on("GET /api/v1/workspaces/labs", () => json(labs))
+      .on("GET /api/v1/workspaces/labs/boards", () => json({ items: [] }))
+      .on("DELETE /api/v1/workspaces/workspace", () => {
+        workspaces.shift();
+        return new Response(null, { status: 204 });
+      });
     const router = renderApp(SETTINGS, api);
 
     fireEvent.click(await screen.findByRole("button", { name: "Delete workspace" }));
@@ -43,7 +49,10 @@ describe("WorkspaceSettingsPage", () => {
     expect(api.sent("DELETE")).toEqual([]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete workspace" }));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    expect(await screen.findByText("No boards yet.")).toBeDefined();
+    expect(router.state.location.pathname).toBe("/");
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "Labs" })).toBeDefined();
+    expect(screen.queryByRole("link", { name: "Acme" })).toBeNull();
     expect(api.sent("DELETE")).toEqual([
       { method: "DELETE", path: "/api/v1/workspaces/workspace", body: undefined },
     ]);

@@ -1,7 +1,6 @@
 import type { Workspace, WorkspaceRole } from "@kanbranch/api-client";
 import { assignableRoles, roleAllows } from "@kanbranch/core";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
@@ -13,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { choiceOf } from "@/lib/choice";
-import { forgetWorkspace } from "@/workspaces/use-workspace-edits";
+import { useExitWorkspace } from "@/workspaces/use-workspace-edits";
 import { WorkspaceHeader } from "@/workspaces/workspace-header";
 import { type MemberRow, memberRows, ROLE_LABELS, type Viewer } from "./member-rows";
 import { useAddMember, useChangeRole, useRemoveMember } from "./use-member-edits";
@@ -38,8 +37,8 @@ export function MembersPage({ workspaceId }: { workspaceId: string }) {
   const viewerIsSoleOwner = rows.some((row) => row.isViewer && row.isSoleOwner);
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <WorkspaceHeader workspace={workspace.data} />
+    <div className="flex flex-col">
+      <WorkspaceHeader workspace={workspace.data} page="Members" />
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-8 p-6">
         <h1 className="font-semibold text-2xl">Members</h1>
         {roleAllows(viewer.role, "manageMembers") && (
@@ -49,7 +48,7 @@ export function MembersPage({ workspaceId }: { workspaceId: string }) {
           <h2 id="member-list" className="font-medium text-muted-foreground text-sm">
             {rows.length === 1 ? "1 member" : `${rows.length} members`}
           </h2>
-          <ul className="flex flex-col divide-y rounded-lg border">
+          <ul className="flex flex-col divide-y rounded-lg border bg-card">
             {rows.map((row) => (
               <MemberItem key={row.member.userId} row={row} workspace={workspace.data} />
             ))}
@@ -134,8 +133,7 @@ function MemberItem({ row, workspace }: { row: MemberRow; workspace: Workspace }
   const { member } = row;
   const changeRole = useChangeRole(workspace.id);
   const removeMember = useRemoveMember(workspace.id);
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const exitWorkspace = useExitWorkspace(workspace.id);
 
   async function chooseRole(role: WorkspaceRole): Promise<void> {
     try {
@@ -160,8 +158,7 @@ function MemberItem({ row, workspace }: { row: MemberRow; workspace: Workspace }
       return;
     }
     if (row.isViewer) {
-      await navigate({ to: "/" });
-      await forgetWorkspace(queryClient, workspace.id);
+      await exitWorkspace();
       toast.success(`You left ${workspace.name}.`);
     } else {
       toast.success(`Removed ${member.name}.`);

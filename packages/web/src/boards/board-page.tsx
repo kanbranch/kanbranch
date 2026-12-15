@@ -2,10 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { SettingsIcon } from "lucide-react";
 import { lazy, Suspense, useMemo, useState } from "react";
-import { boardQuery } from "@/api/queries";
-import { AccountMenu } from "@/auth/account-menu";
+import { boardQuery, workspacesQuery } from "@/api/queries";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
+import { WorkspacePath } from "@/workspaces/workspace-path";
 import { BoardSettingsSheet } from "./board-settings-sheet";
 import { type CardActions, CardActionsProvider } from "./card-actions";
 import { CardDialog } from "./card-dialog";
@@ -23,6 +23,7 @@ const VIEW_LINK_CLASS =
 
 export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewName }) {
   const board = useQuery(boardQuery(boardId));
+  const workspaces = useQuery(workspacesQuery());
   useBoardEvents(boardId);
   const [editedCardId, setEditedCardId] = useState<string | undefined>(undefined);
   const [showingSettings, setShowingSettings] = useState(false);
@@ -34,13 +35,14 @@ export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewN
   if (board.isError) {
     return <ErrorMessage title="Could not load the board." error={board.error} />;
   }
+  const workspace = workspaces.data?.items.find(({ id }) => id === board.data.workspaceId);
+
   return (
     <div className="flex h-dvh flex-col">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2">
-        <Link to="/" className="text-muted-foreground text-sm hover:text-foreground">
-          Boards
-        </Link>
-        <h1 className="min-w-0 font-semibold text-lg wrap-anywhere">{board.data.name}</h1>
+        <WorkspacePath workspace={workspace}>
+          <h1 className="min-w-0 font-semibold wrap-anywhere">{board.data.name}</h1>
+        </WorkspacePath>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -49,22 +51,19 @@ export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewN
         >
           <SettingsIcon aria-hidden />
         </Button>
-        <div className="ml-auto flex items-center gap-3">
-          <nav aria-label="Board views" className="flex gap-1">
-            <Link
-              to="/boards/$boardId"
-              params={{ boardId }}
-              activeOptions={{ exact: true }}
-              className={VIEW_LINK_CLASS}
-            >
-              Kanban
-            </Link>
-            <Link to="/boards/$boardId/tree" params={{ boardId }} className={VIEW_LINK_CLASS}>
-              Tree
-            </Link>
-          </nav>
-          <AccountMenu />
-        </div>
+        <nav aria-label="Board views" className="ml-auto flex gap-1">
+          <Link
+            to="/boards/$boardId"
+            params={{ boardId }}
+            activeOptions={{ exact: true }}
+            className={VIEW_LINK_CLASS}
+          >
+            Kanban
+          </Link>
+          <Link to="/boards/$boardId/tree" params={{ boardId }} className={VIEW_LINK_CLASS}>
+            Tree
+          </Link>
+        </nav>
       </header>
       <CardActionsProvider actions={cardActions}>
         {view === "kanban" ? (

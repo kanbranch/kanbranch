@@ -37,7 +37,7 @@ export function useUpdateBoard(boardId: string, workspaceId: string) {
   });
 }
 
-/** Deletes a board with everything on it, then goes to the home page. */
+/** Deletes a board with everything on it, then goes to its workspace's boards. */
 export function useDeleteBoard(boardId: string, workspaceId: string) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -48,7 +48,7 @@ export function useDeleteBoard(boardId: string, workspaceId: string) {
     mutationFn: () =>
       ensureOk(api.DELETE("/api/v1/boards/{boardId}", { params: { path: { boardId } } })),
     onSuccess: async () => {
-      await navigate({ to: "/" });
+      await navigate({ to: "/workspaces/$workspaceId", params: { workspaceId } });
       queryClient.removeQueries({ queryKey });
       await queryClient.invalidateQueries({
         queryKey: workspaceBoardsQuery(workspaceId).queryKey,
