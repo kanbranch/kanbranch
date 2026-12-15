@@ -115,7 +115,7 @@ function WindowPanel({
           <XIcon aria-hidden />
         </DialogClose>
       </div>
-      <div className="min-h-0 overflow-y-auto px-6 pt-5 pb-7">{children}</div>
+      <div className="win-content min-h-0 overflow-y-auto px-6 pt-5 pb-7">{children}</div>
       {resizable && <ResizeHandles dragHandlers={dragHandlers} onResizeBy={resizeBy} />}
     </DialogPrimitive.Popup>
   );
@@ -157,8 +157,8 @@ const KEY_MOVES: Readonly<Record<string, Point>> = {
 };
 
 /**
- * What changes the size of a window: its edges and corners. The bottom right corner shows it and
- * is a button, so that the arrow keys do it too.
+ * What changes the size of a window: its edges and corners. The bottom right corner is a button,
+ * so that the arrow keys do it too.
  */
 function ResizeHandles({
   dragHandlers,
@@ -188,17 +188,12 @@ function ResizeHandles({
       ))}
       <button
         type="button"
-        aria-label="Resize"
-        title="Resize (drag, or arrow keys)"
+        aria-label="Resize with the arrow keys"
         data-side="bottom right"
         className="win-resize rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         onKeyDown={onKeyDown}
         {...dragHandlers(BOTTOM_RIGHT)}
-      >
-        <svg aria-hidden viewBox="0 0 8 8" className="win-resize-grip">
-          <path d="M7.5 0.5 L0.5 7.5 M7.5 4.5 L4.5 7.5" />
-        </svg>
-      </button>
+      />
     </>
   );
 }

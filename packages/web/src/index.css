@@ -175,11 +175,16 @@
 
   /* How wide the strip along a resizable window's edges is that drags them. */
   --win-resize-strip: 8px;
-  --win-resize-grip: 8px;
 
   --menu-radius: 12px;
   --menu-opacity: 85%;
   --menu-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+
+  /* The room a scrollbar takes, and the space around the bar in it. */
+  --scrollbar-size: 8px;
+  --scrollbar-gap: 2px;
+  --scrollbar-color: color-mix(in srgb, var(--foreground) 50%, transparent);
+  --scrollbar-color-hover: color-mix(in srgb, var(--foreground) 70%, transparent);
 
   --dots-color: var(--border);
   --dots-size: 0.5px;
@@ -328,6 +333,13 @@
   }
 }
 
+/* Its scrollbar ends before the window's rounded corner, which it would stick out of. */
+@utility win-content {
+  &::-webkit-scrollbar-track {
+    margin-block: 4px calc(var(--win-radius) / 2);
+  }
+}
+
 @utility win-close {
   display: grid;
   flex: none;
@@ -398,32 +410,16 @@
     right: var(--outside);
     left: auto;
   }
-  &:is([data-side="top left"], [data-side="top right"], [data-side="bottom left"]) {
+  &[data-side*=" "] {
     width: calc(var(--win-resize-strip) + 6px);
     height: calc(var(--win-resize-strip) + 6px);
+  }
+  &:is([data-side="top left"], [data-side="bottom right"]) {
+    cursor: nwse-resize;
+  }
+  &:is([data-side="top right"], [data-side="bottom left"]) {
     cursor: nesw-resize;
   }
-  &[data-side="top left"] {
-    cursor: nwse-resize;
-  }
-  &[data-side="bottom right"] {
-    width: 24px;
-    height: 24px;
-    cursor: nwse-resize;
-  }
-}
-
-@utility win-resize-grip {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: var(--win-resize-grip);
-  height: var(--win-resize-grip);
-  fill: none;
-  stroke: var(--muted-foreground);
-  stroke-linecap: round;
-  opacity: var(--win-grip-opacity);
-  translate: -50% -50%;
 }
 
 @utility dot-grid {
@@ -484,6 +480,31 @@
   }
   html {
     @apply font-sans;
+  }
+
+  /* Every scrollbar is a thin bar over what it scrolls: no track and no arrow buttons. */
+  ::-webkit-scrollbar {
+    width: var(--scrollbar-size);
+    height: var(--scrollbar-size);
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: var(--scrollbar-gap) solid transparent;
+    border-radius: var(--scrollbar-size);
+    background: var(--scrollbar-color) padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-color-hover);
+  }
+  /* Firefox has only these, which would turn the rules above off in other browsers. */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-color: var(--scrollbar-color) transparent;
+      scrollbar-width: thin;
+    }
   }
 }
 

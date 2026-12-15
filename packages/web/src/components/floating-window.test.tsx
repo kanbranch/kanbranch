@@ -190,7 +190,7 @@ describe("FloatingWindow", () => {
     const window = openWindow();
 
     expect(window.querySelector("[data-side]")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Resize" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Resize with the arrow keys" })).toBeNull();
   });
 
   it("is resized by its edges and corners, which the dim follows", () => {
@@ -246,7 +246,7 @@ describe("FloatingWindow", () => {
   it("is resized with the arrow keys on its corner", () => {
     render(<App resizable />);
     const window = openWindow();
-    const corner = screen.getByRole("button", { name: "Resize" });
+    const corner = screen.getByRole("button", { name: "Resize with the arrow keys" });
 
     fireEvent.keyDown(corner, { key: "ArrowRight" });
     fireEvent.keyDown(corner, { key: "ArrowRight" });

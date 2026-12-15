@@ -18,8 +18,9 @@ const REVEALED_CLASS =
   "opacity-0 group-focus-within/workspace:opacity-100 group-hover/workspace:opacity-100 pointer-coarse:opacity-100";
 
 /**
- * A workspace with its boards on the home page. It is dragged by any part of it, or with the
- * keyboard from its grip, among the pinned workspaces or among the others.
+ * A workspace with its boards on the home page. In the list, a click anywhere but on a board or a
+ * button opens it. It is dragged by any part of it, or with the keyboard from its grip, among the
+ * pinned workspaces or among the others.
  */
 export function WorkspaceCard({
   workspace,
@@ -50,7 +51,7 @@ export function WorkspaceCard({
     <li
       ref={ref}
       className={cn(
-        "group/workspace grid min-w-0 cursor-grab select-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-[12px] border bg-card px-4",
+        "group/workspace relative grid min-w-0 cursor-grab select-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-[12px] border bg-card px-4",
         inList
           ? "content-center gap-y-1 py-2.5 @lg:flex @lg:gap-x-4"
           : "content-start gap-y-3 pt-3.5 pb-4",
@@ -62,13 +63,16 @@ export function WorkspaceCard({
         params={{ workspaceId: workspace.id }}
         className={cn(
           "flex min-w-0 items-center gap-2 rounded-md font-semibold text-[15px] outline-none ring-ring focus-visible:ring-2",
-          inList && "@lg:mr-auto @lg:max-w-1/2 @lg:shrink-0",
+          // Its `after` spreads the link over the whole row, under what is `relative`.
+          inList && "after:absolute after:inset-0 @lg:mr-auto @lg:max-w-1/2 @lg:shrink-0",
         )}
       >
         <NameInitial name={workspace.name} className="rounded-[7px] border font-bold text-[11px]" />
         <span className="min-w-0 wrap-anywhere">{workspace.name}</span>
       </Link>
-      <div className={cn("-mr-1.5 flex shrink-0 items-center", inList && "@lg:order-last")}>
+      <div
+        className={cn("relative -mr-1.5 flex shrink-0 items-center", inList && "@lg:order-last")}
+      >
         <IconButton
           ref={handleRef}
           variant="ghost"
@@ -107,7 +111,7 @@ export function WorkspaceCard({
                 to="/boards/$boardId"
                 params={{ boardId: board.id }}
                 className={cn(
-                  "block rounded-md wrap-anywhere outline-none ring-ring focus-visible:ring-2",
+                  "relative block rounded-md wrap-anywhere outline-none ring-ring focus-visible:ring-2",
                   inList ? "hover:text-foreground" : "-mx-2 px-2 py-1 hover:bg-accent",
                 )}
               >
