@@ -11,6 +11,8 @@ import {
   nextCardFor,
   type RulePath,
   removeAt,
+  ruleDraftOf,
+  ruleDraftProblems,
   ruleOf,
   ruleProblems,
   updateAt,
@@ -203,6 +205,22 @@ describe("ruleProblems", () => {
     expect(ruleProblems(draft({ type: "atLeast", count: Number.NaN, conditions: [a] }))).toEqual([
       { path: [], message: "Enter a whole number, 1 or more." },
     ]);
+  });
+});
+
+describe("ruleDraftProblems", () => {
+  /** all(a, all()): the API takes it, but the editor asks for content in the inner group. */
+  const saved = ruleDraftOf({ type: "all", conditions: [a, { type: "all", conditions: [] }] }, []);
+
+  it("lets a rule stay as it was saved, and go back to the default", () => {
+    expect(ruleDraftProblems(saved, saved)).toEqual([]);
+    expect(ruleDraftProblems(saved, { ...saved, custom: false })).toEqual([]);
+  });
+
+  it("checks a rule once it changes", () => {
+    const changed = { ...saved, group: withType(saved.group, "any") };
+
+    expect(ruleDraftProblems(saved, changed)).toMatchObject([{ path: [1] }]);
   });
 });
 

@@ -1,6 +1,14 @@
-import { type BoardDetail, type Card, type Column, toApiCondition } from "@kanbranch/api-client";
+import {
+  type BoardDetail,
+  type Card,
+  type Column,
+  toApiCondition,
+  type UnlockCondition,
+} from "@kanbranch/api-client";
 import { referencedCards, removeCard } from "@kanbranch/core";
 import { withLocks } from "./board-locks";
+import { chosenRule, isSameRule, type RuleDraft, ruleDraftOf } from "./rule-draft";
+import { prerequisiteIdsOf } from "./unlock-rules";
 
 /** The longest card title the API takes. */
 export const MAX_TITLE_LENGTH = 500;
@@ -8,14 +16,20 @@ export const MAX_TITLE_LENGTH = 500;
 /** The longest card description the API takes. */
 export const MAX_DESCRIPTION_LENGTH = 20_000;
 
-/** A card's text as the card form edits it. */
-export interface CardText {
+/** A card as its form edits it. */
+export interface CardDraft {
   readonly title: string;
   readonly description: string;
+  readonly rule: RuleDraft;
 }
 
-/** What a card update sends: only the text that changes. */
-export type CardChanges = Partial<CardText>;
+/** What a card update sends: only what changes. */
+export interface CardChanges {
+  readonly title?: string;
+  readonly description?: string;
+  /** Null goes back to the default rule: every prerequisite done. */
+  readonly unlockCondition?: UnlockCondition | null;
+}
 
 /** A new card, added last in its column. */
 export interface NewCard {
@@ -46,15 +60,24 @@ export function columnForNewCard(board: BoardDetail, chosenId?: string): Column 
   );
 }
 
+export function cardDraftOf(board: BoardDetail, card: Card): CardDraft {
+  return {
+    title: card.title,
+    description: card.description,
+    rule: ruleDraftOf(card.unlockCondition, prerequisiteIdsOf(board, card.id)),
+  };
+}
+
 /**
- * The text in `draft` that differs from `card`'s, with the title trimmed as the API stores it,
- * or undefined when nothing changes, since the API refuses empty updates.
+ * What `draft` changes in the card its form opened with, `opened`, with the title trimmed as the
+ * API stores it, or undefined when nothing changes, since the API refuses empty updates.
  */
-export function cardChanges(card: Card, draft: CardText): CardChanges | undefined {
+export function cardChanges(opened: CardDraft, draft: CardDraft): CardChanges | undefined {
   const title = draft.title.trim();
   const changes: CardChanges = {
-    ...(title !== card.title && { title }),
-    ...(draft.description !== card.description && { description: draft.description }),
+    ...(title !== opened.title && { title }),
+    ...(draft.description !== opened.description && { description: draft.description }),
+    ...(!isSameRule(opened.rule, draft.rule) && { unlockCondition: chosenRule(draft.rule) }),
   };
   return Object.keys(changes).length === 0 ? undefined : changes;
 }
@@ -81,7 +104,7 @@ export function withCardAdded(board: BoardDetail, card: NewCard): BoardDetail {
 }
 
 /**
- * The board after changing a card's text.
+ * The board after `changes` to a card, with locks recomputed the way the API will.
  *
  * @throws Error if the card is not on the board.
  */
@@ -94,7 +117,7 @@ export function withCardChanged(
     throw new Error(`Card ${cardId} is not on board ${board.id}.`);
   }
   const cards = board.cards.map((card) => (card.id === cardId ? { ...card, ...changes } : card));
-  return { ...board, cards };
+  return withLocks({ ...board, cards });
 }
 
 /**

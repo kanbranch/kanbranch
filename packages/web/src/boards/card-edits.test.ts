@@ -4,6 +4,7 @@ import { fixtureBoard } from "./board-fixture";
 import { cardOrder } from "./board-lanes";
 import {
   cardChanges,
+  cardDraftOf,
   columnForNewCard,
   dependentCount,
   isPendingCard,
@@ -12,6 +13,7 @@ import {
   withCardChanged,
   withoutCard,
 } from "./card-edits";
+import { ruleDraftOf } from "./rule-draft";
 
 function cardOf(board: BoardDetail, cardId: string) {
   const card = board.cards.find((candidate) => candidate.id === cardId);
@@ -38,18 +40,35 @@ describe("columnForNewCard", () => {
 });
 
 describe("cardChanges", () => {
-  const docs = cardOf(fixtureBoard(), "docs");
+  const board = fixtureBoard();
+  const docs = cardDraftOf(board, cardOf(board, "docs"));
+  const launch = cardDraftOf(board, cardOf(board, "launch"));
 
   it("sends only what changed, with the title trimmed and the description as typed", () => {
-    expect(cardChanges(docs, { title: " Write the guide ", description: "User guide." })).toEqual({
+    expect(cardChanges(docs, { ...docs, title: " Write the guide " })).toEqual({
       title: "Write the guide",
     });
-    expect(cardChanges(docs, { title: "Write the docs", description: " User guide.\n" })).toEqual({
+    expect(cardChanges(docs, { ...docs, description: " User guide.\n" })).toEqual({
       description: " User guide.\n",
     });
-    expect(cardChanges(docs, { title: "Write the docs ", description: "User guide." })).toBe(
-      undefined,
-    );
+    expect(cardChanges(docs, { ...docs, title: "Write the docs " })).toBe(undefined);
+  });
+
+  it("sends a changed rule, or null to go back to the default", () => {
+    const rule = { type: "cardDone", card: "docs" } as const;
+
+    expect(cardChanges(launch, { ...launch, rule: ruleDraftOf(rule, []) })).toEqual({
+      unlockCondition: { type: "all", conditions: [rule] },
+    });
+    expect(cardChanges(launch, { ...launch, rule: { ...launch.rule, custom: false } })).toEqual({
+      unlockCondition: null,
+    });
+  });
+
+  it("leaves out a rule that was not changed", () => {
+    const sameRule = cardDraftOf(board, cardOf(board, "launch")).rule;
+
+    expect(cardChanges(launch, { ...launch, rule: sameRule })).toBe(undefined);
   });
 });
 
@@ -66,13 +85,26 @@ describe("withCardAdded", () => {
 });
 
 describe("withCardChanged", () => {
-  it("changes only the card's text", () => {
+  it("changes the card's text", () => {
     const board = withCardChanged(fixtureBoard(), "docs", { title: "Write the guide" });
 
     expect(cardOf(board, "docs")).toMatchObject({
       title: "Write the guide",
       description: "User guide.",
     });
+  });
+
+  it("sets the rule and recomputes the card's lock", () => {
+    const rule = { type: "cardDone", card: "spec" } as const;
+    const board = withCardChanged(fixtureBoard(), "api", { unlockCondition: rule });
+
+    expect(cardOf(board, "api")).toMatchObject({ unlockCondition: rule, locked: false });
+  });
+
+  it("goes back to the default rule with null", () => {
+    const board = withCardChanged(fixtureBoard(), "launch", { unlockCondition: null });
+
+    expect(cardOf(board, "launch")).toMatchObject({ unlockCondition: null, locked: true });
   });
 
   it("refuses a card that is not on the board", () => {

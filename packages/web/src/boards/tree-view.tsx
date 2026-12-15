@@ -26,7 +26,8 @@ import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { titleOf } from "./board-lanes";
-import { CardButtons } from "./card-actions";
+import { EditCardButton, useCardActions } from "./card-actions";
+import { isPendingCard } from "./card-edits";
 import { CategoryDot } from "./category-dot";
 import { graphOf, judgeLink, refusalOf } from "./dependency-edits";
 import { TreeAddCard } from "./tree-add-card";
@@ -58,7 +59,8 @@ const HELP =
  *
  * Dragging from one card to another adds a dependency; selecting a link and pressing Delete,
  * or its Remove button, drops it. A link that would close a loop is refused while dragging,
- * with the check the API runs. New cards are added from a panel in the corner.
+ * with the check the API runs. New cards are added from a panel in the corner, and a double
+ * click on a card edits it, so it doesn't zoom.
  */
 export function TreeView({ board }: { board: BoardDetail }) {
   const layout = useTreeLayout(board);
@@ -92,6 +94,7 @@ function useTreeLayout(board: BoardDetail) {
 }
 
 function DependencyTree({ board, layout }: { board: BoardDetail; layout: TreeLayout }) {
+  const { editCard } = useCardActions();
   const addDependency = useAddDependency(board.id);
   const removeDependency = useRemoveDependency(board.id);
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -161,6 +164,12 @@ function DependencyTree({ board, layout }: { board: BoardDetail; layout: TreeLay
       }}
       deleteKeyCode={DELETE_KEYS}
       nodesDraggable={false}
+      zoomOnDoubleClick={false}
+      onNodeDoubleClick={(_event, { id }) => {
+        if (!isPendingCard(id)) {
+          editCard(id);
+        }
+      }}
       fitView
       fitViewOptions={FIT_VIEW_OPTIONS}
       minZoom={0.2}
@@ -214,7 +223,8 @@ function CardNodeView({ data: { card, column } }: NodeProps<CardNode>) {
   return (
     <div
       className={cn(
-        "flex size-full flex-col justify-between gap-1 rounded-lg border px-3 py-2 shadow-xs",
+        // React Flow turns pointer events off on nodes that can't be selected or dragged.
+        "pointer-events-auto flex size-full flex-col justify-between gap-1 rounded-lg border px-3 py-2 shadow-xs",
         column.category === "done" ? "border-emerald-500/60" : "border-border",
         card.locked ? "border-dashed bg-muted text-muted-foreground" : "bg-card",
       )}
@@ -222,9 +232,8 @@ function CardNodeView({ data: { card, column } }: NodeProps<CardNode>) {
       <Handle type="target" position={Position.Left} className={HANDLE_CLASS} />
       <div className="flex items-start gap-1">
         <p className="line-clamp-2 flex-1 font-medium text-sm leading-snug">{card.title}</p>
-        {/* React Flow turns pointer events off on nodes that can't be selected or dragged. */}
-        <div className="nodrag nopan pointer-events-auto -mt-0.5 -mr-1.5 flex">
-          <CardButtons card={card} />
+        <div className="nodrag nopan -mt-0.5 -mr-1.5 flex">
+          <EditCardButton card={card} />
         </div>
       </div>
       <div className="flex items-center gap-1.5 text-muted-foreground text-xs">

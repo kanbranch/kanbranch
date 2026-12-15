@@ -29,6 +29,14 @@ export type DraftGroup =
 
 export type GroupType = DraftGroup["type"];
 
+/** An unlock rule as a card's form holds it: the default, or a custom one. */
+export interface RuleDraft {
+  /** False for the default rule: every prerequisite done. */
+  readonly custom: boolean;
+  /** The custom rule. It stays while the default is chosen, so switching back loses nothing. */
+  readonly group: DraftGroup;
+}
+
 /** Group types as people read them, in the order the editor offers them. */
 export const GROUP_LABELS: Readonly<Record<GroupType, string>> = {
   all: "All of",
@@ -81,6 +89,25 @@ export function draftOf(
 /** The rule `draft` stands for, in the API's shape, without the editor's keys. */
 export function ruleOf(draft: DraftCondition): UnlockCondition {
   return toApiCondition(draft);
+}
+
+/** The form's draft of `rule`, null for the default, on a card that requires `prerequisiteIds`. */
+export function ruleDraftOf(
+  rule: UnlockCondition | null,
+  prerequisiteIds: readonly string[],
+): RuleDraft {
+  return { custom: rule !== null, group: draftOf(rule, prerequisiteIds) };
+}
+
+/** The rule `draft` saves, null for the default. */
+export function chosenRule(draft: RuleDraft): UnlockCondition | null {
+  return draft.custom ? ruleOf(draft.group) : null;
+}
+
+/** Whether two drafts save the same rule, whatever the keys of their conditions. */
+export function isSameRule(one: RuleDraft, other: RuleDraft): boolean {
+  // `ruleOf` writes every condition's fields in one order, so equal rules give equal JSON.
+  return JSON.stringify(chosenRule(one)) === JSON.stringify(chosenRule(other));
 }
 
 export function newCardCondition(card: string): DraftCard {
@@ -214,6 +241,14 @@ export function ruleProblems(root: DraftGroup): RuleProblem[] {
 
   visit(root, []);
   return problems;
+}
+
+/**
+ * What stops `draft` from being saved over `saved`. A rule left as it was never does, so the
+ * rest of the card can be saved even if agents gave it a rule this editor would not build.
+ */
+export function ruleDraftProblems(saved: RuleDraft, draft: RuleDraft): RuleProblem[] {
+  return !draft.custom || isSameRule(saved, draft) ? [] : ruleProblems(draft.group);
 }
 
 function toDraft(condition: UnlockCondition): DraftCondition {

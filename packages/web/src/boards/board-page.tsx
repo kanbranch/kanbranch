@@ -8,9 +8,8 @@ import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { BoardSettingsSheet } from "./board-settings-sheet";
 import { type CardActions, CardActionsProvider } from "./card-actions";
-import { CardSheet } from "./card-sheet";
+import { CardDialog } from "./card-dialog";
 import { KanbanView } from "./kanban-view";
-import { RuleSheet } from "./rule-sheet";
 import { useBoardEvents } from "./use-board-events";
 
 // React Flow and ELK only download when someone opens a tree.
@@ -25,13 +24,9 @@ const VIEW_LINK_CLASS =
 export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewName }) {
   const board = useQuery(boardQuery(boardId));
   useBoardEvents(boardId);
-  const [ruleCardId, setRuleCardId] = useState<string | undefined>(undefined);
   const [editedCardId, setEditedCardId] = useState<string | undefined>(undefined);
   const [showingSettings, setShowingSettings] = useState(false);
-  const cardActions = useMemo<CardActions>(
-    () => ({ editCard: setEditedCardId, editRule: setRuleCardId }),
-    [],
-  );
+  const cardActions = useMemo<CardActions>(() => ({ editCard: setEditedCardId }), []);
 
   if (board.isPending) {
     return <p className="p-6 text-muted-foreground">Loading board...</p>;
@@ -80,8 +75,7 @@ export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewN
           </Suspense>
         )}
       </CardActionsProvider>
-      <RuleSheet board={board.data} cardId={ruleCardId} onClose={() => setRuleCardId(undefined)} />
-      <CardSheet
+      <CardDialog
         board={board.data}
         cardId={editedCardId}
         onClose={() => setEditedCardId(undefined)}

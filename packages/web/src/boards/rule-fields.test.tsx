@@ -2,12 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { fixtureBoard } from "./board-fixture";
-import { RuleSheet } from "./rule-sheet";
+import { CardDialog } from "./card-dialog";
 
-function renderSheet(cardId: string): void {
+function renderDialog(cardId: string): void {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <RuleSheet board={fixtureBoard()} cardId={cardId} onClose={() => {}} />
+      <CardDialog board={fixtureBoard()} cardId={cardId} onClose={() => {}} />
     </QueryClientProvider>,
   );
 }
@@ -22,9 +22,9 @@ function saveButton(): HTMLButtonElement {
   return button;
 }
 
-describe("RuleSheet", () => {
+describe("RuleFields", () => {
   it("opens on the card's custom rule with what it waits on", async () => {
-    renderSheet("launch");
+    renderDialog("launch");
 
     expect(await screen.findByRole("radio", { name: "Custom rule" })).toHaveProperty(
       "ariaChecked",
@@ -44,7 +44,7 @@ describe("RuleSheet", () => {
   });
 
   it("updates the preview as the rule changes", async () => {
-    renderSheet("launch");
+    renderDialog("launch");
 
     fireEvent.change(await screen.findByRole("combobox", { name: "Group type" }), {
       target: { value: "all" },
@@ -54,7 +54,7 @@ describe("RuleSheet", () => {
   });
 
   it("blocks saving while a group is empty, and lets go once it is removed", async () => {
-    renderSheet("launch");
+    renderDialog("launch");
 
     fireEvent.click(await screen.findByRole("button", { name: "Group" }));
 
@@ -66,7 +66,7 @@ describe("RuleSheet", () => {
   });
 
   it("keeps focus in the rule as conditions are removed", async () => {
-    renderSheet("launch");
+    renderDialog("launch");
     function removeFocused(): void {
       const button = document.activeElement;
       if (!(button instanceof HTMLButtonElement)) throw new Error("No button has focus.");
@@ -88,7 +88,7 @@ describe("RuleSheet", () => {
   });
 
   it("starts a custom rule from the default for a card without one", async () => {
-    renderSheet("api");
+    renderDialog("api");
 
     expect(await screen.findByRole("radio", { name: "Every prerequisite done" })).toHaveProperty(
       "ariaChecked",
@@ -104,9 +104,10 @@ describe("RuleSheet", () => {
   });
 
   it("explains that a card without prerequisites has nothing to edit", async () => {
-    renderSheet("repo");
+    renderDialog("repo");
 
     expect(await screen.findByText(/requires no other cards/)).toBeDefined();
-    expect(saveButton().disabled).toBe(true);
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(saveButton().disabled).toBe(false);
   });
 });

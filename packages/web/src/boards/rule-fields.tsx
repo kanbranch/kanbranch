@@ -1,22 +1,12 @@
 import type { BoardDetail, Card } from "@kanbranch/api-client";
 import { type RuleTextContext, waitingOnText } from "@kanbranch/core";
 import { CircleCheckIcon, CircleDashedIcon, PlusIcon, XIcon } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
-import { errorMessage } from "@/api/client";
+import { useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { ruleContextOf } from "./board-lanes";
 import {
@@ -32,52 +22,15 @@ import {
   newCardCondition,
   newGroup,
   nextCardFor,
+  type RuleDraft,
   type RulePath,
+  type RuleProblem,
   removeAt,
-  ruleOf,
-  ruleProblems,
   updateAt,
   updateGroupAt,
   withType,
 } from "./rule-draft";
 import { prerequisiteIdsOf } from "./unlock-rules";
-import { useSetUnlockRule } from "./use-unlock-rule";
-
-/**
- * Side panel to edit the unlock rule of the card `cardId`, open while it is set.
- *
- * The rule is either the default (every prerequisite done) or a custom tree of "all of",
- * "any of" and "at least" groups over the card's prerequisites. Saving shows the new locks at
- * once; if the API refuses, the panel stays open with the reason.
- */
-export function RuleSheet({
-  board,
-  cardId,
-  onClose,
-}: {
-  board: BoardDetail;
-  cardId: string | undefined;
-  onClose: () => void;
-}) {
-  const card = board.cards.find((candidate) => candidate.id === cardId);
-
-  return (
-    <Sheet
-      open={card !== undefined}
-      onOpenChange={(open) => {
-        if (!open) {
-          onClose();
-        }
-      }}
-    >
-      <SheetContent className="w-full sm:max-w-md">
-        {card !== undefined && (
-          <RuleForm key={card.id} board={board} card={card} onSaved={onClose} />
-        )}
-      </SheetContent>
-    </Sheet>
-  );
-}
 
 /** What the group and card editors need from the form. */
 interface DraftEditor {
@@ -100,21 +53,26 @@ function focusName(target: FocusTarget): string {
   return `${target.control}:${target.key}`;
 }
 
-function RuleForm({
+/**
+ * The part of a card's form that edits its unlock rule: the default (every prerequisite done) or
+ * a custom tree of "all of", "any of" and "at least" groups over the card's prerequisites.
+ */
+export function RuleFields({
   board,
   card,
-  onSaved,
+  draft,
+  problems,
+  onChange,
 }: {
   board: BoardDetail;
   card: Card;
-  onSaved: () => void;
+  draft: RuleDraft;
+  /** What stops the draft from being saved, shown where each problem is. */
+  problems: readonly RuleProblem[];
+  onChange: (draft: RuleDraft) => void;
 }) {
   const prerequisiteIds = prerequisiteIdsOf(board, card.id);
-  const [custom, setCustom] = useState(card.unlockCondition !== null);
-  const [draft, setDraft] = useState(() => draftOf(card.unlockCondition, prerequisiteIds));
-  const [saveError, setSaveError] = useState<string | undefined>(undefined);
-  const setRule = useSetUnlockRule(board.id);
-  const formRef = useRef<HTMLFormElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
   const pendingFocus = useRef<FocusTarget | undefined>(undefined);
 
   useLayoutEffect(() => {
@@ -123,97 +81,71 @@ function RuleForm({
       return;
     }
     pendingFocus.current = undefined;
-    formRef.current
+    sectionRef.current
       ?.querySelector<HTMLElement>(`[data-focus-target="${focusName(target)}"]`)
       ?.focus();
   });
 
-  const problems = custom ? ruleProblems(draft) : [];
   const context = ruleContextOf(board);
+
+  function changeGroup(group: DraftGroup): void {
+    onChange({ ...draft, group });
+  }
+
   const editor: DraftEditor = {
     prerequisites: board.cards.filter((candidate) => prerequisiteIds.includes(candidate.id)),
     context,
     problems: new Map(problems.map((problem) => [problem.path.join("."), problem.message])),
-    update: (path, update) => setDraft((current) => updateAt(current, path, update)),
-    updateGroup: (path, update) => setDraft((current) => updateGroupAt(current, path, update)),
+    update: (path, update) => changeGroup(updateAt(draft.group, path, update)),
+    updateGroup: (path, update) => changeGroup(updateGroupAt(draft.group, path, update)),
     remove: (path) => {
-      pendingFocus.current = focusAfterRemoving(draft, path);
-      setDraft((current) => removeAt(current, path));
+      pendingFocus.current = focusAfterRemoving(draft.group, path);
+      changeGroup(removeAt(draft.group, path));
     },
   };
 
-  async function save(): Promise<void> {
-    setSaveError(undefined);
-    try {
-      await setRule.mutateAsync({ cardId: card.id, rule: custom ? ruleOf(draft) : null });
-      onSaved();
-    } catch (error) {
-      setSaveError(errorMessage(error));
-    }
-  }
-
   return (
-    <form
-      ref={formRef}
-      className="flex min-h-0 flex-1 flex-col"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
-      }}
+    <section
+      ref={sectionRef}
+      aria-labelledby="unlock-rule"
+      className="flex flex-col gap-3 border-t pt-4"
     >
-      <SheetHeader>
-        <SheetTitle>Unlock rule</SheetTitle>
-        <SheetDescription>When "{card.title}" unlocks.</SheetDescription>
-      </SheetHeader>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4">
-        {prerequisiteIds.length === 0 ? (
-          <p className="text-muted-foreground">
-            This card requires no other cards, so it is always unlocked. Link cards to it in the
-            tree view first.
+      <h3 id="unlock-rule" className="font-medium">
+        Unlock rule
+      </h3>
+      {prerequisiteIds.length === 0 ? (
+        <p className="text-muted-foreground">
+          This card requires no other cards, so it is always unlocked. Link cards to it in the tree
+          view first.
+        </p>
+      ) : (
+        <>
+          <RadioGroup
+            aria-labelledby="unlock-rule"
+            value={draft.custom ? "custom" : "default"}
+            onValueChange={(value) => onChange({ ...draft, custom: value === "custom" })}
+          >
+            <Label className="font-normal">
+              <RadioGroupItem value="default" />
+              Every prerequisite done
+            </Label>
+            <Label className="font-normal">
+              <RadioGroupItem value="custom" />
+              Custom rule
+            </Label>
+          </RadioGroup>
+          {draft.custom && <GroupEditor group={draft.group} path={[]} editor={editor} />}
+          <p role="status" className="rounded-md bg-muted px-3 py-2">
+            {previewText(
+              card,
+              draft.custom ? draft.group : draftOf(null, prerequisiteIds),
+              problems.length,
+              context,
+            )}
           </p>
-        ) : (
-          <>
-            <RadioGroup
-              aria-label="Kind of rule"
-              value={custom ? "custom" : "default"}
-              onValueChange={(value) => setCustom(value === "custom")}
-            >
-              <Label className="font-normal">
-                <RadioGroupItem value="default" />
-                Every prerequisite done
-              </Label>
-              <Label className="font-normal">
-                <RadioGroupItem value="custom" />
-                Custom rule
-              </Label>
-            </RadioGroup>
-            {custom && <GroupEditor group={draft} path={[]} editor={editor} />}
-            <p role="status" className="rounded-md bg-muted px-3 py-2">
-              {previewText(
-                card,
-                custom ? draft : draftOf(null, prerequisiteIds),
-                problems.length,
-                context,
-              )}
-            </p>
-          </>
-        )}
-        {saveError !== undefined && (
-          <p role="alert" className="text-destructive">
-            Could not save the rule. {saveError}
-          </p>
-        )}
-      </div>
-      <SheetFooter className="flex-row justify-end">
-        <SheetClose render={<Button type="button" variant="outline" />}>Cancel</SheetClose>
-        <Button
-          type="submit"
-          disabled={prerequisiteIds.length === 0 || problems.length > 0 || setRule.isPending}
-        >
-          {setRule.isPending ? "Saving..." : "Save"}
-        </Button>
-      </SheetFooter>
-    </form>
+        </>
+      )}
+    </section>
   );
 }
 

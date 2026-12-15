@@ -11,7 +11,7 @@ function renderTree(): HTMLElement {
   stubReactFlowApis();
   const { container } = render(
     <QueryClientProvider client={new QueryClient()}>
-      <CardActionsProvider actions={{ editCard: () => {}, editRule: () => {} }}>
+      <CardActionsProvider actions={{ editCard: () => {} }}>
         <TreeView board={fixtureBoard()} />
       </CardActionsProvider>
     </QueryClientProvider>,
@@ -59,6 +59,21 @@ describe("TreeView", () => {
     renderTree();
 
     expect((await screen.findByRole("status")).textContent).toMatch(/^Drag from a card's right/);
+  });
+});
+
+describe("editing cards in the tree", () => {
+  it("opens the card's dialog on a double click", async () => {
+    stubReactFlowApis();
+    renderApp("/boards/board/tree", apiFor(fixtureBoard()));
+
+    fireEvent.doubleClick(await screen.findByText("Write the docs"));
+
+    const dialog = await screen.findByRole("dialog", { name: "Edit card" });
+    expect(within(dialog).getByRole("textbox", { name: "Title" })).toHaveProperty(
+      "value",
+      "Write the docs",
+    );
   });
 });
 

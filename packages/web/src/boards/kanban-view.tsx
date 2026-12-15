@@ -14,7 +14,7 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { useReturnFocus } from "@/components/use-return-focus";
 import { cn } from "@/lib/utils";
 import { boardLanes, type CardTile, type Lane, titleOf } from "./board-lanes";
-import { CardButtons } from "./card-actions";
+import { EditCardButton, useEditCard } from "./card-actions";
 import { MAX_TITLE_LENGTH } from "./card-edits";
 import { type CardPlacement, moveVerdict } from "./card-moves";
 import { CategoryDot } from "./category-dot";
@@ -33,7 +33,7 @@ type DropCheck = (cardId: string) => boolean;
 /**
  * Kanban view of a board. Cards move by drag and drop, with the mouse, touch or keyboard;
  * a lane that the board's lock policy closes to a locked card refuses it while dragging.
- * Columns are added and changed from a side panel.
+ * A double click on a card edits it. Columns are added and changed from a side panel.
  */
 export function KanbanView({ board }: { board: BoardDetail }) {
   const moveCard = useMoveCard(board.id);
@@ -202,6 +202,7 @@ function CardTileView({
     type: CARD,
     accept: (source) => source.type === CARD && accepts(String(source.id)),
   });
+  const edit = useEditCard(card);
   const hasContent = card.description !== "" || waitingOn !== undefined;
 
   return (
@@ -209,10 +210,11 @@ function CardTileView({
       ref={ref}
       size="sm"
       className={cn(
-        "cursor-grab",
+        "cursor-grab select-none",
         card.locked && "bg-muted/40 text-muted-foreground",
         isDragging && "cursor-grabbing shadow-lg",
       )}
+      onDoubleClick={edit}
     >
       <CardHeader>
         <CardTitle>{card.title}</CardTitle>
@@ -223,7 +225,7 @@ function CardTileView({
               Locked
             </Badge>
           )}
-          <CardButtons card={card} />
+          <EditCardButton card={card} />
         </CardAction>
       </CardHeader>
       {hasContent && (

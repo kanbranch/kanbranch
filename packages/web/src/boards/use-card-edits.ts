@@ -23,7 +23,7 @@ export function useCreateCard(boardId: string) {
   });
 }
 
-/** Changes a card's title or description on `boardId`, showing the change at once. */
+/** Changes a card's text or unlock rule on `boardId`, showing the change and new locks at once. */
 export function useUpdateCard(boardId: string) {
   return useBoardMutation(boardId, {
     mutationFn: ({ cardId, changes }: { cardId: string; changes: CardChanges }) =>

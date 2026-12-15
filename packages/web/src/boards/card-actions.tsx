@@ -1,16 +1,13 @@
 import type { Card } from "@kanbranch/api-client";
-import { KeyRoundIcon, PencilIcon } from "lucide-react";
+import { PencilIcon } from "lucide-react";
 import { createContext, type ReactNode, useContext } from "react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { isPendingCard } from "./card-edits";
 
 /** What a card in any board view can ask the page to do. */
 export interface CardActions {
-  /** Opens the card's title, description and deletion. */
+  /** Opens the dialog that edits or deletes the card. */
   editCard(cardId: string): void;
-  /** Opens the unlock rule editor for the card. */
-  editRule(cardId: string): void;
 }
 
 const CardActionsContext = createContext<CardActions | null>(null);
@@ -39,39 +36,31 @@ export function useCardActions(): CardActions {
 }
 
 /**
- * Small buttons that open `card`'s editor and its unlock rule. A card the API is still
- * creating has none yet.
+ * Opens `card`'s dialog, from its Edit button or a double click on the card. Undefined for a
+ * card the API is still creating, which can't be edited yet.
  */
-export function CardButtons({ card, className }: { card: Card; className?: string }) {
-  const { editCard, editRule } = useCardActions();
-  const buttonClass = cn("text-muted-foreground", className);
-  if (isPendingCard(card.id)) {
+export function useEditCard(card: Card): (() => void) | undefined {
+  const { editCard } = useCardActions();
+  return isPendingCard(card.id) ? undefined : () => editCard(card.id);
+}
+
+/** Small button that opens `card`'s dialog, on cards that can be edited. */
+export function EditCardButton({ card }: { card: Card }) {
+  const edit = useEditCard(card);
+  if (edit === undefined) {
     return null;
   }
   return (
-    <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        title="Edit card"
-        aria-label={`Edit "${card.title}"`}
-        className={buttonClass}
-        onClick={() => editCard(card.id)}
-      >
-        <PencilIcon />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        title="Unlock rule"
-        aria-label={`Unlock rule of "${card.title}"`}
-        className={buttonClass}
-        onClick={() => editRule(card.id)}
-      >
-        <KeyRoundIcon />
-      </Button>
-    </>
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-xs"
+      title="Edit card (double click)"
+      aria-label={`Edit "${card.title}"`}
+      className="text-muted-foreground"
+      onClick={edit}
+    >
+      <PencilIcon />
+    </Button>
   );
 }
