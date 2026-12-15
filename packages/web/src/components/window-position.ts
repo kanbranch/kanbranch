@@ -12,6 +12,12 @@ export interface Size {
 /** A box on the screen: its top left corner and its size. */
 export interface Rect extends Point, Size {}
 
+/** The edges of a box that a handle moves: -1 is left or top, 1 right or bottom, 0 neither. */
+export interface Side {
+  readonly x: -1 | 0 | 1;
+  readonly y: -1 | 0 | 1;
+}
+
 /** Whether two boxes, or their absence, are the same. */
 export function sameRect(first: Rect | undefined, second: Rect | undefined): boolean {
   return (
@@ -48,6 +54,37 @@ export function openingPosition(
     y: Math.max(area.top, 0) + offsetTop,
   };
   return keptOnScreen(centered, size, screen);
+}
+
+/**
+ * `rect` with its edges on `side` moved by `by`, while the opposite ones stay put. They stop at
+ * the screen's edges, and where the box would get smaller than `min`, or than it is already.
+ */
+export function resizedRect(rect: Rect, side: Side, by: Point, min: Size, screen: Size): Rect {
+  const across = resizedSpan(rect.x, rect.width, side.x, by.x, min.width, screen.width);
+  const down = resizedSpan(rect.y, rect.height, side.y, by.y, min.height, screen.height);
+  return { x: across.start, y: down.start, width: across.length, height: down.length };
+}
+
+/** One direction of `resizedRect`: where the box starts, and how far it goes. */
+function resizedSpan(
+  start: number,
+  length: number,
+  side: Side["x"],
+  by: number,
+  min: number,
+  max: number,
+): { start: number; length: number } {
+  const end = start + length;
+  const least = Math.min(min, length);
+  if (side === 1) {
+    return { start, length: Math.max(least, Math.min(end + by, max) - start) };
+  }
+  if (side === -1) {
+    const moved = Math.min(end - least, Math.max(start + by, 0));
+    return { start: moved, length: end - moved };
+  }
+  return { start, length };
 }
 
 /** Between 0 and `max`, or 0 when there is no room: a window's top left corner matters most. */

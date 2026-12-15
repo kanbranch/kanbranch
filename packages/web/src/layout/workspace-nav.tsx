@@ -4,6 +4,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { workspaceBoardsQuery, workspacesQuery } from "@/api/queries";
 import { NameInitial } from "@/components/name-initial";
+import { useAppWindows } from "./app-windows";
 import { SidebarItem } from "./sidebar-item";
 import { useSidebar } from "./sidebar-state";
 
@@ -29,13 +30,31 @@ export function WorkspaceNav() {
       {workspaces.data?.items.map((workspace) => (
         <WorkspaceItem key={workspace.id} workspace={workspace} />
       ))}
-      <SidebarItem
-        icon={<PlusIcon aria-hidden />}
-        label="New workspace"
-        className="text-muted-foreground"
-        render={<Link to="/workspaces/new" />}
-      />
+      <NewWorkspaceItem />
     </nav>
+  );
+}
+
+/** Opens the new workspace window. */
+function NewWorkspaceItem() {
+  const windows = useAppWindows();
+  const { closeOverlay } = useSidebar();
+  const open = windows.open === "new-workspace";
+
+  return (
+    <SidebarItem
+      icon={<PlusIcon aria-hidden />}
+      label="New workspace"
+      className="text-muted-foreground"
+      active={open}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      onClick={() => {
+        // Over the page, the sidebar would cover the window.
+        closeOverlay();
+        windows.show("new-workspace");
+      }}
+    />
   );
 }
 

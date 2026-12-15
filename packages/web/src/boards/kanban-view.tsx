@@ -111,6 +111,7 @@ function LaneView({
   return (
     <section
       ref={ref}
+      data-slot="lane"
       aria-labelledby={headingId}
       className={cn(
         "flex max-h-full w-72 shrink-0 flex-col gap-2 rounded-xl bg-lane p-2 transition-opacity",

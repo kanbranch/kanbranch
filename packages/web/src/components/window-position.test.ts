@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keptOnScreen, openingPosition, sameRect } from "./window-position";
+import { keptOnScreen, openingPosition, resizedRect, sameRect } from "./window-position";
 
 const SCREEN = { width: 1280, height: 800 };
 const WINDOW = { width: 800, height: 200 };
@@ -19,6 +19,43 @@ describe("keptOnScreen", () => {
       x: 0,
       y: 0,
     });
+  });
+});
+
+describe("resizedRect", () => {
+  const rect = { x: 200, y: 100, width: 800, height: 300 };
+  const min = { width: 320, height: 120 };
+  const resized = (x: -1 | 0 | 1, y: -1 | 0 | 1, by: { x: number; y: number }) =>
+    resizedRect(rect, { x, y }, by, min, SCREEN);
+
+  it("moves only the edges on the side, while the opposite ones stay put", () => {
+    expect(resized(1, 0, { x: 50, y: 70 })).toEqual({ ...rect, width: 850 });
+    expect(resized(0, 1, { x: 50, y: 70 })).toEqual({ ...rect, height: 370 });
+    expect(resized(-1, 0, { x: -50, y: 70 })).toEqual({ ...rect, x: 150, width: 850 });
+    expect(resized(-1, -1, { x: 50, y: 70 })).toEqual({ x: 250, y: 170, width: 750, height: 230 });
+  });
+
+  it("stops at the edges of the screen", () => {
+    expect(resized(1, 1, { x: 900, y: 900 })).toEqual({ ...rect, width: 1080, height: 700 });
+    expect(resized(-1, -1, { x: -900, y: -900 })).toEqual({
+      x: 0,
+      y: 0,
+      width: 1000,
+      height: 400,
+    });
+  });
+
+  it("stops at the smallest size, without pushing the opposite edges", () => {
+    expect(resized(1, 1, { x: -900, y: -900 })).toEqual({ ...rect, ...min });
+    expect(resized(-1, -1, { x: 900, y: 900 })).toEqual({ x: 680, y: 280, ...min });
+  });
+
+  it("lets a window that is already smaller than the smallest size only grow", () => {
+    const small = { x: 0, y: 0, width: 280, height: 100 };
+    const resize = (by: number) =>
+      resizedRect(small, { x: 1, y: 1 }, { x: by, y: by }, min, SCREEN);
+    expect(resize(-50)).toEqual(small);
+    expect(resize(10)).toEqual({ ...small, width: 290, height: 110 });
   });
 });
 

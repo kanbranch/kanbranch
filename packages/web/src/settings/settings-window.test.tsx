@@ -197,6 +197,14 @@ describe("SettingsWindow", () => {
     expect(styles).toContain(`--glass-blur: ${GLASS_BLUR.default}px;`);
   });
 
+  it("takes the focus itself, not an input hidden in one of its controls", async () => {
+    renderApp("/", fakeApi());
+    await openSettings();
+
+    const settings = screen.getByRole("dialog", { name: "Settings" });
+    await waitFor(() => expect(document.activeElement).toBe(settings));
+  });
+
   it("stays open while the page behind it changes", async () => {
     const router = renderApp("/", apiWithWorkspace());
     await openSettings();
@@ -210,14 +218,14 @@ describe("SettingsWindow", () => {
   });
 
   it("keeps Escape from the page behind it", async () => {
-    const router = renderApp("/workspaces/new", apiWithWorkspace());
+    const router = renderApp("/workspaces/workspace/members", apiWithWorkspace());
     await openSettings();
 
     fireEvent.keyDown(document.body, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(router.state.location.pathname).toBe("/workspaces/new");
+    expect(router.state.location.pathname).toBe("/workspaces/workspace/members");
 
     fireEvent.keyDown(document.body, { key: "Escape" });
-    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/workspaces/workspace"));
   });
 });

@@ -17,7 +17,6 @@ import { BoardPage } from "@/boards/board-page";
 import { HomePage } from "@/home/home-page";
 import { AppLayout } from "@/layout/app-layout";
 import { MembersPage } from "@/members/members-page";
-import { NewWorkspacePage } from "@/workspaces/new-workspace-page";
 import { WorkspaceBoardsPage } from "@/workspaces/workspace-boards-page";
 import { WorkspaceSettingsPage } from "@/workspaces/workspace-settings-page";
 
@@ -89,15 +88,37 @@ const signedInRoute = createRoute({
   ),
 });
 
+interface HomeSearch {
+  /** What the workspaces are searched for. */
+  q?: string;
+}
+
 const homeRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/",
-  component: HomePage,
+  validateSearch: (search: Record<string, unknown>): HomeSearch =>
+    typeof search.q === "string" && search.q !== "" ? { q: search.q } : {},
+  staticData: { dots: false },
+  component: HomeRoute,
 });
+
+function HomeRoute(): JSX.Element {
+  const { q } = homeRoute.useSearch();
+  const navigate = homeRoute.useNavigate();
+  return (
+    <HomePage
+      query={q ?? ""}
+      onQueryChange={(query) =>
+        void navigate({ search: query === "" ? {} : { q: query }, replace: true })
+      }
+    />
+  );
+}
 
 const boardRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/boards/$boardId",
+  staticData: { dots: false },
   component: BoardRoute,
 });
 
@@ -116,12 +137,6 @@ function BoardTreeRoute(): JSX.Element {
   const { boardId } = boardTreeRoute.useParams();
   return <BoardPage boardId={boardId} view="tree" />;
 }
-
-const newWorkspaceRoute = createRoute({
-  getParentRoute: () => signedInRoute,
-  path: "/workspaces/new",
-  component: NewWorkspacePage,
-});
 
 const workspaceBoardsRoute = createRoute({
   getParentRoute: () => signedInRoute,
@@ -174,7 +189,6 @@ const routeTree = rootRoute.addChildren([
     homeRoute,
     boardRoute,
     boardTreeRoute,
-    newWorkspaceRoute,
     workspaceBoardsRoute,
     workspaceMembersRoute,
     workspaceAgentsRoute,
@@ -195,5 +209,10 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
 declare module "@tanstack/react-router" {
   interface Register {
     router: ReturnType<typeof createAppRouter>;
+  }
+
+  interface StaticDataRouteOption {
+    /** False for a page drawn on the plain background, without the grid of dots. */
+    dots?: boolean;
   }
 }

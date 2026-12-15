@@ -7,6 +7,7 @@ import { errorMessage } from "@/api/client";
 import { sessionQuery } from "@/api/queries";
 import { NameInitial } from "@/components/name-initial";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useAppWindows } from "@/layout/app-windows";
 import { SidebarItem } from "@/layout/sidebar-item";
 import { useSidebar } from "@/layout/sidebar-state";
 import { authClient, unwrapAuth } from "./auth-client";
@@ -18,13 +19,7 @@ const RAIL_COLUMN =
  * Who is signed in, for the foot of the sidebar. Clicking them slides a menu open right below,
  * with their settings and signing out.
  */
-export function AccountMenu({
-  settingsOpen,
-  onOpenSettings,
-}: {
-  settingsOpen: boolean;
-  onOpenSettings: () => void;
-}) {
+export function AccountMenu() {
   const session = useQuery(sessionQuery());
 
   if (!session.data) {
@@ -55,15 +50,17 @@ export function AccountMenu({
       <CollapsibleContent
         className={`h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-100 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none ${RAIL_COLUMN}`}
       >
-        <SettingsItem open={settingsOpen} onOpen={onOpenSettings} />
+        <SettingsItem />
         <SignOutItem />
       </CollapsibleContent>
     </Collapsible>
   );
 }
 
-function SettingsItem({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+function SettingsItem() {
   const { closeOverlay } = useSidebar();
+  const windows = useAppWindows();
+  const open = windows.open === "settings";
 
   return (
     <SidebarItem
@@ -75,7 +72,7 @@ function SettingsItem({ open, onOpen }: { open: boolean; onOpen: () => void }) {
       onClick={() => {
         // Over the page, the sidebar would cover the window.
         closeOverlay();
-        onOpen();
+        windows.show("settings");
       }}
     />
   );

@@ -24,7 +24,7 @@ function hole(): CSSStyleDeclaration | undefined {
 }
 
 /** A page with a sidebar beside it, whose button opens a window. */
-function App() {
+function App({ resizable }: { resizable?: boolean }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -34,7 +34,14 @@ function App() {
       </button>
       <ContentArea>
         <p>The page</p>
-        <FloatingWindow title="Notes" icon={null} open={open} onOpenChange={setOpen}>
+        <FloatingWindow
+          title="Notes"
+          icon={null}
+          tokens={{ "--win-min-width": "320px", "--win-min-height": "80px" }}
+          resizable={resizable}
+          open={open}
+          onOpenChange={setOpen}
+        >
           <button type="button">Inside</button>
         </FloatingWindow>
       </ContentArea>
@@ -55,6 +62,17 @@ function dragBar(x: number, y: number): HTMLElement {
   return title;
 }
 
+/** Drags the edges on `side` of the window by `x` and `y`, and lets go. */
+function dragSide(side: string, x: number, y: number): void {
+  const handle = document.querySelector(`[data-side="${side}"]`);
+  if (handle === null) {
+    throw new Error(`The window has no ${side} to drag.`);
+  }
+  fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 400, clientY: 40 });
+  fireEvent.pointerMove(handle, { pointerId: 1, clientX: 400 + x, clientY: 40 + y });
+  fireEvent.pointerUp(handle, { pointerId: 1 });
+}
+
 describe("FloatingWindow", () => {
   // jsdom lays nothing out and captures no pointers.
   beforeEach(() => {
@@ -65,9 +83,16 @@ describe("FloatingWindow", () => {
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
       this: Element,
     ) {
-      return this.getAttribute("role") === "dialog"
-        ? new DOMRect(0, 0, WINDOW.width, WINDOW.height)
-        : content;
+      if (!(this instanceof HTMLElement) || this.getAttribute("role") !== "dialog") {
+        return content;
+      }
+      const { width, height } = this.style;
+      return new DOMRect(
+        0,
+        0,
+        Number.parseFloat(width) || WINDOW.width,
+        Number.parseFloat(height) || WINDOW.height,
+      );
     });
     Element.prototype.setPointerCapture = vi.fn();
     observing = new Set();
@@ -158,6 +183,101 @@ describe("FloatingWindow", () => {
     content = new DOMRect(200, 40, 800, 560);
     resized();
     expect(window.style.transform).toBe("translate(224px, 40px)");
+  });
+
+  it("can't be resized unless it is told so", () => {
+    render(<App />);
+    const window = openWindow();
+
+    expect(window.querySelector("[data-side]")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Resize" })).toBeNull();
+  });
+
+  it("is resized by its edges and corners, which the dim follows", () => {
+    render(<App resizable />);
+    const window = openWindow();
+
+    dragSide("left", -50, 30);
+    expect(window.style).toMatchObject({ transform: "translate(350px, 40px)", width: "450px" });
+    // Its content still decides the height.
+    expect(window.style.height).toBe("");
+
+    dragSide("bottom right", 20, 60);
+    expect(window.style).toMatchObject({
+      transform: "translate(350px, 40px)",
+      width: "470px",
+      height: "160px",
+    });
+    expect(window.hasAttribute("data-dragging")).toBe(false);
+    expect(hole()).toMatchObject({ left: "350px", top: "40px", width: "470px", height: "160px" });
+  });
+
+  it("keeps the opposite edge in place when a change of size is reported between moves", () => {
+    render(<App resizable />);
+    const window = openWindow();
+    const left = document.querySelector('[data-side="left"]') as Element;
+    fireEvent.pointerDown(left, { button: 0, pointerId: 1, clientX: 400, clientY: 60 });
+
+    act(() => {
+      fireEvent.pointerMove(left, { pointerId: 1, clientX: 450, clientY: 60 });
+      for (const callback of observing) {
+        callback();
+      }
+    });
+
+    expect(window.style).toMatchObject({ transform: "translate(450px, 40px)", width: "350px" });
+  });
+
+  it("keeps to its smallest size and to the screen while resized", () => {
+    render(<App resizable />);
+    const window = openWindow();
+
+    dragSide("top left", 900, 900);
+    expect(window.style).toMatchObject({
+      transform: "translate(480px, 60px)",
+      width: "320px",
+      height: "80px",
+    });
+
+    dragSide("bottom right", 5000, 5000);
+    expect(window.style).toMatchObject({ width: "520px", height: "540px" });
+  });
+
+  it("is resized with the arrow keys on its corner", () => {
+    render(<App resizable />);
+    const window = openWindow();
+    const corner = screen.getByRole("button", { name: "Resize" });
+
+    fireEvent.keyDown(corner, { key: "ArrowRight" });
+    fireEvent.keyDown(corner, { key: "ArrowRight" });
+    fireEvent.keyDown(corner, { key: "ArrowDown" });
+
+    expect(window.style).toMatchObject({
+      transform: "translate(400px, 40px)",
+      width: "432px",
+      height: "116px",
+    });
+  });
+
+  it("stays where it was resized while the content area changes size", () => {
+    render(<App resizable />);
+    const window = openWindow();
+    dragSide("right", 40, 0);
+
+    content = new DOMRect(48, 40, 952, 560);
+    resized();
+
+    expect(window.style.transform).toBe("translate(400px, 40px)");
+  });
+
+  it("opens in its first size again", () => {
+    render(<App resizable />);
+    openWindow();
+    dragSide("bottom right", 40, 40);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    const { width, height } = openWindow().style;
+    expect([width, height]).toEqual(["", ""]);
   });
 
   it("dims the page around it, never under it, wherever it goes", () => {

@@ -44,6 +44,7 @@
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   --color-lane: var(--lane);
+  --color-active: var(--active);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
   --radius-sm: calc(var(--radius) * 0.6);
@@ -71,6 +72,8 @@
   --lane: var(--muted);
   --muted-foreground: #5f5f67;
   --accent: #e9e9ec;
+  /* Behind what is chosen or open: the current page, a pressed toggle. */
+  --active: #e2e2e6;
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --border: #d9d9de;
@@ -86,7 +89,7 @@
   --sidebar-foreground: #18181b;
   --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: #e2e2e6;
+  --sidebar-accent: var(--active);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: #e4e4e7;
   --sidebar-ring: oklch(0.708 0 0);
@@ -107,6 +110,7 @@
   --lane: color-mix(in srgb, var(--muted) 25%, var(--background));
   --muted-foreground: #a1a1aa;
   --accent: #1f1f22;
+  --active: #232326;
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: #2e2e33;
@@ -121,7 +125,7 @@
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.488 0.243 264.376);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: #232326;
+  --sidebar-accent: var(--active);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: #222225;
   --sidebar-ring: oklch(0.556 0 0);
@@ -136,6 +140,9 @@
   --glass-blur: 32px;
 
   --win-width: 800px;
+  /* How small a resizable window gets. In px: JavaScript reads them. */
+  --win-min-width: 320px;
+  --win-min-height: 120px;
   --win-radius: 16px;
   /* From the top of the content area to where a window opens. In px: JavaScript reads it. */
   --win-offset-top: 64px;
@@ -166,6 +173,10 @@
   --win-grip-gap: 2.4px;
   --win-grip-opacity: 0.8;
 
+  /* How wide the strip along a resizable window's edges is that drags them. */
+  --win-resize-strip: 8px;
+  --win-resize-grip: 8px;
+
   --menu-radius: 12px;
   --menu-opacity: 85%;
   --menu-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
@@ -177,6 +188,33 @@
 
 .dark {
   --win-highlight: rgb(255 255 255 / 0.1);
+}
+
+/* The home page's column, and the panel of glass it sits on when its `data-panel` is "on". */
+:root {
+  --home-max-width: 846px;
+  --home-panel-radius: 16px;
+  --home-panel-glass-opacity: 64%;
+  --home-panel-blur: var(--glass-blur);
+  --home-divider: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+.dark {
+  --home-panel-glass-opacity: 40%;
+}
+
+@utility home-panel {
+  &[data-panel="on"] {
+    padding: 16px;
+    border: 1px solid var(--win-edge);
+    border-radius: var(--home-panel-radius);
+    background: color-mix(in srgb, var(--card) var(--home-panel-glass-opacity), transparent);
+    -webkit-backdrop-filter: blur(var(--home-panel-blur)) saturate(170%);
+    backdrop-filter: blur(var(--home-panel-blur)) saturate(170%);
+    box-shadow:
+      inset 0 1px 0 var(--win-highlight),
+      var(--sidebar-shadow);
+  }
 }
 
 /* The sidebar (`AppSidebar`): a panel of glass beside the page, in the sidebar's colors. */
@@ -264,6 +302,12 @@
       inset 0 1px 0 var(--win-highlight),
       var(--win-shadow-dragging);
   }
+
+  /* Its viewer may take it up to the edges of the screen. */
+  &[data-resized] {
+    max-width: 100%;
+    max-height: 100%;
+  }
 }
 
 @utility win-bar {
@@ -318,6 +362,70 @@
   }
 }
 
+/*
+ * What drags a window's edges: a strip along each, mostly outside of it, so it covers little of
+ * what is inside, and a square on each corner. `data-side` names the edges it moves.
+ */
+@utility win-resize {
+  --outside: calc(3px - var(--win-resize-strip));
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  touch-action: none;
+  user-select: none;
+
+  &:is([data-side~="top"], [data-side~="bottom"]) {
+    height: var(--win-resize-strip);
+    cursor: ns-resize;
+  }
+  &:is([data-side~="left"], [data-side~="right"]) {
+    width: var(--win-resize-strip);
+    cursor: ew-resize;
+  }
+  &[data-side~="top"] {
+    top: var(--outside);
+    bottom: auto;
+  }
+  &[data-side~="bottom"] {
+    top: auto;
+    bottom: var(--outside);
+  }
+  &[data-side~="left"] {
+    right: auto;
+    left: var(--outside);
+  }
+  &[data-side~="right"] {
+    right: var(--outside);
+    left: auto;
+  }
+  &:is([data-side="top left"], [data-side="top right"], [data-side="bottom left"]) {
+    width: calc(var(--win-resize-strip) + 6px);
+    height: calc(var(--win-resize-strip) + 6px);
+    cursor: nesw-resize;
+  }
+  &[data-side="top left"] {
+    cursor: nwse-resize;
+  }
+  &[data-side="bottom right"] {
+    width: 24px;
+    height: 24px;
+    cursor: nwse-resize;
+  }
+}
+
+@utility win-resize-grip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--win-resize-grip);
+  height: var(--win-resize-grip);
+  fill: none;
+  stroke: var(--muted-foreground);
+  stroke-linecap: round;
+  opacity: var(--win-grip-opacity);
+  translate: -50% -50%;
+}
+
 @utility dot-grid {
   background-color: var(--background);
   background-image: radial-gradient(
@@ -328,8 +436,8 @@
   background-size: var(--dots-spacing) var(--dots-spacing);
 }
 
-/* Fields on a page are filled like cards, or the dots would show through them. */
-.dot-grid
+/* Fields on the dots, which would show through them, and in kanban columns are filled like cards. */
+:is(.dot-grid, [data-slot="lane"])
   :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"]):not(:disabled) {
   background-color: var(--card);
 }
@@ -352,11 +460,13 @@
   --win-glass-opacity: 100%;
   --menu-opacity: 100%;
   --sidebar-glass-opacity: 100%;
+  --home-panel-glass-opacity: 100%;
 
   &
     :is(
       .win-panel,
       .glass-sidebar,
+      .home-panel,
       [data-slot="dropdown-menu-content"],
       [data-slot="select-content"]
     ) {

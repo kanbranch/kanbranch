@@ -13,13 +13,7 @@ import { WorkspaceNav } from "./workspace-nav";
  * narrow screens it is a rail whose panel opens over the page. Its sizes are the `--sidebar-*`
  * tokens in `index.css`.
  */
-export function AppSidebar({
-  settingsOpen,
-  onOpenSettings,
-}: {
-  settingsOpen: boolean;
-  onOpenSettings: () => void;
-}) {
+export function AppSidebar() {
   const sidebar = useSidebarState();
   const panelRef = useRef<HTMLDivElement>(null);
   useCloseOverlay(sidebar, panelRef);
@@ -55,7 +49,7 @@ export function AppSidebar({
               <HomeItem />
               <WorkspaceNav />
             </div>
-            <AccountMenu settingsOpen={settingsOpen} onOpenSettings={onOpenSettings} />
+            <AccountMenu />
           </div>
         </div>
       </div>

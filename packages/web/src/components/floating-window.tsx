@@ -2,6 +2,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { XIcon } from "lucide-react";
 import {
   type HTMLAttributes,
+  type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
   type RefObject,
@@ -15,21 +16,36 @@ import { useContentArea } from "./content-area";
 
 type ContentArea = ReturnType<typeof useContentArea>;
 
-import { keptOnScreen, openingPosition, type Point, type Size } from "./window-position";
+import {
+  keptOnScreen,
+  openingPosition,
+  type Point,
+  type Rect,
+  resizedRect,
+  type Side,
+  type Size,
+} from "./window-position";
+
+/** What a window focuses when it opens. Other controls hide inputs of their own. */
+const TEXT_FIELD = '[data-slot="input"], [data-slot="textarea"]';
 
 interface WindowProps {
   title: string;
   /** Drawn before the title, e.g. `<SettingsIcon />`. */
   icon: ReactNode;
+  /** This window's own values for `--win-*` tokens, e.g. `{ "--win-width": "480px" }`. */
+  tokens?: Readonly<Record<`--win-${string}`, string>>;
+  /** Whether its edges and corners can be dragged to change its size. Off by default. */
+  resizable?: boolean;
   children: ReactNode;
 }
 
 /**
  * A window of clear glass over the page, for every pop-up that isn't a question to answer first.
  * It opens over the content area, which it dims around it but not under it, so the glass stays
- * clear. Its title bar drags it anywhere on the screen. The sidebar stays in use, and the window
- * stays open while the page behind changes. Only its X or Escape closes it, and it opens in its
- * first place again.
+ * clear. Its title bar drags it anywhere on the screen, and its edges change its size when it is
+ * `resizable`. The sidebar stays in use, and the window stays open while the page behind changes.
+ * Only its X or Escape closes it, and it opens in its first place and size again.
  *
  * Its looks come from the `--win-*` tokens in `index.css`. Use it within `ContentArea`.
  */
@@ -52,11 +68,14 @@ export function FloatingWindow({
 function WindowPanel({
   title,
   icon,
+  tokens,
+  resizable = false,
   children,
   contentArea,
 }: WindowProps & { contentArea: ContentArea }) {
   const panelRef = useRef<HTMLDivElement>(null);
-  const { position, dragging, barHandlers } = useWindowPosition(panelRef, contentArea);
+  const { box, moving, dragHandlers, resizeBy } = useWindowBox(panelRef, contentArea);
+  const { position } = box;
   const size = useSize(panelRef);
   useLayoutEffect(
     () => (size === undefined ? undefined : contentArea.clearUnder({ ...position, ...size })),
@@ -67,13 +86,20 @@ function WindowPanel({
     <DialogPrimitive.Popup
       ref={panelRef}
       data-slot="floating-window"
-      data-dragging={dragging ? "" : undefined}
-      // The window itself, not its X, which Enter would press.
-      initialFocus={panelRef}
+      data-dragging={moving ? "" : undefined}
+      data-resized={box.size === NATURAL_SIZE ? undefined : ""}
+      // Its first text field, or the window itself; never its X, which Enter would press.
+      initialFocus={() =>
+        panelRef.current?.querySelector<HTMLElement>(TEXT_FIELD) ?? panelRef.current
+      }
       className="win-panel fixed top-0 left-0 z-50 text-popover-foreground text-sm outline-none"
-      style={{ transform: `translate(${position.x}px, ${position.y}px)` }}
+      style={{
+        ...tokens,
+        ...box.size,
+        transform: `translate(${position.x}px, ${position.y}px)`,
+      }}
     >
-      <div data-slot="floating-window-bar" className="win-bar" {...barHandlers}>
+      <div data-slot="floating-window-bar" className="win-bar" {...dragHandlers()}>
         <div className="flex min-w-0 items-center gap-2 text-muted-foreground [&>svg]:size-3.5 [&>svg]:shrink-0">
           {icon}
           <DialogTitle className="truncate text-[13px] text-foreground leading-4">
@@ -90,6 +116,7 @@ function WindowPanel({
         </DialogClose>
       </div>
       <div className="min-h-0 overflow-y-auto px-6 pt-5 pb-7">{children}</div>
+      {resizable && <ResizeHandles dragHandlers={dragHandlers} onResizeBy={resizeBy} />}
     </DialogPrimitive.Popup>
   );
 }
@@ -108,86 +135,217 @@ function Grip() {
   );
 }
 
-type BarHandlers = Pick<
+/** The edges and corners only a pointer drags. The last ones lie over the others. */
+const POINTER_SIDES: readonly { name: string; side: Side }[] = [
+  { name: "top", side: { x: 0, y: -1 } },
+  { name: "right", side: { x: 1, y: 0 } },
+  { name: "bottom", side: { x: 0, y: 1 } },
+  { name: "left", side: { x: -1, y: 0 } },
+  { name: "top left", side: { x: -1, y: -1 } },
+  { name: "top right", side: { x: 1, y: -1 } },
+  { name: "bottom left", side: { x: -1, y: 1 } },
+];
+const BOTTOM_RIGHT: Side = { x: 1, y: 1 };
+
+/** How far each press of an arrow key moves an edge, in px. */
+const KEY_STEP = 16;
+const KEY_MOVES: Readonly<Record<string, Point>> = {
+  ArrowLeft: { x: -KEY_STEP, y: 0 },
+  ArrowRight: { x: KEY_STEP, y: 0 },
+  ArrowUp: { x: 0, y: -KEY_STEP },
+  ArrowDown: { x: 0, y: KEY_STEP },
+};
+
+/**
+ * What changes the size of a window: its edges and corners. The bottom right corner shows it and
+ * is a button, so that the arrow keys do it too.
+ */
+function ResizeHandles({
+  dragHandlers,
+  onResizeBy,
+}: {
+  dragHandlers: (side: Side) => DragHandlers;
+  onResizeBy: (by: Point) => void;
+}) {
+  function onKeyDown(event: KeyboardEvent): void {
+    const by = KEY_MOVES[event.key];
+    if (by !== undefined) {
+      event.preventDefault();
+      onResizeBy(by);
+    }
+  }
+
+  return (
+    <>
+      {POINTER_SIDES.map(({ name, side }) => (
+        <div
+          key={name}
+          aria-hidden
+          data-side={name}
+          className="win-resize"
+          {...dragHandlers(side)}
+        />
+      ))}
+      <button
+        type="button"
+        aria-label="Resize"
+        title="Resize (drag, or arrow keys)"
+        data-side="bottom right"
+        className="win-resize rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        onKeyDown={onKeyDown}
+        {...dragHandlers(BOTTOM_RIGHT)}
+      >
+        <svg aria-hidden viewBox="0 0 8 8" className="win-resize-grip">
+          <path d="M7.5 0.5 L0.5 7.5 M7.5 4.5 L4.5 7.5" />
+        </svg>
+      </button>
+    </>
+  );
+}
+
+type DragHandlers = Pick<
   HTMLAttributes<HTMLElement>,
   "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel"
 >;
 
-/** A drag of the title bar: where the pointer and the window were when it began. */
+/** A drag of the title bar or of an edge: where the pointer and the window were when it began. */
 interface Drag {
   readonly pointer: Point;
-  readonly window: Point;
+  readonly window: Rect;
+  /** The edges it moves, or undefined when it moves the whole window. */
+  readonly side: Side | undefined;
+}
+
+/** The size of a window nobody resized, which its styles and content give it. */
+const NATURAL_SIZE: Partial<Size> = {};
+
+interface WindowBox {
+  readonly position: Point;
+  /** What its viewer chose, in each direction they resized it. */
+  readonly size: Partial<Size>;
+  /** Whether its viewer moved or resized it, so it no longer follows the content area. */
+  readonly placed: boolean;
 }
 
 /**
- * Where the window is: over the content area until its bar is dragged, also while the area
- * changes size, and always wholly on the screen, also after the browser is resized.
+ * Where the window is and how large. It stays over the content area until it is dragged or
+ * resized, also while the area changes size, and always wholly on the screen, also after the
+ * browser or its own content changes size.
  */
-function useWindowPosition(
+function useWindowBox(
   panelRef: RefObject<HTMLElement | null>,
   contentArea: ContentArea,
-): { position: Point; dragging: boolean; barHandlers: BarHandlers } {
-  const [position, setPosition] = useState<Point>({ x: 0, y: 0 });
-  const [drag, setDrag] = useState<Drag | undefined>(undefined);
-  const moved = useRef(false);
-
-  const place = useEffectEvent(() => {
-    const panel = panelRef.current;
-    if (panel === null) {
-      return;
-    }
-    const size = panel.getBoundingClientRect();
-    setPosition(
-      moved.current
-        ? keptOnScreen(position, size, screenSize())
-        : openingPosition(contentArea.bounds(), offsetTopOf(panel), size, screenSize()),
-    );
+): {
+  box: WindowBox;
+  /** Whether its bar is being dragged. */
+  moving: boolean;
+  /** What makes an element drag the edges on `side`, or the whole window without one. */
+  dragHandlers: (side?: Side) => DragHandlers;
+  /** Moves its right or bottom edge. */
+  resizeBy: (by: Point) => void;
+} {
+  const [box, setBox] = useState<WindowBox>({
+    position: { x: 0, y: 0 },
+    size: NATURAL_SIZE,
+    placed: false,
   });
+  const [drag, setDrag] = useState<Drag | undefined>(undefined);
 
   useLayoutEffect(() => {
-    const listener = () => place();
+    const listener = () => {
+      const panel = panelRef.current;
+      if (panel === null) {
+        return;
+      }
+      const { width, height } = panel.getBoundingClientRect();
+      const offsetTop = pxToken(panel, "--win-offset-top");
+      const area = contentArea.bounds();
+      setBox((current) => {
+        // The latest choice may not be on the screen yet, so what is measured can be behind it.
+        const size = { width, height, ...current.size };
+        const position = current.placed
+          ? keptOnScreen(current.position, size, screenSize())
+          : openingPosition(area, offsetTop, size, screenSize());
+        return { ...current, position };
+      });
+    };
     listener();
     window.addEventListener("resize", listener);
     const stopFollowingArea = contentArea.onResize(listener);
+    const observer = new ResizeObserver(listener);
+    if (panelRef.current !== null) {
+      observer.observe(panelRef.current);
+    }
     return () => {
       window.removeEventListener("resize", listener);
       stopFollowingArea();
+      observer.disconnect();
     };
-  }, [contentArea]);
+  }, [contentArea, panelRef]);
 
-  function startDrag(event: PointerEvent<HTMLElement>): void {
-    const onButton = event.target instanceof Element && event.target.closest("button") !== null;
-    if (event.button !== 0 || onButton) {
+  function startDrag(event: PointerEvent<HTMLElement>, side: Side | undefined): void {
+    const panel = panelRef.current;
+    const button = event.target instanceof Element ? event.target.closest("button") : null;
+    const onOtherButton = button !== null && button !== event.currentTarget;
+    if (panel === null || event.button !== 0 || onOtherButton) {
       return;
     }
     // Keeps the moves coming when the pointer gets ahead of the window.
     event.currentTarget.setPointerCapture(event.pointerId);
-    setDrag({ pointer: { x: event.clientX, y: event.clientY }, window: position });
+    setDrag({
+      pointer: { x: event.clientX, y: event.clientY },
+      window: rectOf(panel, box.position),
+      side,
+    });
   }
 
-  function moveWindow(event: PointerEvent<HTMLElement>): void {
-    if (drag === undefined || panelRef.current === null) {
+  function moveDrag(event: PointerEvent<HTMLElement>): void {
+    if (drag === undefined) {
       return;
     }
-    moved.current = true;
-    const target = {
-      x: drag.window.x + event.clientX - drag.pointer.x,
-      y: drag.window.y + event.clientY - drag.pointer.y,
-    };
-    setPosition(keptOnScreen(target, panelRef.current.getBoundingClientRect(), screenSize()));
+    const by = { x: event.clientX - drag.pointer.x, y: event.clientY - drag.pointer.y };
+    if (drag.side !== undefined) {
+      resize(drag.window, drag.side, by);
+      return;
+    }
+    const target = { x: drag.window.x + by.x, y: drag.window.y + by.y };
+    const position = keptOnScreen(target, drag.window, screenSize());
+    setBox((current) => ({ ...current, position, placed: true }));
+  }
+
+  /** Moves the edges of `from` on `side`. A direction it leaves alone keeps its natural size. */
+  function resize(from: Rect, side: Side, by: Point): void {
+    const panel = panelRef.current;
+    if (panel === null) {
+      return;
+    }
+    const { x, y, width, height } = resizedRect(from, side, by, minSizeOf(panel), screenSize());
+    setBox(({ position, size }) => ({
+      position: { x: side.x === 0 ? position.x : x, y: side.y === 0 ? position.y : y },
+      size: { ...size, ...(side.x !== 0 && { width }), ...(side.y !== 0 && { height }) },
+      placed: true,
+    }));
+  }
+
+  function resizeBy(by: Point): void {
+    if (panelRef.current !== null) {
+      const side: Side = { x: by.x === 0 ? 0 : 1, y: by.y === 0 ? 0 : 1 };
+      resize(rectOf(panelRef.current, box.position), side, by);
+    }
   }
 
   const endDrag = () => setDrag(undefined);
 
   return {
-    position,
-    dragging: drag !== undefined,
-    barHandlers: {
-      onPointerDown: startDrag,
-      onPointerMove: moveWindow,
+    box,
+    moving: drag !== undefined && drag.side === undefined,
+    dragHandlers: (side) => ({
+      onPointerDown: (event) => startDrag(event, side),
+      onPointerMove: moveDrag,
       onPointerUp: endDrag,
       onPointerCancel: endDrag,
-    },
+    }),
+    resizeBy,
   };
 }
 
@@ -195,20 +353,25 @@ function useWindowPosition(
 function useSize(ref: RefObject<HTMLElement | null>): Size | undefined {
   const [size, setSize] = useState<Size | undefined>(undefined);
 
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (element === null) {
+  const measure = useEffectEvent(() => {
+    if (ref.current === null) {
       return;
     }
-    const measure = () => {
-      const { width, height } = element.getBoundingClientRect();
-      setSize((current) =>
-        current?.width === width && current.height === height ? current : { width, height },
-      );
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
+    const { width, height } = ref.current.getBoundingClientRect();
+    setSize((current) =>
+      current?.width === width && current.height === height ? current : { width, height },
+    );
+  });
+
+  // After each render, as the observer only tells once the new size is on the screen.
+  useLayoutEffect(() => measure());
+
+  useLayoutEffect(() => {
+    if (ref.current === null) {
+      return;
+    }
+    const observer = new ResizeObserver(() => measure());
+    observer.observe(ref.current);
     return () => observer.disconnect();
   }, [ref]);
 
@@ -221,7 +384,21 @@ function screenSize(): Size {
   return { width: clientWidth, height: clientHeight };
 }
 
-/** The `--win-offset-top` of a window, in px. */
-function offsetTopOf(panel: HTMLElement): number {
-  return Number.parseFloat(getComputedStyle(panel).getPropertyValue("--win-offset-top")) || 0;
+/** The box of a window at `position`, with the size it has on the screen. */
+function rectOf(panel: HTMLElement, position: Point): Rect {
+  const { width, height } = panel.getBoundingClientRect();
+  return { ...position, width, height };
+}
+
+/** The smallest size a window can be given. */
+function minSizeOf(panel: HTMLElement): Size {
+  return {
+    width: pxToken(panel, "--win-min-width"),
+    height: pxToken(panel, "--win-min-height"),
+  };
+}
+
+/** What a window's `--win-*` token says, in px. */
+function pxToken(panel: HTMLElement, name: `--win-${string}`): number {
+  return Number.parseFloat(getComputedStyle(panel).getPropertyValue(name)) || 0;
 }

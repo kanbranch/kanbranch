@@ -1,25 +1,49 @@
-import { type ReactNode, useState } from "react";
+import { useMatches } from "@tanstack/react-router";
+import { type ReactNode, useMemo, useState } from "react";
 import { ContentArea } from "@/components/content-area";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { SettingsWindow } from "@/settings/settings-window";
+import { NewWorkspaceWindow } from "@/workspaces/new-workspace-window";
 import { AppSidebar } from "./app-sidebar";
+import { type AppWindow, type AppWindows, AppWindowsContext } from "./app-windows";
 
 /**
- * The frame around every signed-in page: the sidebar beside it, both over the page's dots. It
- * holds the settings window, so that it opens over any page and stays open between them.
+ * The frame around every signed-in page: the sidebar beside it, both over a grid of dots, unless
+ * the page's route sets `staticData.dots` to false. It holds the app's windows, such as the
+ * settings, so that they open over any page and stay open between them.
  */
 export function AppLayout({ children }: { children: ReactNode }) {
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [openWindow, setOpenWindow] = useState<AppWindow | undefined>(undefined);
+  const windows = useMemo<AppWindows>(
+    () => ({ open: openWindow, show: setOpenWindow }),
+    [openWindow],
+  );
+  const dots = useMatches({
+    select: (matches) => matches.every(({ staticData }) => staticData.dots !== false),
+  });
+
+  /** Opens or closes `window`, leaving another alone. */
+  function toggle(window: AppWindow): (open: boolean) => void {
+    return (open) =>
+      setOpenWindow((current) => (open ? window : current === window ? undefined : current));
+  }
 
   return (
     <TooltipProvider>
-      <div data-slot="app-frame" className="dot-grid flex min-h-svh">
-        <AppSidebar settingsOpen={settingsOpen} onOpenSettings={() => setSettingsOpen(true)} />
-        <ContentArea>
-          {children}
-          <SettingsWindow open={settingsOpen} onOpenChange={setSettingsOpen} />
-        </ContentArea>
-      </div>
+      <AppWindowsContext value={windows}>
+        <div data-slot="app-frame" className={cn("flex min-h-svh", dots && "dot-grid")}>
+          <AppSidebar />
+          <ContentArea>
+            {children}
+            <SettingsWindow open={openWindow === "settings"} onOpenChange={toggle("settings")} />
+            <NewWorkspaceWindow
+              open={openWindow === "new-workspace"}
+              onOpenChange={toggle("new-workspace")}
+            />
+          </ContentArea>
+        </div>
+      </AppWindowsContext>
     </TooltipProvider>
   );
 }

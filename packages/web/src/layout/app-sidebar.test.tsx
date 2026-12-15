@@ -64,7 +64,7 @@ describe("AppSidebar", () => {
     // The workspace stands in for its boards, the open one's included.
     expect(nav.getByRole("link", { name: "Acme" }).hasAttribute("data-active")).toBe(true);
     expect(nav.getByRole("link", { name: "Labs" }).hasAttribute("data-active")).toBe(false);
-    expect(nav.getByRole("link", { name: "New workspace" })).toBeDefined();
+    expect(nav.getByRole("button", { name: "New workspace" })).toBeDefined();
     expect(screen.getByRole("link", { name: "Home" })).toBeDefined();
   });
 

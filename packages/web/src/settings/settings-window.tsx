@@ -42,6 +42,7 @@ export function SettingsWindow({
     <FloatingWindow
       title="Settings"
       icon={<SlidersHorizontalIcon aria-hidden />}
+      resizable
       open={open}
       onOpenChange={onOpenChange}
     >
