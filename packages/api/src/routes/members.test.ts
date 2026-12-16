@@ -28,12 +28,12 @@ describe.skipIf(!hasTestDatabase)("member routes", () => {
       const bob = await signUp("Bob");
 
       const added = await ada.post(`/workspaces/${workspaceId}/members`, {
-        email: "BOB@example.com",
+        email: bob.email.toUpperCase(),
         role: "member",
       });
       expect(added).toMatchObject({
         status: 201,
-        body: { userId: bob.userId, name: "Bob", email: "bob@example.com", role: "member" },
+        body: { userId: bob.userId, name: "Bob", email: bob.email, role: "member" },
       });
 
       const listed = await bob.get<{ items: MemberBody[] }>(`/workspaces/${workspaceId}/members`);

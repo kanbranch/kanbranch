@@ -6,6 +6,7 @@ import {
   hasTestDatabase,
   seedBoard,
   type TestSession,
+  testEmail,
   useRollbackClient,
 } from "./testing";
 
@@ -84,7 +85,7 @@ describe.skipIf(!hasTestDatabase)("MCP endpoint", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             name: "Cookie",
-            email: "cookie@example.com",
+            email: testEmail("Cookie"),
             password: "correct horse battery staple",
           }),
         }),

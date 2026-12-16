@@ -103,11 +103,12 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         agentId: agent.agentId,
         tokenId: agent.tokenId,
       };
+      const bob = await signUp("Bob");
       /** Valid bodies, so a 404 can't hide behind a 400. */
       const bodies: Record<string, unknown> = {
         "PATCH /workspaces/{workspaceId}": { name: "Taken" },
         "POST /workspaces/{workspaceId}/boards": { name: "Intruder" },
-        "POST /workspaces/{workspaceId}/members": { email: "bob@example.com", role: "owner" },
+        "POST /workspaces/{workspaceId}/members": { email: bob.email, role: "owner" },
         "PATCH /workspaces/{workspaceId}/members/{userId}": { role: "member" },
         "POST /workspaces/{workspaceId}/agents": { name: "Intruder", role: "member" },
         "PATCH /agents/{agentId}": { name: "Taken" },
@@ -127,7 +128,6 @@ describe.skipIf(!hasTestDatabase)("access", () => {
       ];
       const before = await snapshot();
 
-      const bob = await signUp("Bob");
       const bobWorkspace = (await bob.post<{ id: string }>("/workspaces", { name: "Bob's" })).body;
       const bobAgent = withToken((await addAgent(bob, bobWorkspace.id, "admin")).secret);
       const scoped = operations.filter((operation) => operation.path.includes("{"));

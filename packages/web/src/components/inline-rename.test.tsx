@@ -1,5 +1,5 @@
 import { ApiError } from "@kanbranch/api-client";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { InlineRename } from "./inline-rename";
 
@@ -24,7 +24,7 @@ describe("InlineRename", () => {
 
     const button = await screen.findByRole("button", { name: "Rename agent Planner" });
     expect(onRename).toHaveBeenCalledWith("Scheduler");
-    expect(document.activeElement).toBe(button);
+    await waitFor(() => expect(document.activeElement).toBe(button));
   });
 
   it("keeps the old name on Escape", () => {

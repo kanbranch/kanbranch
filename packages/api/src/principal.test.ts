@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { API_PREFIX, createApp } from "./app";
 import { AUTH_PREFIX, SESSION_COOKIE } from "./auth";
 import { inProcessClient, SignInError, signIn, signUp } from "./in-process-client";
-import { addAgent, hasTestDatabase, TEST_AUTH, useRollbackClient } from "./testing";
+import { addAgent, hasTestDatabase, TEST_AUTH, testEmail, useRollbackClient } from "./testing";
 
 describe.skipIf(!hasTestDatabase)("authentication", () => {
   const withClient = useRollbackClient();
@@ -62,7 +62,7 @@ describe.skipIf(!hasTestDatabase)("authentication", () => {
       const signUpResponse = await app.request(`${AUTH_PREFIX}/sign-up/email`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "Bo", email: "bo@example.com", password: "a long password" }),
+        body: JSON.stringify({ name: "Bo", email: testEmail("Bo"), password: "a long password" }),
       });
       const cookie = signUpResponse.headers
         .getSetCookie()
@@ -83,24 +83,24 @@ describe.skipIf(!hasTestDatabase)("authentication", () => {
       await ada.post("/workspaces", { name: "Acme" });
 
       const again = await signIn(app, {
-        email: "ada@example.com",
+        email: ada.email,
         password: "correct horse battery staple",
       });
       expect(again.userId).toBe(ada.userId);
       expect((await again.get("/workspaces")).body).toMatchObject({ items: [{ name: "Acme" }] });
 
-      const wrong = signIn(app, { email: "ada@example.com", password: "wrong password" });
+      const wrong = signIn(app, { email: ada.email, password: "wrong password" });
       await expect(wrong).rejects.toMatchObject({ name: "SignInError", status: 401 });
       await expect(wrong).rejects.toBeInstanceOf(SignInError);
     });
   });
 
   it("refuses a second account with the same email", async () => {
-    await withClient(async (_ada, { db }) => {
+    await withClient(async (ada, { db }) => {
       const app = createApp({ db, auth: TEST_AUTH });
       const twin = signUp(app, {
         name: "Ada again",
-        email: "ADA@example.com",
+        email: ada.email.toUpperCase(),
         password: "another long password",
       });
       await expect(twin).rejects.toBeInstanceOf(SignInError);
@@ -113,7 +113,7 @@ describe.skipIf(!hasTestDatabase)("authentication", () => {
       const signUpResponse = await app.request(`${AUTH_PREFIX}/sign-up/email`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "Bo", email: "bo@example.com", password: "a long password" }),
+        body: JSON.stringify({ name: "Bo", email: testEmail("Bo"), password: "a long password" }),
       });
       const cookie = signUpResponse.headers
         .getSetCookie()

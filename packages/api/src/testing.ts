@@ -1,6 +1,7 @@
+import { randomUUID } from "node:crypto";
 import type { AgentRole, WorkspaceRole } from "@kanbranch/core";
 import { createDatabase, type Database, type DatabaseConnection } from "@kanbranch/db";
-import { afterAll, beforeAll } from "vitest";
+import { afterAll, beforeAll, vi } from "vitest";
 import { createApp } from "./app";
 import type { AuthSettings } from "./auth";
 import { BoardEvents } from "./board-events";
@@ -23,6 +24,18 @@ export const TEST_AUTH: AuthSettings = {
 };
 
 const TEST_PASSWORD = "correct horse battery staple";
+
+/** For tests that make dozens of requests, on a machine that is busy with others. */
+const DATABASE_TEST_TIMEOUT_MS = 20_000;
+
+/**
+ * An email address no other test uses. Tests run at once, each in a transaction that stays open
+ * until it ends, and Postgres makes a second sign-up with the same address wait for the first
+ * one's transaction, so sharing addresses would run the test files one after another.
+ */
+export function testEmail(name: string): string {
+  return `${name.toLowerCase()}-${randomUUID()}@example.com`;
+}
 
 class Rollback extends Error {}
 
@@ -61,6 +74,7 @@ export function useRollbackClient(
   streamLimits?: StreamLimits,
 ): (work: (client: TestUser, session: TestSession) => Promise<void>) => Promise<void> {
   let connection: DatabaseConnection;
+  vi.setConfig({ testTimeout: DATABASE_TEST_TIMEOUT_MS });
 
   beforeAll(() => {
     connection = createDatabase(process.env.DATABASE_URL ?? "");
@@ -81,7 +95,7 @@ export function useRollbackClient(
           anonymous: inProcessClient(app),
           fetch: async (request) => app.request(request),
           signUp: async (name) => {
-            const email = `${name.toLowerCase()}@example.com`;
+            const email = testEmail(name);
             const client = await signUp(app, { name, email, password: TEST_PASSWORD });
             return { ...client, email };
           },
