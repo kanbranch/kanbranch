@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { fixtureBoard } from "./board-fixture";
 import { cardOrder } from "./board-lanes";
-import { applyPlacement, changedPlacement, moveVerdict } from "./card-moves";
+import {
+  applyPlacement,
+  changedPlacement,
+  mayDropInto,
+  moveVerdict,
+  withDragged,
+} from "./card-moves";
 
 describe("changedPlacement", () => {
   it("is undefined while the card stays where it was", () => {
@@ -31,6 +37,78 @@ describe("changedPlacement", () => {
       columnId: "archive",
       beforeId: undefined,
     });
+  });
+});
+
+describe("withDragged", () => {
+  // "launch" is dragged from the end of To do to between "repo" and "docs".
+  const order = { ...cardOrder(fixtureBoard()), todo: ["repo", "launch", "docs"] };
+
+  function boardWithout(cardId: string) {
+    const board = fixtureBoard();
+    return { ...board, cards: board.cards.filter((card) => card.id !== cardId) };
+  }
+
+  it("keeps the card where the drag has it while the board stays the same", () => {
+    expect(withDragged(fixtureBoard(), order, "launch")).toEqual(order);
+  });
+
+  it("keeps the card below the same one when others move around it", () => {
+    const board = applyPlacement(fixtureBoard(), {
+      cardId: "api",
+      columnId: "todo",
+      beforeId: "repo",
+    });
+    expect(withDragged(board, order, "launch")).toMatchObject({
+      todo: ["api", "repo", "launch", "docs"],
+      doing: [],
+    });
+  });
+
+  it("puts the card below the nearest one above that is still there, or first", () => {
+    const last = { ...order, todo: ["repo", "docs", "launch"] };
+    expect(withDragged(boardWithout("docs"), last, "launch").todo).toEqual(["repo", "launch"]);
+    expect(withDragged(boardWithout("repo"), order, "launch").todo).toEqual(["launch", "docs"]);
+  });
+
+  it("keeps the card in the column it was dragged to when someone else moves it", () => {
+    const dragged = { ...order, todo: ["repo", "docs"], archive: ["launch"] };
+    const board = applyPlacement(fixtureBoard(), {
+      cardId: "launch",
+      columnId: "doing",
+      beforeId: "api",
+    });
+    expect(withDragged(board, dragged, "launch")).toMatchObject({
+      todo: ["repo", "docs"],
+      doing: ["api"],
+      archive: ["launch"],
+    });
+  });
+
+  it("is the board's own order once the card or its column is gone", () => {
+    const withoutCard = boardWithout("launch");
+    expect(withDragged(withoutCard, order, "launch")).toEqual(cardOrder(withoutCard));
+
+    const dragged = { ...order, todo: ["repo", "docs"], archive: ["launch"] };
+    const board = fixtureBoard();
+    const withoutColumn = {
+      ...board,
+      columns: board.columns.filter((column) => column.id !== "archive"),
+    };
+    expect(withDragged(withoutColumn, dragged, "launch")).toEqual(cardOrder(withoutColumn));
+  });
+});
+
+describe("mayDropInto", () => {
+  it("refuses only what the lock policy blocks", () => {
+    const board = fixtureBoard();
+    expect(mayDropInto(board, "api", "done")).toBe(false);
+    expect(mayDropInto(board, "api", "todo")).toBe(true);
+    expect(mayDropInto({ ...board, lockPolicy: "warn" }, "api", "done")).toBe(true);
+  });
+
+  it("lets a card that is no longer on the board pass", () => {
+    expect(mayDropInto(fixtureBoard(), "gone", "done")).toBe(true);
   });
 });
 

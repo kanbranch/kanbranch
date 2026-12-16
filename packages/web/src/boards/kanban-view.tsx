@@ -18,7 +18,7 @@ import { BOARD_VIEW_MARK, cardMark } from "./blocker-lines";
 import { boardLanes, type CardTile, type Lane, titleOf } from "./board-lanes";
 import { EditCardButton, useEditCard } from "./card-actions";
 import { MAX_TITLE_LENGTH } from "./card-edits";
-import { type CardPlacement, moveVerdict } from "./card-moves";
+import { type CardPlacement, mayDropInto } from "./card-moves";
 import { CategoryDot } from "./category-dot";
 import { PENDING_COLUMN_ID } from "./column-edits";
 import { ColumnSheet, type ColumnTarget } from "./column-sheet";
@@ -91,7 +91,7 @@ export function KanbanView({ board }: { board: BoardDetail }) {
           <LaneView
             key={lane.column.id}
             lane={lane}
-            accepts={(cardId) => moveVerdict(board, cardId, lane.column.id) !== "blocked"}
+            accepts={(cardId) => mayDropInto(board, cardId, lane.column.id)}
             onEdit={() => setColumnTarget({ kind: "column", id: lane.column.id })}
             width={laneWidths[lane.column.id]}
             onWidthChange={(width) =>

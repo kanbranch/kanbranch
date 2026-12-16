@@ -38,6 +38,41 @@ export function changedPlacement(
   return unchanged ? undefined : next;
 }
 
+export function hasCard(board: BoardDetail, cardId: string): boolean {
+  return board.cards.some((card) => card.id === cardId);
+}
+
+/**
+ * The board's order with `cardId` where a drag has it in `order`, so the drag goes on when the
+ * board changes under it: in the same column, right below the same card, or below the nearest
+ * one above that is still there. It is the board's own order when the card or the column is gone.
+ */
+export function withDragged(board: BoardDetail, order: CardOrder, cardId: string): CardOrder {
+  const current = cardOrder(board);
+  const [columnId, dragged] =
+    Object.entries(order).find(([, cardIds]) => cardIds.includes(cardId)) ?? [];
+  if (columnId === undefined || current[columnId] === undefined || !hasCard(board, cardId)) {
+    return current;
+  }
+  const others = Object.fromEntries(
+    Object.entries(current).map(([key, cardIds]) => [key, cardIds.filter((id) => id !== cardId)]),
+  );
+  const column = others[columnId] ?? [];
+  const above = dragged?.slice(0, dragged.indexOf(cardId)).findLast((id) => column.includes(id));
+  const index = above === undefined ? 0 : column.indexOf(above) + 1;
+  return { ...others, [columnId]: column.toSpliced(index, 0, cardId) };
+}
+
+/**
+ * Whether the lock policy lets `cardId` be dropped into `columnId`. A card someone deleted while
+ * it was dragged breaks no rule: its drag is about to end.
+ *
+ * @throws Error if the column is not on the board.
+ */
+export function mayDropInto(board: BoardDetail, cardId: string, columnId: string): boolean {
+  return !hasCard(board, cardId) || moveVerdict(board, cardId, columnId) !== "blocked";
+}
+
 /**
  * What the board's lock policy says about moving `cardId` into `columnId`, judged the same
  * way the API judges it.
