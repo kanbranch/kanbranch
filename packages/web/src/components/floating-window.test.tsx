@@ -185,12 +185,19 @@ describe("FloatingWindow", () => {
     expect(window.style.transform).toBe("translate(224px, 40px)");
   });
 
-  it("can't be resized unless it is told so", () => {
-    render(<App />);
+  it("can be resized unless it is told otherwise", () => {
+    render(<App resizable={false} />);
     const window = openWindow();
 
     expect(window.querySelector("[data-side]")).toBeNull();
     expect(screen.queryByRole("button", { name: "Resize with the arrow keys" })).toBeNull();
+  });
+
+  it("can be resized by default", () => {
+    render(<App />);
+    openWindow();
+
+    expect(screen.getByRole("button", { name: "Resize with the arrow keys" })).toBeDefined();
   });
 
   it("is resized by its edges and corners, which the dim follows", () => {

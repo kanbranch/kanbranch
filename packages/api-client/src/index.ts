@@ -14,6 +14,7 @@ export type AgentRole = Schemas["AgentRole"];
 export type ApiToken = Schemas["ApiToken"];
 export type IssuedApiToken = Schemas["IssuedApiToken"];
 export type Board = Schemas["Board"];
+export type BoardSummary = Schemas["BoardSummary"];
 export type BoardDetail = Schemas["BoardDetail"];
 export type Column = Schemas["Column"];
 export type Card = Schemas["Card"];

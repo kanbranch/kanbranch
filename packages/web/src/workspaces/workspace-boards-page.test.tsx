@@ -1,11 +1,12 @@
+import type { BoardSummary } from "@kanbranch/api-client";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import { fixtureBoard } from "@/boards/board-fixture";
+import { afterEach, describe, expect, it } from "vitest";
+import { fixtureBoard, fixtureBoardSummary } from "@/boards/board-fixture";
 import { type FakeApi, fakeApi, fixtureWorkspace, json, problem, renderApp } from "@/testing";
 
 const BOARDS = "/workspaces/workspace";
 
-function apiWith(boards: ReturnType<typeof fixtureBoard>[]): FakeApi {
+function apiWith(boards: BoardSummary[]): FakeApi {
   return fakeApi()
     .on("GET /api/v1/workspaces", () => json({ items: [fixtureWorkspace()] }))
     .on("GET /api/v1/workspaces/workspace", () => json(fixtureWorkspace()))
@@ -20,15 +21,85 @@ async function createBoard(name: string): Promise<void> {
   fireEvent.click(screen.getByRole("button", { name: "Create board" }));
 }
 
+afterEach(() => {
+  localStorage.clear();
+});
+
 describe("WorkspaceBoardsPage", () => {
-  it("lists the workspace's boards", async () => {
-    renderApp(BOARDS, apiWith([fixtureBoard()]));
+  it("lists the workspace's boards with how much they hold", async () => {
+    renderApp(BOARDS, apiWith([fixtureBoardSummary()]));
 
     const page = within(await screen.findByRole("main"));
-    expect(page.getByRole("link", { name: "Launch plan" }).getAttribute("href")).toBe(
-      "/boards/board",
-    );
+    const link = page.getByRole("link", { name: "Launch plan" });
+    expect(link.getAttribute("href")).toBe("/boards/board");
+    expect(link.closest("li")?.textContent).toContain("4 columns · 5 cards · 1 done");
     expect(page.queryByText("No boards yet.")).toBeNull();
+  });
+
+  it("shows the workspace's name and how many members and agents it has in its bar", async () => {
+    const api = apiWith([])
+      .on("GET /api/v1/workspaces/workspace/members", () =>
+        json({
+          items: [
+            { userId: "ada", name: "Ada", email: "ada@example.com", role: "owner", joinedAt: "" },
+          ],
+        }),
+      )
+      .on("GET /api/v1/workspaces/workspace/agents", () => json({ items: [] }));
+    renderApp(BOARDS, api);
+
+    expect(await screen.findByRole("heading", { name: "Acme", level: 1 })).toBeDefined();
+    const nav = within(screen.getByRole("navigation", { name: "Workspace" }));
+    expect(await nav.findByRole("button", { name: "Members, 1" })).toBeDefined();
+    expect(await nav.findByRole("button", { name: "Agents, 0" })).toBeDefined();
+    expect(nav.getByRole("button", { name: "Workspace settings" })).toBeDefined();
+  });
+
+  it("searches the boards by name and keeps the search in the URL", async () => {
+    const other = { ...fixtureBoardSummary(), id: "other", name: "Hiring" };
+    const router = renderApp(BOARDS, apiWith([fixtureBoardSummary(), other]));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Search boards" }));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search boards" }), {
+      target: { value: "hir" },
+    });
+
+    const page = within(screen.getByRole("main"));
+    await waitFor(() => expect(page.queryByRole("link", { name: "Launch plan" })).toBeNull());
+    expect(page.getByRole("link", { name: "Hiring" })).toBeDefined();
+    expect(router.state.location.search).toEqual({ q: "hir" });
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search boards" }), {
+      target: { value: "nothing" },
+    });
+    expect(await page.findByText("No boards match “nothing”.")).toBeDefined();
+  });
+
+  it("pins a board to the top in this workspace, and remembers it", async () => {
+    const older = { ...fixtureBoardSummary(), id: "older", name: "Hiring" };
+    older.updatedAt = "2026-01-01T00:00:00.000Z";
+    renderApp(BOARDS, apiWith([older, fixtureBoardSummary()]));
+    const shownBoards = async () =>
+      within(await screen.findByRole("list", { name: "Boards" }))
+        .getAllByRole("link")
+        .map((link) => link.textContent);
+    expect(await shownBoards()).toEqual(["Launch plan", "Hiring"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Pin Hiring to the top" }));
+
+    expect(await shownBoards()).toEqual(["Hiring", "Launch plan"]);
+    expect(localStorage.getItem("kanbranch-boards-pinned-workspace")).toBe("older");
+  });
+
+  it("shows the boards as a list, in every workspace", async () => {
+    renderApp(BOARDS, apiWith([fixtureBoardSummary()]));
+    const view = within(await screen.findByRole("group", { name: "View" }));
+
+    fireEvent.click(view.getByRole("button", { name: "List" }));
+
+    expect(screen.getByRole("list", { name: "Boards" }).dataset.view).toBe("list");
+    expect(localStorage.getItem("kanbranch-boards-view")).toBe("list");
+    expect(screen.getByRole("button", { name: "Sort by Modified, descending" })).toBeDefined();
   });
 
   it("opens a new board once it is created", async () => {
@@ -42,6 +113,7 @@ describe("WorkspaceBoardsPage", () => {
 
     expect(await screen.findByRole("heading", { name: "Launch plan", level: 1 })).toBeDefined();
     expect(router.state.location.pathname).toBe("/boards/board");
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(api.sent("POST")).toEqual([
       {
         method: "POST",
@@ -51,15 +123,20 @@ describe("WorkspaceBoardsPage", () => {
     ]);
   });
 
-  it("puts the button back, focused, when a new board is cancelled", async () => {
+  it("makes new boards in a window, which Escape closes", async () => {
     renderApp(BOARDS, apiWith([]));
-
-    fireEvent.click(await screen.findByRole("button", { name: "New board" }));
-    fireEvent.keyDown(screen.getByRole("textbox", { name: "Board name" }), { key: "Escape" });
-
     const button = await screen.findByRole("button", { name: "New board" });
-    await waitFor(() => expect(document.activeElement).toBe(button));
-    expect(screen.queryByRole("textbox")).toBeNull();
+
+    fireEvent.click(button);
+    const field = within(screen.getByRole("dialog", { name: "New board" })).getByRole("textbox", {
+      name: "Board name",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(field, { key: "Escape" });
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(button.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("says why a board could not be created and keeps the name", async () => {

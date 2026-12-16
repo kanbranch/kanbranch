@@ -1,21 +1,23 @@
 import type { Agent, AgentRole, ApiToken, Workspace } from "@kanbranch/api-client";
 import { canManageRole, roleAllows } from "@kanbranch/core";
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { BotIcon, PlusIcon } from "lucide-react";
+import { type FormEvent, type Ref, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
-import { workspaceAgentsQuery, workspaceQuery } from "@/api/queries";
-import { ConfirmButton } from "@/components/confirm-button";
+import { workspaceAgentsQuery } from "@/api/queries";
+import { ConfirmButton, ConfirmDialog } from "@/components/confirm-button";
 import { ErrorMessage } from "@/components/error-message";
 import { InlineRename } from "@/components/inline-rename";
 import { MAX_NAME_LENGTH } from "@/components/name-form";
 import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { useReturnFocus } from "@/components/use-return-focus";
 import { choiceOf } from "@/lib/choice";
 import { ROLE_LABELS } from "@/members/member-rows";
-import { WorkspaceHeader } from "@/workspaces/workspace-header";
+import { RoleMenu } from "@/members/role-menu";
 import { agentRoleChoices, timeAgo, tokenUseText } from "./agent-text";
 import { type IssuedToken, IssuedTokenDialog } from "./issued-token-dialog";
 import { mcpUrl } from "./mcp-connection";
@@ -27,72 +29,69 @@ import {
   useUpdateAgent,
 } from "./use-agent-edits";
 
-/** A workspace's agents and their tokens, with creating, changing and deleting both. */
-export function AgentsPage({ workspaceId }: { workspaceId: string }) {
-  const workspace = useQuery(workspaceQuery(workspaceId));
-  const agents = useQuery(workspaceAgentsQuery(workspaceId));
+/**
+ * A workspace's agents and their tokens, with adding, changing and deleting both for the roles
+ * allowed to. A new token's secret shows once, in a dialog over the panel.
+ */
+export function AgentsPanel({ workspace }: { workspace: Workspace }) {
+  const agents = useQuery(workspaceAgentsQuery(workspace.id));
+  const [adding, setAdding] = useState(false);
+  const addButton = useReturnFocus<HTMLButtonElement>(adding);
   const [issued, setIssued] = useState<IssuedToken | undefined>(undefined);
   const [showingIssued, setShowingIssued] = useState(false);
 
-  if (workspace.isError) {
-    return <ErrorMessage title="Could not load the workspace." error={workspace.error} />;
-  }
   if (agents.isError) {
     return <ErrorMessage title="Could not load the agents." error={agents.error} />;
   }
-  if (workspace.isPending || agents.isPending) {
-    return <p className="p-6 text-muted-foreground">Loading agents...</p>;
+  if (agents.isPending) {
+    return <p className="text-muted-foreground">Loading agents...</p>;
   }
-  const viewerRole = workspace.data.role;
-  const count = agents.data.items.length;
+  const items = agents.data.items;
+  const canAdd = roleAllows(workspace.role, "manageMembers");
   const showIssued = (token: IssuedToken) => {
     setIssued(token);
     setShowingIssued(true);
   };
+  const add = canAdd && !adding && <AddButton ref={addButton} onClick={() => setAdding(true)} />;
 
   return (
-    <div className="flex flex-col">
-      <WorkspaceHeader workspace={workspace.data} page="Agents" />
-      <main className="mx-auto flex w-full max-w-2xl flex-col gap-8 p-6">
-        <div className="flex flex-col gap-1">
-          <h1 className="font-semibold text-2xl">Agents</h1>
-          <p className="text-muted-foreground text-sm">
-            Agents let software, such as AI assistants, work in this workspace through the API. Each
-            acts with the role you give it and signs its requests with a token. They connect to the
-            MCP server at{" "}
-            <code className="font-mono text-xs wrap-anywhere">
-              {mcpUrl(window.location.origin)}
-            </code>
-            .
+    <div className="flex flex-col gap-4">
+      {items.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 py-4 text-center">
+          <span className="flex size-10 items-center justify-center rounded-xl border bg-card text-muted-foreground">
+            <BotIcon aria-hidden className="size-5" />
+          </span>
+          <p className="mt-1 font-semibold">No agents yet</p>
+          <p className="max-w-sm text-muted-foreground">
+            Agents work on this workspace's boards through the MCP server, each with its own token.
           </p>
+          {add !== false && <div className="mt-2">{add}</div>}
         </div>
-        {roleAllows(viewerRole, "manageMembers") && (
-          <AddAgentForm
-            workspaceId={workspaceId}
-            roles={agentRoleChoices(viewerRole)}
-            onIssued={showIssued}
-          />
-        )}
-        <section aria-labelledby="agent-list" className="flex flex-col gap-2">
-          <h2 id="agent-list" className="font-medium text-muted-foreground text-sm">
-            {count === 1 ? "1 agent" : `${count} agents`}
-          </h2>
-          {count === 0 ? (
-            <p className="text-muted-foreground text-sm">No agents yet.</p>
-          ) : (
-            <ul className="flex flex-col divide-y rounded-lg border bg-card">
-              {agents.data.items.map((agent) => (
-                <AgentItem
-                  key={agent.id}
-                  agent={agent}
-                  workspace={workspace.data}
-                  onIssued={showIssued}
-                />
-              ))}
-            </ul>
-          )}
-        </section>
-      </main>
+      ) : (
+        <>
+          <ul aria-label="Agents" className="flex flex-col gap-1">
+            {items.map((agent) => (
+              <AgentItem key={agent.id} agent={agent} workspace={workspace} onIssued={showIssued} />
+            ))}
+          </ul>
+          <p className="text-muted-foreground text-xs">
+            They connect to the MCP server at{" "}
+            <code className="font-mono wrap-anywhere">{mcpUrl(window.location.origin)}</code>.
+          </p>
+          {add !== false && <div className="border-t pt-4">{add}</div>}
+        </>
+      )}
+      {adding && (
+        <AddAgentForm
+          workspaceId={workspace.id}
+          roles={agentRoleChoices(workspace.role)}
+          onIssued={(token) => {
+            setAdding(false);
+            showIssued(token);
+          }}
+          onCancel={() => setAdding(false)}
+        />
+      )}
       <IssuedTokenDialog
         issued={issued}
         open={showingIssued}
@@ -102,14 +101,25 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
   );
 }
 
+function AddButton({ ref, onClick }: { ref: Ref<HTMLButtonElement>; onClick: () => void }) {
+  return (
+    <Button ref={ref} variant="outline" onClick={onClick}>
+      <PlusIcon data-icon="inline-start" aria-hidden />
+      Add agent
+    </Button>
+  );
+}
+
 function AddAgentForm({
   workspaceId,
   roles,
   onIssued,
+  onCancel,
 }: {
   workspaceId: string;
   roles: readonly AgentRole[];
   onIssued: (issued: IssuedToken) => void;
+  onCancel: () => void;
 }) {
   const createAgent = useCreateAgent(workspaceId);
   const [name, setName] = useState("");
@@ -119,7 +129,6 @@ function AddAgentForm({
     event.preventDefault();
     try {
       const { agent, token } = await createAgent.mutateAsync({ name, role });
-      setName("");
       onIssued({ agentName: agent.name, secret: token.secret });
     } catch {
       // The form shows the reason below.
@@ -127,46 +136,54 @@ function AddAgentForm({
   }
 
   return (
-    <section aria-labelledby="add-agent" className="flex flex-col gap-3">
-      <h2 id="add-agent" className="font-medium text-muted-foreground text-sm">
-        Create an agent
-      </h2>
-      <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => void submit(event)}>
-        <div className="flex min-w-56 flex-1 flex-col gap-1.5">
-          <Label htmlFor="agent-name">Name</Label>
-          <Input
-            id="agent-name"
-            required
-            maxLength={MAX_NAME_LENGTH}
-            placeholder="e.g. Planning assistant"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="agent-role">Role</Label>
-          <NativeSelect
-            id="agent-role"
-            value={role}
-            onChange={(event) => setRole(choiceOf(event.target.value, roles))}
-          >
-            {roles.map((choice) => (
-              <NativeSelectOption key={choice} value={choice}>
-                {ROLE_LABELS[choice]}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
+    <form
+      aria-label="Add an agent"
+      className="flex flex-col gap-2 border-t pt-4"
+      onSubmit={(event) => void submit(event)}
+    >
+      <div className="flex flex-wrap gap-2">
+        <Input
+          required
+          autoFocus
+          aria-label="Agent name"
+          maxLength={MAX_NAME_LENGTH}
+          placeholder="e.g. Planning assistant"
+          className="min-w-48 flex-1"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              // Only the form closes, not the window.
+              event.preventDefault();
+              event.stopPropagation();
+              onCancel();
+            }
+          }}
+        />
+        <NativeSelect
+          aria-label="Agent role"
+          value={role}
+          onChange={(event) => setRole(choiceOf(event.target.value, roles))}
+        >
+          {roles.map((choice) => (
+            <NativeSelectOption key={choice} value={choice}>
+              {ROLE_LABELS[choice]}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
         <Button type="submit" disabled={createAgent.isPending}>
-          {createAgent.isPending ? "Creating..." : "Create agent"}
+          {createAgent.isPending ? "Adding..." : "Add"}
         </Button>
-      </form>
+        <Button type="button" variant="ghost" disabled={createAgent.isPending} onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
       {createAgent.isError && (
-        <p role="alert" className="text-destructive text-sm">
+        <p role="alert" className="text-destructive">
           {errorMessage(createAgent.error)}
         </p>
       )}
-    </section>
+    </form>
   );
 }
 
@@ -182,8 +199,8 @@ function AgentItem({
   const updateAgent = useUpdateAgent(workspace.id);
   const deleteAgent = useDeleteAgent(workspace.id);
   const issueToken = useIssueToken(workspace.id);
+  const [confirming, setConfirming] = useState(false);
   const canManage = canManageRole(workspace.role, agent.role);
-  const roleChoices = canManage ? agentRoleChoices(workspace.role) : [];
 
   async function chooseRole(role: AgentRole): Promise<void> {
     try {
@@ -216,63 +233,64 @@ function AgentItem({
   }
 
   return (
-    <li className="flex flex-col gap-2 px-3 py-2">
+    <li className="flex flex-col gap-1.5 py-1.5">
       <div className="flex items-center gap-3">
+        <span
+          aria-hidden
+          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
+        >
+          <BotIcon className="size-4" />
+        </span>
         <div className="flex min-w-0 flex-1 flex-col">
           {canManage ? (
             <InlineRename
-              className="font-medium text-sm"
+              className="font-medium"
               name={agent.name}
               label={`agent ${agent.name}`}
               onRename={(name) => updateAgent.mutateAsync({ agentId: agent.id, changes: { name } })}
             />
           ) : (
-            <span className="truncate font-medium text-sm">{agent.name}</span>
+            <span className="truncate font-medium">{agent.name}</span>
           )}
           <span className="text-muted-foreground text-xs">
             Created {timeAgo(agent.createdAt, new Date())}
           </span>
         </div>
-        {roleChoices.length > 0 ? (
-          <NativeSelect
-            size="sm"
-            aria-label={`Role of ${agent.name}`}
-            value={agent.role}
-            disabled={updateAgent.isPending}
-            onChange={(event) => void chooseRole(choiceOf(event.target.value, roleChoices))}
-          >
-            {roleChoices.map((choice) => (
-              <NativeSelectOption key={choice} value={choice}>
-                {ROLE_LABELS[choice]}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        ) : (
-          <span className="text-muted-foreground text-sm">{ROLE_LABELS[agent.role]}</span>
-        )}
         {canManage && (
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={issueToken.isPending}
-              aria-label={`New token for ${agent.name}`}
-              onClick={() => void issue()}
-            >
-              New token
-            </Button>
-            <ConfirmButton
-              label="Delete"
-              ariaLabel={`Delete ${agent.name}`}
-              title={`Delete ${agent.name}?`}
-              description="Its tokens stop working at once. Cards it made stay."
-              pending={deleteAgent.isPending}
-              onConfirm={() => void remove()}
-            />
-          </>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={issueToken.isPending}
+            aria-label={`New token for ${agent.name}`}
+            onClick={() => void issue()}
+          >
+            New token
+          </Button>
         )}
+        <RoleMenu
+          role={agent.role}
+          roleChoices={canManage ? agentRoleChoices(workspace.role) : []}
+          name={agent.name}
+          disabled={updateAgent.isPending || deleteAgent.isPending}
+          onRoleChange={(role) => void chooseRole(role)}
+          actions={
+            canManage ? (
+              <DropdownMenuItem variant="destructive" onClick={() => setConfirming(true)}>
+                Delete agent
+              </DropdownMenuItem>
+            ) : undefined
+          }
+        />
       </div>
       <TokenList agent={agent} workspaceId={workspace.id} canManage={canManage} />
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Delete ${agent.name}?`}
+        description="Its tokens stop working at once. Cards it made stay."
+        confirmLabel="Delete"
+        onConfirm={() => void remove()}
+      />
     </li>
   );
 }
@@ -288,13 +306,13 @@ function TokenList({
 }) {
   if (agent.tokens.length === 0) {
     return (
-      <p className="text-muted-foreground text-xs">
+      <p className="ml-11 text-muted-foreground text-xs">
         No tokens: it can't call the API until it gets one.
       </p>
     );
   }
   return (
-    <ul aria-label={`Tokens of ${agent.name}`} className="flex flex-col gap-1">
+    <ul aria-label={`Tokens of ${agent.name}`} className="ml-11 flex flex-col gap-1">
       {agent.tokens.map((token) => (
         <TokenItem
           key={token.id}
@@ -332,7 +350,7 @@ function TokenItem({
   }
 
   return (
-    <li className="flex items-center gap-3 rounded-md bg-muted/50 px-2 py-1 text-xs">
+    <li className="flex flex-wrap items-center gap-x-3 rounded-md bg-muted/50 px-2 py-1 text-xs">
       <code className="font-mono">{token.hint}...</code>
       <span className="text-muted-foreground">Created {timeAgo(token.createdAt, now)}</span>
       <span className="text-muted-foreground">{tokenUseText(token.lastUsedAt, now)}</span>

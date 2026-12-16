@@ -10,7 +10,7 @@ import {
 } from "@kanbranch/core";
 import type { AgentRow } from "./store/agents";
 import type { ApiTokenRow } from "./store/api-tokens";
-import type { BoardContents, BoardRow } from "./store/boards";
+import type { BoardContents, BoardRow, BoardSummaryRow } from "./store/boards";
 import type { CardRow } from "./store/cards";
 import type { ColumnRow } from "./store/columns";
 import type { MemberRow } from "./store/members";
@@ -155,6 +155,16 @@ export const boardSchema = z
   })
   .openapi("Board");
 
+export const boardSummarySchema = boardSchema
+  .extend({
+    columnCount: z.int().nonnegative(),
+    cardCount: z.int().nonnegative(),
+    doneCardCount: z.int().nonnegative().openapi({
+      description: "Cards in columns of the `done` category.",
+    }),
+  })
+  .openapi("BoardSummary");
+
 export const columnSchema = z
   .object({
     id: z.uuid(),
@@ -221,6 +231,7 @@ export type MemberResponse = z.infer<typeof memberSchema>;
 export type ApiTokenResponse = z.infer<typeof apiTokenSchema>;
 export type AgentResponse = z.infer<typeof agentSchema>;
 export type BoardResponse = z.infer<typeof boardSchema>;
+export type BoardSummaryResponse = z.infer<typeof boardSummarySchema>;
 export type ColumnResponse = z.infer<typeof columnSchema>;
 export type CardResponse = z.infer<typeof cardSchema>;
 export type Warning = z.infer<typeof warningSchema>;
@@ -272,6 +283,15 @@ export function toBoard(row: BoardRow): BoardResponse {
     name: row.name,
     lockPolicy: row.lockPolicy,
     ...timestampsOf(row),
+  };
+}
+
+export function toBoardSummary(row: BoardSummaryRow): BoardSummaryResponse {
+  return {
+    ...toBoard(row),
+    columnCount: row.columnCount,
+    cardCount: row.cardCount,
+    doneCardCount: row.doneCardCount,
   };
 }
 

@@ -12,10 +12,7 @@ import {
   useState,
 } from "react";
 import { Dialog, DialogClose, DialogPortal, DialogTitle } from "@/components/ui/dialog";
-import { useContentArea } from "./content-area";
-
-type ContentArea = ReturnType<typeof useContentArea>;
-
+import { useContentArea, type WindowTokens } from "./content-area";
 import {
   keptOnScreen,
   openingPosition,
@@ -26,6 +23,8 @@ import {
   type Size,
 } from "./window-position";
 
+type ContentArea = ReturnType<typeof useContentArea>;
+
 /** What a window focuses when it opens. Other controls hide inputs of their own. */
 const TEXT_FIELD = '[data-slot="input"], [data-slot="textarea"]';
 
@@ -33,9 +32,14 @@ interface WindowProps {
   title: string;
   /** Drawn before the title, e.g. `<SettingsIcon />`. */
   icon: ReactNode;
-  /** This window's own values for `--win-*` tokens, e.g. `{ "--win-width": "480px" }`. */
-  tokens?: Readonly<Record<`--win-${string}`, string>>;
-  /** Whether its edges and corners can be dragged to change its size. Off by default. */
+  /**
+   * This window's own values for `--win-*` tokens, e.g. `{ "--win-width": "480px" }`, its dim's
+   * too. Keep the same object between renders, such as a module's constant.
+   */
+  tokens?: WindowTokens;
+  /** A row under the title bar that stays as the content scrolls, e.g. tabs. */
+  toolbar?: ReactNode;
+  /** Whether its edges and corners can be dragged to change its size. On by default. */
   resizable?: boolean;
   children: ReactNode;
 }
@@ -43,9 +47,9 @@ interface WindowProps {
 /**
  * A window of clear glass over the page, for every pop-up that isn't a question to answer first.
  * It opens over the content area, which it dims around it but not under it, so the glass stays
- * clear. Its title bar drags it anywhere on the screen, and its edges change its size when it is
- * `resizable`. The sidebar stays in use, and the window stays open while the page behind changes.
- * Only its X or Escape closes it, and it opens in its first place and size again.
+ * clear. Its title bar drags it anywhere on the screen, and its edges change its size unless
+ * `resizable` is off. The sidebar stays in use, and the window stays open while the page behind
+ * changes. Only its X or Escape closes it, and it opens in its first place and size again.
  *
  * Its looks come from the `--win-*` tokens in `index.css`. Use it within `ContentArea`.
  */
@@ -69,7 +73,8 @@ function WindowPanel({
   title,
   icon,
   tokens,
-  resizable = false,
+  toolbar,
+  resizable = true,
   children,
   contentArea,
 }: WindowProps & { contentArea: ContentArea }) {
@@ -80,6 +85,10 @@ function WindowPanel({
   useLayoutEffect(
     () => (size === undefined ? undefined : contentArea.clearUnder({ ...position, ...size })),
     [contentArea, position, size],
+  );
+  useLayoutEffect(
+    () => (tokens === undefined ? undefined : contentArea.dimWith(tokens)),
+    [contentArea, tokens],
   );
 
   return (
@@ -115,6 +124,11 @@ function WindowPanel({
           <XIcon aria-hidden />
         </DialogClose>
       </div>
+      {toolbar !== undefined && (
+        <div data-slot="floating-window-toolbar" className="shrink-0 px-6 pt-4">
+          {toolbar}
+        </div>
+      )}
       <div className="win-content min-h-0 overflow-y-auto px-6 pt-5 pb-7">{children}</div>
       {resizable && <ResizeHandles dragHandlers={dragHandlers} onResizeBy={resizeBy} />}
     </DialogPrimitive.Popup>

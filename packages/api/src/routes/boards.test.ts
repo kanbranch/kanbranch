@@ -50,11 +50,19 @@ describe.skipIf(!hasTestDatabase)("board routes", () => {
     });
   });
 
-  it("lists a workspace's boards", async () => {
+  it("lists a workspace's boards with how much they hold", async () => {
     await withClient(async (client) => {
-      const { workspaceId, boardId } = await seedBoard(client);
+      const { workspaceId, boardId, columnIds } = await seedBoard(client);
+      const [todo, , done] = columnIds;
+      await seedCards(client, boardId, todo, ["First", "Second"]);
+      await seedCards(client, boardId, done, ["Shipped"]);
+      const empty = await client.post<Ids>(`/workspaces/${workspaceId}/boards`, { name: "Empty" });
+
       const listed = await client.get<{ items: Ids[] }>(`/workspaces/${workspaceId}/boards`);
-      expect(listed.body.items.map((board) => board.id)).toEqual([boardId]);
+      expect(listed.body.items).toMatchObject([
+        { id: boardId, columnCount: 3, cardCount: 3, doneCardCount: 1 },
+        { id: empty.body.id, columnCount: 3, cardCount: 0, doneCardCount: 0 },
+      ]);
     });
   });
 

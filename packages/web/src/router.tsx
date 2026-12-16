@@ -8,7 +8,6 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import type { JSX } from "react";
-import { AgentsPage } from "@/agents/agents-page";
 import { sessionQuery } from "@/api/queries";
 import type { AuthMode } from "@/auth/auth-form";
 import { safeRedirect } from "@/auth/redirect";
@@ -16,9 +15,7 @@ import { SignInPage } from "@/auth/sign-in-page";
 import { BoardPage } from "@/boards/board-page";
 import { HomePage } from "@/home/home-page";
 import { AppLayout } from "@/layout/app-layout";
-import { MembersPage } from "@/members/members-page";
 import { WorkspaceBoardsPage } from "@/workspaces/workspace-boards-page";
-import { WorkspaceSettingsPage } from "@/workspaces/workspace-settings-page";
 
 export interface RouterContext {
   readonly queryClient: QueryClient;
@@ -88,16 +85,24 @@ const signedInRoute = createRoute({
   ),
 });
 
-interface HomeSearch {
-  /** What the workspaces are searched for. */
+/** Search params of pages with a search field: what it searches for. */
+interface QuerySearch {
   q?: string;
+}
+
+function validateQuerySearch(search: Record<string, unknown>): QuerySearch {
+  return typeof search.q === "string" && search.q !== "" ? { q: search.q } : {};
+}
+
+/** The search params that keep `query`, which a page's search field replaces as it changes. */
+function querySearch(query: string): QuerySearch {
+  return query === "" ? {} : { q: query };
 }
 
 const homeRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/",
-  validateSearch: (search: Record<string, unknown>): HomeSearch =>
-    typeof search.q === "string" && search.q !== "" ? { q: search.q } : {},
+  validateSearch: validateQuerySearch,
   staticData: { dots: false },
   component: HomeRoute,
 });
@@ -108,9 +113,7 @@ function HomeRoute(): JSX.Element {
   return (
     <HomePage
       query={q ?? ""}
-      onQueryChange={(query) =>
-        void navigate({ search: query === "" ? {} : { q: query }, replace: true })
-      }
+      onQueryChange={(query) => void navigate({ search: querySearch(query), replace: true })}
     />
   );
 }
@@ -141,59 +144,28 @@ function BoardTreeRoute(): JSX.Element {
 const workspaceBoardsRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/workspaces/$workspaceId",
+  validateSearch: validateQuerySearch,
+  staticData: { dots: false },
   component: WorkspaceBoardsRoute,
 });
 
 function WorkspaceBoardsRoute(): JSX.Element {
   const { workspaceId } = workspaceBoardsRoute.useParams();
-  return <WorkspaceBoardsPage workspaceId={workspaceId} />;
-}
-
-const workspaceMembersRoute = createRoute({
-  getParentRoute: () => signedInRoute,
-  path: "/workspaces/$workspaceId/members",
-  component: WorkspaceMembersRoute,
-});
-
-function WorkspaceMembersRoute(): JSX.Element {
-  const { workspaceId } = workspaceMembersRoute.useParams();
-  return <MembersPage workspaceId={workspaceId} />;
-}
-
-const workspaceAgentsRoute = createRoute({
-  getParentRoute: () => signedInRoute,
-  path: "/workspaces/$workspaceId/agents",
-  component: WorkspaceAgentsRoute,
-});
-
-function WorkspaceAgentsRoute(): JSX.Element {
-  const { workspaceId } = workspaceAgentsRoute.useParams();
-  return <AgentsPage workspaceId={workspaceId} />;
-}
-
-const workspaceSettingsRoute = createRoute({
-  getParentRoute: () => signedInRoute,
-  path: "/workspaces/$workspaceId/settings",
-  component: WorkspaceSettingsRoute,
-});
-
-function WorkspaceSettingsRoute(): JSX.Element {
-  const { workspaceId } = workspaceSettingsRoute.useParams();
-  return <WorkspaceSettingsPage workspaceId={workspaceId} />;
+  const { q } = workspaceBoardsRoute.useSearch();
+  const navigate = workspaceBoardsRoute.useNavigate();
+  return (
+    <WorkspaceBoardsPage
+      workspaceId={workspaceId}
+      query={q ?? ""}
+      onQueryChange={(query) => void navigate({ search: querySearch(query), replace: true })}
+    />
+  );
 }
 
 const routeTree = rootRoute.addChildren([
   signInRoute,
   signUpRoute,
-  signedInRoute.addChildren([
-    homeRoute,
-    boardRoute,
-    boardTreeRoute,
-    workspaceBoardsRoute,
-    workspaceMembersRoute,
-    workspaceAgentsRoute,
-    workspaceSettingsRoute,
-  ]),
+  signedInRoute.addChildren([homeRoute, boardRoute, boardTreeRoute, workspaceBoardsRoute]),
 ]);
 
 /**

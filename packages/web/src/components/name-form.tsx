@@ -102,7 +102,9 @@ export function NameForm({
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Escape" && onCancel !== undefined) {
+              // Only the form closes, not a window or dialog it is in.
               event.preventDefault();
+              event.stopPropagation();
               onCancel();
             }
           }}

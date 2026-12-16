@@ -2,7 +2,7 @@ import type { Workspace } from "@kanbranch/api-client";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-/** The path to a page in its header, `workspace / page`. The workspace leads to its boards. */
+/** The path to a page in its bar, `workspace / page`. The workspace leads to its boards. */
 export function WorkspacePath({
   workspace,
   children,
@@ -13,7 +13,7 @@ export function WorkspacePath({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-2 text-lg">
+    <div className="flex min-w-0 items-center gap-2 text-[15px] leading-5">
       {workspace !== undefined && (
         <>
           <Link

@@ -1,4 +1,4 @@
-import type { BoardDetail, Card, Column } from "@kanbranch/api-client";
+import type { BoardDetail, BoardSummary, Card, Column } from "@kanbranch/api-client";
 
 // Test data shaped like the API's board detail.
 
@@ -66,5 +66,19 @@ export function fixtureBoard(): BoardDetail {
       { prerequisiteId: "docs", dependentId: "launch" },
       { prerequisiteId: "api", dependentId: "launch" },
     ],
+  };
+}
+
+/** The same board as the API lists it in its workspace, with how much it holds. */
+export function fixtureBoardSummary(): BoardSummary {
+  const { columns, cards, dependencies: _dependencies, ...board } = fixtureBoard();
+  const doneColumns = new Set(
+    columns.filter(({ category }) => category === "done").map(({ id }) => id),
+  );
+  return {
+    ...board,
+    columnCount: columns.length,
+    cardCount: cards.length,
+    doneCardCount: cards.filter(({ columnId }) => doneColumns.has(columnId)).length,
   };
 }

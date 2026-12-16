@@ -268,11 +268,45 @@
     var(--sidebar-shadow);
 }
 
+/*
+ * A page's top bar (`PageBar`, on workspace and board pages), in the sidebar's glass, and the
+ * workspace's window. The bar's radius, glass and blur follow the sidebar's until they are set here.
+ */
+:root {
+  --ws-bar-width: 80%;
+  /* From the top of the content area, where the bar stays as the page scrolls. */
+  --ws-bar-top: 12px;
+  --ws-bar-min-height: 48px;
+  --ws-bar-radius: var(--sidebar-radius);
+  --ws-bar-glass-opacity: var(--sidebar-glass-opacity);
+  --ws-bar-blur: var(--sidebar-glass-blur);
+  /* Buttons nobody pressed: brighter than muted text, dimmer than the rest. */
+  --ws-bar-text: color-mix(in srgb, var(--foreground) 85%, var(--background));
+  --ws-count-fill: color-mix(in srgb, var(--foreground) 8%, transparent);
+  --ws-window-width: 640px;
+  --ws-window-dim: 20%;
+}
+
+/* With `glass-sidebar`: the same glass, sized as the bar. */
+@utility ws-bar {
+  --sidebar-radius: var(--ws-bar-radius);
+  --sidebar-glass-opacity: var(--ws-bar-glass-opacity);
+  --sidebar-glass-blur: var(--ws-bar-blur);
+}
+
+/* A page as tall as the screen, less the bar above it: `ContentArea` measures that. */
+@utility h-below-bar {
+  height: calc(100dvh - var(--content-bar-height, 0px));
+}
+
 @utility win-backdrop {
   background: color-mix(in srgb, black var(--win-backdrop-dim), transparent);
 }
 
-/* The sidebar stays above an open window's dim and in use, looking as it does over the page. */
+/*
+ * The sidebar, and a page's bar (`ContentBar`), stay above an open window's dim and in use,
+ * looking as they do over the page.
+ */
 [data-slot="app-frame"]:has([data-slot="content-backdrop"]) {
   --sidebar-glass-behind: var(--background);
 }

@@ -66,7 +66,7 @@ docker compose up --detach
 
 ## Agents
 
-Agents use boards through the MCP server, with an API token from the workspace's Agents page. KanBranch serves it over HTTP at `/api/mcp`, through the same proxy as the app, so there is nothing more to set up: agents connect to `https://kanbranch.example.com/api/mcp` and send `Authorization: Bearer <token>`. The [README](../README.md#connect-an-agent) shows how to add it to an agent.
+Agents use boards through the MCP server, with an API token from the Agents window of their workspace. KanBranch serves it over HTTP at `/api/mcp`, through the same proxy as the app, so there is nothing more to set up: agents connect to `https://kanbranch.example.com/api/mcp` and send `Authorization: Bearer <token>`. The [README](../README.md#connect-an-agent) shows how to add it to an agent.
 
 ## License
 

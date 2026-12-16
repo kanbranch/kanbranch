@@ -1,6 +1,6 @@
 import type { ColumnCategory, Dependency, LockPolicy } from "@kanbranch/core";
 import { boardColumns, boards, cards, type Database } from "@kanbranch/db";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray } from "drizzle-orm";
 import { withSequentialPositions } from "../positions";
 import type { CardRow } from "./cards";
 import type { ColumnRow } from "./columns";
@@ -48,10 +48,30 @@ export async function insertBoard(
   });
 }
 
+/** A board with how much it holds, for lists that leave its contents out. */
+export interface BoardSummaryRow extends BoardRow {
+  readonly columnCount: number;
+  readonly cardCount: number;
+  /** Cards in columns of the done category. */
+  readonly doneCardCount: number;
+}
+
 /** Oldest first. */
-export async function listBoards(db: Database, workspaceId: string): Promise<BoardRow[]> {
+export async function listBoards(db: Database, workspaceId: string): Promise<BoardSummaryRow[]> {
+  const doneColumns = db
+    .select({ id: boardColumns.id })
+    .from(boardColumns)
+    .where(and(eq(boardColumns.boardId, boards.id), eq(boardColumns.category, "done")));
   return db
-    .select()
+    .select({
+      ...getTableColumns(boards),
+      columnCount: db.$count(boardColumns, eq(boardColumns.boardId, boards.id)),
+      cardCount: db.$count(cards, eq(cards.boardId, boards.id)),
+      doneCardCount: db.$count(
+        cards,
+        and(eq(cards.boardId, boards.id), inArray(cards.columnId, doneColumns)),
+      ),
+    })
     .from(boards)
     .where(eq(boards.workspaceId, workspaceId))
     .orderBy(asc(boards.id));

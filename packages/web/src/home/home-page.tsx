@@ -1,59 +1,24 @@
-import { PointerActivationConstraints } from "@dnd-kit/dom";
-import { DragDropProvider, type DragEndEvent, KeyboardSensor, PointerSensor } from "@dnd-kit/react";
-import { isSortable } from "@dnd-kit/react/sortable";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
 import { workspaceBoardsQuery, workspacesQuery } from "@/api/queries";
+import { ArrangedList, useListArrangement } from "@/components/arranged-list";
 import { ErrorMessage } from "@/components/error-message";
+import { SortMenu, ViewToggle } from "@/components/list-controls";
+import { SearchToggle } from "@/components/search-toggle";
 import { Button } from "@/components/ui/button";
-import { useStoredValue } from "@/components/use-stored-value";
 import { useAppWindows } from "@/layout/app-windows";
-import { cn } from "@/lib/utils";
 import { WorkspaceCard } from "./workspace-card";
-import { SortMenu, VIEWS, type View, ViewToggle, WorkspaceSearch } from "./workspace-controls";
-import {
-  filterWorkspaces,
-  idsFromStorage,
-  orderAfterDrag,
-  pinnedFirst,
-  sortFromStorage,
-  sortWorkspaces,
-  storedIds,
-  storedSort,
-  type WorkspaceSort,
-} from "./workspace-list";
+import { filterWorkspaces } from "./workspace-list";
 
 /** Whether the page sits on a panel of glass: `home-panel` in index.css. */
 const PANEL: "on" | "off" = "off";
 
-const SORT_STORAGE_KEY = "kanbranch-home-sort";
-const VIEW_STORAGE_KEY = "kanbranch-home-view";
-const ORDER_STORAGE_KEY = "kanbranch-home-order";
-const PINNED_STORAGE_KEY = "kanbranch-home-pinned";
-
-/**
- * Cards are mostly links, so links start a drag here, once the pointer moves; a press that stays
- * in place still follows them. Touch has to hold first, or the page couldn't scroll.
- */
-const DRAG_SENSORS = [
-  PointerSensor.configure({
-    activatorElements: (source) => [source.element],
-    preventActivation: ({ target }, { handle }) => {
-      const button = target instanceof Element ? target.closest("button") : null;
-      return button !== null && button !== handle;
-    },
-    activationConstraints: ({ pointerType }) => [
-      pointerType === "touch"
-        ? new PointerActivationConstraints.Delay({ value: 250, tolerance: 5 })
-        : new PointerActivationConstraints.Distance({ value: 5 }),
-    ],
-  }),
-  KeyboardSensor,
-];
-
-function viewFromStorage(stored: string | null): View {
-  return VIEWS.find((view) => view === stored) ?? "grid";
-}
+const STORAGE_KEYS = {
+  sort: "kanbranch-home-sort",
+  view: "kanbranch-home-view",
+  order: "kanbranch-home-order",
+  pinned: "kanbranch-home-pinned",
+};
 
 /**
  * Every workspace of the viewer, each with its boards, as a grid or a list. They can be searched
@@ -72,14 +37,8 @@ export function HomePage({
   const boards = useQueries({
     queries: (workspaces.data?.items ?? []).map(({ id }) => workspaceBoardsQuery(id)),
   });
-  const [sort, setSort] = useStoredValue(SORT_STORAGE_KEY, sortFromStorage, storedSort);
-  const [view, setView] = useStoredValue(VIEW_STORAGE_KEY, viewFromStorage, String);
-  const [manualOrder, setManualOrder] = useStoredValue(
-    ORDER_STORAGE_KEY,
-    idsFromStorage,
-    storedIds,
-  );
-  const [pinned, setPinned] = useStoredValue(PINNED_STORAGE_KEY, idsFromStorage, storedIds);
+  const items = workspaces.data?.items ?? [];
+  const arrangement = useListArrangement(items, STORAGE_KEYS);
   const windows = useAppWindows();
 
   if (workspaces.isError) {
@@ -88,33 +47,8 @@ export function HomePage({
   if (workspaces.isPending) {
     return <p className="p-6 text-muted-foreground">Loading workspaces...</p>;
   }
-  const { items } = workspaces.data;
   const boardsById = new Map(items.map(({ id }, index) => [id, boards[index]?.data?.items]));
-  const sorted = pinnedFirst(sortWorkspaces(items, sort, manualOrder), pinned);
-  const shown = filterWorkspaces(sorted, (id) => boardsById.get(id), query);
-  const sortedIds = sorted.map(({ id }) => id);
-
-  function changeSort(next: WorkspaceSort): void {
-    if (next.key === "manual" && manualOrder.length === 0) {
-      // Nothing was dragged yet: the viewer's own order starts as what is on the page.
-      setManualOrder(sortedIds);
-    }
-    setSort(next);
-  }
-
-  function changePinned(id: string, pin: boolean): void {
-    const others = pinned.filter((pinnedId) => pinnedId !== id);
-    setPinned(pin ? [...others, id] : others);
-  }
-
-  function drop({ canceled, operation: { source } }: DragEndEvent): void {
-    if (canceled || !isSortable(source) || source.index === source.initialIndex) {
-      return;
-    }
-    const shownIds = shown.map(({ id }) => id);
-    setManualOrder(orderAfterDrag(sortedIds, shownIds, source.initialIndex, source.index));
-    setSort({ ...sort, key: "manual" });
-  }
+  const shown = filterWorkspaces(arrangement.arranged, (id) => boardsById.get(id), query);
 
   return (
     <main className="px-4 pb-6">
@@ -127,9 +61,13 @@ export function HomePage({
           <div className="flex flex-wrap items-center gap-2">
             {items.length > 0 && (
               <>
-                <WorkspaceSearch query={query} onQueryChange={onQueryChange} />
-                <SortMenu sort={sort} onSortChange={changeSort} />
-                <ViewToggle view={view} onViewChange={setView} />
+                <SearchToggle
+                  label="Search workspaces"
+                  query={query}
+                  onQueryChange={onQueryChange}
+                />
+                <SortMenu sort={arrangement.sort} onSortChange={arrangement.changeSort} />
+                <ViewToggle view={arrangement.view} onViewChange={arrangement.changeView} />
               </>
             )}
             <Button
@@ -153,30 +91,23 @@ export function HomePage({
             No workspaces match “{query.trim()}”.
           </p>
         ) : (
-          <DragDropProvider sensors={DRAG_SENSORS} onDragEnd={drop}>
-            <ul
-              aria-label="Workspaces"
-              data-view={view}
-              // The row left empty after the last is deliberate: the page doesn't end at a card.
-              className={cn(
-                "grid after:col-span-full after:content-['']",
-                view === "grid"
-                  ? "auto-rows-[minmax(96px,auto)] grid-cols-1 gap-4 @md:grid-cols-2 @2xl:grid-cols-3"
-                  : "auto-rows-[minmax(56px,auto)] gap-2",
-              )}
-            >
-              {shown.map((workspace, index) => (
-                <WorkspaceCard
-                  key={workspace.id}
-                  workspace={workspace}
-                  view={view}
-                  index={index}
-                  pinned={pinned.includes(workspace.id)}
-                  onPinnedChange={(pin) => changePinned(workspace.id, pin)}
-                />
-              ))}
-            </ul>
-          </DragDropProvider>
+          <ArrangedList
+            label="Workspaces"
+            view={arrangement.view}
+            gridRows="auto-rows-[minmax(96px,auto)]"
+            onMove={(from, to) => arrangement.move(shown, from, to)}
+          >
+            {shown.map((workspace, index) => (
+              <WorkspaceCard
+                key={workspace.id}
+                workspace={workspace}
+                view={arrangement.view}
+                index={index}
+                pinned={arrangement.isPinned(workspace.id)}
+                onPinnedChange={(pin) => arrangement.changePinned(workspace.id, pin)}
+              />
+            ))}
+          </ArrangedList>
         )}
       </div>
     </main>

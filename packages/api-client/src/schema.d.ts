@@ -896,14 +896,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description The workspace's boards, without contents. */
+                /** @description The workspace's boards, without contents but with how much they hold. */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
-                            items: components["schemas"]["Board"][];
+                            items: components["schemas"]["BoardSummary"][];
                         };
                     };
                 };
@@ -1991,6 +1991,12 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        BoardSummary: components["schemas"]["Board"] & {
+            columnCount: number;
+            cardCount: number;
+            /** @description Cards in columns of the `done` category. */
+            doneCardCount: number;
         };
         UpdatedColumn: components["schemas"]["Column"] & {
             /** @description Empty when all is well. */

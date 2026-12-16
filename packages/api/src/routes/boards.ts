@@ -6,6 +6,7 @@ import { createRouter, notFound, problemContent } from "../problem";
 import {
   boardDetailSchema,
   boardSchema,
+  boardSummarySchema,
   EMPTY_PATCH_MESSAGE,
   hasAnyField,
   jsonBody,
@@ -15,6 +16,7 @@ import {
   nameSchema,
   toBoard,
   toBoardDetail,
+  toBoardSummary,
 } from "../schemas";
 import {
   deleteBoard,
@@ -58,7 +60,10 @@ const listBoardsRoute = createRoute({
   summary: "List a workspace's boards, oldest first",
   request: { params: workspaceParams },
   responses: {
-    200: jsonResponse("The workspace's boards, without contents.", listOf(boardSchema)),
+    200: jsonResponse(
+      "The workspace's boards, without contents but with how much they hold.",
+      listOf(boardSummarySchema),
+    ),
     404: problemContent("No such workspace."),
   },
 });
@@ -120,7 +125,7 @@ export function boardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       const { workspaceId } = c.req.valid("param");
       await requireWorkspace(db, workspaceId, principalOf(c).userId);
       const boards = await listBoards(db, workspaceId);
-      return c.json({ items: boards.map(toBoard) }, 200);
+      return c.json({ items: boards.map(toBoardSummary) }, 200);
     })
     .openapi(getBoardRoute, async (c) => {
       const { boardId } = c.req.valid("param");

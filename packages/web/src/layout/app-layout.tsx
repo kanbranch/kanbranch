@@ -1,12 +1,14 @@
 import { useMatches } from "@tanstack/react-router";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { ContentArea } from "@/components/content-area";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { SettingsWindow } from "@/settings/settings-window";
+import { NewBoardWindow } from "@/workspaces/new-board-window";
 import { NewWorkspaceWindow } from "@/workspaces/new-workspace-window";
+import { WorkspaceWindow } from "@/workspaces/workspace-window";
 import { AppSidebar } from "./app-sidebar";
-import { type AppWindow, type AppWindows, AppWindowsContext } from "./app-windows";
+import { type AppWindow, type AppWindows, AppWindowsContext, workspaceIdOf } from "./app-windows";
 
 /**
  * The frame around every signed-in page: the sidebar beside it, both over a grid of dots, unless
@@ -15,9 +17,20 @@ import { type AppWindow, type AppWindows, AppWindowsContext } from "./app-window
  */
 export function AppLayout({ children }: { children: ReactNode }) {
   const [openWindow, setOpenWindow] = useState<AppWindow | undefined>(undefined);
+  // Stable, so that a page can close its workspace's window when it goes away.
+  const closeWorkspace = useCallback(
+    (workspaceId: string) =>
+      setOpenWindow((current) => (workspaceIdOf(current) === workspaceId ? undefined : current)),
+    [],
+  );
   const windows = useMemo<AppWindows>(
-    () => ({ open: openWindow, show: setOpenWindow }),
-    [openWindow],
+    () => ({
+      open: openWindow,
+      show: setOpenWindow,
+      close: () => setOpenWindow(undefined),
+      closeWorkspace,
+    }),
+    [openWindow, closeWorkspace],
   );
   const dots = useMatches({
     select: (matches) => matches.every(({ staticData }) => staticData.dots !== false),
@@ -41,6 +54,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
               open={openWindow === "new-workspace"}
               onOpenChange={toggle("new-workspace")}
             />
+            <WorkspaceWindow />
+            <NewBoardWindow />
           </ContentArea>
         </div>
       </AppWindowsContext>

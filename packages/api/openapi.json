@@ -599,6 +599,36 @@
           "updatedAt"
         ]
       },
+      "BoardSummary": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Board"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "columnCount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "cardCount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "doneCardCount": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Cards in columns of the `done` category."
+              }
+            },
+            "required": [
+              "columnCount",
+              "cardCount",
+              "doneCardCount"
+            ]
+          }
+        ]
+      },
       "UpdatedColumn": {
         "allOf": [
           {
@@ -1727,7 +1757,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The workspace's boards, without contents.",
+            "description": "The workspace's boards, without contents but with how much they hold.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1736,7 +1766,7 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/Board"
+                        "$ref": "#/components/schemas/BoardSummary"
                       }
                     }
                   },

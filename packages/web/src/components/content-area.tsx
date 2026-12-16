@@ -7,8 +7,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { type Rect, sameRect } from "./window-position";
+
+/** A window's own values for `--win-*` tokens, e.g. `{ "--win-width": "480px" }`. */
+export type WindowTokens = Readonly<Record<`--win-${string}`, string>>;
 
 interface ContentAreaHandle {
   /** Where the area is on the screen. It reaches past it when the page is long or scrolled. */
@@ -21,6 +25,11 @@ interface ContentAreaHandle {
    */
   readonly clearUnder: (rect: Rect) => () => void;
   /**
+   * Gives the dim a window's own values for its tokens, such as `--win-backdrop-dim`, until the
+   * function it returns is called.
+   */
+  readonly dimWith: (tokens: WindowTokens) => () => void;
+  /**
    * Calls `listener` whenever the area changes size, as when the sidebar collapses, until the
    * function it returns is called.
    */
@@ -29,14 +38,24 @@ interface ContentAreaHandle {
 
 const ContentAreaContext = createContext<ContentAreaHandle | null>(null);
 
+/** Where `ContentBar` puts what it is given, once the area is on the page. */
+const BarSlotContext = createContext<HTMLElement | null>(null);
+
 /**
  * The part of the app beside the sidebar, where pages go. Floating windows open over its center
- * and dim the page, but not under them. The sidebar stays in use above the dim.
+ * and dim the page, but not under them. The sidebar stays in use above the dim, and so does a
+ * page's `ContentBar`, whose height it gives pages as `--content-bar-height` (`h-below-bar`).
  */
 export function ContentArea({ children }: { children: ReactNode }) {
   const areaRef = useRef<HTMLDivElement>(null);
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
+  const barHeight = useHeight(barSlot);
+  const barTokens: Readonly<Record<`--content-${string}`, string>> = {
+    "--content-bar-height": `${barHeight}px`,
+  };
   const [covers, setCovers] = useState(0);
   const [clearRect, setClearRect] = useState<Rect | undefined>(undefined);
+  const [dimTokens, setDimTokens] = useState<WindowTokens | undefined>(undefined);
   const handle = useMemo<ContentAreaHandle>(
     () => ({
       bounds: () => areaRef.current?.getBoundingClientRect() ?? new DOMRect(),
@@ -47,6 +66,10 @@ export function ContentArea({ children }: { children: ReactNode }) {
       clearUnder: (rect) => {
         setClearRect((current) => (sameRect(current, rect) ? current : rect));
         return () => setClearRect(undefined);
+      },
+      dimWith: (tokens) => {
+        setDimTokens(tokens);
+        return () => setDimTokens(undefined);
       },
       onResize: (listener) => {
         const observer = new ResizeObserver(() => listener());
@@ -62,21 +85,66 @@ export function ContentArea({ children }: { children: ReactNode }) {
 
   return (
     <ContentAreaContext value={handle}>
-      <div ref={areaRef} className="relative isolate flex min-w-0 flex-1 flex-col">
-        <div inert={covered} className="flex min-w-0 flex-1 flex-col">
-          {children}
+      <BarSlotContext value={barSlot}>
+        <div
+          ref={areaRef}
+          className="relative isolate flex min-w-0 flex-1 flex-col"
+          style={{ ...barTokens }}
+        >
+          {/* Clicks go through it to the page, except on what a page puts there. */}
+          <div
+            ref={setBarSlot}
+            data-slot="content-bar"
+            className="pointer-events-none sticky top-0 z-50 flow-root"
+          />
+          <div inert={covered} className="flex min-w-0 flex-1 flex-col">
+            {children}
+          </div>
+          {covered && <Backdrop clearRect={clearRect} tokens={dimTokens} />}
         </div>
-        {covered && <Backdrop clearRect={clearRect} />}
-      </div>
+      </BarSlotContext>
     </ContentAreaContext>
   );
+}
+
+/**
+ * Puts `children` in a bar at the top of the content area, which stays there as the page
+ * scrolls. Unlike the rest of the page it stays in use above a window's dim, so it can change
+ * what the window shows. Clicks go through the bar's empty sides: give what it holds
+ * `pointer-events-auto`.
+ */
+export function ContentBar({ children }: { children: ReactNode }) {
+  const slot = useContext(BarSlotContext);
+  return slot === null ? null : createPortal(children, slot);
+}
+
+/** The height of `element`, kept current as it changes, or 0 without one. */
+function useHeight(element: HTMLElement | null): number {
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => {
+    if (element === null) {
+      return;
+    }
+    const measure = () => setHeight(element.offsetHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return height;
 }
 
 /**
  * The dim over the screen. It leaves `clearRect` out, with a window's rounded corners: the dim is
  * that box's shadow, which the screen cuts off at its edges.
  */
-function Backdrop({ clearRect }: { clearRect: Rect | undefined }) {
+function Backdrop({
+  clearRect,
+  tokens,
+}: {
+  clearRect: Rect | undefined;
+  tokens: WindowTokens | undefined;
+}) {
   return (
     <div
       data-slot="content-backdrop"
@@ -84,6 +152,7 @@ function Backdrop({ clearRect }: { clearRect: Rect | undefined }) {
         "fixed inset-0 z-40 overflow-hidden",
         clearRect === undefined && "win-backdrop",
       )}
+      style={{ ...tokens }}
     >
       {clearRect && (
         <div
@@ -108,7 +177,7 @@ function Backdrop({ clearRect }: { clearRect: Rect | undefined }) {
  */
 export function useContentArea(
   covered: boolean,
-): Pick<ContentAreaHandle, "bounds" | "clearUnder" | "onResize"> {
+): Pick<ContentAreaHandle, "bounds" | "clearUnder" | "dimWith" | "onResize"> {
   const area = useContext(ContentAreaContext);
   if (area === null) {
     throw new Error("useContentArea must be used within a ContentArea.");

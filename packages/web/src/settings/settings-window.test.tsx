@@ -300,16 +300,4 @@ describe("SettingsWindow", () => {
     expect(router.state.location.pathname).toBe("/workspaces/workspace");
     expect(screen.getByRole("dialog", { name: "Settings" })).toBeDefined();
   });
-
-  it("keeps Escape from the page behind it", async () => {
-    const router = renderApp("/workspaces/workspace/members", apiWithWorkspace());
-    await openSettings();
-
-    fireEvent.keyDown(document.body, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(router.state.location.pathname).toBe("/workspaces/workspace/members");
-
-    fireEvent.keyDown(document.body, { key: "Escape" });
-    await waitFor(() => expect(router.state.location.pathname).toBe("/workspaces/workspace"));
-  });
 });

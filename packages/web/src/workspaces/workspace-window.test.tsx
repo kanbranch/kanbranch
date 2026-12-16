@@ -1,0 +1,245 @@
+import type { Agent, Member, Workspace } from "@kanbranch/api-client";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { type FakeApi, fakeApi, fixtureWorkspace, json, renderApp } from "@/testing";
+
+const PAGE = "/workspaces/workspace";
+
+const ADA: Member = {
+  userId: "ada",
+  name: "Ada",
+  email: "ada@example.com",
+  role: "owner",
+  joinedAt: "2026-12-06T10:00:00.000Z",
+};
+const BEA: Member = {
+  ...ADA,
+  userId: "bea",
+  name: "Bea",
+  email: "bea@example.com",
+  role: "member",
+};
+
+function apiFor(workspace: Workspace = fixtureWorkspace()): FakeApi {
+  return fakeApi()
+    .on("GET /api/v1/workspaces", () => json({ items: [workspace] }))
+    .on("GET /api/v1/workspaces/workspace", () => json(workspace))
+    .on("GET /api/v1/workspaces/workspace/boards", () => json({ items: [] }))
+    .on("GET /api/v1/workspaces/workspace/members", () => json({ items: [ADA, BEA] }))
+    .on("GET /api/v1/workspaces/workspace/agents", () => json({ items: [] }));
+}
+
+async function bar() {
+  return within(await screen.findByRole("navigation", { name: "Workspace" }));
+}
+
+async function openPanel(name: RegExp | string): Promise<HTMLElement> {
+  fireEvent.click(await (await bar()).findByRole("button", { name }));
+  return screen.findByRole("dialog");
+}
+
+describe("WorkspaceWindow", () => {
+  it("switches panels from the bar and its tabs in the same window", async () => {
+    renderApp(PAGE, apiFor());
+
+    const window = await openPanel(/^Members/);
+    expect(window.getAttribute("aria-labelledby")).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Members" })).toBe(window);
+    expect((await bar()).getByRole("button", { name: /^Members/ }).ariaPressed).toBe("true");
+
+    fireEvent.click((await bar()).getByRole("button", { name: /^Agents/ }));
+    expect(await screen.findByRole("dialog", { name: "Agents" })).toBe(window);
+    expect((await bar()).getByRole("button", { name: /^Members/ }).ariaPressed).toBe("false");
+
+    fireEvent.click(within(window).getByRole("tab", { name: "Settings" }));
+    expect(await screen.findByRole("dialog", { name: "Workspace settings" })).toBe(window);
+    expect((await bar()).getByRole("button", { name: "Workspace settings" }).ariaPressed).toBe(
+      "true",
+    );
+  });
+
+  it("closes with the button of its panel, Escape, or a move to another page", async () => {
+    const router = renderApp(PAGE, apiFor());
+
+    await openPanel(/^Agents/);
+    fireEvent.click((await bar()).getByRole("button", { name: /^Agents/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await openPanel(/^Agents/);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await openPanel(/^Agents/);
+    await router.navigate({ to: "/" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("lists the members and adds one by email", async () => {
+    const cy: Member = { ...BEA, userId: "cy", name: "Cy", email: "cy@example.com" };
+    const api = apiFor().on("POST /api/v1/workspaces/workspace/members", () => json(cy, 201));
+    renderApp(PAGE, api);
+
+    const window = within(await openPanel(/^Members/));
+    const list = within(await window.findByRole("list", { name: "Members" }));
+    expect(list.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "AAda (you)ada@example.comOwner",
+      "BBeabea@example.comMember",
+    ]);
+
+    fireEvent.change(window.getByRole("textbox", { name: "Email" }), {
+      target: { value: "cy@example.com" },
+    });
+    fireEvent.click(window.getByRole("button", { name: "Invite" }));
+
+    await waitFor(() =>
+      expect(api.sent("POST")).toEqual([
+        {
+          method: "POST",
+          path: "/api/v1/workspaces/workspace/members",
+          body: { email: "cy@example.com", role: "member" },
+        },
+      ]),
+    );
+  });
+
+  it("changes a member's role from the pill beside them", async () => {
+    const api = apiFor().on("PATCH /api/v1/workspaces/workspace/members/bea", () =>
+      json({ ...BEA, role: "admin" }),
+    );
+    renderApp(PAGE, api);
+
+    const window = within(await openPanel(/^Members/));
+    fireEvent.click(await window.findByRole("button", { name: "Role of Bea: Member" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Admin" }));
+
+    await waitFor(() =>
+      expect(api.sent("PATCH")).toEqual([
+        {
+          method: "PATCH",
+          path: "/api/v1/workspaces/workspace/members/bea",
+          body: { role: "admin" },
+        },
+      ]),
+    );
+  });
+
+  it("adds an agent from the empty list and shows its token once", async () => {
+    const agent: Agent = {
+      id: "planner",
+      workspaceId: "workspace",
+      name: "Planner",
+      role: "member",
+      createdAt: "2026-12-06T10:00:00.000Z",
+      tokens: [],
+    };
+    const api = apiFor().on("POST /api/v1/workspaces/workspace/agents", () =>
+      json(
+        {
+          agent,
+          token: {
+            id: "token",
+            hint: "kb_ab",
+            createdAt: "",
+            lastUsedAt: null,
+            secret: "kb_secret",
+          },
+        },
+        201,
+      ),
+    );
+    renderApp(PAGE, api);
+
+    const window = within(await openPanel(/^Agents/));
+    expect(await window.findByText("No agents yet")).toBeDefined();
+    fireEvent.click(window.getByRole("button", { name: "Add agent" }));
+    fireEvent.change(window.getByRole("textbox", { name: "Agent name" }), {
+      target: { value: "Planner" },
+    });
+    fireEvent.click(window.getByRole("button", { name: "Add" }));
+
+    const issued = await screen.findByRole("alertdialog");
+    expect(within(issued).getByDisplayValue("kb_secret")).toBeDefined();
+    expect(api.sent("POST")).toEqual([
+      {
+        method: "POST",
+        path: "/api/v1/workspaces/workspace/agents",
+        body: { name: "Planner", role: "member" },
+      },
+    ]);
+  });
+
+  it("renames the workspace on Enter", async () => {
+    const api = apiFor().on("PATCH /api/v1/workspaces/workspace", (body) =>
+      json(fixtureWorkspace(body as Partial<Workspace>)),
+    );
+    renderApp(PAGE, api);
+
+    const window = within(await openPanel("Workspace settings"));
+    const name = window.getByRole("textbox", { name: "Name" });
+    fireEvent.change(name, { target: { value: " Acme Labs " } });
+    fireEvent.submit(name);
+
+    expect(await screen.findByRole("heading", { name: "Acme Labs", level: 1 })).toBeDefined();
+    expect(api.sent("PATCH")).toEqual([
+      { method: "PATCH", path: "/api/v1/workspaces/workspace", body: { name: "Acme Labs" } },
+    ]);
+  });
+
+  it("undoes an edit of the name on Escape, and closes on the next", async () => {
+    renderApp(PAGE, apiFor());
+
+    const window = within(await openPanel("Workspace settings"));
+    const name = window.getByRole("textbox", { name: "Name" });
+    fireEvent.change(name, { target: { value: "Acme Labs" } });
+    fireEvent.keyDown(name, { key: "Escape" });
+
+    expect(name).toHaveProperty("value", "Acme");
+    expect(screen.getByRole("dialog")).toBeDefined();
+    fireEvent.keyDown(name, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("closes only the form of a new agent on Escape", async () => {
+    renderApp(PAGE, apiFor());
+
+    const window = within(await openPanel(/^Agents/));
+    fireEvent.click(await window.findByRole("button", { name: "Add agent" }));
+    fireEvent.keyDown(window.getByRole("textbox", { name: "Agent name" }), { key: "Escape" });
+
+    await waitFor(() => expect(window.queryByRole("textbox")).toBeNull());
+    expect(screen.getByRole("dialog", { name: "Agents" })).toBeDefined();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(window.getByRole("button", { name: "Add agent" })),
+    );
+  });
+
+  it("deletes the workspace after asking, then goes home", async () => {
+    const workspaces = [fixtureWorkspace()];
+    const api = apiFor()
+      .on("GET /api/v1/workspaces", () => json({ items: workspaces }))
+      .on("DELETE /api/v1/workspaces/workspace", () => {
+        workspaces.shift();
+        return new Response(null, { status: 204 });
+      });
+    const router = renderApp(PAGE, api);
+
+    const window = within(await openPanel("Workspace settings"));
+    fireEvent.click(window.getByRole("button", { name: "Delete workspace" }));
+    const question = await screen.findByRole("alertdialog", { name: "Delete Acme?" });
+    expect(api.sent("DELETE")).toEqual([]);
+    fireEvent.click(within(question).getByRole("button", { name: "Delete workspace" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.sent("DELETE")).toHaveLength(1);
+  });
+
+  it("offers members neither renaming nor deleting", async () => {
+    renderApp(PAGE, apiFor(fixtureWorkspace({ role: "member" })));
+
+    const window = within(await openPanel("Workspace settings"));
+    expect(window.getByText(/Only owners and admins can rename/)).toBeDefined();
+    expect(window.queryByRole("textbox")).toBeNull();
+    expect(window.queryByRole("button", { name: "Delete workspace" })).toBeNull();
+  });
+});

@@ -1,8 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
+import type { WindowTokens } from "@/components/content-area";
 import { FloatingWindow } from "@/components/floating-window";
 import { NameForm } from "@/components/name-form";
 import { useCreateWorkspace } from "./use-workspace-edits";
+
+/** The size of windows that only ask for the name of something new. */
+export const NAMING_WINDOW_TOKENS: WindowTokens = { "--win-width": "480px" };
 
 /** A window that makes a workspace, then opens it. */
 export function NewWorkspaceWindow({
@@ -19,8 +23,7 @@ export function NewWorkspaceWindow({
     <FloatingWindow
       title="New workspace"
       icon={<PlusIcon aria-hidden />}
-      tokens={{ "--win-width": "480px" }}
-      resizable
+      tokens={NAMING_WINDOW_TOKENS}
       open={open}
       onOpenChange={onOpenChange}
     >

@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { fixtureBoard } from "@/boards/board-fixture";
+import { fixtureBoardSummary } from "@/boards/board-fixture";
 import { type FakeApi, fakeApi, fixtureWorkspace, json, problem, renderApp } from "@/testing";
 
 const ACME = fixtureWorkspace({
@@ -17,7 +17,7 @@ const LABS = fixtureWorkspace({
 function apiWithTwoWorkspaces(): FakeApi {
   return fakeApi()
     .on("GET /api/v1/workspaces", () => json({ items: [LABS, ACME] }))
-    .on("GET /api/v1/workspaces/workspace/boards", () => json({ items: [fixtureBoard()] }))
+    .on("GET /api/v1/workspaces/workspace/boards", () => json({ items: [fixtureBoardSummary()] }))
     .on("GET /api/v1/workspaces/labs/boards", () => json({ items: [] }));
 }
 

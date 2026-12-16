@@ -1,21 +1,12 @@
-import { useSortable } from "@dnd-kit/react/sortable";
 import type { Workspace } from "@kanbranch/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { GripVerticalIcon, PinIcon } from "lucide-react";
 import { errorMessage } from "@/api/client";
 import { workspaceBoardsQuery } from "@/api/queries";
-import { IconButton } from "@/components/icon-button";
+import { ARRANGED_ITEM, ItemActions, useArrangedItem } from "@/components/arranged-list";
+import type { View } from "@/components/list-controls";
 import { NameInitial } from "@/components/name-initial";
 import { cn } from "@/lib/utils";
-import type { View } from "./workspace-controls";
-
-const ACTION_CLASS =
-  "size-6 rounded-md text-muted-foreground [&_svg:not([class*='size-'])]:size-3.5";
-
-/** Shown while the card is pointed at or holds the focus, and always on touch screens. */
-const REVEALED_CLASS =
-  "opacity-0 group-focus-within/workspace:opacity-100 group-hover/workspace:opacity-100 pointer-coarse:opacity-100";
 
 /**
  * A workspace with its boards on the home page. In the list, a click anywhere but on a board or a
@@ -39,19 +30,14 @@ export function WorkspaceCard({
   const boards = useQuery(workspaceBoardsQuery(workspace.id));
   const items = boards.data?.items ?? [];
   const inList = view === "list";
-  const group = pinned ? "pinned" : "unpinned";
-  const { ref, handleRef, isDragging } = useSortable({
-    id: workspace.id,
-    index,
-    type: group,
-    accept: group,
-  });
+  const { ref, handleRef, isDragging } = useArrangedItem(workspace.id, index, pinned);
 
   return (
     <li
       ref={ref}
       className={cn(
-        "group/workspace relative grid min-w-0 cursor-grab select-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-[12px] border bg-card px-4",
+        ARRANGED_ITEM,
+        "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-[12px] border bg-card px-4",
         inList
           ? "content-center gap-y-1 py-2.5 @lg:flex @lg:gap-x-4"
           : "content-start gap-y-3 pt-3.5 pb-4",
@@ -70,26 +56,13 @@ export function WorkspaceCard({
         <NameInitial name={workspace.name} className="rounded-[7px] border font-bold text-[11px]" />
         <span className="min-w-0 wrap-anywhere">{workspace.name}</span>
       </Link>
-      <div
-        className={cn("relative -mr-1.5 flex shrink-0 items-center", inList && "@lg:order-last")}
-      >
-        <IconButton
-          ref={handleRef}
-          variant="ghost"
-          label={`Move ${workspace.name}`}
-          className={cn(ACTION_CLASS, REVEALED_CLASS, "cursor-grab")}
-        >
-          <GripVerticalIcon aria-hidden />
-        </IconButton>
-        <IconButton
-          variant="ghost"
-          label={pinned ? `Unpin ${workspace.name}` : `Pin ${workspace.name} to the top`}
-          className={cn(ACTION_CLASS, pinned ? "text-foreground" : REVEALED_CLASS)}
-          onClick={() => onPinnedChange(!pinned)}
-        >
-          <PinIcon aria-hidden className={cn(pinned && "fill-current")} />
-        </IconButton>
-      </div>
+      <ItemActions
+        name={workspace.name}
+        handleRef={handleRef}
+        pinned={pinned}
+        onPinnedChange={onPinnedChange}
+        className={cn(inList && "@lg:order-last")}
+      />
       {boards.isError && (
         <p role="alert" className="col-span-full text-destructive text-sm">
           {errorMessage(boards.error)}
