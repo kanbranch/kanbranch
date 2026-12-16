@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { fixtureBoard } from "./board-fixture";
 import { CardActionsProvider } from "./card-actions";
 import { KanbanView } from "./kanban-view";
@@ -24,6 +24,12 @@ function cardTitles(laneName: string): (string | null | undefined)[] {
     .queryAllByRole("listitem")
     .map((item) => item.querySelector('[data-slot="card-title"]')?.textContent);
 }
+
+const WIDTHS_KEY = "kanbranch-lane-widths-board";
+
+afterEach(() => {
+  localStorage.clear();
+});
 
 describe("KanbanView", () => {
   it("shows each column with its cards in order", () => {
@@ -59,5 +65,30 @@ describe("KanbanView", () => {
     if (docs === undefined) throw new Error("Expected a second card in To do.");
     expect(within(docs).queryByText("Locked")).toBeNull();
     expect(within(docs).getByText("User guide.")).toBeDefined();
+  });
+
+  it("resizes a column with the keyboard and remembers it for the board", () => {
+    renderBoard();
+    const todo = lane("To do");
+    todo.getBoundingClientRect = () => ({ width: 288 }) as DOMRect;
+    const edge = within(todo).getByRole("separator", { name: "Width of column To do" });
+
+    fireEvent.keyDown(edge, { key: "ArrowRight" });
+
+    expect(todo.style.getPropertyValue("--lane-width")).toBe("304px");
+    expect(edge.getAttribute("aria-valuenow")).toBe("304");
+    expect(JSON.parse(localStorage.getItem(WIDTHS_KEY) ?? "")).toEqual({ todo: 304 });
+  });
+
+  it("opens with the widths kept for the board, and resets one on a double click", () => {
+    localStorage.setItem(WIDTHS_KEY, JSON.stringify({ todo: 400, done: 320 }));
+    renderBoard();
+    expect(lane("To do").style.getPropertyValue("--lane-width")).toBe("400px");
+
+    fireEvent.doubleClick(screen.getByRole("separator", { name: "Width of column To do" }));
+
+    expect(lane("To do").style.getPropertyValue("--lane-width")).toBe("");
+    expect(lane("Done").style.getPropertyValue("--lane-width")).toBe("320px");
+    expect(JSON.parse(localStorage.getItem(WIDTHS_KEY) ?? "")).toEqual({ done: 320 });
   });
 });

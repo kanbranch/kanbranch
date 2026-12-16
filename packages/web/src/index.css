@@ -312,6 +312,12 @@
 
 /* A kanban column. Its radius and blur follow the sidebar's until they are set here. */
 :root {
+  /* Its width until the viewer drags its edge, and how far they can. */
+  --lane-width: 288px;
+  --lane-min-width: 224px;
+  --lane-max-width: 640px;
+  /* Between columns, where the strip that resizes the one before sits. */
+  --lane-gap: 12px;
   --lane-radius: var(--sidebar-radius);
   /* Clearer than the sidebar's in light, or the cards would not stand out on it. */
   --lane-glass-opacity: 50%;
@@ -325,6 +331,31 @@
   --sidebar-glass-opacity: var(--lane-glass-opacity);
   --sidebar-glass-behind: var(--lane-glass-behind);
   --sidebar-glass-blur: var(--lane-glass-blur);
+}
+
+/* The strip in the gap after a kanban column that resizes it, outside its 1px border. */
+@utility lane-resizer {
+  position: absolute;
+  inset-block: 0;
+  right: calc(-1px - var(--lane-gap));
+  width: var(--lane-gap);
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset-block: 8px;
+    left: 50%;
+    width: 2px;
+    translate: -50%;
+    border-radius: 1px;
+  }
+
+  &:is(:hover, :focus-visible, [data-resizing])::after {
+    background: var(--ring);
+  }
 }
 
 /* A page as tall as the screen, less the bar above it: `ContentArea` measures that. */

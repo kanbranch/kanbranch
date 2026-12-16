@@ -4,7 +4,7 @@ import { useSortable } from "@dnd-kit/react/sortable";
 import type { BoardDetail, Column } from "@kanbranch/api-client";
 import { ApiError, PROBLEM_TYPES } from "@kanbranch/api-client";
 import { PlusIcon, Settings2Icon } from "lucide-react";
-import { useState } from "react";
+import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { NameForm } from "@/components/name-form";
@@ -12,6 +12,7 @@ import { badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useReturnFocus } from "@/components/use-return-focus";
+import { useStoredValue } from "@/components/use-stored-value";
 import { cn } from "@/lib/utils";
 import { boardLanes, type CardTile, type Lane, titleOf } from "./board-lanes";
 import { EditCardButton, useEditCard } from "./card-actions";
@@ -20,6 +21,14 @@ import { type CardPlacement, moveVerdict } from "./card-moves";
 import { CategoryDot } from "./category-dot";
 import { PENDING_COLUMN_ID } from "./column-edits";
 import { ColumnSheet, type ColumnTarget } from "./column-sheet";
+import {
+  clampWidth,
+  laneWidthsFromStorage,
+  storedLaneWidths,
+  type WidthLimits,
+  widthAfterKey,
+  withLaneWidth,
+} from "./lane-widths";
 import { LockMark } from "./lock-mark";
 import { useCardDrag } from "./use-card-drag";
 import { useCreateCard } from "./use-card-edits";
@@ -34,7 +43,8 @@ type DropCheck = (cardId: string) => boolean;
 /**
  * Kanban view of a board. Cards move by drag and drop, with the mouse, touch or keyboard;
  * a lane that the board's lock policy closes to a locked card refuses it while dragging.
- * A double click on a card edits it. Columns are added and changed from a side panel.
+ * A double click on a card edits it. Columns are added and changed from a side panel, and resized
+ * from the gap after them; this browser remembers their widths, per board.
  */
 export function KanbanView({ board }: { board: BoardDetail }) {
   const moveCard = useMoveCard(board.id);
@@ -63,21 +73,31 @@ export function KanbanView({ board }: { board: BoardDetail }) {
   }
 
   const { order, handlers } = useCardDrag(board, place);
+  const columnIds = board.columns.map(({ id }) => id);
+  const [laneWidths, setLaneWidths] = useStoredValue(
+    `kanbranch-lane-widths-${board.id}`,
+    laneWidthsFromStorage,
+    storedLaneWidths,
+  );
 
   return (
     <DragDropProvider {...handlers}>
-      <div className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto p-(--ws-bar-top)">
+      <div className="flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto p-(--ws-bar-top)">
         {boardLanes(board, order).map((lane) => (
           <LaneView
             key={lane.column.id}
             lane={lane}
             accepts={(cardId) => moveVerdict(board, cardId, lane.column.id) !== "blocked"}
             onEdit={() => setColumnTarget({ kind: "column", id: lane.column.id })}
+            width={laneWidths[lane.column.id]}
+            onWidthChange={(width) =>
+              setLaneWidths(withLaneWidth(laneWidths, columnIds, lane.column.id, width))
+            }
           />
         ))}
         <Button
           variant="ghost"
-          className="w-72 shrink-0 justify-start text-muted-foreground"
+          className="w-(--lane-width) shrink-0 justify-start text-muted-foreground"
           onClick={() => setColumnTarget({ kind: "new" })}
         >
           <PlusIcon data-icon="inline-start" aria-hidden />
@@ -93,13 +113,20 @@ function LaneView({
   lane: { column, tiles },
   accepts,
   onEdit,
+  width,
+  onWidthChange,
 }: {
   lane: Lane;
   accepts: DropCheck;
   /** Opens the column's settings. */
   onEdit: () => void;
+  /** The width the viewer gave the column, in px, or undefined for the default. */
+  width: number | undefined;
+  onWidthChange: (width: number | undefined) => void;
 }) {
   const headingId = `column-${column.id}`;
+  const [draggedWidth, setDraggedWidth] = useState<number | undefined>(undefined);
+  const shownWidth = draggedWidth ?? width;
   const { ref } = useDroppable({
     id: column.id,
     type: "column",
@@ -115,9 +142,10 @@ function LaneView({
       data-slot="lane"
       aria-labelledby={headingId}
       className={cn(
-        "glass-sidebar glass-lane flex max-h-full w-72 shrink-0 flex-col gap-2 p-2 transition-opacity",
+        "glass-sidebar glass-lane relative flex max-h-full w-(--lane-width) min-w-(--lane-min-width) max-w-(--lane-max-width) shrink-0 flex-col gap-2 p-2 transition-opacity",
         closed && "opacity-50",
       )}
+      style={shownWidth === undefined ? undefined : { ...laneWidthToken(shownWidth) }}
     >
       <header className="flex items-center gap-2 px-1 py-0.5">
         <CategoryDot category={column.category} />
@@ -147,8 +175,156 @@ function LaneView({
           </li>
         ))}
       </ol>
-      {column.id !== PENDING_COLUMN_ID && <AddCard column={column} />}
+      {column.id !== PENDING_COLUMN_ID && (
+        <>
+          <AddCard column={column} />
+          <LaneResizer
+            columnName={column.name}
+            width={shownWidth}
+            onDrag={setDraggedWidth}
+            onResize={(resized) => {
+              setDraggedWidth(undefined);
+              onWidthChange(resized);
+            }}
+          />
+        </>
+      )}
     </section>
+  );
+}
+
+/** A column's width as the token its styles size it by. */
+function laneWidthToken(width: number): Readonly<Record<`--lane-${string}`, string>> {
+  return { "--lane-width": `${width}px` };
+}
+
+/** A column's default width and its limits, in px, as its tokens give them. */
+interface LaneSizes {
+  readonly defaultWidth: number;
+  readonly limits: WidthLimits;
+}
+
+function laneSizesOf(lane: HTMLElement): LaneSizes {
+  const px = (element: Element, token: `--lane-${string}`) =>
+    Number.parseFloat(getComputedStyle(element).getPropertyValue(token));
+  return {
+    // A column the viewer resized has its own `--lane-width`; the board has the default.
+    defaultWidth: px(lane.parentElement ?? lane, "--lane-width") || 0,
+    limits: {
+      min: px(lane, "--lane-min-width") || 0,
+      max: px(lane, "--lane-max-width") || Number.POSITIVE_INFINITY,
+    },
+  };
+}
+
+function laneOf(resizer: HTMLElement): HTMLElement | null {
+  return resizer.closest<HTMLElement>('[data-slot="lane"]');
+}
+
+/** A drag of a column's edge: where the pointer was when it began, and the column then. */
+interface EdgeDrag {
+  readonly pointerX: number;
+  readonly width: number;
+  readonly limits: WidthLimits;
+}
+
+/**
+ * The strip in the gap after a column that resizes it: dragged, or focused and moved with the
+ * arrow keys, Home and End. A double click gives the column its default width again.
+ */
+function LaneResizer({
+  columnName,
+  width,
+  onDrag,
+  onResize,
+}: {
+  columnName: string;
+  /** The width the viewer gave the column, or undefined for the default. */
+  width: number | undefined;
+  /** Shows the width while the edge is dragged, or undefined when the drag is called off. */
+  onDrag: (width: number | undefined) => void;
+  /** Keeps a width, or undefined to go back to the default. */
+  onResize: (width: number | undefined) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [sizes, setSizes] = useState<LaneSizes | undefined>(undefined);
+  const [drag, setDrag] = useState<EdgeDrag | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    const lane = ref.current === null ? null : laneOf(ref.current);
+    if (lane !== null) {
+      setSizes(laneSizesOf(lane));
+    }
+  }, []);
+
+  function startDrag(event: PointerEvent<HTMLDivElement>): void {
+    const lane = laneOf(event.currentTarget);
+    if (event.button !== 0 || lane === null) {
+      return;
+    }
+    // Keeps the moves coming when the pointer gets ahead of the edge.
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDrag({
+      pointerX: event.clientX,
+      width: lane.getBoundingClientRect().width,
+      limits: laneSizesOf(lane).limits,
+    });
+  }
+
+  function draggedTo(event: PointerEvent<HTMLDivElement>): number | undefined {
+    return drag && clampWidth(drag.width + event.clientX - drag.pointerX, drag.limits);
+  }
+
+  function endDrag(event: PointerEvent<HTMLDivElement>): void {
+    const resized = draggedTo(event);
+    setDrag(undefined);
+    // A click without a move leaves the width as it was, default or not.
+    if (resized !== undefined && event.clientX !== drag?.pointerX) {
+      onResize(resized);
+    }
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+    const lane = laneOf(event.currentTarget);
+    if (lane === null) {
+      return;
+    }
+    const { width: current } = lane.getBoundingClientRect();
+    const resized = widthAfterKey(current, event.key, laneSizesOf(lane).limits);
+    if (resized !== undefined) {
+      event.preventDefault();
+      onResize(resized);
+    }
+  }
+
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: an <hr> can't take the focus or the pointer.
+    <div
+      ref={ref}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={`Width of column ${columnName}`}
+      aria-valuenow={sizes && clampWidth(width ?? sizes.defaultWidth, sizes.limits)}
+      aria-valuemin={sizes?.limits.min}
+      aria-valuemax={sizes?.limits.max}
+      tabIndex={0}
+      data-resizing={drag === undefined ? undefined : ""}
+      className="lane-resizer"
+      onPointerDown={startDrag}
+      onPointerMove={(event) => {
+        const dragged = draggedTo(event);
+        if (dragged !== undefined) {
+          onDrag(dragged);
+        }
+      }}
+      onPointerUp={endDrag}
+      onPointerCancel={() => {
+        setDrag(undefined);
+        onDrag(undefined);
+      }}
+      onKeyDown={onKeyDown}
+      onDoubleClick={() => onResize(undefined)}
+    />
   );
 }
 
