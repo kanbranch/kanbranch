@@ -43,12 +43,19 @@ describe("customTheme", () => {
       "--border": "#2f2f31",
       "--foreground": "#fafafa",
     });
-    expect(customTheme("#fafafa").tokens).toMatchObject({
-      "--muted": "#f2f2f2",
-      "--active": "#e2e2e2",
-      "--border": "#d9d9d9",
+    expect(customTheme("#f4f4f5").tokens).toMatchObject({
+      "--muted": "#ececed",
+      "--active": "#e2e2e3",
+      "--border": "#d9d9da",
       "--foreground": "#18181b",
     });
+  });
+
+  it("puts the sidebar in the cards' color, above the page", () => {
+    for (const { color } of THEME_COLORS) {
+      const { tokens } = customTheme(color);
+      expect(tokens["--sidebar"]).toBe(tokens["--card"]);
+    }
   });
 
   it("keeps every text readable on every surface, whatever the color", () => {

@@ -57,7 +57,7 @@
 }
 
 :root {
-  --background: #fafafa;
+  --background: #f4f4f5;
   --foreground: #18181b;
   --card: oklch(1 0 0);
   --card-foreground: #18181b;
@@ -65,9 +65,9 @@
   --popover-foreground: #18181b;
   --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: #f2f2f3;
+  --secondary: #ececed;
   --secondary-foreground: oklch(0.205 0 0);
-  --muted: #f2f2f3;
+  --muted: #ececed;
   /* Behind the cards of a kanban column, and locked cards, which recede into it. */
   --lane: var(--muted);
   --muted-foreground: #5f5f67;
@@ -85,7 +85,8 @@
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
-  --sidebar: #f2f2f3;
+  /* The sidebar and page bars are cards over the page, as in dark. */
+  --sidebar: var(--card);
   --sidebar-foreground: #18181b;
   --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
@@ -202,10 +203,22 @@
   --home-panel-glass-opacity: 64%;
   --home-panel-blur: var(--glass-blur);
   --home-divider: color-mix(in srgb, var(--foreground) 8%, transparent);
+  /* How many boards a workspace's card shows before they scroll. */
+  --home-boards-shown: 4;
+  --home-board-height: 28px;
+  --home-board-gap: 4px;
 }
 
 .dark {
   --home-panel-glass-opacity: 40%;
+}
+
+/* A workspace's boards in its card: `--home-boards-shown` rows of them, then a scrollbar. */
+@utility home-boards {
+  --home-board-step: calc(var(--home-board-height) + var(--home-board-gap));
+  gap: var(--home-board-gap);
+  max-height: calc(var(--home-boards-shown) * var(--home-board-step) - var(--home-board-gap));
+  overflow-y: auto;
 }
 
 @utility home-panel {
@@ -274,6 +287,8 @@
  */
 :root {
   --ws-bar-width: 80%;
+  /* A bar that spans the page, as on boards: as far from the sides as from the top. */
+  --ws-bar-full-width: calc(100% - 2 * var(--ws-bar-top));
   /* From the top of the content area, where the bar stays as the page scrolls. */
   --ws-bar-top: 12px;
   --ws-bar-min-height: 48px;

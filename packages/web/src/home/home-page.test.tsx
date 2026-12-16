@@ -55,6 +55,29 @@ describe("HomePage", () => {
     expect(main.getByRole("button", { name: "New workspace" })).toBeDefined();
   });
 
+  it("lists a workspace's boards by their latest change", async () => {
+    const board = fixtureBoardSummary();
+    const boards = [
+      ["Old", "2026-01-01T00:00:00.000Z"],
+      ["Newest", "2026-03-01T00:00:00.000Z"],
+      ["Middle", "2026-02-01T00:00:00.000Z"],
+    ].map(([name = "", updatedAt = ""]) => ({ ...board, id: name.toLowerCase(), name, updatedAt }));
+    renderApp(
+      "/",
+      apiWithTwoWorkspaces().on("GET /api/v1/workspaces/workspace/boards", () =>
+        json({ items: boards }),
+      ),
+    );
+
+    const main = await page();
+    await main.findByText("Newest");
+    const names = main
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("href")?.startsWith("/boards/"))
+      .map((link) => link.textContent);
+    expect(names).toEqual(["Newest", "Middle", "Old"]);
+  });
+
   it("searches workspaces and their boards, keeping the search in the URL", async () => {
     const router = renderApp("/", apiWithTwoWorkspaces());
     await (await page()).findByText("Launch plan");

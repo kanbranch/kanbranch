@@ -60,10 +60,10 @@ const STEPS = {
   light: {
     card: 0.7,
     muted: 0.032,
-    accent: 0.068,
-    active: 0.096,
-    sidebarBorder: 0.088,
-    border: 0.132,
+    accent: 0.045,
+    active: 0.074,
+    sidebarBorder: 0.066,
+    border: 0.11,
   },
 } as const;
 
@@ -119,7 +119,7 @@ export function customTheme(color: string): CustomTheme {
     "--destructive": destructive,
     "--border": surface(steps.border),
     "--ring": ring,
-    "--sidebar": dark ? card : muted,
+    "--sidebar": card,
     "--sidebar-foreground": text,
     "--sidebar-primary": text,
     "--sidebar-primary-foreground": background,

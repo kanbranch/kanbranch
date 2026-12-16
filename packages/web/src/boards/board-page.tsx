@@ -42,6 +42,7 @@ export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewN
   return (
     <div className="flex h-below-bar flex-col">
       <PageBar
+        fullWidth
         title={
           <>
             {workspace !== undefined && <PageBarBadge name={workspace.name} />}

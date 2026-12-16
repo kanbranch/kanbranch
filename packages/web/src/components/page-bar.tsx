@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 import { ContentBar } from "./content-area";
 import { NameInitial } from "./name-initial";
 
@@ -15,10 +16,24 @@ export const PAGE_BAR_BUTTON =
  * names the page goes on its left, `children`, its controls, on its right. Labels inside it can
  * hide on narrow bars with `@md/bar:`.
  */
-export function PageBar({ title, children }: { title: ReactNode; children: ReactNode }) {
+export function PageBar({
+  title,
+  fullWidth = false,
+  children,
+}: {
+  title: ReactNode;
+  /** Spans the page (`--ws-bar-full-width`), as over a board's views, instead of `--ws-bar-width`. */
+  fullWidth?: boolean;
+  children: ReactNode;
+}) {
   return (
     <ContentBar>
-      <header className="glass-sidebar ws-bar @container/bar pointer-events-auto mx-auto mt-(--ws-bar-top) flex min-h-(--ws-bar-min-height) w-(--ws-bar-width) flex-wrap items-center justify-between gap-2 p-2 max-md:w-[calc(100%-1rem)]">
+      <header
+        className={cn(
+          "glass-sidebar ws-bar @container/bar pointer-events-auto mx-auto mt-(--ws-bar-top) flex min-h-(--ws-bar-min-height) flex-wrap items-center justify-between gap-2 p-2 max-md:w-[calc(100%-1rem)]",
+          fullWidth ? "w-(--ws-bar-full-width)" : "w-(--ws-bar-width)",
+        )}
+      >
         <div className="flex min-w-0 items-center gap-2.5 pl-1">{title}</div>
         {children}
       </header>
