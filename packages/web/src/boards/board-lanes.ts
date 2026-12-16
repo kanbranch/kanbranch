@@ -11,8 +11,8 @@ import { effectiveRule } from "./unlock-rules";
 /** Card ids by column id, each list in display order. Every column has an entry. */
 export type CardOrder = Record<string, string[]>;
 
-/** A card that keeps another one locked, and the column it is in. */
-export interface Blocker {
+/** A card and the column it is in. */
+export interface PlacedCard {
   readonly card: Card;
   readonly column: Column;
 }
@@ -20,7 +20,7 @@ export interface Blocker {
 /** What keeps a card locked. */
 export interface Blockers {
   /** In the order its rule names them. */
-  readonly cards: readonly Blocker[];
+  readonly cards: readonly PlacedCard[];
   /** What is enough to unlock it, in words, when it doesn't take all of `cards`. */
   readonly enough: string | undefined;
 }
@@ -50,6 +50,13 @@ export function categoryOfColumn(board: BoardDetail, columnId: string): ColumnCa
     throw new Error(`Column ${columnId} is not on board ${board.id}.`);
   }
   return column.category;
+}
+
+/** The card `cardId` with its column, or undefined when it is gone, e.g. deleted meanwhile. */
+export function placedCard(board: BoardDetail, cardId: string): PlacedCard | undefined {
+  const card = board.cards.find(({ id }) => id === cardId);
+  const column = board.columns.find(({ id }) => id === card?.columnId);
+  return card && column && { card, column };
 }
 
 /** A card's title for messages, or a stand-in when the card is gone, e.g. deleted meanwhile. */
@@ -82,15 +89,9 @@ export function blockersOf(board: BoardDetail, card: Card): Blockers | undefined
   }
   const rule = effectiveRule(board, card);
 
-  function placed(cardId: string): Blocker | undefined {
-    const found = board.cards.find(({ id }) => id === cardId);
-    const column = board.columns.find(({ id }) => id === found?.columnId);
-    return found && column && { card: found, column };
-  }
-
   const ids = [
     ...blockingCards(rule, {
-      categoryOf: (cardId) => placed(cardId)?.column.category ?? "not_started",
+      categoryOf: (cardId) => placedCard(board, cardId)?.column.category ?? "not_started",
     }),
   ];
   const takesAll = ids.every(
@@ -98,7 +99,7 @@ export function blockersOf(board: BoardDetail, card: Card): Blockers | undefined
       !isConditionMet(rule, { categoryOf: (id) => (id === missing ? "not_started" : "done") }),
   );
   return {
-    cards: ids.flatMap((cardId) => placed(cardId) ?? []),
+    cards: ids.flatMap((cardId) => placedCard(board, cardId) ?? []),
     enough: takesAll ? undefined : waitingOnText(rule, ruleContextOf(board)),
   };
 }

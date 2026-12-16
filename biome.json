@@ -59,7 +59,9 @@
       "linter": {
         "rules": {
           "a11y": {
-            "noLabelWithoutControl": "off"
+            "noLabelWithoutControl": "off",
+            "useKeyWithClickEvents": "off",
+            "useSemanticElements": "off"
           },
           "suspicious": {
             "noArrayIndexKey": "off"

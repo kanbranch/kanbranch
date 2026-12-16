@@ -7,7 +7,22 @@ import {
 } from "@kanbranch/api-client";
 import { referencedCards, removeCard } from "@kanbranch/core";
 import { withLocks } from "./board-locks";
-import { chosenRule, isSameRule, type RuleDraft, ruleDraftOf } from "./rule-draft";
+import { withDependency, withoutDependency } from "./dependency-edits";
+import {
+  NO_PREREQUISITE_CHANGES,
+  type PrerequisiteChanges,
+  unsavedPrerequisites,
+  withAdded,
+  withRemoved,
+} from "./prerequisite-edits";
+import {
+  chosenRule,
+  isSameRule,
+  type RuleDraft,
+  ruleDraftOf,
+  withoutPrerequisite,
+  withPrerequisite,
+} from "./rule-draft";
 import { prerequisiteIdsOf } from "./unlock-rules";
 
 /** The longest card title the API takes. */
@@ -20,6 +35,7 @@ export const MAX_DESCRIPTION_LENGTH = 20_000;
 export interface CardDraft {
   readonly title: string;
   readonly description: string;
+  readonly prerequisites: PrerequisiteChanges;
   readonly rule: RuleDraft;
 }
 
@@ -29,6 +45,14 @@ export interface CardChanges {
   readonly description?: string;
   /** Null goes back to the default rule: every prerequisite done. */
   readonly unlockCondition?: UnlockCondition | null;
+}
+
+/** What saving a card's form does: links added and removed, and an update of the card itself. */
+export interface CardEdit {
+  readonly cardId: string;
+  readonly prerequisites: PrerequisiteChanges;
+  /** Undefined when only its prerequisites change. */
+  readonly changes: CardChanges | undefined;
 }
 
 /** A new card, added last in its column. */
@@ -64,20 +88,69 @@ export function cardDraftOf(board: BoardDetail, card: Card): CardDraft {
   return {
     title: card.title,
     description: card.description,
+    prerequisites: NO_PREREQUISITE_CHANGES,
     rule: ruleDraftOf(card.unlockCondition, prerequisiteIdsOf(board, card.id)),
   };
 }
 
+/** `draft` with the card requiring `cardId` too, and its rule following. */
+export function withPrerequisiteAdded(draft: CardDraft, cardId: string): CardDraft {
+  return {
+    ...draft,
+    prerequisites: withAdded(draft.prerequisites, cardId),
+    rule: withPrerequisite(draft.rule, cardId),
+  };
+}
+
+/** `draft` with the card no longer requiring `cardId`, which also leaves its rule. */
+export function withPrerequisiteRemoved(draft: CardDraft, cardId: string): CardDraft {
+  return {
+    ...draft,
+    prerequisites: withRemoved(draft.prerequisites, cardId),
+    rule: withoutPrerequisite(draft.rule, cardId),
+  };
+}
+
 /**
- * What `draft` changes in the card its form opened with, `opened`, with the title trimmed as the
- * API stores it, or undefined when nothing changes, since the API refuses empty updates.
+ * The rule the card keeps while nobody edits it: the one its form opened with, less the
+ * prerequisites `draft` removes, which the API takes out by itself.
+ */
+export function keptRule(opened: CardDraft, draft: CardDraft): RuleDraft {
+  return draft.prerequisites.removed.reduce(
+    (rule, cardId) => withoutPrerequisite(rule, cardId),
+    opened.rule,
+  );
+}
+
+/**
+ * What saving `draft` does to `cardId` on the board as it is now, or undefined when there is
+ * nothing to save.
+ */
+export function cardEdit(
+  board: BoardDetail,
+  cardId: string,
+  opened: CardDraft,
+  draft: CardDraft,
+): CardEdit | undefined {
+  const prerequisites = unsavedPrerequisites(board, cardId, draft.prerequisites);
+  const changes = cardChanges(opened, draft);
+  const linkCount = prerequisites.added.length + prerequisites.removed.length;
+  return linkCount === 0 && changes === undefined ? undefined : { cardId, prerequisites, changes };
+}
+
+/**
+ * What `draft` changes in the card itself since its form opened with `opened`, with the title
+ * trimmed as the API stores it, or undefined when nothing changes, since the API refuses empty
+ * updates.
  */
 export function cardChanges(opened: CardDraft, draft: CardDraft): CardChanges | undefined {
   const title = draft.title.trim();
   const changes: CardChanges = {
     ...(title !== opened.title && { title }),
     ...(draft.description !== opened.description && { description: draft.description }),
-    ...(!isSameRule(opened.rule, draft.rule) && { unlockCondition: chosenRule(draft.rule) }),
+    ...(!isSameRule(keptRule(opened, draft), draft.rule) && {
+      unlockCondition: chosenRule(draft.rule),
+    }),
   };
   return Object.keys(changes).length === 0 ? undefined : changes;
 }
@@ -118,6 +191,23 @@ export function withCardChanged(
   }
   const cards = board.cards.map((card) => (card.id === cardId ? { ...card, ...changes } : card));
   return withLocks({ ...board, cards });
+}
+
+/**
+ * The board after everything in `edit`, in the order the API is asked for it.
+ *
+ * @throws Error if the card is not on the board.
+ */
+export function withCardEdited(board: BoardDetail, edit: CardEdit): BoardDetail {
+  const { cardId, prerequisites, changes } = edit;
+  let edited = board;
+  for (const prerequisiteId of prerequisites.added) {
+    edited = withDependency(edited, { prerequisiteId, dependentId: cardId });
+  }
+  for (const prerequisiteId of prerequisites.removed) {
+    edited = withoutDependency(edited, { prerequisiteId, dependentId: cardId });
+  }
+  return changes === undefined ? edited : withCardChanged(edited, cardId, changes);
 }
 
 /**

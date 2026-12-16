@@ -1,5 +1,6 @@
-import { type BoardDetail, type Dependency, toApiCondition } from "@kanbranch/api-client";
+import { ApiError, type BoardDetail, type Dependency, toApiCondition } from "@kanbranch/api-client";
 import { DependencyGraph, referencedCards, removeCard } from "@kanbranch/core";
+import { errorMessage } from "@/api/client";
 import { titleOf } from "./board-lanes";
 import { withLocks } from "./board-locks";
 
@@ -48,10 +49,14 @@ export function refusalOf(
     case "exists":
       return `${title(dependency.dependentId)} already requires ${title(dependency.prerequisiteId)}.`;
     case "cycle":
-      return verdict.cycle.length <= 2
-        ? "A card can't require itself."
-        : `That would close a loop: ${verdict.cycle.map(title).join(" → ")}.`;
+      return loopText(board, verdict.cycle);
   }
+}
+
+/** Why a write that adds dependencies failed, with a loop the API found told by card titles. */
+export function linkErrorMessage(board: BoardDetail, error: unknown): string {
+  const cycle = error instanceof ApiError ? error.problem?.cycle : undefined;
+  return cycle === undefined ? errorMessage(error) : loopText(board, cycle);
 }
 
 /**
@@ -89,6 +94,12 @@ export function withoutDependency(board: BoardDetail, dependency: Dependency): B
   });
   const dependencies = board.dependencies.filter((edge) => !sameAs(dependency)(edge));
   return withLocks({ ...board, cards, dependencies });
+}
+
+function loopText(board: BoardDetail, cycle: readonly string[]): string {
+  return cycle.length <= 2
+    ? "A card can't require itself."
+    : `That would close a loop: ${cycle.map((id) => `"${titleOf(board, id)}"`).join(" → ")}.`;
 }
 
 function sameAs(dependency: Dependency): (edge: Dependency) => boolean {

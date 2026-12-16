@@ -1,5 +1,5 @@
 import { toApiCondition, type UnlockCondition } from "@kanbranch/api-client";
-import { MAX_GROUP_DEPTH } from "@kanbranch/core";
+import { MAX_GROUP_DEPTH, referencedCards, removeCard } from "@kanbranch/core";
 
 /**
  * A rule condition as the editor holds it: the API's shape plus a `key` that stays with the
@@ -108,6 +108,43 @@ export function chosenRule(draft: RuleDraft): UnlockCondition | null {
 export function isSameRule(one: RuleDraft, other: RuleDraft): boolean {
   // `ruleOf` writes every condition's fields in one order, so equal rules give equal JSON.
   return JSON.stringify(chosenRule(one)) === JSON.stringify(chosenRule(other));
+}
+
+/**
+ * `draft` once its card also requires `cardId`. A chosen custom rule stays as it is: it counts
+ * the new prerequisite only once someone adds it. Behind the default rule, the custom one starts
+ * from every prerequisite, so it takes the new one too.
+ */
+export function withPrerequisite(draft: RuleDraft, cardId: string): RuleDraft {
+  const { custom, group } = draft;
+  if (custom || group.type !== "all") {
+    return draft;
+  }
+  return {
+    custom,
+    group: { ...group, conditions: [...group.conditions, newCardCondition(cardId)] },
+  };
+}
+
+/** `draft` once its card stops requiring `cardId`, taken out of the rule the way the API does. */
+export function withoutPrerequisite(draft: RuleDraft, cardId: string): RuleDraft {
+  const rule = ruleOf(draft.group);
+  if (!referencedCards(rule).has(cardId)) {
+    return draft;
+  }
+  return { ...draft, group: draftOf(toApiCondition(removeCard(rule, cardId)), []) };
+}
+
+/** Those of `prerequisiteIds` a custom rule doesn't name, so its card doesn't wait on them. */
+export function leftOutOf(
+  draft: RuleDraft,
+  prerequisiteIds: readonly string[],
+): ReadonlySet<string> {
+  if (!draft.custom) {
+    return new Set();
+  }
+  const named = referencedCards(ruleOf(draft.group));
+  return new Set(prerequisiteIds.filter((id) => !named.has(id)));
 }
 
 export function newCardCondition(card: string): DraftCard {

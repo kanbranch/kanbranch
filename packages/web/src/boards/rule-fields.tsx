@@ -1,12 +1,12 @@
 import type { BoardDetail, Card } from "@kanbranch/api-client";
 import { type RuleTextContext, waitingOnText } from "@kanbranch/core";
 import { CircleCheckIcon, CircleDashedIcon, PlusIcon, XIcon } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { focusMark, useFocusMarks } from "@/components/use-focus-marks";
 import { cn } from "@/lib/utils";
 import { ruleContextOf } from "./board-lanes";
 import {
@@ -30,7 +30,6 @@ import {
   updateGroupAt,
   withType,
 } from "./rule-draft";
-import { prerequisiteIdsOf } from "./unlock-rules";
 
 /** What the group and card editors need from the form. */
 interface DraftEditor {
@@ -44,11 +43,7 @@ interface DraftEditor {
   remove(path: RulePath): void;
 }
 
-/** Marks a control `focusAfterRemoving` may send focus to. */
-function focusMark(target: FocusTarget): { "data-focus-target": string } {
-  return { "data-focus-target": focusName(target) };
-}
-
+/** The focus mark of a control `focusAfterRemoving` may send focus to. */
 function focusName(target: FocusTarget): string {
   return `${target.control}:${target.key}`;
 }
@@ -60,32 +55,21 @@ function focusName(target: FocusTarget): string {
 export function RuleFields({
   board,
   card,
+  prerequisiteIds,
   draft,
   problems,
   onChange,
 }: {
   board: BoardDetail;
   card: Card;
+  /** The cards the rule may name: what the form has now, saved or not. */
+  prerequisiteIds: readonly string[];
   draft: RuleDraft;
   /** What stops the draft from being saved, shown where each problem is. */
   problems: readonly RuleProblem[];
   onChange: (draft: RuleDraft) => void;
 }) {
-  const prerequisiteIds = prerequisiteIdsOf(board, card.id);
-  const sectionRef = useRef<HTMLElement>(null);
-  const pendingFocus = useRef<FocusTarget | undefined>(undefined);
-
-  useLayoutEffect(() => {
-    const target = pendingFocus.current;
-    if (target === undefined) {
-      return;
-    }
-    pendingFocus.current = undefined;
-    sectionRef.current
-      ?.querySelector<HTMLElement>(`[data-focus-target="${focusName(target)}"]`)
-      ?.focus();
-  });
-
+  const { containerRef, focusAfterRender } = useFocusMarks<HTMLElement>();
   const context = ruleContextOf(board);
 
   function changeGroup(group: DraftGroup): void {
@@ -99,14 +83,14 @@ export function RuleFields({
     update: (path, update) => changeGroup(updateAt(draft.group, path, update)),
     updateGroup: (path, update) => changeGroup(updateGroupAt(draft.group, path, update)),
     remove: (path) => {
-      pendingFocus.current = focusAfterRemoving(draft.group, path);
+      focusAfterRender(focusName(focusAfterRemoving(draft.group, path)));
       changeGroup(removeAt(draft.group, path));
     },
   };
 
   return (
     <section
-      ref={sectionRef}
+      ref={containerRef}
       aria-labelledby="unlock-rule"
       className="flex flex-col gap-3 border-t pt-4"
     >
@@ -115,8 +99,7 @@ export function RuleFields({
       </h3>
       {prerequisiteIds.length === 0 ? (
         <p className="text-muted-foreground">
-          This card requires no other cards, so it is always unlocked. Link cards to it in the tree
-          view first.
+          This card requires no other cards, so it is always unlocked.
         </p>
       ) : (
         <>
@@ -220,7 +203,7 @@ function GroupEditor({
             size="icon-xs"
             className="ml-auto"
             aria-label="Remove group"
-            {...focusMark({ control: "remove", key: group.key })}
+            {...focusMark(focusName({ control: "remove", key: group.key }))}
             onClick={() => editor.remove(path)}
           >
             <XIcon />
@@ -249,7 +232,7 @@ function GroupEditor({
           type="button"
           size="xs"
           variant="outline"
-          {...focusMark({ control: "addCard", key: group.key })}
+          {...focusMark(focusName({ control: "addCard", key: group.key }))}
           onClick={() => {
             const next = nextCardFor(group, prerequisiteIds);
             if (next !== undefined) {
@@ -310,7 +293,7 @@ function CardConditionRow({
         variant="ghost"
         size="icon-xs"
         aria-label={`Remove "${title}"`}
-        {...focusMark({ control: "remove", key: condition.key })}
+        {...focusMark(focusName({ control: "remove", key: condition.key }))}
         onClick={() => editor.remove(path)}
       >
         <XIcon />

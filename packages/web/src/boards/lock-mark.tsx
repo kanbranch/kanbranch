@@ -3,7 +3,7 @@ import { LockIcon } from "lucide-react";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import type { Blockers } from "./board-lanes";
-import { CategoryDot } from "./category-dot";
+import { CardLine } from "./card-line";
 
 /** Long enough that a pointer on its way across the board doesn't open every lock it passes. */
 const HOVER_DELAY_MS = 150;
@@ -40,12 +40,8 @@ export function LockMark({
         <PopoverTitle className="text-muted-foreground text-xs">Blocked by</PopoverTitle>
         <ul className="flex max-h-60 flex-col gap-1.5 overflow-y-auto">
           {blockers.cards.map((blocker) => (
-            <li key={blocker.card.id} className="flex items-baseline gap-2">
-              <CategoryDot category={blocker.column.category} />
-              <span className="min-w-0 flex-1 wrap-anywhere">{blocker.card.title}</span>
-              <span className="max-w-24 truncate text-muted-foreground text-xs">
-                {blocker.column.name}
-              </span>
+            <li key={blocker.card.id} className="flex">
+              <CardLine placed={blocker} />
             </li>
           ))}
         </ul>

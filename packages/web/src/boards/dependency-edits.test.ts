@@ -1,8 +1,10 @@
+import { ApiError } from "@kanbranch/api-client";
 import { describe, expect, it } from "vitest";
 import { fixtureBoard } from "./board-fixture";
 import {
   graphOf,
   judgeLink,
+  linkErrorMessage,
   refusalOf,
   withDependency,
   withoutDependency,
@@ -101,5 +103,21 @@ describe("withoutDependency", () => {
       conditions: [{ type: "cardDone", card: "api" }],
     });
     expect(launch?.locked).toBe(true);
+  });
+});
+
+describe("linkErrorMessage", () => {
+  const conflict = { type: "/problems/dependency-cycle", title: "Conflict", status: 409 };
+
+  it("tells a loop the API found by card titles, not ids", () => {
+    const error = new ApiError(409, { ...conflict, cycle: ["docs", "launch", "docs"] });
+
+    expect(linkErrorMessage(fixtureBoard(), error)).toBe(
+      'That would close a loop: "Write the docs" → "Launch" → "Write the docs".',
+    );
+  });
+
+  it("gives any other failure as it is worded", () => {
+    expect(linkErrorMessage(fixtureBoard(), new Error("Failed to fetch"))).toBe("Failed to fetch");
   });
 });

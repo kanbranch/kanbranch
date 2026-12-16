@@ -537,6 +537,7 @@
 }
 
 /* Every menu and popover is the glass of the windows it may open over, whichever component draws it. */
+[data-slot="combobox-content"],
 [data-slot="dropdown-menu-content"],
 [data-slot="popover-content"],
 [data-slot="select-content"] {
@@ -564,6 +565,7 @@
       .win-panel,
       .glass-sidebar,
       .home-panel,
+      [data-slot="combobox-content"],
       [data-slot="dropdown-menu-content"],
       [data-slot="popover-content"],
       [data-slot="select-content"]

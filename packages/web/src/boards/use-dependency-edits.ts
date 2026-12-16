@@ -4,15 +4,28 @@ import { api } from "@/api/client";
 import { withDependency, withoutDependency } from "./dependency-edits";
 import { useBoardMutation } from "./use-board-mutation";
 
+/** Asks the API to make a card require another. Safe to repeat. */
+export function putDependency({ prerequisiteId, dependentId }: Dependency): Promise<Dependency> {
+  return unwrap(
+    api.PUT("/api/v1/cards/{cardId}/prerequisites/{prerequisiteId}", {
+      params: { path: { cardId: dependentId, prerequisiteId } },
+    }),
+  );
+}
+
+/** Asks the API to stop a card requiring another, which also takes it out of the card's rule. */
+export function deleteDependency({ prerequisiteId, dependentId }: Dependency): Promise<void> {
+  return ensureOk(
+    api.DELETE("/api/v1/cards/{cardId}/prerequisites/{prerequisiteId}", {
+      params: { path: { cardId: dependentId, prerequisiteId } },
+    }),
+  );
+}
+
 /** Makes one card require another on `boardId`, showing the new locks at once. */
 export function useAddDependency(boardId: string) {
   return useBoardMutation(boardId, {
-    mutationFn: ({ prerequisiteId, dependentId }: Dependency) =>
-      unwrap(
-        api.PUT("/api/v1/cards/{cardId}/prerequisites/{prerequisiteId}", {
-          params: { path: { cardId: dependentId, prerequisiteId } },
-        }),
-      ),
+    mutationFn: putDependency,
     expected: withDependency,
   });
 }
@@ -20,12 +33,7 @@ export function useAddDependency(boardId: string) {
 /** Stops a card requiring another on `boardId`, showing the new locks at once. */
 export function useRemoveDependency(boardId: string) {
   return useBoardMutation(boardId, {
-    mutationFn: ({ prerequisiteId, dependentId }: Dependency) =>
-      ensureOk(
-        api.DELETE("/api/v1/cards/{cardId}/prerequisites/{prerequisiteId}", {
-          params: { path: { cardId: dependentId, prerequisiteId } },
-        }),
-      ),
+    mutationFn: deleteDependency,
     expected: withoutDependency,
   });
 }

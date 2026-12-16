@@ -5,13 +5,17 @@ import { cardOrder } from "./board-lanes";
 import {
   cardChanges,
   cardDraftOf,
+  cardEdit,
   columnForNewCard,
   dependentCount,
   isPendingCard,
   pendingCardId,
   withCardAdded,
   withCardChanged,
+  withCardEdited,
   withoutCard,
+  withPrerequisiteAdded,
+  withPrerequisiteRemoved,
 } from "./card-edits";
 import { ruleDraftOf } from "./rule-draft";
 
@@ -69,6 +73,61 @@ describe("cardChanges", () => {
     const sameRule = cardDraftOf(board, cardOf(board, "launch")).rule;
 
     expect(cardChanges(launch, { ...launch, rule: sameRule })).toBe(undefined);
+  });
+});
+
+describe("cardEdit", () => {
+  const board = fixtureBoard();
+  const launch = cardDraftOf(board, cardOf(board, "launch"));
+
+  it("leaves the rule to the API when a prerequisite only goes", () => {
+    expect(cardEdit(board, "launch", launch, withPrerequisiteRemoved(launch, "docs"))).toEqual({
+      cardId: "launch",
+      prerequisites: { added: [], removed: ["docs"] },
+      changes: undefined,
+    });
+  });
+
+  it("sends a rule edited along with the prerequisites", () => {
+    const draft = withPrerequisiteAdded(withPrerequisiteRemoved(launch, "docs"), "repo");
+    const rule = { type: "cardDone", card: "repo" } as const;
+
+    expect(cardEdit(board, "launch", launch, { ...draft, rule: ruleDraftOf(rule, []) })).toEqual({
+      cardId: "launch",
+      prerequisites: { added: ["repo"], removed: ["docs"] },
+      changes: { unlockCondition: { type: "all", conditions: [rule] } },
+    });
+  });
+
+  it("sends the rule when a prerequisite is removed and added back, as it lost its place", () => {
+    const draft = withPrerequisiteAdded(withPrerequisiteRemoved(launch, "docs"), "docs");
+
+    expect(cardEdit(board, "launch", launch, draft)).toEqual({
+      cardId: "launch",
+      prerequisites: { added: [], removed: [] },
+      changes: {
+        unlockCondition: { type: "any", conditions: [{ type: "cardDone", card: "api" }] },
+      },
+    });
+  });
+
+  it("has nothing to do for a form left as it opened", () => {
+    expect(cardEdit(board, "launch", launch, launch)).toBe(undefined);
+  });
+});
+
+describe("withCardEdited", () => {
+  it("links, unlinks and changes the card, then recomputes its lock", () => {
+    const board = withCardEdited(fixtureBoard(), {
+      cardId: "launch",
+      prerequisites: { added: ["spec"], removed: ["docs", "api"] },
+      changes: { title: "Go live", unlockCondition: null },
+    });
+
+    expect(board.dependencies.filter(({ dependentId }) => dependentId === "launch")).toEqual([
+      { prerequisiteId: "spec", dependentId: "launch" },
+    ]);
+    expect(cardOf(board, "launch")).toMatchObject({ title: "Go live", locked: false });
   });
 });
 

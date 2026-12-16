@@ -7,6 +7,7 @@ import {
   type DraftGroup,
   draftOf,
   focusAfterRemoving,
+  leftOutOf,
   newCardCondition,
   nextCardFor,
   type RulePath,
@@ -17,6 +18,8 @@ import {
   ruleProblems,
   updateAt,
   updateGroupAt,
+  withoutPrerequisite,
+  withPrerequisite,
   withType,
 } from "./rule-draft";
 
@@ -229,5 +232,55 @@ describe("canNestAt", () => {
     expect(canNestAt([])).toBe(true);
     expect(canNestAt(Array(MAX_GROUP_DEPTH - 2).fill(0))).toBe(true);
     expect(canNestAt(Array(MAX_GROUP_DEPTH - 1).fill(0))).toBe(false);
+  });
+});
+
+describe("withPrerequisite", () => {
+  it("joins the custom rule kept behind the default one", () => {
+    const added = withPrerequisite(ruleDraftOf(null, ["a"]), "b");
+
+    expect(added.custom).toBe(false);
+    expect(ruleOf(added.group)).toEqual({ type: "all", conditions: [a, b] });
+  });
+
+  it("leaves a chosen custom rule alone, which counts only the cards it names", () => {
+    const custom = ruleDraftOf(NESTED, []);
+
+    expect(withPrerequisite(custom, "d")).toBe(custom);
+  });
+});
+
+describe("withoutPrerequisite", () => {
+  it("takes the card out of the rule with the groups it empties", () => {
+    const rule = withoutPrerequisite(withoutPrerequisite(ruleDraftOf(NESTED, []), "b"), "c");
+
+    expect(rule.custom).toBe(true);
+    expect(ruleOf(rule.group)).toEqual({ type: "all", conditions: [a] });
+  });
+
+  it("asks for no more cards than are left", () => {
+    const rule = ruleDraftOf({ type: "atLeast", count: 2, conditions: [a, b] }, []);
+
+    expect(ruleOf(withoutPrerequisite(rule, "a").group)).toEqual({
+      type: "atLeast",
+      count: 1,
+      conditions: [b],
+    });
+  });
+
+  it("keeps a rule that doesn't name the card, keys included", () => {
+    const rule = ruleDraftOf(NESTED, []);
+
+    expect(withoutPrerequisite(rule, "d")).toBe(rule);
+  });
+});
+
+describe("leftOutOf", () => {
+  it("lists the prerequisites a custom rule doesn't name", () => {
+    expect(leftOutOf(ruleDraftOf(NESTED, []), ["a", "b", "c", "d"])).toEqual(new Set(["d"]));
+  });
+
+  it("is empty for the default rule, which counts them all", () => {
+    expect(leftOutOf(ruleDraftOf(null, []), ["a"])).toEqual(new Set());
   });
 });

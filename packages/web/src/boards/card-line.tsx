@@ -1,0 +1,19 @@
+import type { PlacedCard } from "./board-lanes";
+import { CategoryDot } from "./category-dot";
+
+/** A card in a list: its title and, on the right, its column or the `detail` that matters more. */
+export function CardLine({
+  placed: { card, column },
+  detail = column.name,
+}: {
+  placed: PlacedCard;
+  detail?: string | undefined;
+}) {
+  return (
+    <span className="flex min-w-0 flex-1 items-baseline gap-2">
+      <CategoryDot category={column.category} />
+      <span className="min-w-0 flex-1 wrap-anywhere">{card.title}</span>
+      <span className="max-w-32 shrink-0 truncate text-muted-foreground text-xs">{detail}</span>
+    </span>
+  );
+}

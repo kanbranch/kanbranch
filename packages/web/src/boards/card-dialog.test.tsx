@@ -1,8 +1,9 @@
 import type { BoardDetail, Card } from "@kanbranch/api-client";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { type FakeApi, fakeApi, json, renderApp } from "@/testing";
+import { type FakeApi, fakeApi, json, problem, renderApp } from "@/testing";
 import { fixtureBoard } from "./board-fixture";
+import { withDependency, withoutDependency } from "./dependency-edits";
 
 function cardOf(board: BoardDetail, cardId: string): Card {
   const card = board.cards.find((candidate) => candidate.id === cardId);
@@ -171,6 +172,204 @@ describe("CardDialog", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(api.sent("DELETE")).toEqual([
       { method: "DELETE", path: "/api/v1/cards/docs", body: undefined },
+    ]);
+  });
+});
+
+describe("prerequisites in the card's dialog", () => {
+  /** A fake API that also links cards to "launch" and unlinks them, as the real one does. */
+  function linkingApiFor(board: BoardDetail): FakeApi {
+    const api = apiFor(board);
+    for (const prerequisiteId of ["spec", "repo", "docs", "api"]) {
+      const route = `/api/v1/cards/launch/prerequisites/${prerequisiteId}`;
+      const dependency = { prerequisiteId, dependentId: "launch" };
+      api
+        .on(`PUT ${route}`, () => {
+          Object.assign(board, withDependency(board, dependency));
+          return json(dependency, 201);
+        })
+        .on(`DELETE ${route}`, () => {
+          Object.assign(board, withoutDependency(board, dependency));
+          return new Response(null, { status: 204 });
+        });
+    }
+    return api;
+  }
+
+  function prerequisitesIn(dialog: HTMLElement): (string | null)[] {
+    const list = within(dialog).queryByRole("list", { name: "Prerequisites" });
+    return list === null
+      ? []
+      : within(list)
+          .getAllByRole("listitem")
+          .map((item) => item.textContent);
+  }
+
+  function pickerIn(dialog: HTMLElement): HTMLElement {
+    return within(dialog).getByRole("combobox", { name: "Add a prerequisite" });
+  }
+
+  /** Types `text` as a keyboard does: without an `inputType` it would look like autofill. */
+  function search(picker: HTMLElement, text: string): void {
+    picker.focus();
+    fireEvent.input(picker, { target: { value: text }, inputType: "insertText" });
+  }
+
+  async function foundCards(): Promise<HTMLElement[]> {
+    return within(await screen.findByRole("listbox")).findAllByRole("option");
+  }
+
+  async function pick(picker: HTMLElement, text: string): Promise<void> {
+    search(picker, text);
+    const [option, ...others] = await foundCards();
+    if (option === undefined || others.length > 0) throw new Error(`"${text}" isn't one card.`);
+    fireEvent.click(option);
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+  }
+
+  function save(dialog: HTMLElement): void {
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  }
+
+  it("adds the card found by typing on Enter, ready for the next one", async () => {
+    const api = linkingApiFor(fixtureBoard());
+    renderApp("/boards/board", api);
+    const dialog = await editCard("Launch");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Every prerequisite done" }));
+
+    const picker = pickerIn(dialog);
+    search(picker, "repos");
+    expect((await foundCards()).map((option) => option.textContent)).toEqual([
+      "Set up the repositoryTo do",
+    ]);
+    fireEvent.keyDown(picker, { key: "Enter" });
+
+    await waitFor(() =>
+      expect(prerequisitesIn(dialog)).toEqual([
+        "Build the APIIn progress",
+        "Set up the repositoryTo do",
+        "Write the docsTo do",
+      ]),
+    );
+    expect(picker).toHaveProperty("value", "");
+    expect(document.activeElement).toBe(picker);
+    expect(within(dialog).getByText(/waits on/).textContent).toBe(
+      'With this rule, "Launch" waits on Build the API, Set up the repository and Write the docs.',
+    );
+    expect(api.sent("PUT")).toEqual([]);
+
+    save(dialog);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.requests.slice(-3).map(({ method, path }) => `${method} ${path}`)).toEqual([
+      "PUT /api/v1/cards/launch/prerequisites/repo",
+      "PATCH /api/v1/cards/launch",
+      "GET /api/v1/boards/board",
+    ]);
+  });
+
+  it("doesn't save the form on Enter when no card matches", async () => {
+    const api = linkingApiFor(fixtureBoard());
+    renderApp("/boards/board", api);
+    const dialog = await editCard("Launch");
+
+    const picker = pickerIn(dialog);
+    search(picker, "nothing like this");
+    expect(await screen.findByText("No other cards found.")).toBeDefined();
+
+    expect(fireEvent.keyDown(picker, { key: "Enter" })).toBe(false);
+    expect(picker).toHaveProperty("value", "");
+    expect(screen.getByRole("dialog", { name: "Edit card" })).toBe(dialog);
+  });
+
+  it("shows but refuses cards that would close a loop", async () => {
+    renderApp("/boards/board", linkingApiFor(fixtureBoard()));
+    const dialog = await editCard("Set up the repository");
+    expect(within(dialog).getByText(/requires no other cards/)).toBeDefined();
+
+    search(pickerIn(dialog), "launch");
+    const [option] = await foundCards();
+    expect(option?.textContent).toBe("LaunchWould close a loop");
+    expect(option?.getAttribute("aria-disabled")).toBe("true");
+
+    if (option !== undefined) fireEvent.click(option);
+    fireEvent.keyDown(pickerIn(dialog), { key: "Enter" });
+    expect(prerequisitesIn(dialog)).toEqual([]);
+  });
+
+  it("removes prerequisites from the rule too, keeping focus in the list", async () => {
+    const api = linkingApiFor(fixtureBoard());
+    renderApp("/boards/board", api);
+    const dialog = await editCard("Launch");
+    const removeButton = (title: string) =>
+      within(dialog).getByRole("button", { name: `Stop requiring "${title}"` });
+
+    fireEvent.click(removeButton("Build the API"));
+    expect(prerequisitesIn(dialog)).toEqual(["Write the docsTo do"]);
+    expect(document.activeElement).toBe(removeButton("Write the docs"));
+    expect(within(dialog).getAllByRole("combobox", { name: "Card" })).toHaveLength(1);
+
+    save(dialog);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Waiting on Write the docs")).toBeDefined();
+    expect(api.sent("DELETE").map(({ path }) => path)).toEqual([
+      "/api/v1/cards/launch/prerequisites/api",
+    ]);
+    expect(api.sent("PATCH")).toEqual([]);
+  });
+
+  it("moves focus to the field once the last prerequisite goes", async () => {
+    renderApp("/boards/board", linkingApiFor(fixtureBoard()));
+    const dialog = await editCard("Write the docs");
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: 'Stop requiring "Write the spec"' }),
+    );
+
+    expect(prerequisitesIn(dialog)).toEqual([]);
+    expect(document.activeElement).toBe(pickerIn(dialog));
+  });
+
+  it("marks prerequisites a custom rule leaves out", async () => {
+    renderApp("/boards/board", linkingApiFor(fixtureBoard()));
+    const dialog = await editCard("Launch");
+
+    await pick(pickerIn(dialog), "repos");
+    expect(prerequisitesIn(dialog)).toContain("Set up the repositoryNot in the rule");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Card" }));
+    expect(prerequisitesIn(dialog)).toContain("Set up the repositoryTo do");
+  });
+
+  it("keeps the form open when a link is refused, and does the rest when saved again", async () => {
+    const board = fixtureBoard();
+    const api = linkingApiFor(board);
+    const route = "PUT /api/v1/cards/launch/prerequisites/repo";
+    api.on(route, () =>
+      problem({
+        type: "/problems/dependency-cycle",
+        status: 409,
+        detail: "This dependency would close a cycle: repo -> launch -> repo.",
+        cycle: ["repo", "launch", "repo"],
+      }),
+    );
+    renderApp("/boards/board", api);
+    const dialog = await editCard("Launch");
+    await pick(pickerIn(dialog), "spec");
+    await pick(pickerIn(dialog), "repos");
+
+    save(dialog);
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(
+      'Could not save the card. That would close a loop: "Set up the repository" → "Launch" → "Set up the repository".',
+    );
+    expect(prerequisitesIn(dialog)).toHaveLength(4);
+
+    api.on(route, () => json({ prerequisiteId: "repo", dependentId: "launch" }, 201));
+    save(dialog);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.sent("PUT").map(({ path }) => path.split("/").at(-1))).toEqual([
+      "spec",
+      "repo",
+      "repo",
     ]);
   });
 });

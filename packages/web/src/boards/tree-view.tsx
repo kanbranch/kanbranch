@@ -1,5 +1,4 @@
 import type { BoardDetail, Dependency } from "@kanbranch/api-client";
-import { ApiError } from "@kanbranch/api-client";
 import type { DependencyGraph } from "@kanbranch/core";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
@@ -29,7 +28,7 @@ import { titleOf } from "./board-lanes";
 import { EditCardButton, useCardActions } from "./card-actions";
 import { isPendingCard } from "./card-edits";
 import { CategoryDot } from "./category-dot";
-import { graphOf, judgeLink, refusalOf } from "./dependency-edits";
+import { graphOf, judgeLink, linkErrorMessage } from "./dependency-edits";
 import { LockMark } from "./lock-mark";
 import { TreeAddCard } from "./tree-add-card";
 import {
@@ -110,15 +109,9 @@ function DependencyTree({ board, layout }: { board: BoardDetail; layout: TreeLay
     try {
       await addDependency.mutateAsync(dependency);
     } catch (error) {
-      const cycle = error instanceof ApiError ? error.problem?.cycle : undefined;
       toast.error(
         `Could not make "${titleOf(board, dependency.dependentId)}" require "${titleOf(board, dependency.prerequisiteId)}".`,
-        {
-          description:
-            cycle === undefined
-              ? errorMessage(error)
-              : refusalOf(board, dependency, { kind: "cycle", cycle }),
-        },
+        { description: linkErrorMessage(board, error) },
       );
     }
   }

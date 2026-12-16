@@ -1,5 +1,5 @@
 import type { BoardDetail, Card } from "@kanbranch/api-client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { ConfirmButton } from "@/components/confirm-button";
@@ -16,19 +16,26 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  cardChanges,
   cardDraftOf,
+  cardEdit,
   dependentCount,
+  keptRule,
   MAX_DESCRIPTION_LENGTH,
   MAX_TITLE_LENGTH,
+  withPrerequisiteAdded,
+  withPrerequisiteRemoved,
 } from "./card-edits";
-import { ruleDraftProblems } from "./rule-draft";
+import { linkErrorMessage } from "./dependency-edits";
+import { prerequisiteIdsWith } from "./prerequisite-edits";
+import { PrerequisiteFields } from "./prerequisite-fields";
+import { leftOutOf, ruleDraftProblems } from "./rule-draft";
 import { RuleFields } from "./rule-fields";
 import { useDeleteCard, useUpdateCard } from "./use-card-edits";
 
 /**
- * Dialog to edit the title, description and unlock rule of the card `cardId`, or delete it, open
- * while it is set. It closes by itself if the card disappears, e.g. deleted by someone else.
+ * Dialog to edit the title, description, prerequisites and unlock rule of the card `cardId`, or
+ * delete it, open while it is set. It closes by itself if the card disappears, e.g. deleted by
+ * someone else.
  */
 export function CardDialog({
   board,
@@ -73,18 +80,22 @@ function CardForm({ board, card, onDone }: { board: BoardDetail; card: Card; onD
   const [draft, setDraft] = useState(opened);
   const [saveError, setSaveError] = useState<string | undefined>(undefined);
   const updateCard = useUpdateCard(board.id);
-  const ruleProblems = ruleDraftProblems(opened.rule, draft.rule);
+  const ruleProblems = ruleDraftProblems(keptRule(opened, draft), draft.rule);
+  const prerequisiteIds = useMemo(
+    () => prerequisiteIdsWith(board, card.id, draft.prerequisites),
+    [board, card.id, draft.prerequisites],
+  );
 
   async function save(): Promise<void> {
-    const changes = cardChanges(opened, draft);
+    const edit = cardEdit(board, card.id, opened, draft);
     setSaveError(undefined);
     try {
-      if (changes !== undefined) {
-        await updateCard.mutateAsync({ cardId: card.id, changes });
+      if (edit !== undefined) {
+        await updateCard.mutateAsync(edit);
       }
       onDone();
     } catch (error) {
-      setSaveError(errorMessage(error));
+      setSaveError(linkErrorMessage(board, error));
     }
   }
 
@@ -121,9 +132,18 @@ function CardForm({ board, card, onDone }: { board: BoardDetail; card: Card; onD
             onChange={(event) => setDraft({ ...draft, description: event.target.value })}
           />
         </div>
+        <PrerequisiteFields
+          board={board}
+          card={card}
+          prerequisiteIds={prerequisiteIds}
+          leftOut={leftOutOf(draft.rule, prerequisiteIds)}
+          onAdd={(cardId) => setDraft(withPrerequisiteAdded(draft, cardId))}
+          onRemove={(cardId) => setDraft(withPrerequisiteRemoved(draft, cardId))}
+        />
         <RuleFields
           board={board}
           card={card}
+          prerequisiteIds={prerequisiteIds}
           draft={draft.rule}
           problems={ruleProblems}
           onChange={(rule) => setDraft({ ...draft, rule })}
