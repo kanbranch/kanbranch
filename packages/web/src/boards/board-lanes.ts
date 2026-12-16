@@ -1,14 +1,36 @@
 import type { BoardDetail, Card, Column } from "@kanbranch/api-client";
-import { type ColumnCategory, type RuleTextContext, waitingOnText } from "@kanbranch/core";
+import {
+  blockingCards,
+  type ColumnCategory,
+  isConditionMet,
+  type RuleTextContext,
+  waitingOnText,
+} from "@kanbranch/core";
 import { effectiveRule } from "./unlock-rules";
 
 /** Card ids by column id, each list in display order. Every column has an entry. */
 export type CardOrder = Record<string, string[]>;
 
+/** A card that keeps another one locked, and the column it is in. */
+export interface Blocker {
+  readonly card: Card;
+  readonly column: Column;
+}
+
+/** What keeps a card locked. */
+export interface Blockers {
+  /** In the order its rule names them. */
+  readonly cards: readonly Blocker[];
+  /** What is enough to unlock it, in words, when it doesn't take all of `cards`. */
+  readonly enough: string | undefined;
+}
+
 export interface CardTile {
   readonly card: Card;
   /** What a locked card's rule still waits on, in words. Undefined when unlocked. */
   readonly waitingOn: string | undefined;
+  /** What keeps a locked card locked. Undefined when unlocked. */
+  readonly blockers: Blockers | undefined;
 }
 
 export interface Lane {
@@ -47,6 +69,37 @@ export function ruleContextOf(board: BoardDetail): RuleTextContext {
       return card !== undefined && categoryOfColumn(board, card.columnId) === "done";
     },
     titleOf: (cardId) => titleOf(board, cardId),
+  };
+}
+
+/**
+ * What keeps `card` locked, or undefined when it isn't. A card that is gone counts as not done,
+ * as in rule texts, but isn't listed.
+ */
+export function blockersOf(board: BoardDetail, card: Card): Blockers | undefined {
+  if (!card.locked) {
+    return undefined;
+  }
+  const rule = effectiveRule(board, card);
+
+  function placed(cardId: string): Blocker | undefined {
+    const found = board.cards.find(({ id }) => id === cardId);
+    const column = board.columns.find(({ id }) => id === found?.columnId);
+    return found && column && { card: found, column };
+  }
+
+  const ids = [
+    ...blockingCards(rule, {
+      categoryOf: (cardId) => placed(cardId)?.column.category ?? "not_started",
+    }),
+  ];
+  const takesAll = ids.every(
+    (missing) =>
+      !isConditionMet(rule, { categoryOf: (id) => (id === missing ? "not_started" : "done") }),
+  );
+  return {
+    cards: ids.flatMap((cardId) => placed(cardId) ?? []),
+    enough: takesAll ? undefined : waitingOnText(rule, ruleContextOf(board)),
   };
 }
 
@@ -96,7 +149,7 @@ export function boardLanes(board: BoardDetail, order: CardOrder = cardOrder(boar
     column,
     tiles: (order[column.id] ?? []).map((id) => {
       const card = cardById(id);
-      return { card, waitingOn: waitingOn(card) };
+      return { card, waitingOn: waitingOn(card), blockers: blockersOf(board, card) };
     }),
   }));
 }

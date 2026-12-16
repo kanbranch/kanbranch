@@ -18,7 +18,7 @@ import {
   useConnection,
   useReactFlow,
 } from "@xyflow/react";
-import { LockIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
@@ -30,6 +30,7 @@ import { EditCardButton, useCardActions } from "./card-actions";
 import { isPendingCard } from "./card-edits";
 import { CategoryDot } from "./category-dot";
 import { graphOf, judgeLink, refusalOf } from "./dependency-edits";
+import { LockMark } from "./lock-mark";
 import { TreeAddCard } from "./tree-add-card";
 import {
   type CardNode,
@@ -219,7 +220,7 @@ function TreeHint({ board, graph }: { board: BoardDetail; graph: DependencyGraph
   );
 }
 
-function CardNodeView({ data: { card, column } }: NodeProps<CardNode>) {
+function CardNodeView({ data: { card, column, blockers } }: NodeProps<CardNode>) {
   return (
     <div
       className={cn(
@@ -241,11 +242,12 @@ function CardNodeView({ data: { card, column } }: NodeProps<CardNode>) {
       <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
         <CategoryDot category={column.category} />
         <span className="truncate">{column.name}</span>
-        {card.locked && (
-          <span className="ml-auto flex items-center gap-1">
-            <LockIcon className="size-3" aria-hidden />
-            Locked
-          </span>
+        {blockers !== undefined && (
+          <LockMark
+            card={card}
+            blockers={blockers}
+            className="nodrag nopan ml-auto flex items-center gap-1 rounded-sm"
+          />
         )}
       </div>
       <Handle type="source" position={Position.Right} className={HANDLE_CLASS} />

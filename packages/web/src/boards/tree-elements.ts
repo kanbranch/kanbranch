@@ -1,13 +1,18 @@
 import type { BoardDetail, Card, Column, Dependency } from "@kanbranch/api-client";
 import { type DependencyGraph, referencedCards } from "@kanbranch/core";
 import type { Edge, HandleType, Node } from "@xyflow/react";
-import { titleOf } from "./board-lanes";
+import { type Blockers, blockersOf, titleOf } from "./board-lanes";
 import { judgeLink, refusalOf } from "./dependency-edits";
 import { CARD_NODE_SIZE, type TreeLayout } from "./tree-layout";
 
 // React Flow wants node and edge data as object types, not interfaces.
 
-export type CardNodeData = { readonly card: Card; readonly column: Column };
+export type CardNodeData = {
+  readonly card: Card;
+  readonly column: Column;
+  /** What keeps a locked card locked. Undefined when unlocked. */
+  readonly blockers: Blockers | undefined;
+};
 export type CardNode = Node<CardNodeData, "card">;
 
 export type DependencyEdgeData = {
@@ -43,7 +48,7 @@ export function treeNodes(board: BoardDetail, layout: TreeLayout): CardNode[] {
         type: "card",
         position,
         ...CARD_NODE_SIZE,
-        data: { card, column },
+        data: { card, column, blockers: blockersOf(board, card) },
         draggable: false,
         selectable: false,
         deletable: false,

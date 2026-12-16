@@ -3,12 +3,12 @@ import { DragDropProvider, useDragOperation, useDroppable } from "@dnd-kit/react
 import { useSortable } from "@dnd-kit/react/sortable";
 import type { BoardDetail, Column } from "@kanbranch/api-client";
 import { ApiError, PROBLEM_TYPES } from "@kanbranch/api-client";
-import { LockIcon, PlusIcon, Settings2Icon } from "lucide-react";
+import { PlusIcon, Settings2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { NameForm } from "@/components/name-form";
-import { Badge } from "@/components/ui/badge";
+import { badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useReturnFocus } from "@/components/use-return-focus";
@@ -20,6 +20,7 @@ import { type CardPlacement, moveVerdict } from "./card-moves";
 import { CategoryDot } from "./category-dot";
 import { PENDING_COLUMN_ID } from "./column-edits";
 import { ColumnSheet, type ColumnTarget } from "./column-sheet";
+import { LockMark } from "./lock-mark";
 import { useCardDrag } from "./use-card-drag";
 import { useCreateCard } from "./use-card-edits";
 import { useMoveCard } from "./use-move-card";
@@ -187,7 +188,7 @@ function AddCard({ column }: { column: Column }) {
 }
 
 function CardTileView({
-  tile: { card, waitingOn },
+  tile: { card, waitingOn, blockers },
   index,
   columnId,
   accepts,
@@ -221,11 +222,12 @@ function CardTileView({
       <CardHeader>
         <CardTitle>{card.title}</CardTitle>
         <CardAction className="flex items-center gap-1">
-          {card.locked && (
-            <Badge variant="outline">
-              <LockIcon data-icon="inline-start" aria-hidden />
-              Locked
-            </Badge>
+          {blockers !== undefined && (
+            <LockMark
+              card={card}
+              blockers={blockers}
+              className={badgeVariants({ variant: "outline" })}
+            />
           )}
           <EditCardButton card={card} />
         </CardAction>

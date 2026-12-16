@@ -1,6 +1,62 @@
+import type { BoardDetail, UnlockCondition } from "@kanbranch/api-client";
 import { describe, expect, it } from "vitest";
 import { fixtureBoard } from "./board-fixture";
-import { boardLanes, cardOrder } from "./board-lanes";
+import { type Blockers, blockersOf, boardLanes, cardOrder } from "./board-lanes";
+
+/** What blocks the fixture's "launch", with `rule` instead of its own. */
+function launchBlockers(rule?: UnlockCondition): Blockers | undefined {
+  const board: BoardDetail = fixtureBoard();
+  const launch = board.cards.find(({ id }) => id === "launch");
+  if (launch === undefined) throw new Error("Fixture has no launch card.");
+  return blockersOf(board, rule === undefined ? launch : { ...launch, unlockCondition: rule });
+}
+
+describe("blockersOf", () => {
+  const spec = { type: "cardDone", card: "spec" } as const;
+  const docs = { type: "cardDone", card: "docs" } as const;
+  const api = { type: "cardDone", card: "api" } as const;
+
+  it("lists the cards still to be done, with their columns", () => {
+    const blockers = launchBlockers({ type: "all", conditions: [spec, api, docs] });
+
+    expect(blockers?.cards.map(({ card, column }) => [card.title, column.name])).toEqual([
+      ["Build the API", "In progress"],
+      ["Write the docs", "To do"],
+    ]);
+    expect(blockers?.enough).toBeUndefined();
+  });
+
+  it("says what is enough when it doesn't take every card", () => {
+    expect(launchBlockers()?.enough).toBe("Write the docs or Build the API");
+    expect(
+      launchBlockers({ type: "atLeast", count: 2, conditions: [spec, docs, api] })?.enough,
+    ).toBe("Write the docs or Build the API");
+  });
+
+  it("finds that nested groups need every card", () => {
+    const nested = launchBlockers({
+      type: "all",
+      conditions: [docs, { type: "all", conditions: [spec, api] }],
+    });
+
+    expect(nested?.cards.map(({ card }) => card.id)).toEqual(["docs", "api"]);
+    expect(nested?.enough).toBeUndefined();
+  });
+
+  it("leaves out a card that is gone, which still counts as not done", () => {
+    const gone = { type: "cardDone", card: "gone" } as const;
+    const blockers = launchBlockers({ type: "all", conditions: [gone, docs] });
+
+    expect(blockers?.cards.map(({ card }) => card.id)).toEqual(["docs"]);
+  });
+
+  it("finds nothing for an unlocked card", () => {
+    const board = fixtureBoard();
+    const docsCard = board.cards.find(({ id }) => id === "docs");
+    if (docsCard === undefined) throw new Error("Fixture has no docs card.");
+    expect(blockersOf(board, docsCard)).toBeUndefined();
+  });
+});
 
 describe("boardLanes", () => {
   it("puts every column in order, with its cards in order", () => {

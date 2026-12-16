@@ -152,6 +152,25 @@ export function isConditionMet<Id extends string>(
   }
 }
 
+/**
+ * The cards that keep `condition` from being met: those not done, in the parts of it that are
+ * not met yet. Each once, in the order first found; none when it is met.
+ *
+ * It need not take all of them to meet it, as in an `any` group.
+ */
+export function blockingCards<Id extends string>(
+  condition: UnlockCondition<Id>,
+  context: UnlockContext<Id>,
+): Set<Id> {
+  if (isConditionMet(condition, context)) {
+    return new Set();
+  }
+  if (condition.type === "cardDone") {
+    return new Set([condition.card]);
+  }
+  return new Set(condition.conditions.flatMap((child) => [...blockingCards(child, context)]));
+}
+
 /** Every card `condition` mentions, each once, in the order first found. */
 export function referencedCards<Id extends string>(condition: UnlockCondition<Id>): Set<Id> {
   const cards = new Set<Id>();

@@ -24,6 +24,7 @@ export type {
   UnlockContext,
 } from "./unlock-condition";
 export {
+  blockingCards,
   createUnlockConditionShape,
   isConditionMet,
   MAX_GROUP_DEPTH,

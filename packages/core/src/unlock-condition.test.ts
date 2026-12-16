@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ColumnCategory } from "./column-category";
 import {
+  blockingCards,
   createUnlockConditionShape,
   isConditionMet,
   MAX_GROUP_DEPTH,
@@ -124,6 +125,44 @@ describe("isConditionMet", () => {
 
   it("lets errors from the context propagate", () => {
     expect(() => isConditionMet(done("ghost"), board)).toThrow('Unknown card "ghost".');
+  });
+});
+
+describe("blockingCards", () => {
+  const board = boardWith({ a: "done", b: "done", c: "active", d: "not_started" });
+
+  function blocking(condition: UnlockCondition): string[] {
+    return [...blockingCards(condition, board)];
+  }
+
+  it("finds the cards that are not done, each once", () => {
+    expect(blocking({ type: "all", conditions: [done("a"), done("d"), done("c")] })).toEqual([
+      "d",
+      "c",
+    ]);
+    expect(
+      blocking({
+        type: "all",
+        conditions: [done("c"), { type: "any", conditions: [done("c"), done("d")] }],
+      }),
+    ).toEqual(["c", "d"]);
+  });
+
+  it("leaves out the groups that are met", () => {
+    expect(
+      blocking({
+        type: "all",
+        conditions: [
+          { type: "any", conditions: [done("a"), done("c")] },
+          { type: "atLeast", count: 2, conditions: [done("b"), done("d")] },
+        ],
+      }),
+    ).toEqual(["d"]);
+  });
+
+  it("finds none when the rule is met", () => {
+    expect(blocking({ type: "any", conditions: [done("a"), done("c")] })).toEqual([]);
+    expect(blocking({ type: "all", conditions: [] })).toEqual([]);
   });
 });
 

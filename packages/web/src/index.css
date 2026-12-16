@@ -505,8 +505,9 @@
   background-color: var(--card);
 }
 
-/* Every menu is the glass of the windows it may open over, whichever component draws it. */
+/* Every menu and popover is the glass of the windows it may open over, whichever component draws it. */
 [data-slot="dropdown-menu-content"],
+[data-slot="popover-content"],
 [data-slot="select-content"] {
   border: 1px solid var(--win-edge);
   border-radius: var(--menu-radius);
@@ -533,6 +534,7 @@
       .glass-sidebar,
       .home-panel,
       [data-slot="dropdown-menu-content"],
+      [data-slot="popover-content"],
       [data-slot="select-content"]
     ) {
     -webkit-backdrop-filter: none;
