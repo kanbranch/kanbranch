@@ -1,5 +1,6 @@
-import { useMatches } from "@tanstack/react-router";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { useMatches, useParams } from "@tanstack/react-router";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { BoardSettingsWindow } from "@/boards/board-settings-window";
 import { ContentArea } from "@/components/content-area";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -8,29 +9,34 @@ import { NewBoardWindow } from "@/workspaces/new-board-window";
 import { NewWorkspaceWindow } from "@/workspaces/new-workspace-window";
 import { WorkspaceWindow } from "@/workspaces/workspace-window";
 import { AppSidebar } from "./app-sidebar";
-import { type AppWindow, type AppWindows, AppWindowsContext, workspaceIdOf } from "./app-windows";
+import { type AppWindow, type AppWindows, AppWindowsContext, ownerIdOf } from "./app-windows";
 
 /**
  * The frame around every signed-in page: the sidebar beside it, both over a grid of dots, unless
  * the page's route sets `staticData.dots` to false. It holds the app's windows, such as the
- * settings, so that they open over any page and stay open between them.
+ * settings, so that they open over any page and stay open between them. A workspace's or a board's
+ * own windows close when its pages are left, but stay open between a board's views.
  */
 export function AppLayout({ children }: { children: ReactNode }) {
   const [openWindow, setOpenWindow] = useState<AppWindow | undefined>(undefined);
-  // Stable, so that a page can close its workspace's window when it goes away.
-  const closeWorkspace = useCallback(
-    (workspaceId: string) =>
-      setOpenWindow((current) => (workspaceIdOf(current) === workspaceId ? undefined : current)),
-    [],
-  );
+  const pageOwnerId = useParams({
+    strict: false,
+    select: ({ workspaceId, boardId }) => workspaceId ?? boardId,
+  });
+  useEffect(() => {
+    if (pageOwnerId === undefined) {
+      return undefined;
+    }
+    return () =>
+      setOpenWindow((current) => (ownerIdOf(current) === pageOwnerId ? undefined : current));
+  }, [pageOwnerId]);
   const windows = useMemo<AppWindows>(
     () => ({
       open: openWindow,
       show: setOpenWindow,
       close: () => setOpenWindow(undefined),
-      closeWorkspace,
     }),
-    [openWindow, closeWorkspace],
+    [openWindow],
   );
   const dots = useMatches({
     select: (matches) => matches.every(({ staticData }) => staticData.dots !== false),
@@ -56,6 +62,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             />
             <WorkspaceWindow />
             <NewBoardWindow />
+            <BoardSettingsWindow />
           </ContentArea>
         </div>
       </AppWindowsContext>

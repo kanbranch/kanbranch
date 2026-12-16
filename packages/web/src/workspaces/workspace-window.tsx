@@ -1,14 +1,14 @@
 import type { Workspace } from "@kanbranch/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { BotIcon, SettingsIcon, UsersIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { AgentsPanel } from "@/agents/agents-panel";
 import { workspaceQuery } from "@/api/queries";
-import type { WindowTokens } from "@/components/content-area";
 import { ErrorMessage } from "@/components/error-message";
 import { FloatingWindow } from "@/components/floating-window";
+import { PAGE_BAR_WINDOW_TOKENS } from "@/components/page-bar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useAppWindows, type WorkspaceWindowState, workspaceWindowOf } from "@/layout/app-windows";
+import { useAppWindows, useShownWindow, workspaceWindowOf } from "@/layout/app-windows";
 import { choiceOf } from "@/lib/choice";
 import { MembersPanel } from "@/members/members-panel";
 import {
@@ -18,11 +18,6 @@ import {
   type WorkspacePanel,
 } from "./workspace-panels";
 import { WorkspaceSettingsPanel } from "./workspace-settings-panel";
-
-const WINDOW_TOKENS: WindowTokens = {
-  "--win-width": "var(--ws-window-width)",
-  "--win-backdrop-dim": "var(--ws-window-dim)",
-};
 
 const PANEL_ICONS: Readonly<Record<WorkspacePanel, ReactNode>> = {
   members: <UsersIcon aria-hidden />,
@@ -37,11 +32,7 @@ const PANEL_ICONS: Readonly<Record<WorkspacePanel, ReactNode>> = {
 export function WorkspaceWindow({ tabs = true }: { tabs?: boolean }) {
   const windows = useAppWindows();
   const open = workspaceWindowOf(windows.open);
-  // Kept while the window closes, so it doesn't blank out.
-  const [shown, setShown] = useState<WorkspaceWindowState | undefined>(open);
-  if (open !== undefined && open !== shown) {
-    setShown(open);
-  }
+  const shown = useShownWindow(open);
   if (shown === undefined) {
     return null;
   }
@@ -59,7 +50,7 @@ export function WorkspaceWindow({ tabs = true }: { tabs?: boolean }) {
       onOpenChange={onOpenChange}
       title={PANEL_TITLES[panel]}
       icon={PANEL_ICONS[panel]}
-      tokens={WINDOW_TOKENS}
+      tokens={PAGE_BAR_WINDOW_TOKENS}
       toolbar={tabs ? <PanelTabs /> : undefined}
     >
       {tabs ? (

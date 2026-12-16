@@ -2,7 +2,7 @@ import type { BoardSummary } from "@kanbranch/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import type { ReactNode } from "react";
 import {
   workspaceAgentsQuery,
   workspaceBoardsQuery,
@@ -40,7 +40,7 @@ function storageKeys(workspaceId: string): ListStorageKeys {
  * A workspace's page: its bar, which opens its members, agents and settings in a window, over its
  * boards. The boards can be searched by name, with `query` kept in the URL, sorted, pinned and
  * dragged into the viewer's own order, as on the home page, and new ones made in a window of
- * their own. The workspace's windows close with the page.
+ * their own.
  */
 export function WorkspaceBoardsPage({
   workspaceId,
@@ -56,8 +56,6 @@ export function WorkspaceBoardsPage({
   const members = useQuery(workspaceMembersQuery(workspaceId));
   const agents = useQuery(workspaceAgentsQuery(workspaceId));
   const arrangement = useListArrangement(boards.data?.items ?? [], storageKeys(workspaceId));
-  const { closeWorkspace } = useAppWindows();
-  useEffect(() => () => closeWorkspace(workspaceId), [closeWorkspace, workspaceId]);
 
   if (workspace.isError) {
     return <ErrorMessage title="Could not load the workspace." error={workspace.error} />;

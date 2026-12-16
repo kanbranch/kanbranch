@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useState } from "react";
 import type { WorkspacePanel } from "@/workspaces/workspace-panels";
 
 /** A workspace's window, showing one of its panels. */
@@ -14,8 +14,19 @@ export interface NewBoardWindowState {
   readonly workspaceId: string;
 }
 
+/** The window with a board's settings. */
+export interface BoardSettingsWindowState {
+  readonly kind: "board-settings";
+  readonly boardId: string;
+}
+
 /** The windows that open over any page, from the sidebar or a page. */
-export type AppWindow = "settings" | "new-workspace" | WorkspaceWindowState | NewBoardWindowState;
+export type AppWindow =
+  | "settings"
+  | "new-workspace"
+  | WorkspaceWindowState
+  | NewBoardWindowState
+  | BoardSettingsWindowState;
 
 export interface AppWindows {
   /** The window open over the page, if any: one at a time. */
@@ -24,11 +35,6 @@ export interface AppWindows {
   readonly show: (window: AppWindow) => void;
   /** Closes the open window, if any. */
   readonly close: () => void;
-  /**
-   * Closes the open window if it belongs to the workspace `workspaceId`, such as its members.
-   * The same between renders.
-   */
-  readonly closeWorkspace: (workspaceId: string) => void;
 }
 
 export const AppWindowsContext = createContext<AppWindows | null>(null);
@@ -46,9 +52,26 @@ export function useAppWindows(): AppWindows {
   return windows;
 }
 
-/** The workspace `open` belongs to, if it is one of a workspace's windows. */
-export function workspaceIdOf(open: AppWindow | undefined): string | undefined {
-  return typeof open === "object" ? open.workspaceId : undefined;
+/**
+ * The window to draw for `open`: itself, or the last one while it closes, so that it doesn't
+ * blank out.
+ */
+export function useShownWindow<Shown extends AppWindow>(
+  open: Shown | undefined,
+): Shown | undefined {
+  const [shown, setShown] = useState<Shown | undefined>(open);
+  if (open !== undefined && open !== shown) {
+    setShown(open);
+  }
+  return open ?? shown;
+}
+
+/** The id of the workspace or board `open` belongs to, if it is one of theirs. */
+export function ownerIdOf(open: AppWindow | undefined): string | undefined {
+  if (typeof open !== "object") {
+    return undefined;
+  }
+  return open.kind === "board-settings" ? open.boardId : open.workspaceId;
 }
 
 /** The workspace window `open` is, if it is one. */
@@ -59,6 +82,13 @@ export function workspaceWindowOf(open: AppWindow | undefined): WorkspaceWindowS
 /** The new board window `open` is, if it is one. */
 export function newBoardWindowOf(open: AppWindow | undefined): NewBoardWindowState | undefined {
   return typeof open === "object" && open.kind === "new-board" ? open : undefined;
+}
+
+/** The board settings window `open` is, if it is one. */
+export function boardSettingsWindowOf(
+  open: AppWindow | undefined,
+): BoardSettingsWindowState | undefined {
+  return typeof open === "object" && open.kind === "board-settings" ? open : undefined;
 }
 
 /** The panel `open` shows of the workspace `workspaceId`, if it shows one. */

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { ContentBar } from "./content-area";
+import { ContentBar, type WindowTokens } from "./content-area";
 import { NameInitial } from "./name-initial";
 
 /**
@@ -9,6 +9,12 @@ import { NameInitial } from "./name-initial";
  */
 export const PAGE_BAR_BUTTON =
   "h-8 rounded-lg text-(--ws-bar-text) text-[13px] aria-pressed:bg-active aria-pressed:text-foreground aria-[current=page]:bg-active aria-[current=page]:text-foreground";
+
+/** The size and dim of the windows a bar's buttons open, for `FloatingWindow`'s `tokens`. */
+export const PAGE_BAR_WINDOW_TOKENS: WindowTokens = {
+  "--win-width": "var(--ws-window-width)",
+  "--win-backdrop-dim": "var(--ws-window-dim)",
+};
 
 /**
  * The top of a page, such as a workspace's or a board's: a bar of the sidebar's glass, which

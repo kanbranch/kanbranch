@@ -1,15 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { KanbanIcon, NetworkIcon, SettingsIcon } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
+import { SettingsIcon } from "lucide-react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { boardQuery, workspacesQuery } from "@/api/queries";
 import { ErrorMessage } from "@/components/error-message";
 import { IconButton } from "@/components/icon-button";
 import { PAGE_BAR_BUTTON, PageBar, PageBarBadge, PageBarDivider } from "@/components/page-bar";
-import { buttonVariants } from "@/components/ui/button";
+import { boardSettingsWindowOf, useAppWindows } from "@/layout/app-windows";
 import { cn } from "@/lib/utils";
 import { WorkspacePath } from "@/workspaces/workspace-path";
-import { BoardSettingsSheet } from "./board-settings-sheet";
+import { BoardViewSwitch } from "./board-view-switch";
 import { type CardActions, CardActionsProvider } from "./card-actions";
 import { CardDialog } from "./card-dialog";
 import { KanbanView } from "./kanban-view";
@@ -21,14 +20,13 @@ const TreeView = lazy(() => import("./tree-view").then(({ TreeView }) => ({ defa
 /** The ways a board can be shown. */
 export type BoardViewName = "kanban" | "tree";
 
-const VIEW_LINK_CLASS = cn(buttonVariants({ variant: "ghost" }), PAGE_BAR_BUTTON, "gap-1.5 px-2.5");
-
 export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewName }) {
   const board = useQuery(boardQuery(boardId));
   const workspaces = useQuery(workspacesQuery());
   useBoardEvents(boardId);
   const [editedCardId, setEditedCardId] = useState<string | undefined>(undefined);
-  const [showingSettings, setShowingSettings] = useState(false);
+  const windows = useAppWindows();
+  const showingSettings = boardSettingsWindowOf(windows.open)?.boardId === boardId;
   const cardActions = useMemo<CardActions>(() => ({ editCard: setEditedCardId }), []);
 
   if (board.isPending) {
@@ -38,6 +36,14 @@ export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewN
     return <ErrorMessage title="Could not load the board." error={board.error} />;
   }
   const workspace = workspaces.data?.items.find(({ id }) => id === board.data.workspaceId);
+
+  function toggleSettings(): void {
+    if (showingSettings) {
+      windows.close();
+    } else {
+      windows.show({ kind: "board-settings", boardId });
+    }
+  }
 
   return (
     <div className="flex h-below-bar flex-col">
@@ -53,26 +59,14 @@ export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewN
         }
       >
         <div className="flex items-center gap-1">
-          <nav aria-label="Board views" className="flex items-center gap-1">
-            <Link
-              to="/boards/$boardId"
-              params={{ boardId }}
-              activeOptions={{ exact: true }}
-              className={VIEW_LINK_CLASS}
-            >
-              <ViewLabel icon={<KanbanIcon aria-hidden />}>Kanban</ViewLabel>
-            </Link>
-            <Link to="/boards/$boardId/tree" params={{ boardId }} className={VIEW_LINK_CLASS}>
-              <ViewLabel icon={<NetworkIcon aria-hidden />}>Tree</ViewLabel>
-            </Link>
-          </nav>
+          <BoardViewSwitch boardId={boardId} />
           <PageBarDivider />
           <IconButton
             label="Board settings"
             variant="ghost"
             aria-pressed={showingSettings}
             className={cn(PAGE_BAR_BUTTON, "size-8")}
-            onClick={() => setShowingSettings(true)}
+            onClick={toggleSettings}
           >
             <SettingsIcon aria-hidden />
           </IconButton>
@@ -92,21 +86,6 @@ export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewN
         cardId={editedCardId}
         onClose={() => setEditedCardId(undefined)}
       />
-      <BoardSettingsSheet
-        board={board.data}
-        open={showingSettings}
-        onClose={() => setShowingSettings(false)}
-      />
     </div>
-  );
-}
-
-/** A view's icon and name, which narrow bars keep for screen readers only. */
-function ViewLabel({ icon, children }: { icon: ReactNode; children: string }) {
-  return (
-    <>
-      {icon}
-      <span className="sr-only @md/bar:not-sr-only">{children}</span>
-    </>
   );
 }

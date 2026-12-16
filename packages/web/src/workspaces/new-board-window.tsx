@@ -1,21 +1,16 @@
 import { useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
-import { useState } from "react";
 import { useCreateBoard } from "@/boards/use-board-edits";
 import { FloatingWindow } from "@/components/floating-window";
 import { NameForm } from "@/components/name-form";
-import { type NewBoardWindowState, newBoardWindowOf, useAppWindows } from "@/layout/app-windows";
+import { newBoardWindowOf, useAppWindows, useShownWindow } from "@/layout/app-windows";
 import { NAMING_WINDOW_TOKENS } from "./new-workspace-window";
 
 /** A window that makes a board in a workspace, opened from its page, then opens the board. */
 export function NewBoardWindow() {
   const windows = useAppWindows();
   const open = newBoardWindowOf(windows.open);
-  // Kept while the window closes, so it doesn't blank out.
-  const [shown, setShown] = useState<NewBoardWindowState | undefined>(open);
-  if (open !== undefined && open !== shown) {
-    setShown(open);
-  }
+  const shown = useShownWindow(open);
   if (shown === undefined) {
     return null;
   }

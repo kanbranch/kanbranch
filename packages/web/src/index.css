@@ -297,6 +297,8 @@
   /* Buttons nobody pressed: brighter than muted text, dimmer than the rest. */
   --ws-bar-text: color-mix(in srgb, var(--foreground) 85%, var(--background));
   --ws-count-fill: color-mix(in srgb, var(--foreground) 8%, transparent);
+  /* The frame around a board's views, between the bar and the current view's `--active`. */
+  --ws-switch-fill: color-mix(in srgb, var(--foreground) 4%, transparent);
   --ws-window-width: 640px;
   --ws-window-dim: 20%;
 }
