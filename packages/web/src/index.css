@@ -68,8 +68,8 @@
   --secondary: #ececed;
   --secondary-foreground: oklch(0.205 0 0);
   --muted: #ececed;
-  /* Behind the cards of a kanban column, and locked cards, which recede into it. */
-  --lane: var(--muted);
+  /* Locked cards, which recede into their kanban column: what its glass looks like on the page. */
+  --lane: color-mix(in srgb, var(--sidebar) var(--lane-glass-opacity), var(--background));
   --muted-foreground: #5f5f67;
   --accent: #e9e9ec;
   /* Behind what is chosen or open: the current page, a pressed toggle. */
@@ -108,7 +108,6 @@
   --secondary: #232326;
   --secondary-foreground: oklch(0.985 0 0);
   --muted: #232326;
-  --lane: color-mix(in srgb, var(--muted) 25%, var(--background));
   --muted-foreground: #a1a1aa;
   --accent: #1f1f22;
   --active: #232326;
@@ -309,6 +308,23 @@
   --sidebar-glass-blur: var(--ws-bar-blur);
 }
 
+/* A kanban column. Its radius and blur follow the sidebar's until they are set here. */
+:root {
+  --lane-radius: var(--sidebar-radius);
+  /* Clearer than the sidebar's in light, or the cards would not stand out on it. */
+  --lane-glass-opacity: 50%;
+  --lane-glass-behind: transparent;
+  --lane-glass-blur: var(--sidebar-glass-blur);
+}
+
+/* With `glass-sidebar`: the same glass, but under an open window's dim, with the page. */
+@utility glass-lane {
+  --sidebar-radius: var(--lane-radius);
+  --sidebar-glass-opacity: var(--lane-glass-opacity);
+  --sidebar-glass-behind: var(--lane-glass-behind);
+  --sidebar-glass-blur: var(--lane-glass-blur);
+}
+
 /* A page as tall as the screen, less the bar above it: `ContentArea` measures that. */
 @utility h-below-bar {
   height: calc(100dvh - var(--content-bar-height, 0px));
@@ -506,6 +522,8 @@
   --menu-opacity: 100%;
   --sidebar-glass-opacity: 100%;
   --home-panel-glass-opacity: 100%;
+  /* Filled with the page's color instead of its own, which is the cards'. */
+  --lane-glass-behind: var(--background);
 
   &
     :is(

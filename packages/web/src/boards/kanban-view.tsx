@@ -65,7 +65,7 @@ export function KanbanView({ board }: { board: BoardDetail }) {
 
   return (
     <DragDropProvider {...handlers}>
-      <div className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto p-4">
+      <div className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto p-(--ws-bar-top)">
         {boardLanes(board, order).map((lane) => (
           <LaneView
             key={lane.column.id}
@@ -114,7 +114,7 @@ function LaneView({
       data-slot="lane"
       aria-labelledby={headingId}
       className={cn(
-        "flex max-h-full w-72 shrink-0 flex-col gap-2 rounded-xl bg-lane p-2 transition-opacity",
+        "glass-sidebar glass-lane flex max-h-full w-72 shrink-0 flex-col gap-2 p-2 transition-opacity",
         closed && "opacity-50",
       )}
     >
