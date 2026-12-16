@@ -24,6 +24,7 @@ import { errorMessage } from "@/api/client";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { BOARD_VIEW_MARK, cardMark } from "./blocker-lines";
 import { titleOf } from "./board-lanes";
 import { EditCardButton, useCardActions } from "./card-actions";
 import { isPendingCard } from "./card-edits";
@@ -72,7 +73,7 @@ export function TreeView({ board }: { board: BoardDetail }) {
     return <ErrorMessage title="Could not lay out the tree." error={layout.error} />;
   }
   return (
-    <div className="min-h-0 flex-1">
+    <div {...BOARD_VIEW_MARK} className="min-h-0 flex-1">
       <DependencyTree board={board} layout={layout.data} />
     </div>
   );
@@ -216,6 +217,7 @@ function TreeHint({ board, graph }: { board: BoardDetail; graph: DependencyGraph
 function CardNodeView({ data: { card, column, blockers } }: NodeProps<CardNode>) {
   return (
     <div
+      {...cardMark(card.id)}
       className={cn(
         // React Flow turns pointer events off on nodes that can't be selected or dragged.
         "pointer-events-auto flex size-full flex-col justify-between gap-1 rounded-lg border px-3 py-2 shadow-xs",

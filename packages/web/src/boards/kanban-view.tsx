@@ -14,6 +14,7 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { useReturnFocus } from "@/components/use-return-focus";
 import { useStoredValue } from "@/components/use-stored-value";
 import { cn } from "@/lib/utils";
+import { BOARD_VIEW_MARK, cardMark } from "./blocker-lines";
 import { boardLanes, type CardTile, type Lane, titleOf } from "./board-lanes";
 import { EditCardButton, useEditCard } from "./card-actions";
 import { MAX_TITLE_LENGTH } from "./card-edits";
@@ -82,7 +83,10 @@ export function KanbanView({ board }: { board: BoardDetail }) {
 
   return (
     <DragDropProvider {...handlers}>
-      <div className="flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto p-(--ws-bar-top)">
+      <div
+        {...BOARD_VIEW_MARK}
+        className="flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto p-(--ws-bar-top)"
+      >
         {boardLanes(board, order).map((lane) => (
           <LaneView
             key={lane.column.id}
@@ -387,6 +391,7 @@ function CardTileView({
   return (
     <Card
       ref={ref}
+      {...cardMark(card.id)}
       size="sm"
       className={cn(
         "cursor-grab select-none",
