@@ -65,6 +65,8 @@ export function unsavedPrerequisites(
 /**
  * The cards that could join `prerequisiteIds` as prerequisites of `cardId`. Those that would
  * close a loop come last, to be shown but refused.
+ *
+ * @throws UnknownNodeError if `cardId` is not on the board.
  */
 export function prerequisiteOptions(
   board: BoardDetail,

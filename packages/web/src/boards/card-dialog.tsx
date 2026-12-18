@@ -47,10 +47,11 @@ export function CardDialog({
   onClose: () => void;
 }) {
   const card = board.cards.find((candidate) => candidate.id === cardId);
-  // Keeps the form in the dialog while it fades out, when there is no card anymore.
-  const [shownCard, setShownCard] = useState(card);
-  if (card !== undefined && card !== shownCard) {
-    setShownCard(card);
+  // Keeps the form in the dialog while it fades out, when there is no card anymore, on the board
+  // as it was then: the form looks its card up there.
+  const [shown, setShown] = useState(card === undefined ? undefined : { board, card });
+  if (card !== undefined && (card !== shown?.card || board !== shown.board)) {
+    setShown({ board, card });
   }
 
   return (
@@ -65,8 +66,8 @@ export function CardDialog({
       }}
     >
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-lg">
-        {shownCard !== undefined && (
-          <CardForm key={shownCard.id} board={board} card={shownCard} onDone={onClose} />
+        {shown !== undefined && (
+          <CardForm key={shown.card.id} board={shown.board} card={shown.card} onDone={onClose} />
         )}
       </DialogContent>
     </Dialog>
