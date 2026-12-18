@@ -1,12 +1,18 @@
 import type { UnlockCondition } from "@kanbranch/core";
-import { cards, type Database } from "@kanbranch/db";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { cards, type Database, workspaces } from "@kanbranch/db";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Positioned } from "../positions";
 import { singleRow } from "./rows";
 import { inWorkspacesOf } from "./workspaces";
 
 export type CardRow = typeof cards.$inferSelect;
 
+/**
+ * Creates a card with the next number of its workspace. The workspace's counter and the card
+ * change together, so a refused insert, such as a position race, uses up no number.
+ *
+ * @throws Error if the workspace does not exist.
+ */
 export async function insertCard(
   db: Database,
   values: {
@@ -18,7 +24,27 @@ export async function insertCard(
     position: string;
   },
 ): Promise<CardRow> {
-  return singleRow(await db.insert(cards).values(values).returning(), "Card insert");
+  return db.transaction(async (tx) => {
+    const { number } = singleRow(
+      await tx
+        .update(workspaces)
+        .set({
+          lastCardNumber: sql`${workspaces.lastCardNumber} + 1`,
+          // Numbering a card is no change to the workspace itself.
+          updatedAt: sql`${workspaces.updatedAt}`,
+        })
+        .where(eq(workspaces.id, values.workspaceId))
+        .returning({ number: workspaces.lastCardNumber }),
+      "Workspace card counter update",
+    );
+    return singleRow(
+      await tx
+        .insert(cards)
+        .values({ ...values, number })
+        .returning(),
+      "Card insert",
+    );
+  });
 }
 
 /** The card, if `userId` is a member of its workspace. */

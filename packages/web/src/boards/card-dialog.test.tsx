@@ -48,7 +48,7 @@ function titlesIn(laneName: string): (string | null | undefined)[] {
 
 async function editCard(title: string): Promise<HTMLElement> {
   fireEvent.click(await screen.findByRole("button", { name: `Edit "${title}"` }));
-  return screen.findByRole("dialog", { name: "Edit card" });
+  return screen.findByRole("dialog", { name: /^Edit card #\d+$/ });
 }
 
 describe("adding cards", () => {
@@ -85,12 +85,13 @@ describe("CardDialog", () => {
     const title = await screen.findByText("Write the docs");
     const card = title.closest<HTMLElement>('[data-slot="card"]');
     if (card === null) throw new Error("The title is not on a card.");
+    expect(within(card).getByText("#4")).toBeDefined();
     expect(within(card).getAllByRole("button")).toEqual([
       within(card).getByRole("button", { name: 'Edit "Write the docs"' }),
     ]);
 
     fireEvent.doubleClick(title);
-    const dialog = await screen.findByRole("dialog", { name: "Edit card" });
+    const dialog = await screen.findByRole("dialog", { name: "Edit card #4" });
     expect(within(dialog).getByRole("textbox", { name: "Title" })).toHaveProperty(
       "value",
       "Write the docs",
@@ -292,7 +293,7 @@ describe("prerequisites in the card's dialog", () => {
 
     expect(fireEvent.keyDown(picker, { key: "Enter" })).toBe(false);
     expect(picker).toHaveProperty("value", "");
-    expect(screen.getByRole("dialog", { name: "Edit card" })).toBe(dialog);
+    expect(screen.getByRole("dialog", { name: "Edit card #5" })).toBe(dialog);
   });
 
   it("shows but refuses cards that would close a loop", async () => {

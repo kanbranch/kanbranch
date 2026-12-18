@@ -6,6 +6,7 @@ import {
   cardChanges,
   cardDraftOf,
   cardEdit,
+  cardNumberText,
   columnForNewCard,
   dependentCount,
   isPendingCard,
@@ -140,6 +141,15 @@ describe("withCardAdded", () => {
     expect(cardOf(board, id)).toMatchObject({ title: "Ship it", locked: false, description: "" });
     expect(isPendingCard(id)).toBe(true);
     expect(isPendingCard("docs")).toBe(false);
+  });
+});
+
+describe("cardNumberText", () => {
+  it("names a card by its number, except a stand-in, which has none yet", () => {
+    const board = withCardAdded(fixtureBoard(), { columnId: "todo", title: "Ship it" });
+
+    expect(cardNumberText(cardOf(board, "docs"))).toBe("#4");
+    expect(cardNumberText(cardOf(board, pendingCardId("todo")))).toBeUndefined();
   });
 });
 

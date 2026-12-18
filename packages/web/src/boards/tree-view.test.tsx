@@ -29,6 +29,7 @@ function apiFor(board: BoardDetail): FakeApi {
       created += 1;
       const card: Card = {
         id: `new-${created}`,
+        number: board.cards.length + 1,
         boardId: board.id,
         columnId,
         title,
@@ -63,13 +64,17 @@ describe("TreeView", () => {
 });
 
 describe("editing cards in the tree", () => {
-  it("opens the card's dialog on a double click", async () => {
+  it("shows the card's number and opens its dialog on a double click", async () => {
     stubReactFlowApis();
     renderApp("/boards/board/tree", apiFor(fixtureBoard()));
 
-    fireEvent.doubleClick(await screen.findByText("Write the docs"));
+    const title = await screen.findByText("Write the docs");
+    const node = title.closest<HTMLElement>("[data-card-id]");
+    if (node === null) throw new Error("The title is not on a card.");
+    expect(within(node).getByText("#4")).toBeDefined();
+    fireEvent.doubleClick(title);
 
-    const dialog = await screen.findByRole("dialog", { name: "Edit card" });
+    const dialog = await screen.findByRole("dialog", { name: "Edit card #4" });
     expect(within(dialog).getByRole("textbox", { name: "Title" })).toHaveProperty(
       "value",
       "Write the docs",

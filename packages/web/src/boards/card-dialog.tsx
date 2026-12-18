@@ -25,6 +25,7 @@ import {
   withPrerequisiteAdded,
   withPrerequisiteRemoved,
 } from "./card-edits";
+import { CardNumber } from "./card-number";
 import { linkErrorMessage } from "./dependency-edits";
 import { prerequisiteIdsWith } from "./prerequisite-edits";
 import { PrerequisiteFields } from "./prerequisite-fields";
@@ -109,7 +110,9 @@ function CardForm({ board, card, onDone }: { board: BoardDetail; card: Card; onD
       }}
     >
       <DialogHeader>
-        <DialogTitle>Edit card</DialogTitle>
+        <DialogTitle>
+          Edit card <CardNumber card={card} />
+        </DialogTitle>
       </DialogHeader>
       <div className="-mx-4 flex min-h-0 flex-col gap-4 overflow-y-auto px-4 py-1">
         <div className="flex flex-col gap-1.5">

@@ -46,8 +46,8 @@ describe.skipIf(databaseUrl === undefined)("board change notifications", () => {
       const [first, second] = await db
         .insert(cards)
         .values([
-          { ...scope, title: "First", position: "a0" },
-          { ...scope, title: "Second", position: "a1" },
+          { ...scope, number: 1, title: "First", position: "a0" },
+          { ...scope, number: 2, title: "Second", position: "a1" },
         ])
         .returning();
       if (first === undefined || second === undefined) throw new Error("Card insert failed.");

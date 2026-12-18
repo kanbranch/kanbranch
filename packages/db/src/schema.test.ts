@@ -82,8 +82,8 @@ describe.skipIf(databaseUrl === undefined)("schema", () => {
     const [first, second] = await tx
       .insert(cards)
       .values([
-        { ...scope, columnId: todo.id, title: "First", position: "a0" },
-        { ...scope, columnId: todo.id, title: "Second", position: "a1" },
+        { ...scope, columnId: todo.id, number: 1, title: "First", position: "a0" },
+        { ...scope, columnId: todo.id, number: 2, title: "Second", position: "a1" },
       ])
       .returning();
     if (first === undefined || second === undefined) throw new Error("Card insert failed.");
@@ -118,11 +118,15 @@ describe.skipIf(databaseUrl === undefined)("schema", () => {
     await inRollback(async (tx) => {
       const { scope, todo } = await seedBoard(tx);
       const positions = ["b", "Z", "a5", "B"];
-      await tx
-        .insert(cards)
-        .values(
-          positions.map((position) => ({ ...scope, columnId: todo.id, title: position, position })),
-        );
+      await tx.insert(cards).values(
+        positions.map((position, index) => ({
+          ...scope,
+          columnId: todo.id,
+          number: 3 + index,
+          title: position,
+          position,
+        })),
+      );
 
       const rows = await tx
         .select({ position: cards.position })
@@ -139,9 +143,30 @@ describe.skipIf(databaseUrl === undefined)("schema", () => {
     await inRollback(async (tx) => {
       const { scope, todo, first } = await seedBoard(tx);
       await expectViolation(tx, "cards_position_unique", (savepoint) =>
-        savepoint
-          .insert(cards)
-          .values({ ...scope, columnId: todo.id, title: "Twin", position: first.position }),
+        savepoint.insert(cards).values({
+          ...scope,
+          columnId: todo.id,
+          number: 3,
+          title: "Twin",
+          position: first.position,
+        }),
+      );
+    });
+  });
+
+  it("numbers cards once per workspace", async () => {
+    await inRollback(async (tx) => {
+      const home = await seedBoard(tx, "Home");
+      const away = await seedBoard(tx, "Away");
+      expect([home.first.number, away.first.number]).toEqual([1, 1]);
+      await expectViolation(tx, "cards_workspace_number_unique", (savepoint) =>
+        savepoint.insert(cards).values({
+          ...home.scope,
+          columnId: home.todo.id,
+          number: 1,
+          title: "Twin",
+          position: "z",
+        }),
       );
     });
   });
@@ -202,6 +227,7 @@ describe.skipIf(databaseUrl === undefined)("schema", () => {
           workspaceId: away.workspace.id,
           boardId: home.board.id,
           columnId: home.todo.id,
+          number: 3,
           title: "Smuggled",
           position: "z",
         }),
@@ -214,9 +240,13 @@ describe.skipIf(databaseUrl === undefined)("schema", () => {
       const home = await seedBoard(tx, "Home");
       const away = await seedBoard(tx, "Away");
       await expectViolation(tx, "cards_column_fk", (savepoint) =>
-        savepoint
-          .insert(cards)
-          .values({ ...home.scope, columnId: away.todo.id, title: "Lost", position: "z" }),
+        savepoint.insert(cards).values({
+          ...home.scope,
+          columnId: away.todo.id,
+          number: 3,
+          title: "Lost",
+          position: "z",
+        }),
       );
     });
   });

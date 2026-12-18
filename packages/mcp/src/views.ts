@@ -16,8 +16,14 @@ const categorySchema = z
   .enum(COLUMN_CATEGORIES)
   .describe("not_started, active or done. Unlock rules check this, never column names.");
 
+const cardNumberSchema = z
+  .int()
+  .positive()
+  .describe("What people call the card, as #12: unique in its workspace, never reused.");
+
 const cardSummarySchema = z.object({
   id: z.string(),
+  number: cardNumberSchema,
   title: z.string(),
   locked: z.boolean().describe("Whether its unlock rule is unmet."),
   waitingOn: z
@@ -57,10 +63,11 @@ export const boardViewSchema = z.object({
     .describe("In display order."),
 });
 
-const cardRefSchema = z.object({ id: z.string(), title: z.string() });
+const cardRefSchema = z.object({ id: z.string(), number: cardNumberSchema, title: z.string() });
 
 export const cardViewSchema = z.object({
   id: z.string(),
+  number: cardNumberSchema,
   boardId: z.string(),
   title: z.string(),
   description: z.string(),
@@ -139,6 +146,7 @@ export function cardView(board: BoardDetail, cardId: string): CardView {
   const waitingOn = index.waitingOn(card);
   return {
     id: card.id,
+    number: card.number,
     boardId: card.boardId,
     title: card.title,
     description: card.description,
@@ -150,13 +158,14 @@ export function cardView(board: BoardDetail, cardId: string): CardView {
       const prerequisite = index.card(id);
       return {
         id,
+        number: prerequisite.number,
         title: prerequisite.title,
         category: index.column(prerequisite.columnId).category,
       };
     }),
     dependents: index.dependentIdsOf(card.id).map((id) => {
       const dependent = index.card(id);
-      return { id, title: dependent.title, locked: dependent.locked };
+      return { id, number: dependent.number, title: dependent.title, locked: dependent.locked };
     }),
   };
 }
@@ -171,7 +180,12 @@ export function readyCards(board: BoardDetail): ReadyCards {
         index
           .cardsIn(column.id)
           .filter((card) => !card.locked)
-          .map((card) => ({ id: card.id, title: card.title, column: column.name })),
+          .map((card) => ({
+            id: card.id,
+            number: card.number,
+            title: card.title,
+            column: column.name,
+          })),
       );
   return { inProgress: readyIn("active"), canStart: readyIn("not_started") };
 }
@@ -227,6 +241,7 @@ class BoardIndex {
     const waitingOn = this.waitingOn(card);
     return {
       id: card.id,
+      number: card.number,
       title: card.title,
       locked: card.locked,
       ...(waitingOn === undefined ? {} : { waitingOn }),

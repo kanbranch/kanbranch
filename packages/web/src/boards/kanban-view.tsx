@@ -20,6 +20,7 @@ import { boardLanes, type CardTile, type Lane, titleOf } from "./board-lanes";
 import { EditCardButton, useEditCard } from "./card-actions";
 import { MAX_TITLE_LENGTH } from "./card-edits";
 import { type CardPlacement, mayDropInto } from "./card-moves";
+import { CardNumber } from "./card-number";
 import { CategoryDot } from "./category-dot";
 import { PENDING_COLUMN_ID } from "./column-edits";
 import { ColumnSheet, type ColumnTarget } from "./column-sheet";
@@ -418,6 +419,7 @@ function CardTileView({
         <CardHeader>
           <CardTitle>{card.title}</CardTitle>
           <CardAction className="flex items-center gap-1">
+            <CardNumber card={card} className="text-xs" />
             {blockers !== undefined && (
               <LockMark
                 card={card}

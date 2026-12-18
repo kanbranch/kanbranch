@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { InProcessClient } from "../in-process-client";
+import { insertCard, listCardPositions } from "../store/cards";
 import { hasTestDatabase, seedBoard, seedCards, useRollbackClient } from "../testing";
 
 async function titlesIn(
@@ -33,6 +34,53 @@ describe.skipIf(!hasTestDatabase)("card routes", () => {
         body: { title: "Urgent", description: "Do this before anything else.", columnId: todo },
       });
       expect(await titlesIn(client, boardId, todo)).toEqual(["Urgent", "First", "Last"]);
+    });
+  });
+
+  it("numbers cards across the workspace's boards, never giving a number twice", async () => {
+    await withClient(async (client) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(client);
+      const other = await client.post<{ id: string; columns: { id: string }[] }>(
+        `/workspaces/${workspaceId}/boards`,
+        { name: "Other" },
+      );
+      const elsewhere = await seedBoard(client, "Elsewhere");
+      const numberOf = async (cardBoardId: string, columnId: string, title: string) =>
+        (await client.post<{ number: number }>(`/boards/${cardBoardId}/cards`, { title, columnId }))
+          .body.number;
+
+      expect(await numberOf(boardId, columnIds[0], "First")).toBe(1);
+      expect(await numberOf(other.body.id, other.body.columns[0]?.id ?? "", "Second")).toBe(2);
+      expect(await numberOf(elsewhere.boardId, elsewhere.columnIds[0], "Own count")).toBe(1);
+
+      const [doomed] = await seedCards(client, boardId, columnIds[0], ["Doomed"]);
+      await client.delete(`/cards/${doomed}`);
+      expect(await numberOf(boardId, columnIds[0], "After the deleted #3")).toBe(4);
+    });
+  });
+
+  it("uses no number for a card the database refuses", async () => {
+    await withClient(async (client, { db }) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(client);
+      const [todo] = columnIds;
+      await seedCards(client, boardId, todo, ["First"]);
+      const [taken] = await listCardPositions(db, todo);
+
+      // What a request that lost a position race to another one sends.
+      const raced = insertCard(db, {
+        workspaceId,
+        boardId,
+        columnId: todo,
+        title: "Raced",
+        position: taken?.position ?? "",
+      });
+      await expect(raced).rejects.toThrow();
+
+      const created = await client.post(`/boards/${boardId}/cards`, {
+        title: "Second",
+        columnId: todo,
+      });
+      expect(created.body).toMatchObject({ number: 2 });
     });
   });
 

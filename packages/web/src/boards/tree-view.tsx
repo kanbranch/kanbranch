@@ -28,6 +28,7 @@ import { BOARD_VIEW_MARK, cardMark } from "./blocker-lines";
 import { titleOf } from "./board-lanes";
 import { EditCardButton, useCardActions } from "./card-actions";
 import { isPendingCard } from "./card-edits";
+import { CardNumber } from "./card-number";
 import { CategoryDot } from "./category-dot";
 import { graphOf, judgeLink, linkErrorMessage } from "./dependency-edits";
 import { LockMark } from "./lock-mark";
@@ -235,6 +236,7 @@ function CardNodeView({ data: { card, column, blockers } }: NodeProps<CardNode>)
         </div>
       </div>
       <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
+        <CardNumber card={card} />
         <CategoryDot category={column.category} />
         <span className="truncate">{column.name}</span>
         {blockers !== undefined && (

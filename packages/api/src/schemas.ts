@@ -179,6 +179,10 @@ export const columnSchema = z
 export const cardSchema = z
   .object({
     id: z.uuid(),
+    number: z.int().positive().openapi({
+      description:
+        "What people call the card, shown as #12: unique in its workspace, counted from 1 in the order cards were made. A deleted card's number is not given again.",
+    }),
     boardId: z.uuid(),
     columnId: z.uuid(),
     title: z.string(),
@@ -309,6 +313,7 @@ export function toColumn(row: ColumnRow): ColumnResponse {
 export function toCard(row: CardRow, locked: boolean): CardResponse {
   return {
     id: row.id,
+    number: row.number,
     boardId: row.boardId,
     columnId: row.columnId,
     title: row.title,

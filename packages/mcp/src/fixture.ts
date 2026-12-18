@@ -21,6 +21,7 @@ export const IDS = {
 
 function card(
   id: string,
+  number: number,
   title: string,
   columnId: string,
   position: string,
@@ -29,6 +30,7 @@ function card(
 ): Card {
   return {
     id,
+    number,
     boardId: IDS.board,
     columnId,
     title,
@@ -74,17 +76,17 @@ export function fixtureBoard(): BoardDetail {
       },
     ],
     cards: [
-      card(IDS.docs, "Write the docs", IDS.todo, "a0", false),
-      card(IDS.launch, "Launch", IDS.todo, "a1", true),
-      card(IDS.beta, "Beta", IDS.todo, "a2", true, {
+      card(IDS.docs, 3, "Write the docs", IDS.todo, "a0", false),
+      card(IDS.launch, 4, "Launch", IDS.todo, "a1", true),
+      card(IDS.beta, 5, "Beta", IDS.todo, "a2", true, {
         type: "any",
         conditions: [
           { type: "cardDone", card: IDS.api },
           { type: "cardDone", card: IDS.docs },
         ],
       }),
-      card(IDS.api, "Build the API", IDS.doing, "a0", false),
-      card(IDS.design, "Design", IDS.done, "a0", false),
+      card(IDS.api, 2, "Build the API", IDS.doing, "a0", false),
+      card(IDS.design, 1, "Design", IDS.done, "a0", false),
     ],
     dependencies: [
       { prerequisiteId: IDS.design, dependentId: IDS.api },

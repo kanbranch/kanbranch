@@ -12,6 +12,7 @@ import {
   customType,
   foreignKey,
   index,
+  integer,
   jsonb,
   pgEnum,
   pgTable,
@@ -132,6 +133,8 @@ export const verifications = pgTable(
 export const workspaces = pgTable("workspaces", {
   id: id(),
   name: text("name").notNull(),
+  /** The number its newest card got. Cards count from 1, and a deleted card's number stays used. */
+  lastCardNumber: integer("last_card_number").notNull().default(0),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -256,6 +259,8 @@ export const cards = pgTable(
     workspaceId: uuid("workspace_id").notNull(),
     boardId: uuid("board_id").notNull(),
     columnId: uuid("column_id").notNull(),
+    /** What people call the card, like an issue's number: #12. Unique in its workspace. */
+    number: integer("number").notNull(),
     title: text("title").notNull(),
     description: text("description").notNull().default(""),
     position: sortKey("position").notNull(),
@@ -277,6 +282,8 @@ export const cards = pgTable(
       foreignColumns: [boardColumns.id, boardColumns.boardId],
     }),
     unique("cards_id_board_unique").on(table.id, table.boardId),
+    // Also serves lookups by number.
+    unique("cards_workspace_number_unique").on(table.workspaceId, table.number),
     // Equal keys would make the order ambiguous. Also serves lookups by column.
     unique("cards_position_unique").on(table.columnId, table.position),
     index("cards_board_idx").on(table.boardId),

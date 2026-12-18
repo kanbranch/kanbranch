@@ -498,6 +498,11 @@
             "type": "string",
             "format": "uuid"
           },
+          "number": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "What people call the card, shown as #12: unique in its workspace, counted from 1 in the order cards were made. A deleted card's number is not given again."
+          },
           "boardId": {
             "type": "string",
             "format": "uuid"
@@ -546,6 +551,7 @@
         },
         "required": [
           "id",
+          "number",
           "boardId",
           "columnId",
           "title",

@@ -71,6 +71,11 @@ export function isPendingCard(cardId: string): boolean {
   return cardId.startsWith("pending-card-");
 }
 
+/** What people call `card`, as #12, or undefined for a stand-in, which has no number yet. */
+export function cardNumberText(card: Card): string | undefined {
+  return isPendingCard(card.id) ? undefined : `#${card.number}`;
+}
+
 /**
  * Where a new card goes when no lane says: the column `chosenId` while it is still on the
  * board, else the first not-started column, else the first. Undefined on a board without
@@ -163,6 +168,8 @@ export function withCardAdded(board: BoardDetail, card: NewCard): BoardDetail {
   const now = new Date().toISOString();
   const pending: Card = {
     id: pendingCardId(card.columnId),
+    // The API picks it; `cardNumberText` hides it meanwhile.
+    number: 0,
     boardId: board.id,
     columnId: card.columnId,
     title: card.title.trim(),

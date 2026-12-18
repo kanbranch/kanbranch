@@ -1993,6 +1993,8 @@ export interface components {
         Card: {
             /** Format: uuid */
             id: string;
+            /** @description What people call the card, shown as #12: unique in its workspace, counted from 1 in the order cards were made. A deleted card's number is not given again. */
+            number: number;
             /** Format: uuid */
             boardId: string;
             /** Format: uuid */

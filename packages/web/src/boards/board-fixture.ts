@@ -9,9 +9,16 @@ function column(id: string, name: string, category: Column["category"], position
   return { id, boardId: BOARD_ID, name, category, position, ...TIMESTAMPS };
 }
 
-function card(id: string, columnId: string, position: string, fields: Partial<Card> = {}): Card {
+function card(
+  id: string,
+  number: number,
+  columnId: string,
+  position: string,
+  fields: Partial<Card> = {},
+): Card {
   return {
     id,
+    number,
     boardId: BOARD_ID,
     columnId,
     title: id,
@@ -43,11 +50,11 @@ export function fixtureBoard(): BoardDetail {
       column("archive", "Archive", "done", "a3"),
     ],
     cards: [
-      card("spec", "done", "a0", { title: "Write the spec" }),
-      card("api", "doing", "a0", { title: "Build the API", locked: true }),
-      card("repo", "todo", "a0", { title: "Set up the repository" }),
-      card("docs", "todo", "a1", { title: "Write the docs", description: "User guide." }),
-      card("launch", "todo", "a2", {
+      card("spec", 1, "done", "a0", { title: "Write the spec" }),
+      card("api", 2, "doing", "a0", { title: "Build the API", locked: true }),
+      card("repo", 3, "todo", "a0", { title: "Set up the repository" }),
+      card("docs", 4, "todo", "a1", { title: "Write the docs", description: "User guide." }),
+      card("launch", 5, "todo", "a2", {
         title: "Launch",
         locked: true,
         unlockCondition: {
