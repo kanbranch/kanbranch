@@ -18,6 +18,10 @@ const STALE_AFTER_MS = 40_000;
  * away. Those are reopened here: the first with a growing wait, the second once it has been
  * silent for too long.
  *
+ * The stream also closes while the page is hidden in the browser's back/forward cache, where it
+ * would hold one of the few connections browsers open to a server over HTTP/1.1, and opens
+ * again when the page comes back.
+ *
  * @returns A function that stops following.
  */
 export function followBoard(boardId: string, onChange: () => void): () => void {
@@ -62,11 +66,27 @@ export function followBoard(boardId: string, onChange: () => void): () => void {
     });
   }
 
-  connect();
-  return () => {
+  function disconnect(): void {
     clearTimeout(retry);
     clearTimeout(staleness);
     source?.close();
+    source = undefined;
+  }
+
+  function shown(event: PageTransitionEvent): void {
+    if (event.persisted && source === undefined) {
+      retryDelay = FIRST_RETRY_MS;
+      connect();
+    }
+  }
+
+  connect();
+  window.addEventListener("pagehide", disconnect);
+  window.addEventListener("pageshow", shown);
+  return () => {
+    disconnect();
+    window.removeEventListener("pagehide", disconnect);
+    window.removeEventListener("pageshow", shown);
   };
 }
 

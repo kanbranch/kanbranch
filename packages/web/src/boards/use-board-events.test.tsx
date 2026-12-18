@@ -117,6 +117,27 @@ describe("followBoard", () => {
     stop();
   });
 
+  it("closes the stream while the page is in the back/forward cache, and catches up after", () => {
+    const onChange = vi.fn();
+    const stop = followBoard("board-1", onChange);
+    const before = latestSource();
+    before.connect();
+
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    expect(before.readyState).toBe(FakeEventSource.CLOSED);
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+
+    expect(FakeEventSource.opened).toHaveLength(2);
+    latestSource().connect();
+    expect(onChange).toHaveBeenCalledOnce();
+
+    stop();
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(FakeEventSource.opened).toHaveLength(2);
+    expect(latestSource().readyState).toBe(FakeEventSource.CLOSED);
+  });
+
   it("stops retrying once stopped", () => {
     vi.useFakeTimers();
     const stop = followBoard("board-1", () => {});
