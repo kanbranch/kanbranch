@@ -9,6 +9,7 @@ export function DeleteSetting({
   name,
   detail,
   warning,
+  askForName = false,
   pending,
   onDelete,
 }: {
@@ -19,6 +20,8 @@ export function DeleteSetting({
   detail: string;
   /** What the question says goes with it. */
   warning: string;
+  /** Whether the question also asks for the name to be typed, for what takes a lot with it. */
+  askForName?: boolean;
   pending: boolean;
   onDelete: () => Promise<unknown>;
 }) {
@@ -41,6 +44,7 @@ export function DeleteSetting({
         className="h-8 border-destructive/50 bg-transparent px-3 dark:bg-transparent"
         title={`Delete ${name}?`}
         description={`${warning} This can't be undone.`}
+        typeToConfirm={askForName ? name : undefined}
         pending={pending}
         onConfirm={() => void remove()}
       />

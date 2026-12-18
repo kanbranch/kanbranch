@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -11,12 +11,19 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 interface Question {
   title: string;
   description: string;
   /** The confirming action's text, e.g. "Delete". */
   confirmLabel: string;
+  /**
+   * What must be typed before the action is offered, such as a workspace's name, for deletes
+   * that take a lot with them. Without it, a press of the action is enough.
+   */
+  typeToConfirm?: string | undefined;
   onConfirm: () => void;
 }
 
@@ -29,6 +36,7 @@ export function ConfirmButton({
   className,
   title,
   description,
+  typeToConfirm,
   pending,
   onConfirm,
 }: Omit<Question, "confirmLabel"> & {
@@ -63,6 +71,7 @@ export function ConfirmButton({
         title={title}
         description={description}
         confirmLabel={confirmLabel}
+        typeToConfirm={typeToConfirm}
         onConfirm={() => {
           setOpen(false);
           onConfirm();
@@ -95,19 +104,56 @@ export function ConfirmDialog({
   );
 }
 
-function QuestionContent({ title, description, confirmLabel, onConfirm }: Question) {
+function QuestionContent(question: Question) {
   return (
     <AlertDialogContent>
+      {/* Inside the popup, so what was typed is gone when it opens again. */}
+      <QuestionForm {...question} />
+    </AlertDialogContent>
+  );
+}
+
+function QuestionForm({ title, description, confirmLabel, typeToConfirm, onConfirm }: Question) {
+  const fieldId = useId();
+  const [typed, setTyped] = useState("");
+  const confirmed = typeToConfirm === undefined || typed.trim() === typeToConfirm;
+
+  return (
+    // `contents`, so its parts stay laid out by the popup.
+    <form
+      className="contents"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (confirmed) {
+          onConfirm();
+        }
+      }}
+    >
       <AlertDialogHeader>
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription>{description}</AlertDialogDescription>
       </AlertDialogHeader>
+      {typeToConfirm !== undefined && (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={fieldId} className="block font-normal leading-normal select-text">
+            Type <strong className="wrap-anywhere font-semibold">{typeToConfirm}</strong> to
+            confirm.
+          </Label>
+          <Input
+            id={fieldId}
+            autoComplete="off"
+            spellCheck={false}
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+          />
+        </div>
+      )}
       <AlertDialogFooter>
         <AlertDialogCancel>Cancel</AlertDialogCancel>
-        <AlertDialogAction variant="destructive" onClick={onConfirm}>
+        <AlertDialogAction type="submit" variant="destructive" disabled={!confirmed}>
           {confirmLabel}
         </AlertDialogAction>
       </AlertDialogFooter>
-    </AlertDialogContent>
+    </form>
   );
 }

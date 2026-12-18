@@ -213,7 +213,7 @@ describe("WorkspaceWindow", () => {
     );
   });
 
-  it("deletes the workspace after asking, then goes home", async () => {
+  it("deletes the workspace once its name is typed, then goes home", async () => {
     const workspaces = [fixtureWorkspace()];
     const api = apiFor()
       .on("GET /api/v1/workspaces", () => json({ items: workspaces }))
@@ -225,9 +225,19 @@ describe("WorkspaceWindow", () => {
 
     const window = within(await openPanel("Workspace settings"));
     fireEvent.click(window.getByRole("button", { name: "Delete workspace" }));
-    const question = await screen.findByRole("alertdialog", { name: "Delete Acme?" });
+    const question = within(await screen.findByRole("alertdialog", { name: "Delete Acme?" }));
+    const field = question.getByRole("textbox", { name: "Type Acme to confirm." });
+    const confirm = question.getByRole("button", { name: "Delete workspace" });
+    expect(confirm).toHaveProperty("disabled", true);
+
+    fireEvent.change(field, { target: { value: "acme" } });
+    fireEvent.submit(field);
+    expect(confirm).toHaveProperty("disabled", true);
     expect(api.sent("DELETE")).toEqual([]);
-    fireEvent.click(within(question).getByRole("button", { name: "Delete workspace" }));
+
+    fireEvent.change(field, { target: { value: "Acme " } });
+    expect(confirm).toHaveProperty("disabled", false);
+    fireEvent.submit(field);
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

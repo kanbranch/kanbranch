@@ -29,6 +29,7 @@ export function WorkspaceSettingsPanel({ workspace }: { workspace: Workspace }) 
           name={workspace.name}
           detail="Removes its boards and cards for everyone."
           warning="Its boards, cards and agents go with it."
+          askForName
           pending={deleteWorkspace.isPending}
           onDelete={() => deleteWorkspace.mutateAsync()}
         />
