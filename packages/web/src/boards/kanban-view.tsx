@@ -326,6 +326,8 @@ function LaneResizer({
         setDrag(undefined);
         onDrag(undefined);
       }}
+      // A press inside selected text would drag the text and cancel the pointer.
+      onDragStart={(event) => event.preventDefault()}
       onKeyDown={onKeyDown}
       onDoubleClick={() => onResize(undefined)}
     />

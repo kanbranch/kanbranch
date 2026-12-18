@@ -91,4 +91,11 @@ describe("KanbanView", () => {
     expect(lane("Done").style.getPropertyValue("--lane-width")).toBe("320px");
     expect(JSON.parse(localStorage.getItem(WIDTHS_KEY) ?? "")).toEqual({ done: 320 });
   });
+
+  it("doesn't let a press on a column's edge drag selected text, which would end the resize", () => {
+    renderBoard();
+    const edge = screen.getByRole("separator", { name: "Width of column To do" });
+
+    expect(fireEvent.dragStart(edge)).toBe(false);
+  });
 });
