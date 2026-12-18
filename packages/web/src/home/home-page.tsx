@@ -95,6 +95,7 @@ export function HomePage({
             label="Workspaces"
             view={arrangement.view}
             gridRows="auto-rows-[minmax(96px,auto)]"
+            itemName={(id) => `workspace "${items.find((item) => item.id === id)?.name ?? ""}"`}
             onMove={(from, to) => arrangement.move(shown, from, to)}
           >
             {shown.map((workspace, index) => (

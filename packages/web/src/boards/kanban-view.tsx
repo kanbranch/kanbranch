@@ -7,6 +7,7 @@ import { PlusIcon, Settings2Icon } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
+import { useDragAnnouncements } from "@/components/drag-announcements";
 import { NameForm } from "@/components/name-form";
 import { badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -74,6 +75,11 @@ export function KanbanView({ board }: { board: BoardDetail }) {
   }
 
   const { order, handlers } = useCardDrag(board, place);
+  const plugins = useDragAnnouncements({
+    itemName: (cardId) => `card "${titleOf(board, cardId)}"`,
+    groupName: (columnId) =>
+      `column ${board.columns.find(({ id }) => id === columnId)?.name ?? "that was deleted"}`,
+  });
   const columnIds = board.columns.map(({ id }) => id);
   const [laneWidths, setLaneWidths] = useStoredValue(
     `kanbranch-lane-widths-${board.id}`,
@@ -82,7 +88,7 @@ export function KanbanView({ board }: { board: BoardDetail }) {
   );
 
   return (
-    <DragDropProvider {...handlers}>
+    <DragDropProvider {...handlers} plugins={plugins}>
       <div
         {...BOARD_VIEW_MARK}
         className="flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto p-(--ws-bar-top)"

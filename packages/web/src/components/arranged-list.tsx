@@ -4,6 +4,7 @@ import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import { GripVerticalIcon, PinIcon } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 import { cn } from "@/lib/utils";
+import { useDragAnnouncements } from "./drag-announcements";
 import { IconButton } from "./icon-button";
 import { VIEWS, type View } from "./list-controls";
 import {
@@ -123,6 +124,7 @@ export function ArrangedList({
   label,
   view,
   gridRows,
+  itemName,
   onMove,
   children,
 }: {
@@ -130,10 +132,14 @@ export function ArrangedList({
   view: View;
   /** The height of the grid's rows, e.g. `auto-rows-[minmax(96px,auto)]`. */
   gridRows: string;
+  /** What an item is called, for screen readers while it is dragged, e.g. `board "Plans"`. */
+  itemName: (id: string) => string;
   /** An item dragged from `from` among those shown to `to`. */
   onMove: (from: number, to: number) => void;
   children: ReactNode;
 }) {
+  const plugins = useDragAnnouncements({ itemName });
+
   function drop({ canceled, operation: { source } }: DragEndEvent): void {
     if (!canceled && isSortable(source) && source.index !== source.initialIndex) {
       onMove(source.initialIndex, source.index);
@@ -141,7 +147,7 @@ export function ArrangedList({
   }
 
   return (
-    <DragDropProvider sensors={DRAG_SENSORS} onDragEnd={drop}>
+    <DragDropProvider sensors={DRAG_SENSORS} plugins={plugins} onDragEnd={drop}>
       <ul
         aria-label={label}
         data-view={view}

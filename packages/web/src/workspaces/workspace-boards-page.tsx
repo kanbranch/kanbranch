@@ -102,6 +102,7 @@ export function WorkspaceBoardsPage({
               label="Boards"
               view={arrangement.view}
               gridRows="auto-rows-[minmax(84px,auto)]"
+              itemName={(id) => `board "${shown.find((board) => board.id === id)?.name ?? ""}"`}
               onMove={(from, to) => arrangement.move(shown, from, to)}
             >
               {shown.map((board, index) => (

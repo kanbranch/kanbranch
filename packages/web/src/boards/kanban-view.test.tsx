@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { DRAG_INSTRUCTIONS } from "@/components/drag-announcements";
 import { fixtureBoard } from "./board-fixture";
 import { CardActionsProvider } from "./card-actions";
 import { KanbanView } from "./kanban-view";
@@ -57,6 +58,8 @@ describe("KanbanView", () => {
       // dnd-kit sets these attributes in a batch after the first render.
       await waitFor(() => expect(card?.getAttribute("tabindex")).toBe("0"));
       expect(card?.getAttribute("aria-roledescription")).toBe("draggable");
+      const instructions = document.getElementById(card?.getAttribute("aria-describedby") ?? "");
+      expect(instructions?.textContent).toBe(DRAG_INSTRUCTIONS);
     }
   });
 
