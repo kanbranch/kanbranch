@@ -1,5 +1,12 @@
 import { CollisionPriority } from "@dnd-kit/abstract";
-import { DragDropProvider, useDragOperation, useDroppable } from "@dnd-kit/react";
+import { PointerActivationConstraints } from "@dnd-kit/dom";
+import {
+  DragDropProvider,
+  KeyboardSensor,
+  PointerSensor,
+  useDragOperation,
+  useDroppable,
+} from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
 import type { BoardDetail, Column } from "@kanbranch/api-client";
 import { ApiError, PROBLEM_TYPES } from "@kanbranch/api-client";
@@ -39,6 +46,26 @@ import { useMoveCard } from "./use-move-card";
 
 /** Draggable type of cards, so lanes only take cards. */
 const CARD = "card";
+
+/**
+ * A card is the handle of its list item, so that it takes the focus and the drag's attributes,
+ * and dnd-kit starts a mouse drag at once on a press inside a handle, buttons included. These
+ * keep buttons for clicks and wait for the pointer to move or hold, as without a handle.
+ */
+const CARD_SENSORS = [
+  PointerSensor.configure({
+    preventActivation: ({ target }) =>
+      target instanceof Element && target.closest("button") !== null,
+    activationConstraints: ({ pointerType }) =>
+      pointerType === "touch"
+        ? [new PointerActivationConstraints.Delay({ value: 250, tolerance: 5 })]
+        : [
+            new PointerActivationConstraints.Delay({ value: 200, tolerance: 10 }),
+            new PointerActivationConstraints.Distance({ value: 5 }),
+          ],
+  }),
+  KeyboardSensor,
+];
 
 /** Whether a dragged card may be dropped into a lane. */
 type DropCheck = (cardId: string) => boolean;
@@ -89,7 +116,7 @@ export function KanbanView({ board }: { board: BoardDetail }) {
   );
 
   return (
-    <DragDropProvider {...handlers} plugins={plugins}>
+    <DragDropProvider {...handlers} sensors={CARD_SENSORS} plugins={plugins}>
       <div
         {...BOARD_VIEW_MARK}
         className="flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto p-(--ws-bar-top)"
