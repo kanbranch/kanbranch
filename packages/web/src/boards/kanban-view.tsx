@@ -174,9 +174,13 @@ function LaneView({
       {/* Padded by the width of the cards' outline, which its scrolling would cut off. */}
       <ol className="-m-px flex min-h-12 flex-col gap-2 overflow-y-auto p-px">
         {tiles.map((tile, index) => (
-          <li key={tile.card.id}>
-            <CardTileView tile={tile} index={index} columnId={column.id} accepts={accepts} />
-          </li>
+          <CardTileView
+            key={tile.card.id}
+            tile={tile}
+            index={index}
+            columnId={column.id}
+            accepts={accepts}
+          />
         ))}
       </ol>
       {column.id !== PENDING_COLUMN_ID && (
@@ -380,7 +384,7 @@ function CardTileView({
   columnId: string;
   accepts: DropCheck;
 }) {
-  const { ref, isDragging } = useSortable({
+  const { ref, handleRef, isDragging } = useSortable({
     id: card.id,
     index,
     group: columnId,
@@ -390,39 +394,43 @@ function CardTileView({
   const edit = useEditCard(card);
   const hasContent = card.description !== "" || waitingOn !== undefined;
 
+  // The list item is what dnd-kit lifts while dragging, as it is what React moves when the
+  // order changes: dnd-kit only lifts it again when the lifted element itself moved.
   return (
-    <Card
-      ref={ref}
-      {...cardMark(card.id)}
-      size="sm"
-      className={cn(
-        "cursor-grab select-none",
-        card.locked && "bg-lane text-muted-foreground",
-        isDragging && "cursor-grabbing shadow-lg",
-      )}
-      onDoubleClick={edit}
-    >
-      <CardHeader>
-        <CardTitle>{card.title}</CardTitle>
-        <CardAction className="flex items-center gap-1">
-          {blockers !== undefined && (
-            <LockMark
-              card={card}
-              blockers={blockers}
-              className={badgeVariants({ variant: "outline" })}
-            />
-          )}
-          <EditCardButton card={card} />
-        </CardAction>
-      </CardHeader>
-      {hasContent && (
-        <CardContent className="flex flex-col gap-1">
-          {card.description !== "" && (
-            <p className="line-clamp-2 text-muted-foreground">{card.description}</p>
-          )}
-          {waitingOn !== undefined && <p className="text-xs">Waiting on {waitingOn}</p>}
-        </CardContent>
-      )}
-    </Card>
+    <li ref={ref}>
+      <Card
+        ref={handleRef}
+        {...cardMark(card.id)}
+        size="sm"
+        className={cn(
+          "cursor-grab select-none",
+          card.locked && "bg-lane text-muted-foreground",
+          isDragging && "cursor-grabbing shadow-lg",
+        )}
+        onDoubleClick={edit}
+      >
+        <CardHeader>
+          <CardTitle>{card.title}</CardTitle>
+          <CardAction className="flex items-center gap-1">
+            {blockers !== undefined && (
+              <LockMark
+                card={card}
+                blockers={blockers}
+                className={badgeVariants({ variant: "outline" })}
+              />
+            )}
+            <EditCardButton card={card} />
+          </CardAction>
+        </CardHeader>
+        {hasContent && (
+          <CardContent className="flex flex-col gap-1">
+            {card.description !== "" && (
+              <p className="line-clamp-2 text-muted-foreground">{card.description}</p>
+            )}
+            {waitingOn !== undefined && <p className="text-xs">Waiting on {waitingOn}</p>}
+          </CardContent>
+        )}
+      </Card>
+    </li>
   );
 }
