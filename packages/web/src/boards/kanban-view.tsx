@@ -153,7 +153,7 @@ function LaneView({
     >
       <header className="flex items-center gap-2 px-1 py-0.5">
         <CategoryDot category={column.category} />
-        <h2 id={headingId} className="font-medium text-sm">
+        <h2 id={headingId} title={column.name} className="min-w-0 truncate font-medium text-sm">
           {column.name}
         </h2>
         <span className="ml-auto text-muted-foreground text-xs">{tiles.length}</span>

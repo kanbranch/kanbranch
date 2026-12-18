@@ -42,6 +42,13 @@ describe("KanbanView", () => {
     expect(cardTitles("Archive")).toEqual([]);
   });
 
+  it("names each column in full on hover, where a long name ends in an ellipsis", () => {
+    renderBoard();
+
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.title);
+    expect(titles).toEqual(["To do", "In progress", "Done", "Archive"]);
+  });
+
   it("makes every card draggable, keyboard included", async () => {
     renderBoard();
 
