@@ -391,7 +391,8 @@
 @utility win-panel {
   display: flex;
   flex-direction: column;
-  width: min(var(--win-width), calc(100% - 32px));
+  /* Within the content area, so it never covers the sidebar, also when it is a rail on phones. */
+  width: min(var(--win-width), calc(var(--win-area-width, 100%) - 32px));
   max-height: calc(100dvh - 32px);
   border: 1px solid var(--win-edge);
   border-radius: var(--win-radius);

@@ -171,6 +171,16 @@ describe("FloatingWindow", () => {
     expect(window.style.transform).toBe("translate(300px, 40px)");
   });
 
+  it("is no wider than the content area, so it leaves the sidebar beside it alone", () => {
+    render(<App />);
+    const window = openWindow();
+    expect(window.style.getPropertyValue("--win-area-width")).toBe("800px");
+
+    content = new DOMRect(64, 40, 326, 560);
+    resized();
+    expect(window.style.getPropertyValue("--win-area-width")).toBe("326px");
+  });
+
   it("stays over the content area while it changes size, until it is moved", () => {
     render(<App />);
     const window = openWindow();

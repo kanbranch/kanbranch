@@ -81,6 +81,7 @@ function WindowPanel({
   const panelRef = useRef<HTMLDivElement>(null);
   const { box, moving, dragHandlers, resizeBy } = useWindowBox(panelRef, contentArea);
   const { position } = box;
+  const areaToken = box.areaWidth === undefined ? {} : { "--win-area-width": `${box.areaWidth}px` };
   const size = useSize(panelRef);
   useLayoutEffect(
     () => (size === undefined ? undefined : contentArea.clearUnder({ ...position, ...size })),
@@ -104,6 +105,7 @@ function WindowPanel({
       className="win-panel fixed top-0 left-0 z-50 text-popover-foreground text-sm outline-none"
       style={{
         ...tokens,
+        ...areaToken,
         ...box.size,
         transform: `translate(${position.x}px, ${position.y}px)`,
       }}
@@ -234,6 +236,8 @@ interface WindowBox {
   readonly size: Partial<Size>;
   /** Whether its viewer moved or resized it, so it no longer follows the content area. */
   readonly placed: boolean;
+  /** The content area's width, which a window that wasn't resized stays within. */
+  readonly areaWidth: number | undefined;
 }
 
 /**
@@ -257,6 +261,7 @@ function useWindowBox(
     position: { x: 0, y: 0 },
     size: NATURAL_SIZE,
     placed: false,
+    areaWidth: undefined,
   });
   const [drag, setDrag] = useState<Drag | undefined>(undefined);
 
@@ -275,7 +280,7 @@ function useWindowBox(
         const position = current.placed
           ? keptOnScreen(current.position, size, screenSize())
           : openingPosition(area, offsetTop, size, screenSize());
-        return { ...current, position };
+        return { ...current, position, areaWidth: area.width || undefined };
       });
     };
     listener();
@@ -329,9 +334,13 @@ function useWindowBox(
       return;
     }
     const { x, y, width, height } = resizedRect(from, side, by, minSizeOf(panel), screenSize());
-    setBox(({ position, size }) => ({
-      position: { x: side.x === 0 ? position.x : x, y: side.y === 0 ? position.y : y },
-      size: { ...size, ...(side.x !== 0 && { width }), ...(side.y !== 0 && { height }) },
+    setBox((current) => ({
+      ...current,
+      position: {
+        x: side.x === 0 ? current.position.x : x,
+        y: side.y === 0 ? current.position.y : y,
+      },
+      size: { ...current.size, ...(side.x !== 0 && { width }), ...(side.y !== 0 && { height }) },
       placed: true,
     }));
   }
