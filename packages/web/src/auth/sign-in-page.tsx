@@ -1,5 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { forgetViewer } from "@/api/queries";
+import { SourceLinks } from "@/components/source-links";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AuthForm, type AuthMode } from "./auth-form";
 import { safeRedirect } from "./redirect";
@@ -27,12 +29,12 @@ export function SignInPage({ mode, redirect }: { mode: AuthMode; redirect: strin
 
   async function signedIn(): Promise<void> {
     // Whatever is cached belonged to whoever used this tab before.
-    queryClient.clear();
+    forgetViewer(queryClient);
     await navigate({ href: safeRedirect(redirect) });
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center p-6">
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 p-6">
       <Card className="w-full max-w-sm">
         <CardHeader>
           <CardTitle>
@@ -53,6 +55,9 @@ export function SignInPage({ mode, redirect }: { mode: AuthMode; redirect: strin
           </p>
         </CardContent>
       </Card>
+      <footer className="text-sm">
+        <SourceLinks />
+      </footer>
     </main>
   );
 }

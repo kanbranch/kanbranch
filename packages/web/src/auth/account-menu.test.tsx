@@ -51,11 +51,13 @@ describe("AccountMenu", () => {
     expect(router.state.location.pathname).toBe("/workspaces/workspace");
   });
 
-  it("signs out without asking the API for anything more", async () => {
+  it("signs out without asking the API for anything that needs a session", async () => {
     const signedOut = Promise.withResolvers<Response>();
     authFetch.mockReturnValueOnce(signedOut.promise);
     authFetch.mockImplementation(async () => json(null));
-    const api = apiWithWorkspace();
+    const api = apiWithWorkspace().on("GET /api/v1/about", () =>
+      json({ sourceUrl: "https://git.example.com/kanbranch" }),
+    );
     const router = renderApp("/", api);
     await screen.findByText("No boards yet.");
     const requestsBefore = api.requests.length;
@@ -67,6 +69,7 @@ describe("AccountMenu", () => {
 
     await waitFor(() => expect(router.state.location.href).toBe("/sign-in"));
     expect(await screen.findByRole("button", { name: "Sign in" })).toBeDefined();
-    expect(api.requests).toHaveLength(requestsBefore);
+    expect(await screen.findByRole("link", { name: "Source code" })).toBeDefined();
+    expect(api.requests.slice(requestsBefore).map(({ path }) => path)).toEqual(["/api/v1/about"]);
   });
 });

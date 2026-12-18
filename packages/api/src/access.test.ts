@@ -13,12 +13,20 @@ interface Operation {
   /** Relative to `/api/v1`, with `{param}` placeholders. */
   readonly path: string;
   readonly hasBody: boolean;
+  /** Whether the document says it needs neither a session nor a token. */
+  readonly isPublic: boolean;
 }
 
 const documentSchema = z.object({
   paths: z.record(
     z.string(),
-    z.record(z.string(), z.object({ requestBody: z.unknown().optional() })),
+    z.record(
+      z.string(),
+      z.object({
+        requestBody: z.unknown().optional(),
+        security: z.array(z.unknown()).optional(),
+      }),
+    ),
   ),
 });
 
@@ -32,6 +40,7 @@ async function apiOperations(): Promise<Operation[]> {
           method,
           path: path.slice(API_PREFIX.length),
           hasBody: item[method]?.requestBody !== undefined,
+          isPublic: item[method]?.security?.length === 0,
         })),
   );
 }
@@ -72,7 +81,7 @@ describe.skipIf(!hasTestDatabase)("access", () => {
     operations = await apiOperations();
   });
 
-  it("answers 401 on every route without a session", async () => {
+  it("answers 401 on every route without a session, but for the public ones", async () => {
     await withClient(async (_client, { anonymous }) => {
       const anyId = "01900000-0000-7000-8000-000000000000";
       const statuses: Record<string, number> = {};
@@ -82,7 +91,10 @@ describe.skipIf(!hasTestDatabase)("access", () => {
       }
 
       expect(operations.length).toBeGreaterThan(15);
-      expect(statuses).toEqual(Object.fromEntries(operations.map((op) => [key(op), 401])));
+      expect(operations.filter((op) => op.isPublic).map(key)).toEqual(["GET /about"]);
+      expect(statuses).toEqual(
+        Object.fromEntries(operations.map((op) => [key(op), op.isPublic ? 200 : 401])),
+      );
     });
   });
 

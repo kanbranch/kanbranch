@@ -4,7 +4,7 @@ import { ChevronDownIcon, LogOutIcon, SettingsIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
-import { sessionQuery } from "@/api/queries";
+import { forgetViewer, sessionQuery } from "@/api/queries";
 import { NameInitial } from "@/components/name-initial";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useAppWindows } from "@/layout/app-windows";
@@ -90,7 +90,7 @@ function SignOutItem() {
       queryClient.setQueryData(sessionQuery().queryKey, null);
       await navigate({ to: "/sign-in", search: { redirect: undefined } });
       // Only once no page shows what is cached, or it would be fetched again without a session.
-      queryClient.clear();
+      forgetViewer(queryClient);
     } catch (error) {
       toast.error("Could not sign out.", { description: errorMessage(error) });
       setPending(false);

@@ -1,6 +1,7 @@
 import { SlidersHorizontalIcon } from "lucide-react";
 import { FloatingWindow } from "@/components/floating-window";
 import { SettingRow } from "@/components/setting-row";
+import { SourceLinks } from "@/components/source-links";
 import {
   Select,
   SelectContent,
@@ -64,6 +65,9 @@ export function SettingsWindow({
         {theme === "custom" && <ThemeColorSetting />}
         <GlassSetting />
         <GlassBlurSetting />
+        <SettingRow label="About KanBranch" detail="Free software under the GNU AGPL, version 3.">
+          <SourceLinks />
+        </SettingRow>
       </div>
     </FloatingWindow>
   );

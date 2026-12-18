@@ -11,6 +11,8 @@ export interface Config {
   readonly webRoot: string | undefined;
   /** Migrations to apply on startup. Development leaves it out and runs `pnpm db:migrate`. */
   readonly migrationsDir: string | undefined;
+  /** Where the source code of this very server is, for the app to link to. */
+  readonly sourceUrl: string | undefined;
 }
 
 /** Better Auth's own floor for a secret it signs cookies with. */
@@ -26,6 +28,7 @@ const environmentSchema = z.object({
   PUBLIC_URL: z.url({ protocol: /^https?$/ }),
   WEB_ROOT: z.string().min(1).optional(),
   MIGRATIONS_DIR: z.string().min(1).optional(),
+  SOURCE_URL: z.url({ protocol: /^https?$/ }).optional(),
 });
 
 export class ConfigError extends Error {
@@ -49,5 +52,6 @@ export function loadConfig(environment: Record<string, string | undefined>): Con
     auth: { secret: result.data.AUTH_SECRET, publicUrl: result.data.PUBLIC_URL },
     webRoot: result.data.WEB_ROOT,
     migrationsDir: result.data.MIGRATIONS_DIR,
+    sourceUrl: result.data.SOURCE_URL,
   };
 }

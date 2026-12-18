@@ -1,5 +1,6 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** An npm package that a build put in its bundle, with the files its license asks to ship. */
 export interface BundledPackage {
@@ -9,7 +10,7 @@ export interface BundledPackage {
   license: string | undefined;
   /** Where its source lives, from package.json's `repository`, or else its `homepage`. */
   source: string | undefined;
-  /** Its license and notice files, which bundling leaves behind. */
+  /** Its license, and any notice files, which bundling leaves behind. */
   licenseFiles: LicenseFile[];
 }
 
@@ -20,7 +21,13 @@ export interface LicenseFile {
 
 /** The package directory in a path: the part up to the last node_modules and the name after it. */
 const PACKAGE_DIRECTORY = /^(.*[\\/]node_modules[\\/](?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/;
-const LICENSE_FILE_NAME = /^(licen[cs]e|copying|notice)\b/i;
+const LICENSE_FILE_NAME = /^((un)?licen[cs]e|copying)\b/i;
+const NOTICE_FILE_NAME = /^notice\b/i;
+/**
+ * The licenses of packages published without theirs, as `<package name>.txt`: copies of the
+ * license file in each one's source repository, with its copyright line.
+ */
+const SUPPLIED_LICENSES = fileURLToPath(new URL("../licenses", import.meta.url));
 /** npm reads a bare `owner/name` repository as a GitHub one. */
 const GITHUB_SHORTHAND = /^(github:)?[\w.-]+\/[\w.-]+$/;
 const CODE_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".json", ".map"]);
@@ -30,12 +37,14 @@ const CODE_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", "
  *
  * Bundlers report the files they put in a bundle but drop the packages' license files, which
  * most licenses ask to ship along. This maps the files back to their packages and reads those
- * licenses. Files outside node_modules, such as the workspace's own sources and the bundler's
- * helpers, are skipped.
+ * licenses. Those of packages published without one come from this package's `licenses` folder.
+ * Files outside node_modules, such as the workspace's own sources and the bundler's helpers, are
+ * skipped.
  *
  * @param files Paths of bundled files, absolute or relative to the working directory, as
  *   bundlers report them (Rollup's `\0` prefixes and `?` queries are ignored).
- * @throws Error when a package's package.json can't be read or lacks a name or version.
+ * @throws Error when a package's package.json can't be read or lacks a name or version, or when
+ *   its license is neither in the package nor in the `licenses` folder.
  */
 export function bundledPackages(files: Iterable<string>): BundledPackage[] {
   const directories = new Set<string>();
@@ -66,15 +75,20 @@ function readPackage(directory: string): BundledPackage {
   ) {
     throw new Error(`${manifestPath} has no name or no version.`);
   }
+  const source = sourceOf(
+    "repository" in manifest ? manifest.repository : undefined,
+    "homepage" in manifest ? manifest.homepage : undefined,
+  );
+  const licenseFiles = readFiles(directory, LICENSE_FILE_NAME);
+  if (licenseFiles.length === 0) {
+    licenseFiles.push(suppliedLicense(manifest.name, source));
+  }
   return {
     name: manifest.name,
     version: manifest.version,
     license: "license" in manifest ? licenseOf(manifest.license) : undefined,
-    source: sourceOf(
-      "repository" in manifest ? manifest.repository : undefined,
-      "homepage" in manifest ? manifest.homepage : undefined,
-    ),
-    licenseFiles: readLicenseFiles(directory),
+    source,
+    licenseFiles: [...licenseFiles, ...readFiles(directory, NOTICE_FILE_NAME)],
   };
 }
 
@@ -104,20 +118,33 @@ function sourceOf(repository: unknown, homepage: unknown): string | undefined {
   return url.replace(/^git\+/, "").replace(/\.git$/, "");
 }
 
-function readLicenseFiles(directory: string): LicenseFile[] {
+/** The files right in `directory` whose name matches, without code that happens to. */
+function readFiles(directory: string, name: RegExp): LicenseFile[] {
   return readdirSync(directory, { withFileTypes: true })
     .filter(
       (entry) =>
         entry.isFile() &&
-        LICENSE_FILE_NAME.test(entry.name) &&
+        name.test(entry.name) &&
         !CODE_EXTENSIONS.has(extname(entry.name).toLowerCase()),
     )
     .map((entry) => entry.name)
     .sort(compare)
-    .map((fileName) => ({
-      fileName,
-      text: readFileSync(join(directory, fileName), "utf8").replaceAll("\r\n", "\n").trim(),
-    }));
+    .map((fileName) => ({ fileName, text: readText(join(directory, fileName)) }));
+}
+
+/** The license in the `licenses` folder for a package published without its own. */
+function suppliedLicense(packageName: string, source: string | undefined): LicenseFile {
+  const path = join(SUPPLIED_LICENSES, `${packageName}.txt`);
+  if (!existsSync(path)) {
+    throw new Error(
+      `${packageName} is published without a license file. Copy the one in its source (${source ?? "not stated in its package.json"}) to ${path}.`,
+    );
+  }
+  return { fileName: "LICENSE", text: readText(path) };
+}
+
+function readText(path: string): string {
+  return readFileSync(path, "utf8").replaceAll("\r\n", "\n").trim();
 }
 
 function compare(a: string, b: string): number {

@@ -14,7 +14,13 @@ describe("noticesText", () => {
           { fileName: "NOTICE", text: "Thanks to others." },
         ],
       },
-      { name: "bare", version: "0.1.0", license: undefined, source: undefined, licenseFiles: [] },
+      {
+        name: "bare",
+        version: "0.1.0",
+        license: undefined,
+        source: undefined,
+        licenseFiles: [{ fileName: "LICENSE", text: "Do as you like." }],
+      },
     ]);
 
     const separator = "-".repeat(80);
@@ -39,7 +45,7 @@ describe("noticesText", () => {
         "bare 0.1.0",
         "License: not stated in its package.json",
         "",
-        "No license file comes with this package; its source has the license text.",
+        "Do as you like.",
         "",
       ].join("\n"),
     );

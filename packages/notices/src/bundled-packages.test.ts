@@ -56,6 +56,7 @@ describe("bundledPackages", () => {
         version: "0.1.0",
         homepage: "https://bare.example",
       }),
+      [`${BARE}/UNLICENSE`]: "Do as you like.",
       [`${BARE}/index.js`]: "",
       "packages/web/src/main.ts": "",
     });
@@ -86,7 +87,7 @@ describe("bundledPackages", () => {
         version: "0.1.0",
         license: undefined,
         source: "https://bare.example",
-        licenseFiles: [],
+        licenseFiles: [{ fileName: "UNLICENSE", text: "Do as you like." }],
       },
       {
         name: "left-pad",
@@ -96,6 +97,41 @@ describe("bundledPackages", () => {
         licenseFiles: [{ fileName: "LICENSE", text: "MIT License\n\nCopyright (c) 2026 Someone" }],
       },
     ]);
+  });
+
+  it("supplies the license of packages known to be published without theirs", () => {
+    const validator = "node_modules/@hono/zod-validator";
+    const root = folderWith({
+      [`${validator}/package.json`]: JSON.stringify({
+        name: "@hono/zod-validator",
+        version: "0.9.1",
+        license: "MIT",
+      }),
+      [`${validator}/NOTICE`]: "Not a license.",
+      [`${validator}/dist/index.js`]: "",
+    });
+
+    const [bundled] = bundledPackages([join(root, validator, "dist/index.js")]);
+
+    expect(bundled?.licenseFiles).toEqual([
+      { fileName: "LICENSE", text: expect.stringMatching(/^MIT License\n\nCopyright \(c\) 2022/) },
+      { fileName: "NOTICE", text: "Not a license." },
+    ]);
+  });
+
+  it("refuses a package whose license is nowhere to be found", () => {
+    const root = folderWith({
+      [`${BARE}/package.json`]: JSON.stringify({
+        name: "bare",
+        version: "0.1.0",
+        repository: "owner/bare",
+      }),
+      [`${BARE}/index.js`]: "",
+    });
+
+    expect(() => bundledPackages([join(root, BARE, "index.js")])).toThrow(
+      /bare is published without a license file.*https:\/\/github\.com\/owner\/bare/,
+    );
   });
 
   it("refuses a package.json without a version", () => {

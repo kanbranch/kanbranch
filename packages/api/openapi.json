@@ -3,7 +3,7 @@
   "info": {
     "title": "KanBranch API",
     "version": "0.0.0",
-    "description": "Kanban boards whose cards unlock through dependency trees.\n\nPeople sign up and in through Better Auth under `/api/auth` and send its session cookie. Agents send an API token as `Authorization: Bearer <token>`. Every route here answers 401 without one or the other.\n\nRows in workspaces you are not a member of answer 404, as if they did not exist."
+    "description": "Kanban boards whose cards unlock through dependency trees.\n\nPeople sign up and in through Better Auth under `/api/auth` and send its session cookie. Agents send an API token as `Authorization: Bearer <token>`. Every route that needs one or the other answers 401 without it.\n\nRows in workspaces you are not a member of answer 404, as if they did not exist."
   },
   "security": [
     {
@@ -146,6 +146,22 @@
         "required": [
           "status",
           "database"
+        ]
+      },
+      "About": {
+        "type": "object",
+        "properties": {
+          "sourceUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "Where to get the source code of this server, changes included, or null when its operator set none."
+          }
+        },
+        "required": [
+          "sourceUrl"
         ]
       },
       "Workspace": {
@@ -719,6 +735,27 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/about": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Tell where this server's source code is",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "About this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/About"
                 }
               }
             }

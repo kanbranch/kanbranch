@@ -40,6 +40,15 @@ describe("loadConfig", () => {
     ).toMatchObject({ webRoot: "/app/web", migrationsDir: "/app/migrations" });
   });
 
+  it("takes a web address for the source code, or none", () => {
+    const sourceUrl = "https://git.example.com/kanbranch";
+    expect(loadConfig(REQUIRED).sourceUrl).toBeUndefined();
+    expect(loadConfig({ ...REQUIRED, SOURCE_URL: sourceUrl }).sourceUrl).toBe(sourceUrl);
+    expect(String(configError({ ...REQUIRED, SOURCE_URL: "javascript:alert(1)" }))).toContain(
+      "SOURCE_URL",
+    );
+  });
+
   it("names every invalid variable", () => {
     const error = configError({
       ...REQUIRED,

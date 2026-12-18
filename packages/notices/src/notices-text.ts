@@ -16,9 +16,7 @@ export function noticesText(title: string, packages: readonly BundledPackage[]):
       `${bundled.name} ${bundled.version}`,
       `License: ${bundled.license ?? "not stated in its package.json"}`,
       ...(bundled.source === undefined ? [] : [`Source: ${bundled.source}`]),
-      ...(bundled.licenseFiles.length === 0
-        ? ["\nNo license file comes with this package; its source has the license text."]
-        : bundled.licenseFiles.map((file) => `\n${file.text}`)),
+      ...bundled.licenseFiles.map((file) => `\n${file.text}`),
     ].join("\n"),
   );
   return `${[intro, ...sections].join(`\n\n${SEPARATOR}\n\n`)}\n`;

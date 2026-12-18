@@ -12,6 +12,7 @@ import { AUTH_PREFIX, type AuthSettings, createAuth, SESSION_COOKIE } from "./au
 import { BoardEvents } from "./board-events";
 import { type AppEnv, authenticate, authenticateAgent, principalOf } from "./principal";
 import { createRouter, ProblemError, problemResponse } from "./problem";
+import { ABOUT_PATH, aboutRoutes } from "./routes/about";
 import { agentRoutes } from "./routes/agents";
 import { boardEventRoutes, DEFAULT_STREAM_LIMITS, type StreamLimits } from "./routes/board-events";
 import { boardRoutes } from "./routes/boards";
@@ -30,6 +31,9 @@ export const API_PREFIX = "/api/v1";
 export const MCP_PATH = "/api/mcp";
 
 const OPENAPI_PATH = `${API_PREFIX}/openapi.json`;
+
+/** The paths under `API_PREFIX` that answer without a session or a token. */
+const PUBLIC_PATHS: ReadonlySet<string> = new Set([OPENAPI_PATH, `${API_PREFIX}${ABOUT_PATH}`]);
 
 /** Far above any real board edit; stops oversized bodies before they are parsed. */
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -70,6 +74,8 @@ export interface AppOptions {
   readonly streamLimits?: StreamLimits;
   /** The web app's build to serve beside the API, as the production image does. */
   readonly webRoot?: string | undefined;
+  /** Where this server's source code is. Without it, the app links to none. */
+  readonly sourceUrl?: string | undefined;
   /** Log one line per request. Off in tests to keep their output readable. */
   readonly logRequests?: boolean;
   /** Aborted when the server shuts down: open MCP streams end then, so it can close. */
@@ -79,10 +85,10 @@ export interface AppOptions {
 /**
  * Builds the HTTP app without binding a port, so tests can call `app.request()` directly.
  *
- * Better Auth answers under `/api/auth`. Everything under `/api/v1` but the OpenAPI document
- * needs its session, or an agent's API token. Agents also reach the MCP server at `/api/mcp`
- * with their token; its tools call the API in-process with it. Every error leaves as an RFC 9457 problem; unexpected ones are logged
- * and reported as a 500 without internal details.
+ * Better Auth answers under `/api/auth`. Everything under `/api/v1` but `PUBLIC_PATHS` needs its
+ * session, or an agent's API token. Agents also reach the MCP server at `/api/mcp` with their
+ * token; its tools call the API in-process with it. Every error leaves as an RFC 9457 problem;
+ * unexpected ones are logged and reported as a 500 without internal details.
  */
 export function createApp({
   db,
@@ -90,6 +96,7 @@ export function createApp({
   events = new BoardEvents(),
   streamLimits = DEFAULT_STREAM_LIMITS,
   webRoot,
+  sourceUrl,
   logRequests = false,
   signal,
 }: AppOptions): OpenAPIHono<AppEnv> {
@@ -119,7 +126,7 @@ export function createApp({
   );
   app.on(["GET", "POST"], `${AUTH_PREFIX}/*`, (c) => auth.handler(c.req.raw));
   app.use(`${API_PREFIX}/*`, (c, next) =>
-    c.req.path === OPENAPI_PATH ? next() : requirePrincipal(c, next),
+    PUBLIC_PATHS.has(c.req.path) ? next() : requirePrincipal(c, next),
   );
 
   const mcp = createKanbranchHttpHandler(
@@ -136,6 +143,7 @@ export function createApp({
   app.all(MCP_PATH, authenticateAgent({ db }), (c) => mcp.fetch(c.req.raw, mcpAgent(c)));
 
   app.route("/", healthRoutes({ db }));
+  app.route(API_PREFIX, aboutRoutes({ sourceUrl }));
   app.route(API_PREFIX, workspaceRoutes({ db }));
   app.route(API_PREFIX, memberRoutes({ db }));
   app.route(API_PREFIX, agentRoutes({ db }));
@@ -167,7 +175,7 @@ export function createApp({
       version: "0.0.0",
       description: [
         "Kanban boards whose cards unlock through dependency trees.",
-        `People sign up and in through Better Auth under \`${AUTH_PREFIX}\` and send its session cookie. Agents send an API token as \`Authorization: Bearer <token>\`. Every route here answers 401 without one or the other.`,
+        `People sign up and in through Better Auth under \`${AUTH_PREFIX}\` and send its session cookie. Agents send an API token as \`Authorization: Bearer <token>\`. Every route that needs one or the other answers 401 without it.`,
         "Rows in workspaces you are not a member of answer 404, as if they did not exist.",
       ].join("\n\n"),
     },

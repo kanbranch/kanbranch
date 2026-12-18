@@ -15,6 +15,15 @@ export function sessionQuery() {
   });
 }
 
+/** What the server says about itself. It answers without a session, and never changes its mind. */
+export function aboutQuery() {
+  return queryOptions({
+    queryKey: ["about"],
+    queryFn: ({ signal }) => unwrap(api.GET("/api/v1/about", { signal })),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+}
+
 export function workspacesQuery() {
   return queryOptions({
     queryKey: ["workspaces"],
@@ -77,6 +86,16 @@ export function boardQuery(boardId: string) {
     queryFn: ({ signal }) =>
       unwrap(api.GET("/api/v1/boards/{boardId}", { params: { path: { boardId } }, signal })),
   });
+}
+
+/**
+ * Forgets everything cached for whoever was signed in. What the server says about itself stays:
+ * it is the same for everyone, and the sign-in page may be waiting for it.
+ */
+export function forgetViewer(queryClient: QueryClient): void {
+  const [about] = aboutQuery().queryKey;
+  queryClient.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== about });
+  queryClient.getMutationCache().clear();
 }
 
 const MAX_RETRIES = 3;

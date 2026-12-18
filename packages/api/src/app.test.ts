@@ -36,6 +36,20 @@ describe("app without a reachable database", () => {
     expect(warn).toHaveBeenCalledOnce();
   });
 
+  it("tells anyone where its source code is, when it knows", async () => {
+    const sourceUrl = "https://git.example.com/kanbranch";
+    for (const [options, expected] of [
+      [{ sourceUrl }, { sourceUrl }],
+      [{}, { sourceUrl: null }],
+    ] as const) {
+      const app = createApp({ db: connection.db, auth: TEST_AUTH, ...options });
+      const response = await app.request(`${API_PREFIX}/about`);
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual(expected);
+    }
+  });
+
   it("serves an OpenAPI 3.1 document listing its routes", async () => {
     const response = await createApp({ db: connection.db, auth: TEST_AUTH }).request(
       `${API_PREFIX}/openapi.json`,

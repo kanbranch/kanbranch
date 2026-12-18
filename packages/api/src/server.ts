@@ -18,6 +18,7 @@ const app = createApp({
   auth: config.auth,
   events,
   webRoot: config.webRoot,
+  sourceUrl: config.sourceUrl,
   logRequests: true,
   signal: shutdown.signal,
 });

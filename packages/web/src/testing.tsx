@@ -69,12 +69,16 @@ const SESSION: Session = {
 };
 
 /**
- * An API that answers 404 to everything until a test adds it with `on`, except for the sidebar's
- * list of workspaces, which starts empty.
+ * An API that answers 404 to everything until a test adds it with `on`, except for what the app
+ * asks on any page: the sidebar's list of workspaces, which starts empty, and the server's source
+ * code, which has no address.
  */
 export function fakeApi(): FakeApi {
   const requests: RecordedRequest[] = [];
-  const routes = new Map<string, Answer>([["GET /api/v1/workspaces", () => json({ items: [] })]]);
+  const routes = new Map<string, Answer>([
+    ["GET /api/v1/workspaces", () => json({ items: [] })],
+    ["GET /api/v1/about", () => json({ sourceUrl: null })],
+  ]);
 
   const fake: FakeApi = {
     requests,

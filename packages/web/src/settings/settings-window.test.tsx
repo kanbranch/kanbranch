@@ -281,6 +281,29 @@ describe("SettingsWindow", () => {
     expect(styles).toContain(`--glass-blur: ${GLASS_BLUR.default}px;`);
   });
 
+  it("links to the source code where the server says it is, and to the licenses", async () => {
+    const sourceUrl = "https://git.example.com/kanbranch";
+    renderApp(
+      "/",
+      fakeApi().on("GET /api/v1/about", () => json({ sourceUrl })),
+    );
+    await openSettings();
+
+    const source = await screen.findByRole("link", { name: "Source code" });
+    expect(source.getAttribute("href")).toBe(sourceUrl);
+    const licenses = screen.getByRole("link", { name: "Third-party licenses" });
+    expect(licenses.getAttribute("href")).toBe("/third-party-notices.txt");
+  });
+
+  it("links to no source code when the server has no address for it", async () => {
+    const api = fakeApi();
+    renderApp("/", api);
+    await openSettings();
+
+    await waitFor(() => expect(api.requests.map(({ path }) => path)).toContain("/api/v1/about"));
+    expect(screen.queryByRole("link", { name: "Source code" })).toBeNull();
+  });
+
   it("takes the focus itself, not an input hidden in one of its controls", async () => {
     renderApp("/", fakeApi());
     await openSettings();
