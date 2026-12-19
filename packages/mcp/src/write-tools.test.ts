@@ -67,6 +67,54 @@ describe("write tools", () => {
     expect(result.structuredContent).toMatchObject({ title: "Write the guide" });
   });
 
+  it("edit_card replaces passages of the description and saves the result", async () => {
+    const api = fakeApi().on(`PATCH /api/v1/cards/${IDS.design}`, (body) => {
+      const card = cardOf(api.board, IDS.design);
+      card.description = (body as { description: string }).description;
+      return json(card);
+    });
+    const client = await connect(api.send);
+
+    const result = await client.callTool({
+      name: "edit_card",
+      arguments: {
+        cardId: "#1",
+        edits: [
+          { oldText: "About", newText: "All about" },
+          { oldText: "Design.", newText: "the **design**." },
+        ],
+      },
+    });
+
+    expect(api.requests.filter((request) => request.method === "PATCH")).toMatchObject([
+      { body: { description: "All about the **design**." } },
+    ]);
+    expect(result.structuredContent).toMatchObject({ id: IDS.design, title: "Design" });
+    expect(result.structuredContent).not.toHaveProperty("description");
+  });
+
+  it("edit_card saves nothing when an old text isn't there once", async () => {
+    const api = fakeApi();
+    const client = await connect(api.send);
+
+    const result = await client.callTool({
+      name: "edit_card",
+      arguments: {
+        cardId: IDS.design,
+        edits: [
+          { oldText: "About", newText: "All about" },
+          { oldText: "Launch", newText: "Ship" },
+        ],
+      },
+    });
+
+    expect(result).toMatchObject({
+      isError: true,
+      content: [{ text: expect.stringContaining("Edit 2's old text is not in the description") }],
+    });
+    expect(api.requests.map((request) => request.method)).not.toContain("PATCH");
+  });
+
   it("lists the fields the API rejected", async () => {
     const api = fakeApi().on(`PATCH /api/v1/cards/${IDS.docs}`, () =>
       problem({

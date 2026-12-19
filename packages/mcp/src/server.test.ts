@@ -16,6 +16,7 @@ describe("KanBranch MCP server", () => {
       "get_card",
       "create_card",
       "update_card",
+      "edit_card",
       "move_card",
       "delete_card",
       "add_prerequisite",
@@ -27,6 +28,7 @@ describe("KanBranch MCP server", () => {
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true);
     expect(destructive.map((tool) => tool.name)).toEqual([
       "update_card",
+      "edit_card",
       "delete_card",
       "remove_prerequisite",
       "set_unlock_rule",

@@ -3,6 +3,7 @@ import { createUnlockConditionShape } from "@kanbranch/core";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { type CardRefs, cardRefInput } from "./card-refs";
+import { editedDescription } from "./description-edits";
 import { explainFailure, type FailedWrite } from "./errors";
 import { fetchBoard, fetchBoardOfCard, fetchCardView, jsonResult } from "./results";
 import { cardViewSchema } from "./views";
@@ -19,6 +20,8 @@ const description = z
   .string()
   .max(20_000)
   .describe("Markdown, GitHub's flavor: people see it formatted.");
+
+const editedCardSchema = cardViewSchema.omit({ description: true });
 
 const movedCardSchema = cardViewSchema.extend({
   warnings: z.array(z.string()).describe("Things to tell the user about the move. Usually empty."),
@@ -87,6 +90,52 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
         ),
       );
       return jsonResult(await fetchCardView(api, cardId, card.boardId));
+    },
+  );
+
+  server.registerTool(
+    "edit_card",
+    {
+      title: "Edit a card's description",
+      description:
+        "Replace passages of a card's description and keep the rest as it is, instead of sending all of it again with update_card. Each old text must occur exactly once in the description as the edits before it leave it; if one doesn't, nothing is saved. Answers with the card, without the description.",
+      inputSchema: z.object({
+        cardId,
+        edits: z
+          .array(
+            z.object({
+              oldText: z
+                .string()
+                .min(1)
+                .describe(
+                  "Text of the description, exactly as get_card gives it, with enough around it to occur once.",
+                ),
+              newText: z.string().describe("What it becomes. Empty to delete it."),
+            }),
+          )
+          .min(1)
+          .max(100)
+          .describe("Applied in order."),
+      }),
+      outputSchema: editedCardSchema,
+      annotations: { ...WRITES, destructiveHint: true, idempotentHint: false },
+    },
+    async ({ cardId: ref, edits }) => {
+      const cardId = await cards.idOf(ref);
+      const card = await unwrap(
+        api.GET("/api/v1/cards/{cardId}", { params: { path: { cardId } } }),
+      );
+      const description = editedDescription(card.description, edits);
+      await attempt(failedOn(api, cardId), () =>
+        unwrap(
+          api.PATCH("/api/v1/cards/{cardId}", {
+            params: { path: { cardId } },
+            body: { description },
+          }),
+        ),
+      );
+      const { description: _, ...edited } = await fetchCardView(api, cardId, card.boardId);
+      return jsonResult(edited);
     },
   );
 
