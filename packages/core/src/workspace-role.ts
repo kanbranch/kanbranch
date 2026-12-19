@@ -13,6 +13,8 @@ const ALLOWED_ROLES = {
   renameWorkspace: ["owner", "admin"],
   deleteWorkspace: ["owner"],
   manageMembers: ["owner", "admin"],
+  /** Adding, renaming, reordering and deleting the levels cards are rated with. */
+  manageScales: ["owner", "admin"],
 } as const satisfies Record<string, readonly WorkspaceRole[]>;
 
 export type WorkspaceAction = keyof typeof ALLOWED_ROLES;

@@ -12,6 +12,7 @@ import { createAppRouter } from "@/router";
 /** What the app asked the API, with the body parsed. */
 export interface RecordedRequest {
   readonly method: string;
+  /** With its query string, if any, which routes leave out. */
   readonly path: string;
   readonly body: unknown;
 }
@@ -88,10 +89,10 @@ export function fakeApi(): FakeApi {
     },
     sent: (method) => requests.filter((request) => request.method === method),
     async fetch(request) {
-      const path = new URL(request.url).pathname;
+      const { pathname: path, search } = new URL(request.url);
       const text = await request.text();
       const body: unknown = text === "" ? undefined : JSON.parse(text);
-      requests.push({ method: request.method, path, body });
+      requests.push({ method: request.method, path: path + search, body });
       const answer = routes.get(`${request.method} ${path}`);
       return answer === undefined
         ? problem({ status: 404, detail: `No fake route for ${request.method} ${path}.` })

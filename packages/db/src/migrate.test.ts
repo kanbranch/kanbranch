@@ -67,6 +67,8 @@ describe.skipIf(databaseUrl === undefined)("migrateDatabase", () => {
         "boards_notify_change",
         "cards_notify_change",
         "dependencies_notify_change",
+        "scale_levels_notify_change",
+        "scales_notify_change",
       ]);
     });
   });

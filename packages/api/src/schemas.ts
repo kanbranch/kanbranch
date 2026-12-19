@@ -191,6 +191,13 @@ export const levelSchema = z
   })
   .openapi("Level", { description: "One value of a scale, such as High for priority." });
 
+export const levelNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(40)
+  .openapi({ description: "Unique in its scale, whatever its case." });
+
 export const scaleSchema = z
   .object({
     id: z.uuid(),

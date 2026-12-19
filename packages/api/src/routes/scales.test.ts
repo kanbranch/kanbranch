@@ -1,0 +1,195 @@
+import { describe, expect, it } from "vitest";
+import type { InProcessClient } from "../in-process-client";
+import {
+  addMember,
+  hasTestDatabase,
+  type Ids,
+  seedBoard,
+  seedCards,
+  useRollbackClient,
+} from "../testing";
+
+interface ScaleBody {
+  readonly id: string;
+  readonly kind: "priority" | "complexity";
+  readonly boardId: string | null;
+  readonly levels: { id: string; name: string }[];
+}
+
+/** The workspace's scales by kind, as its list answers them. */
+async function workspaceScales(
+  client: InProcessClient,
+  workspaceId: string,
+): Promise<Record<ScaleBody["kind"], ScaleBody>> {
+  const response = await client.get<{ items: ScaleBody[] }>(`/workspaces/${workspaceId}/scales`);
+  const [priority, complexity] = response.body.items;
+  if (priority === undefined || complexity === undefined) {
+    throw new Error(`Expected two scales, got ${JSON.stringify(response.body)}.`);
+  }
+  return { priority, complexity };
+}
+
+/** The level of `scale` named `name`. */
+function levelId(scale: ScaleBody, name: string): string {
+  const level = scale.levels.find((candidate) => candidate.name === name);
+  if (level === undefined) {
+    throw new Error(`No level ${name} in ${JSON.stringify(scale.levels)}.`);
+  }
+  return level.id;
+}
+
+const names = (scale: ScaleBody) => scale.levels.map((level) => level.name);
+
+describe.skipIf(!hasTestDatabase)("level routes", () => {
+  const withClient = useRollbackClient();
+
+  it("lists a workspace's scales, the ones its boards use", async () => {
+    await withClient(async (client) => {
+      const { workspaceId, boardId } = await seedBoard(client);
+      const scales = await workspaceScales(client, workspaceId);
+
+      expect(scales.priority).toMatchObject({ kind: "priority", boardId: null });
+      expect(names(scales.priority)).toEqual(["Low", "Medium", "High", "Urgent"]);
+      expect(names(scales.complexity)).toEqual(["XS", "S", "M", "L", "XL"]);
+      const board = await client.get<{ scales: Record<string, ScaleBody> }>(`/boards/${boardId}`);
+      expect(board.body.scales.priority?.id).toBe(scales.priority.id);
+    });
+  });
+
+  it("adds, renames and moves levels, which the workspace's boards show", async () => {
+    await withClient(async (client) => {
+      const { workspaceId, boardId } = await seedBoard(client);
+      const { priority } = await workspaceScales(client, workspaceId);
+
+      const added = await client.post<Ids>(`/scales/${priority.id}/levels`, {
+        name: " Blocker ",
+        beforeId: levelId(priority, "High"),
+      });
+      expect(added).toMatchObject({ status: 201, body: { name: "Blocker" } });
+      await client.post(`/scales/${priority.id}/levels`, { name: "Someday" });
+      const renamed = await client.patch(`/levels/${levelId(priority, "Low")}`, { name: "Minor" });
+      expect(renamed).toMatchObject({ status: 200, body: { name: "Minor" } });
+      const moved = await client.post(`/levels/${added.body.id}/move`, {});
+      expect(moved.status).toBe(200);
+
+      const board = await client.get<{ scales: Record<string, ScaleBody> }>(`/boards/${boardId}`);
+      const shown = board.body.scales.priority;
+      expect(shown && names(shown)).toEqual([
+        "Minor",
+        "Medium",
+        "High",
+        "Urgent",
+        "Someday",
+        "Blocker",
+      ]);
+    });
+  });
+
+  it("refuses a name another level of the scale has, whatever its case", async () => {
+    await withClient(async (client) => {
+      const { workspaceId } = await seedBoard(client);
+      const { priority, complexity } = await workspaceScales(client, workspaceId);
+
+      const added = await client.post(`/scales/${priority.id}/levels`, { name: "urgent" });
+      expect(added).toMatchObject({
+        status: 400,
+        body: {
+          issues: [{ path: "name", message: "Another level of this scale is named urgent." }],
+        },
+      });
+      const renamed = await client.patch(`/levels/${levelId(priority, "Low")}`, { name: "HIGH" });
+      expect(renamed).toMatchObject({ status: 400, body: { issues: [{ path: "name" }] } });
+
+      // Each scale has its own names, and a level may keep its own in another case.
+      const elsewhere = await client.post(`/scales/${complexity.id}/levels`, { name: "Urgent" });
+      expect(elsewhere.status).toBe(201);
+      const recased = await client.patch(`/levels/${levelId(priority, "Low")}`, { name: "low" });
+      expect(recased.status).toBe(200);
+    });
+  });
+
+  it("refuses to place a level before one of another scale", async () => {
+    await withClient(async (client) => {
+      const { workspaceId } = await seedBoard(client);
+      const { priority, complexity } = await workspaceScales(client, workspaceId);
+
+      const added = await client.post(`/scales/${priority.id}/levels`, {
+        name: "Blocker",
+        beforeId: levelId(complexity, "M"),
+      });
+      expect(added).toMatchObject({ status: 400, body: { issues: [{ path: "beforeId" }] } });
+      const moved = await client.post(`/levels/${levelId(priority, "Low")}/move`, {
+        beforeId: levelId(complexity, "M"),
+      });
+      expect(moved).toMatchObject({ status: 400, body: { issues: [{ path: "beforeId" }] } });
+    });
+  });
+
+  it("deletes a level, moving its cards to another or to none", async () => {
+    await withClient(async (client) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(client);
+      const { priority } = await workspaceScales(client, workspaceId);
+      const [urgent = "", high = ""] = await seedCards(client, boardId, columnIds[0], [
+        "Urgent one",
+        "High one",
+      ]);
+      await client.patch(`/cards/${urgent}`, { priorityId: levelId(priority, "Urgent") });
+      await client.patch(`/cards/${high}`, { priorityId: levelId(priority, "High") });
+
+      const moved = await client.delete(
+        `/levels/${levelId(priority, "Urgent")}?moveCardsTo=${levelId(priority, "High")}`,
+      );
+      expect(moved.status).toBe(204);
+      const cleared = await client.delete(`/levels/${levelId(priority, "High")}`);
+      expect(cleared.status).toBe(204);
+
+      const after = await workspaceScales(client, workspaceId);
+      expect(names(after.priority)).toEqual(["Low", "Medium"]);
+      for (const cardId of [urgent, high]) {
+        expect((await client.get(`/cards/${cardId}`)).body).toMatchObject({ priorityId: null });
+      }
+    });
+  });
+
+  it("moves a deleted level's cards only to another level of its scale", async () => {
+    await withClient(async (client) => {
+      const { workspaceId } = await seedBoard(client);
+      const { priority, complexity } = await workspaceScales(client, workspaceId);
+      const low = levelId(priority, "Low");
+
+      for (const moveCardsTo of [low, levelId(complexity, "XS")]) {
+        const response = await client.delete(`/levels/${low}?moveCardsTo=${moveCardsTo}`);
+        expect(response).toMatchObject({
+          status: 400,
+          body: { detail: "Invalid request query.", issues: [{ path: "moveCardsTo" }] },
+        });
+      }
+      expect(names((await workspaceScales(client, workspaceId)).priority)).toContain("Low");
+    });
+  });
+
+  it("lets members see the levels, but only owners and admins change them", async () => {
+    await withClient(async (ada, { signUp }) => {
+      const { workspaceId } = await seedBoard(ada);
+      const { priority } = await workspaceScales(ada, workspaceId);
+      const bob = await signUp("Bob");
+      await addMember(ada, workspaceId, bob, "member");
+      const low = levelId(priority, "Low");
+
+      expect((await bob.get(`/workspaces/${workspaceId}/scales`)).status).toBe(200);
+      const refusals = [
+        await bob.post(`/scales/${priority.id}/levels`, { name: "Blocker" }),
+        await bob.patch(`/levels/${low}`, { name: "Minor" }),
+        await bob.post(`/levels/${low}/move`, {}),
+        await bob.delete(`/levels/${low}`),
+      ];
+      expect(refusals.map((response) => response.status)).toEqual([403, 403, 403, 403]);
+      expect(names((await workspaceScales(ada, workspaceId)).priority)).toEqual([
+        "Low",
+        "Medium",
+        "High",
+        "Urgent",
+      ]);
+    });
+  });
+});

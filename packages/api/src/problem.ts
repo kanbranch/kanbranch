@@ -71,9 +71,17 @@ export function notFound(resource: string, id: string): ProblemError {
   return new ProblemError(404, `${resource} ${id} does not exist.`);
 }
 
-/** 400 for a body field that is well-formed but points at something unusable. */
-export function invalidField(path: string, message: string): ProblemError {
-  return new ProblemError(400, "Invalid request body.", { issues: [{ path, message }] });
+/**
+ * 400 for a field that is well-formed but points at something unusable.
+ *
+ * @param target Where the field is: the body, or the query string.
+ */
+export function invalidField(
+  path: string,
+  message: string,
+  target: "body" | "query" = "body",
+): ProblemError {
+  return new ProblemError(400, `Invalid request ${target}.`, { issues: [{ path, message }] });
 }
 
 /** OpenAPI response entry for a problem, for `createRoute({ responses })`. */

@@ -1,4 +1,4 @@
-import type { UnlockCondition } from "@kanbranch/core";
+import type { CardScale, UnlockCondition } from "@kanbranch/core";
 import { cards, type Database, workspaces } from "@kanbranch/db";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Positioned } from "../positions";
@@ -117,6 +117,20 @@ export async function updateCard(
 ): Promise<CardRow | undefined> {
   const [row] = await db.update(cards).set(changes).where(eq(cards.id, id)).returning();
   return row;
+}
+
+/** Rates every card rated `levelId` on the `kind` scale with `replacementId`, or none. */
+export async function replaceLevel(
+  db: Database,
+  kind: CardScale,
+  levelId: string,
+  replacementId: string | null,
+): Promise<void> {
+  const [changes, column] =
+    kind === "priority"
+      ? [{ priorityId: replacementId }, cards.priorityId]
+      : [{ complexityId: replacementId }, cards.complexityId];
+  await db.update(cards).set(changes).where(eq(column, levelId));
 }
 
 /** Deletes the card and its dependencies. False if it did not exist. */

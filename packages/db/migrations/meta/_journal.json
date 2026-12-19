@@ -85,6 +85,13 @@
       "when": 1797700552527,
       "tag": "0011_default_card_scales",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797703828577,
+      "tag": "0012_scale_changes",
+      "breakpoints": true
     }
   ]
 }

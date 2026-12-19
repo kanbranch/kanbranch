@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,6 +19,8 @@ interface Question {
   description: string;
   /** The confirming action's text, e.g. "Delete". */
   confirmLabel: string;
+  /** More of the question between its text and its buttons, such as a choice the action takes. */
+  details?: ReactNode;
   /**
    * What must be typed before the action is offered, such as a workspace's name, for deletes
    * that take a lot with them. Without it, a press of the action is enough.
@@ -36,6 +38,7 @@ export function ConfirmButton({
   className,
   title,
   description,
+  details,
   typeToConfirm,
   pending,
   onConfirm,
@@ -71,6 +74,7 @@ export function ConfirmButton({
         title={title}
         description={description}
         confirmLabel={confirmLabel}
+        details={details}
         typeToConfirm={typeToConfirm}
         onConfirm={() => {
           setOpen(false);
@@ -113,7 +117,14 @@ function QuestionContent(question: Question) {
   );
 }
 
-function QuestionForm({ title, description, confirmLabel, typeToConfirm, onConfirm }: Question) {
+function QuestionForm({
+  title,
+  description,
+  confirmLabel,
+  details,
+  typeToConfirm,
+  onConfirm,
+}: Question) {
   const fieldId = useId();
   const [typed, setTyped] = useState("");
   const confirmed = typeToConfirm === undefined || typed.trim() === typeToConfirm;
@@ -133,6 +144,7 @@ function QuestionForm({ title, description, confirmLabel, typeToConfirm, onConfi
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription>{description}</AlertDialogDescription>
       </AlertDialogHeader>
+      {details}
       {typeToConfirm !== undefined && (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={fieldId} className="block font-normal leading-normal select-text">

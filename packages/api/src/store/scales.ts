@@ -1,7 +1,9 @@
 import { CARD_SCALES, type CardScale, DEFAULT_LEVELS } from "@kanbranch/core";
 import { type Database, scaleLevels, scales } from "@kanbranch/db";
-import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
-import { withSequentialPositions } from "../positions";
+import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { type Positioned, withSequentialPositions } from "../positions";
+import { singleRow } from "./rows";
+import { inWorkspacesOf } from "./workspaces";
 
 export type ScaleRow = typeof scales.$inferSelect;
 export type LevelRow = typeof scaleLevels.$inferSelect;
@@ -9,6 +11,11 @@ export type LevelRow = typeof scaleLevels.$inferSelect;
 /** A scale with its levels, lowest first. */
 export interface ScaleWithLevels extends ScaleRow {
   readonly levels: LevelRow[];
+}
+
+/** A level with what its scale says about it. */
+export interface PlacedLevelRow extends LevelRow {
+  readonly kind: CardScale;
 }
 
 /** The scales a board's cards are rated on, one per kind. */
@@ -50,8 +57,124 @@ export async function listBoardScales(
         or(isNull(scales.boardId), eq(scales.boardId, board.id)),
       ),
     );
+  const withTheirLevels = await withLevels(db, candidates);
+
+  function scaleOf(kind: CardScale): ScaleWithLevels {
+    const ofKind = withTheirLevels.filter((scale) => scale.kind === kind);
+    const chosen = ofKind.find((scale) => scale.boardId !== null) ?? ofKind[0];
+    if (chosen === undefined) {
+      throw new Error(`Workspace ${board.workspaceId} has no ${kind} scale.`);
+    }
+    return chosen;
+  }
+
+  return { priority: scaleOf("priority"), complexity: scaleOf("complexity") };
+}
+
+/** The workspace's own scales, the ones its boards use until they take theirs, with their levels. */
+export async function listWorkspaceScales(
+  db: Database,
+  workspaceId: string,
+): Promise<ScaleWithLevels[]> {
+  const workspaceScales = await db
+    .select()
+    .from(scales)
+    .where(and(eq(scales.workspaceId, workspaceId), isNull(scales.boardId)))
+    .orderBy(asc(scales.kind));
+  return withLevels(db, workspaceScales);
+}
+
+/** The scale, if `userId` is a member of its workspace. */
+export async function findScale(
+  db: Database,
+  id: string,
+  userId: string,
+): Promise<ScaleRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(scales)
+    .where(and(eq(scales.id, id), inWorkspacesOf(db, scales.workspaceId, userId)));
+  return row;
+}
+
+/** The level with its scale's kind, if `userId` is a member of its workspace. */
+export async function findLevel(
+  db: Database,
+  id: string,
+  userId: string,
+): Promise<PlacedLevelRow | undefined> {
+  const [row] = await db
+    .select({ level: scaleLevels, kind: scales.kind })
+    .from(scaleLevels)
+    .innerJoin(scales, eq(scales.id, scaleLevels.scaleId))
+    .where(and(eq(scaleLevels.id, id), inWorkspacesOf(db, scaleLevels.workspaceId, userId)));
+  return row && { ...row.level, kind: row.kind };
+}
+
+/** The scale's levels as `{ id, position }`, lowest first. */
+export async function listLevelPositions(db: Database, scaleId: string): Promise<Positioned[]> {
+  return db
+    .select({ id: scaleLevels.id, position: scaleLevels.position })
+    .from(scaleLevels)
+    .where(eq(scaleLevels.scaleId, scaleId))
+    .orderBy(asc(scaleLevels.position));
+}
+
+/**
+ * Whether another level of the scale has `name`, whatever its case.
+ *
+ * @param exceptId A level to leave out, such as the one being renamed.
+ */
+export async function hasLevelNamed(
+  db: Database,
+  scaleId: string,
+  name: string,
+  exceptId?: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: scaleLevels.id })
+    .from(scaleLevels)
+    .where(
+      and(
+        eq(scaleLevels.scaleId, scaleId),
+        eq(sql`lower(${scaleLevels.name})`, name.toLowerCase()),
+        exceptId === undefined ? undefined : ne(scaleLevels.id, exceptId),
+      ),
+    );
+  return row !== undefined;
+}
+
+export async function insertLevel(
+  db: Database,
+  values: { workspaceId: string; scaleId: string; name: string; position: string },
+): Promise<LevelRow> {
+  return singleRow(await db.insert(scaleLevels).values(values).returning(), "Level insert");
+}
+
+export async function updateLevel(
+  db: Database,
+  id: string,
+  changes: { name?: string | undefined; position?: string | undefined },
+): Promise<LevelRow | undefined> {
+  const [row] = await db.update(scaleLevels).set(changes).where(eq(scaleLevels.id, id)).returning();
+  return row;
+}
+
+/**
+ * False if the level did not exist. Fails with `cards_priority_fk` or `cards_complexity_fk` while
+ * cards are rated with it.
+ */
+export async function deleteLevel(db: Database, id: string): Promise<boolean> {
+  const deleted = await db
+    .delete(scaleLevels)
+    .where(eq(scaleLevels.id, id))
+    .returning({ id: scaleLevels.id });
+  return deleted.length > 0;
+}
+
+async function withLevels(db: Database, rows: readonly ScaleRow[]): Promise<ScaleWithLevels[]> {
   const levels =
-    candidates.length === 0
+    rows.length === 0
       ? []
       : await db
           .select()
@@ -59,19 +182,12 @@ export async function listBoardScales(
           .where(
             inArray(
               scaleLevels.scaleId,
-              candidates.map((scale) => scale.id),
+              rows.map((scale) => scale.id),
             ),
           )
           .orderBy(asc(scaleLevels.position));
-
-  function scaleOf(kind: CardScale): ScaleWithLevels {
-    const ofKind = candidates.filter((scale) => scale.kind === kind);
-    const chosen = ofKind.find((scale) => scale.boardId !== null) ?? ofKind[0];
-    if (chosen === undefined) {
-      throw new Error(`Workspace ${board.workspaceId} has no ${kind} scale.`);
-    }
-    return { ...chosen, levels: levels.filter((level) => level.scaleId === chosen.id) };
-  }
-
-  return { priority: scaleOf("priority"), complexity: scaleOf("complexity") };
+  return rows.map((scale) => ({
+    ...scale,
+    levels: levels.filter((level) => level.scaleId === scale.id),
+  }));
 }

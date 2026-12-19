@@ -1,6 +1,6 @@
 import type { Workspace } from "@kanbranch/api-client";
 import { useQuery } from "@tanstack/react-query";
-import { BotIcon, SettingsIcon, UsersIcon } from "lucide-react";
+import { BotIcon, ChartNoAxesColumnIncreasingIcon, SettingsIcon, UsersIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { AgentsPanel } from "@/agents/agents-panel";
 import { workspaceQuery } from "@/api/queries";
@@ -9,6 +9,7 @@ import { FloatingWindow } from "@/components/floating-window";
 import { PAGE_BAR_WINDOW_TOKENS } from "@/components/page-bar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAppWindows, useShownWindow, workspaceWindowOf } from "@/layout/app-windows";
+import { LevelsPanel } from "@/levels/levels-panel";
 import { choiceOf } from "@/lib/choice";
 import { MembersPanel } from "@/members/members-panel";
 import {
@@ -22,11 +23,13 @@ import { WorkspaceSettingsPanel } from "./workspace-settings-panel";
 const PANEL_ICONS: Readonly<Record<WorkspacePanel, ReactNode>> = {
   members: <UsersIcon aria-hidden />,
   agents: <BotIcon aria-hidden />,
+  levels: <ChartNoAxesColumnIncreasingIcon aria-hidden />,
   settings: <SettingsIcon aria-hidden />,
 };
 
 /**
- * The window a workspace's bar opens, showing its members, agents or settings, one at a time.
+ * The window a workspace's bar opens, showing its members, agents, levels or settings, one at a
+ * time.
  * Tabs under its title switch between them too, unless `tabs` is off.
  */
 export function WorkspaceWindow({ tabs = true }: { tabs?: boolean }) {
@@ -117,6 +120,8 @@ function PanelOf({ workspace, panel }: { workspace: Workspace; panel: WorkspaceP
       return <MembersPanel workspace={workspace} />;
     case "agents":
       return <AgentsPanel workspace={workspace} />;
+    case "levels":
+      return <LevelsPanel workspace={workspace} />;
     case "settings":
       return <WorkspaceSettingsPanel workspace={workspace} />;
   }

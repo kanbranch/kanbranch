@@ -14,6 +14,7 @@ const ACTION_TEXT: Record<WorkspaceAction, string> = {
   renameWorkspace: "rename it",
   deleteWorkspace: "delete it",
   manageMembers: "manage its members",
+  manageScales: "change its levels",
 };
 
 /**

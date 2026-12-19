@@ -22,6 +22,7 @@ import { columnRoutes } from "./routes/columns";
 import { dependencyRoutes } from "./routes/dependencies";
 import { healthRoutes } from "./routes/health";
 import { memberRoutes } from "./routes/members";
+import { scaleRoutes } from "./routes/scales";
 import { workspaceRoutes } from "./routes/workspaces";
 import { UNLOCK_CONDITION_COMPONENT } from "./schemas";
 import { webApp } from "./web-app";
@@ -63,6 +64,8 @@ const RACE_CONSTRAINTS: ReadonlySet<string> = new Set([
   "cards_column_fk",
   "cards_priority_fk",
   "cards_complexity_fk",
+  "scale_levels_position_unique",
+  "scale_levels_name_unique",
 ]);
 
 export interface AppOptions {
@@ -158,6 +161,7 @@ export function createApp({
   app.route(API_PREFIX, columnRoutes({ db }));
   app.route(API_PREFIX, cardRoutes({ db }));
   app.route(API_PREFIX, dependencyRoutes({ db }));
+  app.route(API_PREFIX, scaleRoutes({ db }));
 
   // Referenced by `unlockConditionField`; recursive, so it stays one small component.
   app.openAPIRegistry.register(UNLOCK_CONDITION_COMPONENT, createUnlockConditionShape());

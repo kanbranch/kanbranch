@@ -67,6 +67,20 @@ export function workspaceAgentsQuery(workspaceId: string) {
   });
 }
 
+/** The workspace's own scales, which its boards rate cards on until a board takes its own. */
+export function workspaceScalesQuery(workspaceId: string) {
+  return queryOptions({
+    queryKey: ["workspaces", workspaceId, "scales"],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET("/api/v1/workspaces/{workspaceId}/scales", {
+          params: { path: { workspaceId } },
+          signal,
+        }),
+      ),
+  });
+}
+
 export function workspaceBoardsQuery(workspaceId: string) {
   return queryOptions({
     queryKey: ["workspaces", workspaceId, "boards"],
