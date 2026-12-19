@@ -15,6 +15,8 @@ export interface RecordedRequest {
   /** With its query string, if any, which routes leave out. */
   readonly path: string;
   readonly body: unknown;
+  /** Its `If-Match` header, only when it has one. */
+  readonly ifMatch?: string;
 }
 
 /** Answers one route. `body` is the parsed request body, if any. A promise answers later. */
@@ -92,7 +94,13 @@ export function fakeApi(): FakeApi {
       const { pathname: path, search } = new URL(request.url);
       const text = await request.text();
       const body: unknown = text === "" ? undefined : JSON.parse(text);
-      requests.push({ method: request.method, path: path + search, body });
+      const ifMatch = request.headers.get("If-Match");
+      requests.push({
+        method: request.method,
+        path: path + search,
+        body,
+        ...(ifMatch !== null && { ifMatch }),
+      });
       const answer = routes.get(`${request.method} ${path}`);
       return answer === undefined
         ? problem({ status: 404, detail: `No fake route for ${request.method} ${path}.` })

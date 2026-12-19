@@ -16,7 +16,12 @@ export interface InProcessClient {
   get<Body = unknown>(path: string): Promise<InProcessResponse<Body>>;
   post<Body = unknown>(path: string, body?: unknown): Promise<InProcessResponse<Body>>;
   put<Body = unknown>(path: string, body?: unknown): Promise<InProcessResponse<Body>>;
-  patch<Body = unknown>(path: string, body?: unknown): Promise<InProcessResponse<Body>>;
+  /** @param headers More headers to send, such as `If-Match`. */
+  patch<Body = unknown>(
+    path: string,
+    body?: unknown,
+    headers?: Readonly<Record<string, string>>,
+  ): Promise<InProcessResponse<Body>>;
   delete<Body = unknown>(path: string): Promise<InProcessResponse<Body>>;
   /** GETs `path` and returns the response unread, e.g. to follow an event stream. */
   stream(path: string): Promise<Response>;
@@ -59,8 +64,13 @@ export function inProcessClient(
   app: RequestHandler,
   credential?: ClientCredential,
 ): InProcessClient {
-  function request(method: string, path: string, body?: unknown): Promise<Response> {
-    const headers = new Headers();
+  function request(
+    method: string,
+    path: string,
+    body?: unknown,
+    extraHeaders: Readonly<Record<string, string>> = {},
+  ): Promise<Response> {
+    const headers = new Headers(extraHeaders);
     if (credential !== undefined && "cookie" in credential) {
       headers.set("Cookie", credential.cookie);
     }
@@ -79,8 +89,13 @@ export function inProcessClient(
     );
   }
 
-  async function send<Body>(method: string, path: string, body?: unknown) {
-    const response = await request(method, path, body);
+  async function send<Body>(
+    method: string,
+    path: string,
+    body?: unknown,
+    headers?: Readonly<Record<string, string>>,
+  ) {
+    const response = await request(method, path, body, headers);
     const text = await response.text();
     return { status: response.status, body: (text === "" ? undefined : JSON.parse(text)) as Body };
   }
@@ -89,7 +104,7 @@ export function inProcessClient(
     get: (path) => send("GET", path),
     post: (path, body) => send("POST", path, body),
     put: (path, body) => send("PUT", path, body),
-    patch: (path, body) => send("PATCH", path, body),
+    patch: (path, body, headers) => send("PATCH", path, body, headers),
     delete: (path) => send("DELETE", path),
     stream: (path) => request("GET", path),
   };

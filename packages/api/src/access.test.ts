@@ -139,6 +139,7 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         "POST /columns/{columnId}/move": {},
         "PATCH /cards/{cardId}": { title: "Taken" },
         "POST /cards/{cardId}/move": { columnId: done },
+        "PUT /columns/{columnId}/card-order": { cardIds: [second] },
         "POST /scales/{scaleId}/levels": { name: "Intruder" },
         "PATCH /levels/{levelId}": { name: "Taken" },
         "POST /levels/{levelId}/move": {},

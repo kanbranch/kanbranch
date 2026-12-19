@@ -62,6 +62,15 @@ export async function findCard(
   return row;
 }
 
+/**
+ * The card, locked until the transaction ends so nobody changes it meanwhile. Lock its board
+ * first, as every write that locks both does.
+ */
+export async function lockCard(db: Database, id: string): Promise<CardRow | undefined> {
+  const [row] = await db.select().from(cards).where(eq(cards.id, id)).for("update");
+  return row;
+}
+
 /** The workspace's card with this number, if `userId` is a member of the workspace. */
 export async function findCardByNumber(
   db: Database,
@@ -99,6 +108,26 @@ export async function listCardPositions(db: Database, columnId: string): Promise
     .from(cards)
     .where(eq(cards.columnId, columnId))
     .orderBy(asc(cards.position));
+}
+
+/**
+ * Gives cards new positions in one statement, leaving their `updatedAt` alone: ordering cards
+ * doesn't change them. The keys must not collide with any their column still holds.
+ */
+export async function setCardPositions(
+  db: Database,
+  positions: readonly Positioned[],
+): Promise<void> {
+  if (positions.length === 0) {
+    return;
+  }
+  const rows = sql.join(
+    positions.map(({ id, position }) => sql`(${id}::uuid, ${position})`),
+    sql`, `,
+  );
+  await db.execute(
+    sql`update ${cards} set position = arranged.position from (values ${rows}) as arranged(id, position) where ${cards.id} = arranged.id`,
+  );
 }
 
 export async function updateCard(

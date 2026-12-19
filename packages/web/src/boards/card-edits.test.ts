@@ -127,6 +127,16 @@ describe("cardEdit", () => {
   it("has nothing to do for a form left as it opened", () => {
     expect(cardEdit(board, "launch", launch, launch)).toBe(undefined);
   });
+
+  it("sends the revision it was read at with text and rule changes only", () => {
+    const retitled = { ...launch, title: "Go live" };
+    const rated = { ...launch, levels: { ...launch.levels, priority: "high" } };
+    const unlinked = withPrerequisiteRemoved(launch, "docs");
+
+    expect(cardEdit(board, "launch", launch, retitled, "seen")).toHaveProperty("revision", "seen");
+    expect(cardEdit(board, "launch", launch, rated, "seen")).not.toHaveProperty("revision");
+    expect(cardEdit(board, "launch", launch, unlinked, "seen")).not.toHaveProperty("revision");
+  });
 });
 
 describe("shownLevels", () => {

@@ -3,8 +3,8 @@ import type { DragDropProvider } from "@dnd-kit/react";
 import type { BoardDetail } from "@kanbranch/api-client";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { type CardOrder, cardOrder } from "./board-lanes";
-import { type CardPlacement, hasCard, withDragged } from "./card-moves";
-import { droppedPlacement, type LaneSorts, shownOrder } from "./lane-sorts";
+import { hasCard, withDragged } from "./card-moves";
+import { type CardDrop, droppedCard, type LaneSorts, shownOrder } from "./lane-sorts";
 
 type DragHandlers = Pick<
   ComponentProps<typeof DragDropProvider>,
@@ -16,24 +16,28 @@ type DragManager = Parameters<NonNullable<DragHandlers["onDragStart"]>>[1];
 /** The card being dragged, and the order its drag is previewing, as the lanes show it. */
 interface Draft {
   readonly cardId: string;
+  /** The column it was dragged from, whose order the drag changes even when it is sorted. */
+  readonly from: string;
   readonly order: CardOrder;
 }
 
 /**
  * Drag state for a board: the card order to show, and the handlers for `DragDropProvider`.
  *
- * Columns the viewer sorted show their cards in `sorts`' order, the dragged card too, and don't
- * reorder their own cards: a card dropped there from another column goes last in its custom
- * order. While a card is dragged the lanes follow the drag. When the board changes meanwhile, e.g.
- * because someone else moved a card, the lanes show the change with the dragged card kept where
- * the drag has it; when the card itself is deleted, the drag ends. On drop, `onDrop` gets the
- * new placement and the card stays where it was dropped until the promise it returns settles, so
- * it never jumps back while the move is on its way. `onDrop` must not reject.
+ * Columns the viewer sorted show their cards in `sorts`' order, and a card dragged in from
+ * another column where their sort puts it: dropped there, it goes last in their custom order.
+ * The column a card is dragged from follows the drag even when it is sorted, and dropping the
+ * card elsewhere than its sort puts it rearranges that column (see `droppedCard`). When the board
+ * changes during a drag, e.g. because someone else moved a card, the lanes show the change with
+ * the dragged card kept where the drag has it; when the card itself is deleted, the drag ends.
+ * On drop, `onDrop` gets what the drop does and the card stays where it was dropped until the
+ * promise it returns settles, so it never jumps back while the move is on its way, or while the
+ * viewer is asked about it. `onDrop` must not reject.
  */
 export function useCardDrag(
   board: BoardDetail,
   sorts: LaneSorts,
-  onDrop: (placement: CardPlacement) => Promise<void>,
+  onDrop: (drop: CardDrop) => Promise<void>,
 ): { order: CardOrder; handlers: DragHandlers } {
   const [draft, setDraft] = useState<Draft | null>(null);
   // Handlers read the latest draft from here: state may not have re-rendered between events.
@@ -45,9 +49,16 @@ export function useCardDrag(
     setDraft(next);
   }
 
-  /** `order` put on the latest board, as the lanes show it. */
-  function shown(order: CardOrder, cardId: string): CardOrder {
-    return shownOrder(board, withDragged(board, order, cardId), sorts);
+  /** `order` with the columns sorted, but for the one `draft` was dragged from. */
+  function sortedDuring(order: CardOrder, { from }: Draft): CardOrder {
+    const others = Object.fromEntries(Object.entries(sorts).filter(([id]) => id !== from));
+    return shownOrder(board, order, others);
+  }
+
+  /** `draft`'s order put on the latest board, as the lanes show it. */
+  function shown(draft: Draft): CardOrder {
+    const current = shownOrder(board, cardOrder(board), sorts);
+    return sortedDuring(withDragged(current, draft.order, draft.cardId), draft);
   }
 
   const cardIsGone = draft !== null && !hasCard(board, draft.cardId);
@@ -62,9 +73,10 @@ export function useCardDrag(
     onDragStart: (event, dragManager) => {
       manager.current = dragManager;
       const cardId = event.operation.source?.id;
+      const from = board.cards.find((card) => card.id === cardId)?.columnId;
       show(
-        typeof cardId === "string"
-          ? { cardId, order: shownOrder(board, cardOrder(board), sorts) }
+        typeof cardId === "string" && from !== undefined
+          ? { cardId, from, order: shownOrder(board, cardOrder(board), sorts) }
           : null,
       );
     },
@@ -72,8 +84,7 @@ export function useCardDrag(
       const current = latest.current;
       // Without the card, `move` would move the one now in its place.
       if (current !== null && hasCard(board, current.cardId)) {
-        const { cardId, order } = current;
-        show({ cardId, order: shownOrder(board, move(shown(order, cardId), event), sorts) });
+        show({ ...current, order: sortedDuring(move(shown(current), event), current) });
       }
     },
     onDragEnd: (event) => {
@@ -82,13 +93,12 @@ export function useCardDrag(
         show(null);
         return;
       }
-      const { cardId, order } = current;
-      const placement = droppedPlacement(board, withDragged(board, order, cardId), cardId, sorts);
-      if (placement === undefined) {
+      const drop = droppedCard(board, shown(current), current.cardId, sorts);
+      if (drop === undefined) {
         show(null);
         return;
       }
-      void onDrop(placement).finally(() => {
+      void onDrop(drop).finally(() => {
         if (latest.current === current) {
           show(null);
         }
@@ -96,7 +106,6 @@ export function useCardDrag(
     },
   };
 
-  const order =
-    draft === null ? shownOrder(board, cardOrder(board), sorts) : shown(draft.order, draft.cardId);
+  const order = draft === null ? shownOrder(board, cardOrder(board), sorts) : shown(draft);
   return { order, handlers };
 }

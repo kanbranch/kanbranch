@@ -20,6 +20,7 @@ export interface RecordedRequest {
   readonly path: string;
   readonly body: unknown;
   readonly authorization: string | null;
+  readonly ifMatch: string | null;
 }
 
 /** Answers one route. `body` is the parsed request body, if any. */
@@ -95,6 +96,7 @@ export function fakeApi(): FakeApi {
         path,
         body,
         authorization: request.headers.get("Authorization"),
+        ifMatch: request.headers.get("If-Match"),
       });
       const answer = routes.get(`${request.method} ${path}`);
       return answer === undefined

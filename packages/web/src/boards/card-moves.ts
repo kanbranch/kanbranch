@@ -43,15 +43,16 @@ export function hasCard(board: BoardDetail, cardId: string): boolean {
 }
 
 /**
- * The board's order with `cardId` where a drag has it in `order`, so the drag goes on when the
- * board changes under it: in the same column, right below the same card, or below the nearest
- * one above that is still there. It is the board's own order when the card or the column is gone.
+ * `current`, the latest board's order, with `cardId` where a drag has it in `order`, so the drag
+ * goes on when the board changes under it: in the same column, right below the same card, or
+ * below the nearest one above that is still there. It is `current` itself when the card or the
+ * column is gone from it.
  */
-export function withDragged(board: BoardDetail, order: CardOrder, cardId: string): CardOrder {
-  const current = cardOrder(board);
+export function withDragged(current: CardOrder, order: CardOrder, cardId: string): CardOrder {
   const [columnId, dragged] =
     Object.entries(order).find(([, cardIds]) => cardIds.includes(cardId)) ?? [];
-  if (columnId === undefined || current[columnId] === undefined || !hasCard(board, cardId)) {
+  const onBoard = Object.values(current).some((cardIds) => cardIds.includes(cardId));
+  if (columnId === undefined || current[columnId] === undefined || !onBoard) {
     return current;
   }
   const others = Object.fromEntries(
@@ -117,4 +118,31 @@ export function applyPlacement(board: BoardDetail, placement: CardPlacement): Bo
   const moved = { ...moving, columnId: placement.columnId, updatedAt: new Date().toISOString() };
   const cards = others.toSpliced(insertAt, 0, moved);
   return withLocks({ ...board, cards });
+}
+
+/** A column's cards in a new custom order, as the card order endpoint takes it. */
+export interface ColumnArrangement {
+  readonly columnId: string;
+  /** Its cards, first to last. Cards it leaves out go after them, in their order. */
+  readonly cardIds: readonly string[];
+}
+
+/**
+ * The board with a column's cards in the order `arrangement` gives, as the API will put them.
+ * Used to show it before the API confirms it. Positions and dates are left as they were.
+ */
+export function withArrangement(board: BoardDetail, arrangement: ColumnArrangement): BoardDetail {
+  const { columnId, cardIds } = arrangement;
+  const rank = (cardId: string) => {
+    const index = cardIds.indexOf(cardId);
+    return index === -1 ? cardIds.length : index;
+  };
+  const arranged = board.cards
+    .filter((card) => card.columnId === columnId)
+    .toSorted((first, second) => rank(first.id) - rank(second.id))
+    .values();
+  const cards = board.cards.map((card) =>
+    card.columnId === columnId ? (arranged.next().value ?? card) : card,
+  );
+  return { ...board, cards };
 }

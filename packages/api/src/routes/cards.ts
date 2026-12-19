@@ -1,8 +1,9 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { CARD_SCALES, invalidReferences, judgeMove } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
+import { cardRevision, matchesRevision } from "../card-revision";
 import { graphOf, lockedCardsOf, stripCardFromRules } from "../locks";
-import { positionBefore } from "../positions";
+import { arrangedPositions, positionBefore } from "../positions";
 import { type AppEnv, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
 import {
@@ -15,6 +16,7 @@ import {
   jsonBody,
   jsonResponse,
   LEVEL_FIELDS,
+  listOf,
   movedCardSchema,
   titleSchema,
   toCard,
@@ -29,6 +31,8 @@ import {
   findCardByNumber,
   insertCard,
   listCardPositions,
+  lockCard,
+  setCardPositions,
   updateCard,
 } from "../store/cards";
 import { type ColumnRow, findColumn } from "../store/columns";
@@ -112,9 +116,15 @@ const updateCardRoute = createRoute({
   tags,
   summary: "Edit a card's title, description, unlock rule or levels",
   description:
-    "An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done.",
+    "An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done. With `If-Match`, the edit is only made if the card's title, description and rule are still as they were when it was read.",
   request: {
     params: cardParams,
+    headers: z.object({
+      "if-match": z.string().optional().openapi({
+        description:
+          'The card\'s `revision` as you read it, in quotes: `"<revision>"`. Leave it out to replace what others saved meanwhile.',
+      }),
+    }),
     body: jsonBody(
       z
         .strictObject({
@@ -130,6 +140,9 @@ const updateCardRoute = createRoute({
     200: jsonResponse("The updated card.", cardSchema),
     400: problemContent("The body is invalid."),
     404: problemContent("No such card."),
+    412: problemContent(
+      "The card's title, description or rule changed since `If-Match`'s revision (type `/problems/card-changed`, with the card's `revision` now).",
+    ),
   },
 });
 
@@ -150,6 +163,34 @@ const moveCardRoute = createRoute({
     404: problemContent("No such card."),
     409: problemContent(
       "The board blocks moving this locked card forward (type `/problems/card-locked`), or another change moved cards at the same moment; retry.",
+    ),
+  },
+});
+
+const arrangeCardsRoute = createRoute({
+  method: "put",
+  path: "/columns/{columnId}/card-order",
+  tags,
+  summary: "Put a column's cards in a new custom order",
+  description:
+    "The cards named go first, in the order given, and the column's other cards after them, in their own order. Arranging cards changes none of their `updatedAt`.",
+  request: {
+    params: z.object({ columnId: z.uuid() }),
+    body: jsonBody(
+      z.strictObject({
+        cardIds: z
+          .array(z.uuid())
+          .min(1)
+          .refine((ids) => new Set(ids).size === ids.length, "Must name each card once."),
+      }),
+    ),
+  },
+  responses: {
+    200: jsonResponse("The column's cards, in their new order.", listOf(cardSchema)),
+    400: problemContent("The body is invalid."),
+    404: problemContent("No such column."),
+    409: problemContent(
+      "A card named is not in the column, e.g. because another change moved it meanwhile; fetch the board and retry.",
     ),
   },
 });
@@ -204,6 +245,27 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     }
   }
 
+  /**
+   * Locks the card, and its board first, and checks it is still as the writer read it.
+   *
+   * @throws ProblemError 412 `cardChanged` when its revision isn't one `ifMatch` names.
+   */
+  async function checkUnchanged(tx: Database, card: CardRow, ifMatch: string): Promise<void> {
+    await lockBoard(tx, card.boardId);
+    const current = await lockCard(tx, card.id);
+    if (current === undefined) {
+      throw notFound("Card", card.id);
+    }
+    const revision = cardRevision(current);
+    if (!matchesRevision(ifMatch, revision)) {
+      throw new ProblemError(
+        412,
+        `Card #${current.number} changed since you read it: its title, description or unlock rule is not as it was then.`,
+        { kind: "cardChanged", revision },
+      );
+    }
+  }
+
   /** The card as the API returns it, with its lock state computed from the whole board. */
   async function cardResponse(card: CardRow) {
     const contents = await loadBoardContents(db, card.boardId);
@@ -255,10 +317,14 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     .openapi(updateCardRoute, async (c) => {
       const { cardId } = c.req.valid("param");
       const changes = c.req.valid("json");
+      const { "if-match": ifMatch } = c.req.valid("header");
       const updated = await db.transaction(async (tx) => {
         const card = await findCard(tx, cardId, principalOf(c).userId);
         if (card === undefined) {
           throw notFound("Card", cardId);
+        }
+        if (ifMatch !== undefined) {
+          await checkUnchanged(tx, card, ifMatch);
         }
         await checkLevels(tx, { id: card.boardId, workspaceId: card.workspaceId }, changes);
         const rule = changes.unlockCondition;
@@ -343,6 +409,38 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         return { ...toCard(moved, locked), warnings };
       });
       return c.json(response, 200);
+    })
+    .openapi(arrangeCardsRoute, async (c) => {
+      const { columnId } = c.req.valid("param");
+      const { cardIds } = c.req.valid("json");
+      const items = await db.transaction(async (tx) => {
+        const found = await findColumn(tx, columnId, principalOf(c).userId);
+        if (found === undefined) {
+          throw notFound("Column", columnId);
+        }
+        await lockBoard(tx, found.boardId);
+        const contents = await loadBoardContents(tx, found.boardId);
+        if (!contents.columns.some((column) => column.id === columnId)) {
+          throw notFound("Column", columnId);
+        }
+        const siblings = contents.cards.filter((card) => card.columnId === columnId);
+        const stranger = cardIds.find((id) => !siblings.some((card) => card.id === id));
+        if (stranger !== undefined) {
+          throw new ProblemError(
+            409,
+            `Card ${stranger} is not in column ${columnId}; another change may have moved it. Fetch the board and try again.`,
+          );
+        }
+        const positions = arrangedPositions(siblings, cardIds);
+        await setCardPositions(tx, positions);
+        const locked = lockedCardsOf(contents);
+        const cardsById = new Map(siblings.map((card) => [card.id, card]));
+        return positions.flatMap(({ id, position }) => {
+          const card = cardsById.get(id);
+          return card === undefined ? [] : [toCard({ ...card, position }, locked.has(id))];
+        });
+      });
+      return c.json({ items }, 200);
     })
     .openapi(deleteCardRoute, async (c) => {
       const { cardId } = c.req.valid("param");

@@ -90,7 +90,8 @@ export function ConfirmButton({
 
 /**
  * The same question as `ConfirmButton`'s, asked by something else, such as a menu item, which
- * opens it with `open`.
+ * opens it with `open`. Confirming calls `onConfirm`, then `onOpenChange(false)`, so a close
+ * that follows no confirmation is a refusal.
  */
 export function ConfirmDialog({
   open,
@@ -103,8 +104,8 @@ export function ConfirmDialog({
       <QuestionContent
         {...question}
         onConfirm={() => {
-          onOpenChange(false);
           onConfirm();
+          onOpenChange(false);
         }}
       />
     </AlertDialog>

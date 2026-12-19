@@ -28,7 +28,7 @@ const SHORT_LABELS: Readonly<Record<LaneSortKey, string>> = {
 };
 
 /** What a column's sort is, in words, e.g. "Creation date, descending". */
-function laneSortText(sort: LaneSort): string {
+export function laneSortText(sort: LaneSort): string {
   const key = LANE_SORT_LABELS[sort.key];
   return isSorted(sort) ? `${key}, ${SORT_ORDER_LABELS[sort.order].toLowerCase()}` : key;
 }

@@ -1,7 +1,9 @@
 import {
   type ApiClient,
+  ApiError,
   type BoardDetail,
   ensureOk,
+  PROBLEM_TYPES,
   toApiCondition,
   unwrap,
 } from "@kanbranch/api-client";
@@ -9,7 +11,7 @@ import { createUnlockConditionShape } from "@kanbranch/core";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { type CardRefs, cardRefInput } from "./card-refs";
-import { editedDescription } from "./description-edits";
+import { type DescriptionEdit, editedDescription } from "./description-edits";
 import { explainFailure, type FailedWrite } from "./errors";
 import { type LevelNames, levelIdsByName, levelNameInputs, namesAnyLevel } from "./level-names";
 import { fetchBoard, fetchBoardOfCard, fetchCardView, jsonResult } from "./results";
@@ -91,11 +93,17 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
         title: title.optional(),
         description: description.optional(),
         ...levelNameInputs,
+        revision: z
+          .string()
+          .optional()
+          .describe(
+            "The card's revision as get_card or a write gave it. With it, nothing is saved if its title, description or unlock rule changed since; leave it out to replace them anyway.",
+          ),
       }),
       outputSchema: cardViewSchema,
       annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
     },
-    async ({ cardId: ref, priority, complexity, ...changes }) => {
+    async ({ cardId: ref, priority, complexity, revision, ...changes }) => {
       const cardId = await cards.idOf(ref);
       const levels = await levelIdsOn(() => fetchBoardOfCard(api, cardId), {
         priority,
@@ -104,7 +112,7 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
       const card = await attempt(failedOn(api, cardId), () =>
         unwrap(
           api.PATCH("/api/v1/cards/{cardId}", {
-            params: { path: { cardId } },
+            params: { path: { cardId }, header: ifMatch(revision) },
             body: { ...changes, ...levels },
           }),
         ),
@@ -118,7 +126,7 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
     {
       title: "Edit a card's description",
       description:
-        "Replace passages of a card's description and keep the rest as it is, instead of sending all of it again with update_card. Each old text must occur exactly once in the description as the edits before it leave it; if one doesn't, nothing is saved. Answers with the card, without the description.",
+        "Replace passages of a card's description and keep the rest as it is, instead of sending all of it again with update_card. Each old text must occur exactly once in the description as the edits before it leave it; if one doesn't, nothing is saved. Edits made by others meanwhile are kept: the passages are replaced in the description as it is when saved. Answers with the card, without the description.",
       inputSchema: z.object({
         cardId,
         edits: z
@@ -142,19 +150,10 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
     },
     async ({ cardId: ref, edits }) => {
       const cardId = await cards.idOf(ref);
-      const card = await unwrap(
-        api.GET("/api/v1/cards/{cardId}", { params: { path: { cardId } } }),
+      const boardId = await attempt(failedOn(api, cardId), () =>
+        editDescription(api, cardId, edits),
       );
-      const description = editedDescription(card.description, edits);
-      await attempt(failedOn(api, cardId), () =>
-        unwrap(
-          api.PATCH("/api/v1/cards/{cardId}", {
-            params: { path: { cardId } },
-            body: { description },
-          }),
-        ),
-      );
-      const { description: _, ...edited } = await fetchCardView(api, cardId, card.boardId);
+      const { description: _, ...edited } = await fetchCardView(api, cardId, boardId);
       return jsonResult(edited);
     },
   );
@@ -311,6 +310,46 @@ async function levelIdsOn(board: () => Promise<BoardDetail>, names: LevelNames) 
 }
 
 /** A write on an existing card, whose board is fetched only if its failure needs wording. */
+/** How many times `edit_card` reads and saves a description that others keep changing. */
+const EDIT_ATTEMPTS = 3;
+
+/**
+ * Replaces passages of a card's description as it is now, read and saved with its revision. When
+ * someone saves the card in between, it reads it again and replaces them in theirs.
+ *
+ * @returns The card's board.
+ * @throws ApiError `cardChanged` when the card kept changing, and `editedDescription`'s errors.
+ */
+async function editDescription(
+  api: ApiClient,
+  cardId: string,
+  edits: readonly DescriptionEdit[],
+): Promise<string> {
+  for (let attempt = 1; ; attempt++) {
+    const card = await unwrap(api.GET("/api/v1/cards/{cardId}", { params: { path: { cardId } } }));
+    try {
+      await unwrap(
+        api.PATCH("/api/v1/cards/{cardId}", {
+          params: { path: { cardId }, header: ifMatch(card.revision) },
+          body: { description: editedDescription(card.description, edits) },
+        }),
+      );
+      return card.boardId;
+    } catch (error) {
+      const changed =
+        error instanceof ApiError && error.problem?.type === PROBLEM_TYPES.cardChanged;
+      if (!changed || attempt === EDIT_ATTEMPTS) {
+        throw error;
+      }
+    }
+  }
+}
+
+/** The `If-Match` header naming a card's revision, or none without one. */
+function ifMatch(revision: string | undefined): { "if-match"?: string } {
+  return revision === undefined ? {} : { "if-match": `"${revision}"` };
+}
+
 function failedOn(api: ApiClient, cardId: string): FailedWrite {
   return { board: () => fetchBoardOfCard(api, cardId), cardId };
 }

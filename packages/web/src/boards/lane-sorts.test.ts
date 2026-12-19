@@ -4,7 +4,7 @@ import { fixtureBoard } from "./board-fixture";
 import { cardOrder } from "./board-lanes";
 import {
   CUSTOM_ORDER,
-  droppedPlacement,
+  droppedCard,
   type LaneSort,
   type LaneSorts,
   laneSortOf,
@@ -110,36 +110,39 @@ describe("withLaneSort", () => {
   });
 });
 
-describe("droppedPlacement", () => {
+describe("droppedCard", () => {
   const sorts: LaneSorts = { todo: { key: "created", order: "desc" } };
 
-  it("puts a card from another column last in a sorted column's custom order", () => {
+  it("moves a card from another column last in a sorted column's custom order", () => {
     const board = dated();
     const order = { ...cardOrder(board), done: [], todo: ["spec", "repo", "docs", "launch"] };
 
-    expect(droppedPlacement(board, order, "spec", sorts)).toEqual({
-      cardId: "spec",
-      columnId: "todo",
-      beforeId: undefined,
+    expect(droppedCard(board, order, "spec", sorts)).toEqual({
+      kind: "move",
+      placement: { cardId: "spec", columnId: "todo", beforeId: undefined },
     });
   });
 
-  it("refuses to reorder a sorted column", () => {
+  it("rearranges a sorted column whose card is dropped elsewhere than its sort puts it", () => {
     const board = dated();
-    const order = { ...cardOrder(board), todo: ["launch", "repo", "docs"] };
+    const sorted = shownOrder(board, cardOrder(board), sorts);
+    expect(sorted.todo).toEqual(["docs", "launch", "repo"]);
 
-    expect(droppedPlacement(board, order, "launch", sorts)).toBeUndefined();
+    expect(
+      droppedCard(board, { ...sorted, todo: ["launch", "docs", "repo"] }, "launch", sorts),
+    ).toEqual({ kind: "arrange", cardId: "launch", columnId: "todo" });
+    expect(droppedCard(board, sorted, "launch", sorts)).toBeUndefined();
   });
 
-  it("places a card in a column in its custom order where it was dropped", () => {
+  it("moves a card in a column in its custom order where it was dropped", () => {
     const board = dated();
     const order = { ...cardOrder(board), todo: ["repo", "docs"], doing: ["launch", "api"] };
 
-    expect(droppedPlacement(board, order, "launch", sorts)).toEqual({
-      cardId: "launch",
-      columnId: "doing",
-      beforeId: "api",
+    expect(droppedCard(board, order, "launch", sorts)).toEqual({
+      kind: "move",
+      placement: { cardId: "launch", columnId: "doing", beforeId: "api" },
     });
+    expect(droppedCard(board, cardOrder(board), "api", {})).toBeUndefined();
   });
 });
 

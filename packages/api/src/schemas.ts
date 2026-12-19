@@ -11,6 +11,7 @@ import {
   unlockConditionSchema,
   WORKSPACE_ROLES,
 } from "@kanbranch/core";
+import { cardRevision } from "./card-revision";
 import type { AgentRow } from "./store/agents";
 import type { ApiTokenRow } from "./store/api-tokens";
 import type { BoardContents, BoardRow, BoardSummaryRow } from "./store/boards";
@@ -255,6 +256,10 @@ export const cardSchema = z
       description: "Custom unlock rule. Null means every prerequisite must be done.",
     }),
     locked: z.boolean().openapi({ description: "Whether the unlock rule is currently unmet." }),
+    revision: z.string().openapi({
+      description:
+        'Changes whenever its title, description or unlock rule does, and only then. Send it back as `If-Match: "<revision>"` when editing them, so a change saved since you read the card is not overwritten.',
+    }),
     priorityId: z.uuid().nullable().openapi({
       description: "A level of the priority scale its board uses, or null for none.",
     }),
@@ -396,6 +401,7 @@ export function toCard(row: CardRow, locked: boolean): CardResponse {
     position: row.position,
     unlockCondition: row.unlockCondition,
     locked,
+    revision: cardRevision(row),
     priorityId: row.priorityId,
     complexityId: row.complexityId,
     ...timestampsOf(row),

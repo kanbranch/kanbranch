@@ -75,6 +75,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
 
 /** Problem `type`s the API uses for errors clients handle specially. */
 export const PROBLEM_TYPES = {
+  cardChanged: "/problems/card-changed",
   cardLocked: "/problems/card-locked",
   dependencyCycle: "/problems/dependency-cycle",
 } as const;

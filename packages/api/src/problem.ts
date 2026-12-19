@@ -13,6 +13,7 @@ const PROBLEM_CONTENT_TYPE = "application/problem+json";
 const PROBLEM_TYPES = {
   dependencyCycle: { type: "/problems/dependency-cycle", title: "Dependency cycle" },
   cardLocked: { type: "/problems/card-locked", title: "Card locked" },
+  cardChanged: { type: "/problems/card-changed", title: "Card changed" },
 } as const;
 
 export type ProblemKind = keyof typeof PROBLEM_TYPES;
@@ -42,6 +43,9 @@ export const problemSchema = z
       description:
         "Present when locked cards keep a column from changing to a later category: their ids.",
     }),
+    revision: z.string().optional().openapi({
+      description: "Present when a card changed since it was read: its revision now.",
+    }),
   })
   .openapi("Problem");
 
@@ -49,7 +53,8 @@ export type Problem = z.infer<typeof problemSchema>;
 export type Issue = z.infer<typeof issueSchema>;
 
 /** What a problem can carry beyond its status and detail. */
-export interface ProblemOptions extends Pick<Problem, "issues" | "cycle" | "lockedCards"> {
+export interface ProblemOptions
+  extends Pick<Problem, "issues" | "cycle" | "lockedCards" | "revision"> {
   /** Gives the problem its own `type` and `title`. Leave out for a plain status problem. */
   readonly kind?: ProblemKind | undefined;
 }

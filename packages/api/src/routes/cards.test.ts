@@ -216,6 +216,53 @@ describe.skipIf(!hasTestDatabase)("card routes", () => {
     });
   });
 
+  it("edits a card only if it is as the writer read it, when told its revision", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds } = await seedBoard(client);
+      const [cardId = "", otherId = ""] = await seedCards(client, boardId, columnIds[0], [
+        "Draft",
+        "Other",
+      ]);
+      const read = await client.get<{ revision: string }>(`/cards/${cardId}`);
+      const { revision } = read.body;
+
+      // Moving and rating a card leave its revision as it was.
+      await client.post(`/cards/${cardId}/move`, { columnId: columnIds[1] });
+      const unchanged = await client.patch<{ revision: string }>(
+        `/cards/${cardId}`,
+        { description: "Mine" },
+        { "If-Match": `"${revision}"` },
+      );
+      expect(unchanged.status).toBe(200);
+      expect(unchanged.body.revision).not.toBe(revision);
+
+      // Someone else's edit since then is not overwritten.
+      await client.patch(`/cards/${cardId}`, { description: "Theirs" });
+      const stale = await client.patch(
+        `/cards/${cardId}`,
+        { description: "Mine again" },
+        { "If-Match": `"${unchanged.body.revision}"` },
+      );
+      const now = await client.get<{ revision: string; description: string }>(`/cards/${cardId}`);
+      expect(stale).toMatchObject({
+        status: 412,
+        body: { type: "/problems/card-changed", revision: now.body.revision },
+      });
+      expect(now.body.description).toBe("Theirs");
+
+      // Without If-Match, the edit replaces it; another card's revision doesn't count.
+      const other = await client.get<{ revision: string }>(`/cards/${otherId}`);
+      const wrong = await client.patch(
+        `/cards/${cardId}`,
+        { title: "Final" },
+        { "If-Match": `"${other.body.revision}"` },
+      );
+      expect(wrong.status).toBe(412);
+      const forced = await client.patch(`/cards/${cardId}`, { description: "Mine again" });
+      expect(forced).toMatchObject({ status: 200, body: { description: "Mine again" } });
+    });
+  });
+
   it("moves a card within its column and across columns", async () => {
     await withClient(async (client) => {
       const { boardId, columnIds } = await seedBoard(client);
@@ -230,6 +277,35 @@ describe.skipIf(!hasTestDatabase)("card routes", () => {
       expect(moved).toMatchObject({ status: 200, body: { columnId: doing } });
       expect(await titlesIn(client, boardId, todo)).toEqual(["C", "A"]);
       expect(await titlesIn(client, boardId, doing)).toEqual(["B", "Busy"]);
+    });
+  });
+
+  it("puts a column's cards in a new order, leaving their modification dates alone", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds } = await seedBoard(client);
+      const [todo, doing] = columnIds;
+      const [a, , c] = await seedCards(client, boardId, todo, ["A", "B", "C", "D"]);
+      const [busy] = await seedCards(client, boardId, doing, ["Busy"]);
+      const datesOf = async () =>
+        (
+          await client.get<{ cards: { id: string; updatedAt: string }[] }>(`/boards/${boardId}`)
+        ).body.cards.map(({ id, updatedAt }) => `${id} ${updatedAt}`);
+      const dates = await datesOf();
+
+      const arranged = await client.put<{ items: { title: string }[] }>(
+        `/columns/${todo}/card-order`,
+        { cardIds: [c, a] },
+      );
+      expect(arranged.status).toBe(200);
+      expect(arranged.body.items.map(({ title }) => title)).toEqual(["C", "A", "B", "D"]);
+      expect(await titlesIn(client, boardId, todo)).toEqual(["C", "A", "B", "D"]);
+      expect((await datesOf()).toSorted()).toEqual(dates.toSorted());
+
+      const stranger = await client.put(`/columns/${todo}/card-order`, { cardIds: [c, busy] });
+      expect(stranger.status).toBe(409);
+      const twice = await client.put(`/columns/${todo}/card-order`, { cardIds: [a, a] });
+      expect(twice).toMatchObject({ status: 400, body: { issues: [{ path: "cardIds" }] } });
+      expect(await titlesIn(client, boardId, todo)).toEqual(["C", "A", "B", "D"]);
     });
   });
 

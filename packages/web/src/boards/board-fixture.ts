@@ -49,6 +49,7 @@ function card(
     position,
     unlockCondition: null,
     locked: false,
+    revision: `revision-${id}`,
     priorityId: null,
     complexityId: null,
     ...TIMESTAMPS,

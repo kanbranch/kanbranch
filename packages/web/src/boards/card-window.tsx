@@ -1,4 +1,4 @@
-import type { BoardDetail, Card } from "@kanbranch/api-client";
+import { ApiError, type BoardDetail, type Card, PROBLEM_TYPES } from "@kanbranch/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { PencilIcon } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
@@ -36,6 +36,7 @@ import { prerequisiteIdsWith } from "./prerequisite-edits";
 import { PrerequisiteFields } from "./prerequisite-fields";
 import { leftOutOf, ruleDraftProblems } from "./rule-draft";
 import { RuleFields } from "./rule-fields";
+import { motionAllowed } from "./show-card";
 import { useDeleteCard, useUpdateCard } from "./use-card-edits";
 
 /** Without the bar's grip, which a long title would run into. */
@@ -131,8 +132,11 @@ function CardEditor({
   // What the form opened with, so saving sends only what was edited here and leaves alone what
   // others changed meanwhile.
   const [opened] = useState(() => cardDraftOf(board, card));
+  const [openedRevision] = useState(card.revision);
   const [draft, setDraft] = useState(opened);
   const [saveError, setSaveError] = useState<string | undefined>(undefined);
+  // The card's revision when a save found it changed by someone else, to save over it anyway.
+  const [conflict, setConflict] = useState<string | undefined>(undefined);
   const updateCard = useUpdateCard(board.id);
   const ruleProblems = ruleDraftProblems(keptRule(opened, draft), draft.rule);
   const prerequisiteIds = useMemo(
@@ -140,16 +144,22 @@ function CardEditor({
     [board, card.id, draft.prerequisites],
   );
 
-  async function save(): Promise<void> {
-    const edit = cardEdit(board, card.id, opened, draft);
+  /** @param revision The card's revision the save may replace. */
+  async function save(revision: string): Promise<void> {
+    const edit = cardEdit(board, card.id, opened, draft, revision);
     setSaveError(undefined);
+    setConflict(undefined);
     try {
       if (edit !== undefined) {
         await updateCard.mutateAsync(edit);
       }
       onClose();
     } catch (error) {
-      setSaveError(linkErrorMessage(board, error));
+      if (error instanceof ApiError && error.problem?.type === PROBLEM_TYPES.cardChanged) {
+        setConflict(error.problem.revision ?? card.revision);
+      } else {
+        setSaveError(linkErrorMessage(board, error));
+      }
     }
   }
 
@@ -190,7 +200,7 @@ function CardEditor({
         className="flex min-h-full flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
-          void save();
+          void save(openedRevision);
         }}
       >
         <DescriptionField
@@ -221,13 +231,38 @@ function CardEditor({
           onChange={(rule) => setDraft({ ...draft, rule })}
         />
         {saveError !== undefined && (
-          <p role="alert" className="text-destructive">
+          <p ref={showAlert} role="alert" className="text-destructive">
             Could not save the card. {saveError}
           </p>
+        )}
+        {conflict !== undefined && (
+          <div
+            ref={showAlert}
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3"
+          >
+            <p className="text-destructive">
+              Someone else changed this card's title, description or rule since you opened it.
+              Saving anyway replaces what they changed with what you changed here.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={updateCard.isPending}
+              onClick={() => void save(conflict)}
+            >
+              Save anyway
+            </Button>
+          </div>
         )}
       </form>
     </FloatingWindow>
   );
+}
+
+/** Scrolls the form, as little as it needs, to show why a save failed below its fields. */
+function showAlert(alert: HTMLElement | null): void {
+  alert?.scrollIntoView({ block: "nearest", behavior: motionAllowed() ? "smooth" : "instant" });
 }
 
 /**

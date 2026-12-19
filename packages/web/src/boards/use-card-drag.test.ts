@@ -3,8 +3,8 @@ import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { fixtureBoard } from "./board-fixture";
 import { cardOrder } from "./board-lanes";
-import { applyPlacement, type CardPlacement } from "./card-moves";
-import type { LaneSorts } from "./lane-sorts";
+import { applyPlacement } from "./card-moves";
+import type { CardDrop, LaneSorts } from "./lane-sorts";
 import { useCardDrag } from "./use-card-drag";
 
 type Handlers = ReturnType<typeof useCardDrag>["handlers"];
@@ -17,7 +17,7 @@ type EndArguments = Parameters<NonNullable<Handlers["onDragEnd"]>>;
  * events it reads: jsdom can't drag.
  */
 function setUp(board = fixtureBoard(), sorts: LaneSorts = {}) {
-  const onDrop = vi.fn((_placement: CardPlacement) => Promise.resolve());
+  const onDrop = vi.fn((_drop: CardDrop) => Promise.resolve());
   const stop = vi.fn();
   const manager = {
     actions: { stop },
@@ -81,9 +81,8 @@ describe("useCardDrag", () => {
 
     await drag.end("launch");
     expect(drag.onDrop).toHaveBeenCalledExactlyOnceWith({
-      cardId: "launch",
-      columnId: "todo",
-      beforeId: "docs",
+      kind: "move",
+      placement: { cardId: "launch", columnId: "todo", beforeId: "docs" },
     });
   });
 
@@ -111,9 +110,8 @@ describe("useCardDrag", () => {
 
     await drag.end("launch");
     expect(drag.onDrop).toHaveBeenCalledExactlyOnceWith({
-      cardId: "launch",
-      columnId: "todo",
-      beforeId: "repo",
+      kind: "move",
+      placement: { cardId: "launch", columnId: "todo", beforeId: "repo" },
     });
   });
 
@@ -153,17 +151,36 @@ describe("useCardDrag", () => {
 
     await drag.end("spec");
     expect(drag.onDrop).toHaveBeenCalledExactlyOnceWith({
-      cardId: "spec",
-      columnId: "todo",
-      beforeId: undefined,
+      kind: "move",
+      placement: { cardId: "spec", columnId: "todo", beforeId: undefined },
     });
   });
 
-  it("doesn't reorder a sorted column", async () => {
+  it("rearranges the sorted column a card is dragged in, keeping it where it was dropped", async () => {
+    const drag = setUp(madeOn({ repo: 1, launch: 3, docs: 5 }), NEWEST_FIRST);
+    const answered = Promise.withResolvers<void>();
+    drag.onDrop.mockReturnValueOnce(answered.promise);
+    drag.start("repo");
+    drag.over("repo", "docs");
+    expect(drag.order().todo).toEqual(["repo", "docs", "launch"]);
+
+    await drag.end("repo");
+    expect(drag.onDrop).toHaveBeenCalledExactlyOnceWith({
+      kind: "arrange",
+      cardId: "repo",
+      columnId: "todo",
+    });
+    expect(drag.order().todo).toEqual(["repo", "docs", "launch"]);
+
+    await act(async () => answered.resolve());
+    expect(drag.order().todo).toEqual(["docs", "launch", "repo"]);
+  });
+
+  it("drops nothing when a sorted column's card goes back where its sort puts it", async () => {
     const drag = setUp(madeOn({ repo: 1, launch: 3, docs: 5 }), NEWEST_FIRST);
     drag.start("repo");
-    drag.over("repo", "todo");
     drag.over("repo", "docs");
+    drag.over("repo", "launch");
     expect(drag.order().todo).toEqual(["docs", "launch", "repo"]);
 
     await drag.end("repo");

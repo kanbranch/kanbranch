@@ -22,6 +22,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
+import { ConfirmDialog } from "@/components/confirm-button";
 import { useDragAnnouncements } from "@/components/drag-announcements";
 import { Markdown } from "@/components/markdown";
 import { NameForm } from "@/components/name-form";
@@ -35,14 +36,16 @@ import { cn } from "@/lib/utils";
 import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
 import { boardLanes, type CardTile, type Lane, placedCard, titleOf } from "./board-lanes";
 import { EditCardButton, ShowCardProvider, useEditCard } from "./card-actions";
-import { MAX_TITLE_LENGTH, pendingCardId } from "./card-edits";
+import { isPendingCard, MAX_TITLE_LENGTH, pendingCardId } from "./card-edits";
 import { type CardPlacement, hasCard, mayDropInto } from "./card-moves";
 import { CardNumber } from "./card-number";
 import { CategoryDot } from "./category-dot";
 import { PENDING_COLUMN_ID } from "./column-edits";
 import { ColumnSheet, type ColumnTarget } from "./column-sheet";
-import { LaneSortMenu } from "./lane-sort-menu";
+import { LaneSortMenu, laneSortText } from "./lane-sort-menu";
 import {
+  type CardDrop,
+  CUSTOM_ORDER,
   isSorted,
   type LaneSort,
   laneSortOf,
@@ -63,7 +66,7 @@ import { LockMark } from "./lock-mark";
 import { motionAllowed, outlineCard, pointOutCard } from "./show-card";
 import { useCardDrag } from "./use-card-drag";
 import { useCreateCard } from "./use-card-edits";
-import { useMoveCard } from "./use-move-card";
+import { useArrangeCards, useMoveCard } from "./use-move-card";
 
 /** Draggable type of cards, so lanes only take cards. */
 const CARD = "card";
@@ -91,16 +94,28 @@ const CARD_SENSORS = [
 /** Whether a dragged card may be dropped into a lane. */
 type DropCheck = (cardId: string) => boolean;
 
+type ArrangeDrop = Extract<CardDrop, { kind: "arrange" }>;
+
+/** The question a card dropped in a sorted column asks, and how it is answered. */
+interface ArrangeQuestion extends ArrangeDrop {
+  readonly open: boolean;
+  /** Takes the column's new order, or undefined to leave it as it was. */
+  readonly answer: (cardIds: readonly string[] | undefined) => void;
+}
+
 /**
  * Kanban view of a board. Cards move by drag and drop, with the mouse, touch or keyboard;
  * a lane that the board's lock policy closes to a locked card refuses it while dragging.
  * A double click on a card edits it, and a card added at a lane's foot is scrolled into sight and
  * outlined. Columns are added and changed from a side panel, and resized from the gap after them.
- * Each column's cards can be sorted for the viewer, by date, instead of their custom order; this
- * browser remembers the sorts and the widths, per board.
+ * Each column's cards can be sorted for the viewer, by date or level, instead of their custom
+ * order; this browser remembers the sorts and the widths, per board. Rearranging a sorted column's
+ * cards asks first, then makes the order shown its custom order and stops sorting it.
  */
 export function KanbanView({ board }: { board: BoardDetail }) {
   const moveCard = useMoveCard(board.id);
+  const arrangeCards = useArrangeCards(board.id);
+  const [arranging, setArranging] = useState<ArrangeQuestion | undefined>(undefined);
   const [columnTarget, setColumnTarget] = useState<ColumnTarget | undefined>(undefined);
 
   async function place(placement: CardPlacement): Promise<void> {
@@ -130,7 +145,32 @@ export function KanbanView({ board }: { board: BoardDetail }) {
     laneSortsFromStorage,
     storedLaneSorts,
   );
-  const { order, handlers } = useCardDrag(board, laneSorts, place);
+
+  /**
+   * Asks whether the order shown in a sorted column replaces its custom order. If so, the API
+   * takes it, and the column then shows its custom order, which is now the same.
+   */
+  async function arrange(drop: ArrangeDrop): Promise<void> {
+    const cardIds = await new Promise<readonly string[] | undefined>((answer) =>
+      setArranging({ ...drop, open: true, answer }),
+    );
+    setArranging((question) => question && { ...question, open: false });
+    if (cardIds === undefined) {
+      return;
+    }
+    try {
+      await arrangeCards.mutateAsync({ columnId: drop.columnId, cardIds });
+      setLaneSorts(withLaneSort(laneSorts, columnIds, drop.columnId, CUSTOM_ORDER));
+    } catch (error) {
+      toast.error(`Could not move "${titleOf(board, drop.cardId)}".`, {
+        description: errorMessage(error),
+      });
+    }
+  }
+
+  const { order, handlers } = useCardDrag(board, laneSorts, (drop) =>
+    drop.kind === "move" ? place(drop.placement) : arrange(drop),
+  );
   const plugins = useDragAnnouncements({
     itemName: (cardId) => `card "${titleOf(board, cardId)}"`,
     groupName: (columnId) =>
@@ -192,8 +232,36 @@ export function KanbanView({ board }: { board: BoardDetail }) {
         </div>
       </ShowCardProvider>
       <ColumnSheet board={board} target={columnTarget} onClose={() => setColumnTarget(undefined)} />
+      {arranging !== undefined && (
+        <ConfirmDialog
+          open={arranging.open}
+          onOpenChange={(open) => {
+            if (!open) {
+              arranging.answer(undefined);
+            }
+          }}
+          title="Replace the custom order?"
+          description={arrangeText(board, arranging, laneSortOf(laneSorts, arranging.columnId))}
+          confirmLabel="Replace order"
+          onConfirm={() =>
+            arranging.answer(
+              (order[arranging.columnId] ?? []).filter((cardId) => !isPendingCard(cardId)),
+            )
+          }
+        />
+      )}
     </DragDropProvider>
   );
+}
+
+/** What rearranging a sorted column does, in words. */
+function arrangeText(
+  board: BoardDetail,
+  { cardId, columnId }: ArrangeDrop,
+  sort: LaneSort,
+): string {
+  const column = board.columns.find(({ id }) => id === columnId)?.name ?? "The column";
+  return `"${column}" is sorted by ${laneSortText(sort).toLowerCase()}. Dropping "${titleOf(board, cardId)}" there replaces the column's custom order, which everyone on the board shares, with the order shown, and switches the column to custom order.`;
 }
 
 /** Scrolls the board and the card's column, as little as they need, to bring `card` into sight. */
@@ -271,7 +339,6 @@ function LaneView({
   const { source } = useDragOperation();
   const closed = source?.type === CARD && !accepts(String(source.id));
   const sorted = isSorted(sort);
-  const reorderRefused = sorted && source?.type === CARD && holds(String(source.id));
 
   return (
     <section
@@ -310,9 +377,6 @@ function LaneView({
       {closed && (
         <p className="px-1 text-muted-foreground text-xs">Locked cards can't move here.</p>
       )}
-      {reorderRefused && (
-        <p className="px-1 text-muted-foreground text-xs">Choose custom order to rearrange.</p>
-      )}
       {/* Padded by the width of the cards' outline, which its scrolling would cut off. */}
       <ol className="-m-px flex min-h-12 flex-col gap-2 overflow-y-auto p-px">
         {tiles.map((tile, index) => (
@@ -322,6 +386,7 @@ function LaneView({
             index={index}
             columnId={column.id}
             accepts={accepts}
+            holds={holds}
             sorted={sorted}
           />
         ))}
@@ -536,15 +601,18 @@ function CardTileView({
   index,
   columnId,
   accepts,
+  holds,
   sorted,
 }: {
   tile: CardTile;
   index: number;
   columnId: string;
   accepts: DropCheck;
+  /** Whether the board has a card in its column, wherever a drag shows it. */
+  holds: (cardId: string) => boolean;
   /**
-   * Whether its column is sorted, so a drag can't put cards before or after it: the column puts
-   * them in its order itself.
+   * Whether its column is sorted, so only the column's own cards go before or after it, which
+   * rearranges the column: the column puts others in its order itself.
    */
   sorted: boolean;
 }) {
@@ -553,8 +621,10 @@ function CardTileView({
     index,
     group: columnId,
     type: CARD,
-    accept: (source) => source.type === CARD && accepts(String(source.id)),
-    disabled: { droppable: sorted },
+    accept: (source) => {
+      const cardId = String(source.id);
+      return source.type === CARD && accepts(cardId) && (!sorted || holds(cardId));
+    },
   });
   const edit = useEditCard(card);
   const hasContent = card.description !== "" || waitingOn !== undefined || levels.length > 0;

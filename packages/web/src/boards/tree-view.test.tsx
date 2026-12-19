@@ -37,6 +37,7 @@ function apiFor(board: BoardDetail): FakeApi {
         position: `z${created}`,
         unlockCondition: null,
         locked: false,
+        revision: `revision-new-${created}`,
         priorityId: null,
         complexityId: null,
         createdAt: board.createdAt,

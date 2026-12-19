@@ -61,6 +61,11 @@ export interface CardEdit {
   readonly prerequisites: PrerequisiteChanges;
   /** Undefined when only its prerequisites change. */
   readonly changes: CardChanges | undefined;
+  /**
+   * The card's revision the changes were made on, when they replace its title, description or
+   * rule: the API saves nothing if they changed since. Undefined saves over them.
+   */
+  readonly revision?: string | undefined;
 }
 
 /** A new card, added last in its column. */
@@ -166,17 +171,29 @@ export function keptRule(opened: CardDraft, draft: CardDraft): RuleDraft {
 /**
  * What saving `draft` does to `cardId` on the board as it is now, or undefined when there is
  * nothing to save.
+ *
+ * @param revision The card's revision `opened` was read at, sent with a change to its title,
+ *   description or rule so the API refuses it over someone else's. Undefined saves over theirs.
  */
 export function cardEdit(
   board: BoardDetail,
   cardId: string,
   opened: CardDraft,
   draft: CardDraft,
+  revision?: string,
 ): CardEdit | undefined {
   const prerequisites = unsavedPrerequisites(board, cardId, draft.prerequisites);
   const changes = cardChanges(opened, draft);
   const linkCount = prerequisites.added.length + prerequisites.removed.length;
-  return linkCount === 0 && changes === undefined ? undefined : { cardId, prerequisites, changes };
+  if (linkCount === 0 && changes === undefined) {
+    return undefined;
+  }
+  const replacesText =
+    changes !== undefined &&
+    (changes.title !== undefined ||
+      changes.description !== undefined ||
+      changes.unlockCondition !== undefined);
+  return { cardId, prerequisites, changes, ...(replacesText && { revision }) };
 }
 
 /**
@@ -219,6 +236,8 @@ export function withCardAdded(board: BoardDetail, card: NewCard): BoardDetail {
     position: "",
     unlockCondition: null,
     locked: false,
+    // The API gives it; nothing edits a stand-in.
+    revision: "",
     priorityId: null,
     complexityId: null,
     createdAt: now,

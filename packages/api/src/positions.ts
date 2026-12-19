@@ -28,13 +28,47 @@ export function positionBefore(
   return generateKeyBetween(siblings[index - 1]?.position ?? null, next.position);
 }
 
-/** Gives each item a key, in the order given. */
+/**
+ * Gives each item a key, in the order given.
+ *
+ * @param after The key every new one comes after, e.g. the last one siblings hold, so writing
+ *   them never takes a key still in use. Null starts from the first key.
+ */
 export function withSequentialPositions<Item>(
   items: readonly Item[],
+  after: string | null = null,
 ): (Item & { position: string })[] {
-  let previous: string | null = null;
+  let previous = after;
   return items.map((item) => {
     previous = generateKeyBetween(previous, null);
     return { ...item, position: previous };
   });
+}
+
+/**
+ * New keys for `siblings` in the order `ids` gives, followed by the siblings it leaves out in
+ * their own order. All come after the siblings' last key, so they can be written one by one.
+ *
+ * `siblings` must be sorted by position.
+ *
+ * @throws Error if `ids` names an item that is not among `siblings`, or one twice.
+ */
+export function arrangedPositions(
+  siblings: readonly Positioned[],
+  ids: readonly string[],
+): Positioned[] {
+  const known = new Set(siblings.map((sibling) => sibling.id));
+  const stranger = ids.find((id) => !known.has(id));
+  if (stranger !== undefined) {
+    throw new Error(`${stranger} is not among the siblings to arrange.`);
+  }
+  if (new Set(ids).size !== ids.length) {
+    throw new Error("Each sibling can be arranged only once.");
+  }
+  const listed = new Set(ids);
+  const order = [...ids, ...siblings.map(({ id }) => id).filter((id) => !listed.has(id))];
+  return withSequentialPositions(
+    order.map((id) => ({ id })),
+    siblings.at(-1)?.position ?? null,
+  );
 }

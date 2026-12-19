@@ -93,6 +93,53 @@ describe("write tools", () => {
     expect(result.structuredContent).not.toHaveProperty("description");
   });
 
+  it("edit_card saves with the revision it read, and again on a change saved meanwhile", async () => {
+    let attempts = 0;
+    const api = fakeApi().on(`PATCH /api/v1/cards/${IDS.design}`, (body) => {
+      const card = cardOf(api.board, IDS.design);
+      attempts += 1;
+      if (attempts === 1) {
+        card.description = "About Design. Theirs.";
+        card.revision = "revision-theirs";
+        return problem({ status: 412, type: "/problems/card-changed", revision: card.revision });
+      }
+      card.description = (body as { description: string }).description;
+      return json(card);
+    });
+    const client = await connect(api.send);
+
+    const result = await client.callTool({
+      name: "edit_card",
+      arguments: { cardId: "#1", edits: [{ oldText: "Design.", newText: "the **design**." }] },
+    });
+
+    expect(result.isError).toBeFalsy();
+    expect(api.requests.filter((request) => request.method === "PATCH")).toMatchObject([
+      { ifMatch: '"revision-1"', body: { description: "About the **design**." } },
+      { ifMatch: '"revision-theirs"', body: { description: "About the **design**. Theirs." } },
+    ]);
+  });
+
+  it("update_card saves nothing over a change made since its revision", async () => {
+    const api = fakeApi().on(`PATCH /api/v1/cards/${IDS.design}`, () =>
+      problem({ status: 412, type: "/problems/card-changed", revision: "revision-theirs" }),
+    );
+    const client = await connect(api.send);
+
+    const result = await client.callTool({
+      name: "update_card",
+      arguments: { cardId: "#1", description: "Mine.", revision: "revision-1" },
+    });
+
+    expect(api.requests.filter((request) => request.method === "PATCH")).toMatchObject([
+      { ifMatch: '"revision-1"' },
+    ]);
+    expect(result).toMatchObject({
+      isError: true,
+      content: [{ text: expect.stringMatching(/^#1 Design changed since you read it/) }],
+    });
+  });
+
   it("edit_card saves nothing when an old text isn't there once", async () => {
     const api = fakeApi();
     const client = await connect(api.send);

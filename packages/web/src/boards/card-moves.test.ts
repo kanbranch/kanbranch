@@ -6,6 +6,7 @@ import {
   changedPlacement,
   mayDropInto,
   moveVerdict,
+  withArrangement,
   withDragged,
 } from "./card-moves";
 
@@ -50,7 +51,7 @@ describe("withDragged", () => {
   }
 
   it("keeps the card where the drag has it while the board stays the same", () => {
-    expect(withDragged(fixtureBoard(), order, "launch")).toEqual(order);
+    expect(withDragged(cardOrder(fixtureBoard()), order, "launch")).toEqual(order);
   });
 
   it("keeps the card below the same one when others move around it", () => {
@@ -59,7 +60,7 @@ describe("withDragged", () => {
       columnId: "todo",
       beforeId: "repo",
     });
-    expect(withDragged(board, order, "launch")).toMatchObject({
+    expect(withDragged(cardOrder(board), order, "launch")).toMatchObject({
       todo: ["api", "repo", "launch", "docs"],
       doing: [],
     });
@@ -67,8 +68,14 @@ describe("withDragged", () => {
 
   it("puts the card below the nearest one above that is still there, or first", () => {
     const last = { ...order, todo: ["repo", "docs", "launch"] };
-    expect(withDragged(boardWithout("docs"), last, "launch").todo).toEqual(["repo", "launch"]);
-    expect(withDragged(boardWithout("repo"), order, "launch").todo).toEqual(["launch", "docs"]);
+    expect(withDragged(cardOrder(boardWithout("docs")), last, "launch").todo).toEqual([
+      "repo",
+      "launch",
+    ]);
+    expect(withDragged(cardOrder(boardWithout("repo")), order, "launch").todo).toEqual([
+      "launch",
+      "docs",
+    ]);
   });
 
   it("keeps the card in the column it was dragged to when someone else moves it", () => {
@@ -78,7 +85,7 @@ describe("withDragged", () => {
       columnId: "doing",
       beforeId: "api",
     });
-    expect(withDragged(board, dragged, "launch")).toMatchObject({
+    expect(withDragged(cardOrder(board), dragged, "launch")).toMatchObject({
       todo: ["repo", "docs"],
       doing: ["api"],
       archive: ["launch"],
@@ -87,7 +94,7 @@ describe("withDragged", () => {
 
   it("is the board's own order once the card or its column is gone", () => {
     const withoutCard = boardWithout("launch");
-    expect(withDragged(withoutCard, order, "launch")).toEqual(cardOrder(withoutCard));
+    expect(withDragged(cardOrder(withoutCard), order, "launch")).toEqual(cardOrder(withoutCard));
 
     const dragged = { ...order, todo: ["repo", "docs"], archive: ["launch"] };
     const board = fixtureBoard();
@@ -95,7 +102,9 @@ describe("withDragged", () => {
       ...board,
       columns: board.columns.filter((column) => column.id !== "archive"),
     };
-    expect(withDragged(withoutColumn, dragged, "launch")).toEqual(cardOrder(withoutColumn));
+    expect(withDragged(cardOrder(withoutColumn), dragged, "launch")).toEqual(
+      cardOrder(withoutColumn),
+    );
   });
 });
 
@@ -173,5 +182,17 @@ describe("applyPlacement", () => {
     expect(() =>
       applyPlacement(fixtureBoard(), { cardId: "docs", columnId: "done", beforeId: "gone" }),
     ).toThrow(/gone/);
+  });
+});
+
+describe("withArrangement", () => {
+  it("orders the column's cards as named, the others after them, and leaves other columns", () => {
+    const board = fixtureBoard();
+    const arranged = withArrangement(board, { columnId: "todo", cardIds: ["launch", "repo"] });
+
+    expect(cardOrder(arranged)).toEqual({ ...cardOrder(board), todo: ["launch", "repo", "docs"] });
+    expect(arranged.cards.find((card) => card.id === "launch")).toEqual(
+      board.cards.find((card) => card.id === "launch"),
+    );
   });
 });

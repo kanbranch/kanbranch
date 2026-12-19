@@ -209,7 +209,7 @@
         "properties": {
           "type": {
             "type": "string",
-            "description": "`about:blank`, or one of these problem types: `/problems/dependency-cycle`, `/problems/card-locked`."
+            "description": "`about:blank`, or one of these problem types: `/problems/dependency-cycle`, `/problems/card-locked`, `/problems/card-changed`."
           },
           "title": {
             "type": "string"
@@ -254,6 +254,10 @@
               "format": "uuid"
             },
             "description": "Present when locked cards keep a column from changing to a later category: their ids."
+          },
+          "revision": {
+            "type": "string",
+            "description": "Present when a card changed since it was read: its revision now."
           }
         },
         "required": [
@@ -557,6 +561,10 @@
             "type": "boolean",
             "description": "Whether the unlock rule is currently unmet."
           },
+          "revision": {
+            "type": "string",
+            "description": "Changes whenever its title, description or unlock rule does, and only then. Send it back as `If-Match: \"<revision>\"` when editing them, so a change saved since you read the card is not overwritten."
+          },
           "priorityId": {
             "type": [
               "string",
@@ -592,6 +600,7 @@
           "position",
           "unlockCondition",
           "locked",
+          "revision",
           "priorityId",
           "complexityId",
           "createdAt",
@@ -2582,7 +2591,7 @@
           "Cards"
         ],
         "summary": "Edit a card's title, description, unlock rule or levels",
-        "description": "An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done.",
+        "description": "An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done. With `If-Match`, the edit is only made if the card's title, description and rule are still as they were when it was read.",
         "parameters": [
           {
             "schema": {
@@ -2592,6 +2601,16 @@
             "required": true,
             "name": "cardId",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "The card's `revision` as you read it, in quotes: `\"<revision>\"`. Leave it out to replace what others saved meanwhile."
+            },
+            "required": false,
+            "description": "The card's `revision` as you read it, in quotes: `\"<revision>\"`. Leave it out to replace what others saved meanwhile.",
+            "name": "if-match",
+            "in": "header"
           }
         ],
         "requestBody": {
@@ -2669,6 +2688,16 @@
           },
           "404": {
             "description": "No such card.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The card's title, description or rule changed since `If-Match`'s revision (type `/problems/card-changed`, with the card's `revision` now).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2851,6 +2880,103 @@
           },
           "409": {
             "description": "The board blocks moving this locked card forward (type `/problems/card-locked`), or another change moved cards at the same moment; retry.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/columns/{columnId}/card-order": {
+      "put": {
+        "tags": [
+          "Cards"
+        ],
+        "summary": "Put a column's cards in a new custom order",
+        "description": "The cards named go first, in the order given, and the column's other cards after them, in their own order. Arranging cards changes none of their `updatedAt`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "columnId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "cardIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "cardIds"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The column's cards, in their new order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Card"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such column.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A card named is not in the column, e.g. because another change moved it meanwhile; fetch the board and retry.",
             "content": {
               "application/problem+json": {
                 "schema": {

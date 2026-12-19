@@ -104,24 +104,40 @@ function compareDates(key: "created" | "modified", first: Card, second: Card): n
 }
 
 /**
- * Where a drop that leaves `cardId` as `order` has it moves the card, or undefined when nowhere
- * new. A sorted column takes cards from other columns last in its custom order, where its sort
- * doesn't show them, and refuses to reorder its own.
+ * What a drop does: move the card, or rearrange the sorted column it was dragged in, which makes
+ * the order shown there its custom order.
+ */
+export type CardDrop =
+  | { readonly kind: "move"; readonly placement: CardPlacement }
+  | { readonly kind: "arrange"; readonly cardId: string; readonly columnId: string };
+
+/**
+ * What a drop that leaves `cardId` where `order`, as the lanes show it, has it does, or undefined
+ * when nothing changes. A sorted column takes cards from other columns last in its custom order,
+ * where its sort doesn't show them, and rearranges its own when one is dropped elsewhere than its
+ * sort puts it.
  *
  * @throws Error if no column of `order` or of the board holds the card.
  */
-export function droppedPlacement(
+export function droppedCard(
   board: BoardDetail,
   order: CardOrder,
   cardId: string,
   sorts: LaneSorts,
-): CardPlacement | undefined {
+): CardDrop | undefined {
   const dropped = placementIn(order, cardId);
-  if (!isSorted(laneSortOf(sorts, dropped.columnId))) {
-    return changedPlacement(board, order, cardId);
+  const { columnId } = dropped;
+  if (!isSorted(laneSortOf(sorts, columnId))) {
+    const placement = changedPlacement(board, order, cardId);
+    return placement === undefined ? undefined : { kind: "move", placement };
   }
-  const from = placementIn(cardOrder(board), cardId).columnId;
-  return from === dropped.columnId ? undefined : { ...dropped, beforeId: undefined };
+  if (placementIn(cardOrder(board), cardId).columnId !== columnId) {
+    return { kind: "move", placement: { ...dropped, beforeId: undefined } };
+  }
+  const sorted = shownOrder(board, cardOrder(board), sorts)[columnId] ?? [];
+  const shown = order[columnId] ?? [];
+  const unchanged = sorted.length === shown.length && sorted.every((id, i) => shown[i] === id);
+  return unchanged ? undefined : { kind: "arrange", cardId, columnId };
 }
 
 /** The sorts as `localStorage` keeps them: JSON, e.g. `{"<column id>":"created-desc"}`. */

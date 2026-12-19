@@ -1610,12 +1610,15 @@ export interface paths {
         head?: never;
         /**
          * Edit a card's title, description, unlock rule or levels
-         * @description An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done.
+         * @description An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done. With `If-Match`, the edit is only made if the card's title, description and rule are still as they were when it was read.
          */
         patch: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description The card's `revision` as you read it, in quotes: `"<revision>"`. Leave it out to replace what others saved meanwhile. */
+                    "if-match"?: string;
+                };
                 path: {
                     cardId: string;
                 };
@@ -1661,6 +1664,15 @@ export interface paths {
                 };
                 /** @description No such card. */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description The card's title, description or rule changed since `If-Match`'s revision (type `/problems/card-changed`, with the card's `revision` now). */
+                412: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1806,6 +1818,82 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/columns/{columnId}/card-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put a column's cards in a new custom order
+         * @description The cards named go first, in the order given, and the column's other cards after them, in their own order. Arranging cards changes none of their `updatedAt`.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    columnId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        cardIds: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description The column's cards, in their new order. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["Card"][];
+                        };
+                    };
+                };
+                /** @description The body is invalid. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such column. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A card named is not in the column, e.g. because another change moved it meanwhile; fetch the board and retry. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2448,7 +2536,7 @@ export interface components {
          */
         WorkspaceRole: "owner" | "admin" | "member";
         Problem: {
-            /** @description `about:blank`, or one of these problem types: `/problems/dependency-cycle`, `/problems/card-locked`. */
+            /** @description `about:blank`, or one of these problem types: `/problems/dependency-cycle`, `/problems/card-locked`, `/problems/card-changed`. */
             type: string;
             title: string;
             status: number;
@@ -2462,6 +2550,8 @@ export interface components {
             cycle?: string[];
             /** @description Present when locked cards keep a column from changing to a later category: their ids. */
             lockedCards?: string[];
+            /** @description Present when a card changed since it was read: its revision now. */
+            revision?: string;
         };
         /** @description Someone who can use a workspace, and their role in it. */
         Member: {
@@ -2563,6 +2653,8 @@ export interface components {
             unlockCondition: ((components["schemas"]["UnlockCondition"] | null) | null) | components["schemas"]["UnlockCondition"] | null;
             /** @description Whether the unlock rule is currently unmet. */
             locked: boolean;
+            /** @description Changes whenever its title, description or unlock rule does, and only then. Send it back as `If-Match: "<revision>"` when editing them, so a change saved since you read the card is not overwritten. */
+            revision: string;
             /**
              * Format: uuid
              * @description A level of the priority scale its board uses, or null for none.

@@ -231,7 +231,45 @@ describe("CardWindow", () => {
         method: "PATCH",
         path: "/api/v1/cards/docs",
         body: { title: "Write the guide", description: "Install, then first board." },
+        ifMatch: '"revision-docs"',
       },
+    ]);
+  });
+
+  it("asks before saving over what someone else saved since the window opened", async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+    onTestFinished(() => {
+      scrollIntoView.mockRestore();
+    });
+    const board = fixtureBoard();
+    const api = apiFor(board).on("PATCH /api/v1/cards/docs", () =>
+      problem({
+        type: "/problems/card-changed",
+        status: 412,
+        detail: "Card #4 changed since you read it.",
+        revision: "revision-theirs",
+      }),
+    );
+    renderApp("/boards/board", api);
+
+    const dialog = await editCard("Write the docs");
+    retitle(dialog, "Write the docs", "Write the guide");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toContain(
+      "Someone else changed this card's title, description or rule since you opened it.",
+    );
+    expect(scrollIntoView.mock.contexts).toEqual([alert]);
+
+    api.on("PATCH /api/v1/cards/docs", (body) =>
+      json(Object.assign(cardOf(board, "docs"), body as Partial<Card>)),
+    );
+    fireEvent.click(within(alert).getByRole("button", { name: "Save anyway" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(titlesIn("To do")).toContain("Write the guide");
+    expect(api.sent("PATCH").map(({ ifMatch }) => ifMatch)).toEqual([
+      '"revision-docs"',
+      '"revision-theirs"',
     ]);
   });
 
@@ -245,8 +283,13 @@ describe("CardWindow", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(api.sent("PATCH").map(({ body }) => body)).toEqual([
-      { priorityId: "high", complexityId: "s" },
+    // Levels are not part of the revision, so their changes replace others' without asking.
+    expect(api.sent("PATCH")).toEqual([
+      {
+        method: "PATCH",
+        path: "/api/v1/cards/docs",
+        body: { priorityId: "high", complexityId: "s" },
+      },
     ]);
     const card = cardIn(screen.getByRole("region", { name: "To do" }), "Write the docs");
     expect(
@@ -511,6 +554,26 @@ describe("prerequisites in the card's window", () => {
       "/api/v1/cards/launch/prerequisites/api",
     ]);
     expect(api.sent("PATCH")).toEqual([]);
+  });
+
+  it("saves the card before removing links, which change its rule and so its revision", async () => {
+    const api = linkingApiFor(fixtureBoard());
+    renderApp("/boards/board", api);
+    const dialog = await editCard("Launch");
+
+    retitle(dialog, "Launch", "Go live");
+    fireEvent.click(within(dialog).getByRole("button", { name: 'Stop requiring "Build the API"' }));
+    save(dialog);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(
+      api.requests
+        .filter(({ method }) => method !== "GET")
+        .map(({ method, path, ifMatch }) => [method, path, ifMatch]),
+    ).toEqual([
+      ["PATCH", "/api/v1/cards/launch", '"revision-launch"'],
+      ["DELETE", "/api/v1/cards/launch/prerequisites/api", undefined],
+    ]);
   });
 
   it("moves focus to the field once the last prerequisite goes", async () => {

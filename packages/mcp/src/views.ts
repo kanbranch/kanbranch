@@ -89,6 +89,11 @@ export const cardViewSchema = z.object({
   boardId: z.string(),
   title: z.string(),
   description: z.string(),
+  revision: z
+    .string()
+    .describe(
+      "Changes with its title, description or unlock rule. Give it to update_card so a change saved since you read the card isn't overwritten.",
+    ),
   priority: z.string().nullable().describe("Its priority level, or null for none."),
   complexity: z.string().nullable().describe("Its complexity level, or null for none."),
   column: z.object({ id: z.string(), name: z.string(), category: categorySchema }),
@@ -199,6 +204,7 @@ export function cardView(board: BoardDetail, cardId: string): CardView {
     boardId: card.boardId,
     title: card.title,
     description: card.description,
+    revision: card.revision,
     priority: index.levelName(card, "priority") ?? null,
     complexity: index.levelName(card, "complexity") ?? null,
     column: { id: column.id, name: column.name, category: column.category },

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { type Positioned, positionBefore, withSequentialPositions } from "./positions";
+import {
+  arrangedPositions,
+  type Positioned,
+  positionBefore,
+  withSequentialPositions,
+} from "./positions";
 
 const siblings: Positioned[] = withSequentialPositions([{ id: "a" }, { id: "b" }, { id: "c" }]);
 
@@ -40,5 +45,20 @@ describe("positionBefore", () => {
 
   it("returns undefined for a sibling that is not in the list", () => {
     expect(positionBefore(siblings, "ghost")).toBeUndefined();
+  });
+});
+
+describe("arrangedPositions", () => {
+  it("orders the siblings named, then the others in their order, after every key held", () => {
+    const arranged = arrangedPositions(siblings, ["c", "a"]);
+
+    expect(order(arranged)).toEqual(["c", "a", "b"]);
+    const last = siblings.at(-1)?.position ?? "";
+    expect(arranged.every(({ position }) => position > last)).toBe(true);
+  });
+
+  it("refuses ids that are not siblings, or are named twice", () => {
+    expect(() => arrangedPositions(siblings, ["a", "ghost"])).toThrow("ghost");
+    expect(() => arrangedPositions(siblings, ["a", "a"])).toThrow("only once");
   });
 });
