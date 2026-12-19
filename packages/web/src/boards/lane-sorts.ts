@@ -1,0 +1,129 @@
+import type { BoardDetail, Card } from "@kanbranch/api-client";
+import { parsedSort, type Sort, storedSort } from "@/components/list-order";
+import { type CardOrder, cardOrder } from "./board-lanes";
+import { type CardPlacement, changedPlacement, placementIn } from "./card-moves";
+
+/** What a column's cards can be sorted by. `manual` is the custom order, the board's own. */
+export const LANE_SORT_KEYS = ["created", "modified", "manual"] as const;
+export type LaneSortKey = (typeof LANE_SORT_KEYS)[number];
+export type LaneSort = Sort<LaneSortKey>;
+
+/** The order everyone shares, which drags change. A date chosen after it goes newest first. */
+export const CUSTOM_ORDER: LaneSort = { key: "manual", order: "desc" };
+
+/** The sorts the viewer chose, by column id. Other columns show the custom order. */
+export type LaneSorts = Readonly<Record<string, LaneSort>>;
+
+export function laneSortOf(sorts: LaneSorts, columnId: string): LaneSort {
+  return sorts[columnId] ?? CUSTOM_ORDER;
+}
+
+/** Whether a column sorted this way shows something else than its custom order. */
+export function isSorted(sort: LaneSort): boolean {
+  return sort.key !== "manual";
+}
+
+/**
+ * The sorts with one column's changed. Columns that are no longer among `columnIds`, such as
+ * deleted ones, are forgotten.
+ */
+export function withLaneSort(
+  sorts: LaneSorts,
+  columnIds: readonly string[],
+  columnId: string,
+  sort: LaneSort,
+): LaneSorts {
+  const kept = Object.entries(sorts).filter(([id]) => id !== columnId && columnIds.includes(id));
+  return Object.fromEntries(isSorted(sort) ? [...kept, [columnId, sort]] : kept);
+}
+
+/**
+ * `order` with each sorted column's cards in its sort's order. Cards that compare equal keep
+ * their order in `order`.
+ *
+ * @throws Error if a sorted column in `order` names a card that is not on the board.
+ */
+export function shownOrder(board: BoardDetail, order: CardOrder, sorts: LaneSorts): CardOrder {
+  const cardsById = new Map(board.cards.map((card) => [card.id, card]));
+
+  function cardById(id: string): Card {
+    const card = cardsById.get(id);
+    if (card === undefined) {
+      throw new Error(`Card ${id} is not on board ${board.id}.`);
+    }
+    return card;
+  }
+
+  return Object.fromEntries(
+    Object.entries(order).map(([columnId, ids]) => {
+      const { key, order: direction } = laneSortOf(sorts, columnId);
+      if (key === "manual") {
+        return [columnId, ids];
+      }
+      const sign = direction === "asc" ? 1 : -1;
+      const sorted = ids.toSorted(
+        (first, second) => sign * compareCards(key, cardById(first), cardById(second)),
+      );
+      return [columnId, sorted];
+    }),
+  );
+}
+
+function compareCards(key: Exclude<LaneSortKey, "manual">, first: Card, second: Card): number {
+  switch (key) {
+    case "created":
+      return Date.parse(first.createdAt) - Date.parse(second.createdAt);
+    case "modified":
+      return Date.parse(first.updatedAt) - Date.parse(second.updatedAt);
+  }
+}
+
+/**
+ * Where a drop that leaves `cardId` as `order` has it moves the card, or undefined when nowhere
+ * new. A sorted column takes cards from other columns last in its custom order, where its sort
+ * doesn't show them, and refuses to reorder its own.
+ *
+ * @throws Error if no column of `order` or of the board holds the card.
+ */
+export function droppedPlacement(
+  board: BoardDetail,
+  order: CardOrder,
+  cardId: string,
+  sorts: LaneSorts,
+): CardPlacement | undefined {
+  const dropped = placementIn(order, cardId);
+  if (!isSorted(laneSortOf(sorts, dropped.columnId))) {
+    return changedPlacement(board, order, cardId);
+  }
+  const from = placementIn(cardOrder(board), cardId).columnId;
+  return from === dropped.columnId ? undefined : { ...dropped, beforeId: undefined };
+}
+
+/** The sorts as `localStorage` keeps them: JSON, e.g. `{"<column id>":"created-desc"}`. */
+export function storedLaneSorts(sorts: LaneSorts): string {
+  return JSON.stringify(
+    Object.fromEntries(
+      Object.entries(sorts).map(([columnId, sort]) => [columnId, storedSort(sort)]),
+    ),
+  );
+}
+
+/** The sorts `storedLaneSorts` wrote, with anything else left out. */
+export function laneSortsFromStorage(stored: string | null): LaneSorts {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stored ?? "{}");
+  } catch {
+    // Written by something else, or by hand: the columns go back to their custom order.
+    return {};
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(parsed).flatMap(([columnId, value]) => {
+      const sort = typeof value === "string" ? parsedSort(value, LANE_SORT_KEYS) : undefined;
+      return sort !== undefined && isSorted(sort) ? [[columnId, sort]] : [];
+    }),
+  );
+}

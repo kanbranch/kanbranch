@@ -7,12 +7,15 @@ export type SortKey = (typeof SORT_KEYS)[number];
 export const SORT_ORDERS = ["asc", "desc"] as const;
 export type SortOrder = (typeof SORT_ORDERS)[number];
 
-/** How a list of workspaces or boards is ordered. */
-export interface ListSort {
-  readonly key: SortKey;
+/** How a list is ordered: by what, and which way. */
+export interface Sort<Key extends string> {
+  readonly key: Key;
   /** Makes no difference to the `manual` order. */
   readonly order: SortOrder;
 }
+
+/** How a list of workspaces or boards is ordered. */
+export type ListSort = Sort<SortKey>;
 
 /** The latest change first. */
 export const DEFAULT_SORT: ListSort = { key: "modified", order: "desc" };
@@ -95,16 +98,24 @@ function compareNames(first: string, second: string): number {
 }
 
 /** A sort as `localStorage` keeps it, e.g. `modified-desc`. */
-export function storedSort({ key, order }: ListSort): string {
+export function storedSort({ key, order }: Sort<string>): string {
   return `${key}-${order}`;
 }
 
 /** The sort `storedSort` wrote, or the default for anything else. */
 export function sortFromStorage(stored: string | null): ListSort {
+  return parsedSort(stored, SORT_KEYS) ?? DEFAULT_SORT;
+}
+
+/** The sort `storedSort` wrote, or undefined when it isn't one by one of `keys`. */
+export function parsedSort<Key extends string>(
+  stored: string | null | undefined,
+  keys: readonly Key[],
+): Sort<Key> | undefined {
   const [key, order] = stored?.split("-") ?? [];
-  const knownKey = SORT_KEYS.find((candidate) => candidate === key);
+  const knownKey = keys.find((candidate) => candidate === key);
   const knownOrder = SORT_ORDERS.find((candidate) => candidate === order);
-  return knownKey && knownOrder ? { key: knownKey, order: knownOrder } : DEFAULT_SORT;
+  return knownKey && knownOrder ? { key: knownKey, order: knownOrder } : undefined;
 }
 
 /** Ids as `localStorage` keeps them. */

@@ -95,9 +95,9 @@ export function moveVerdict(board: BoardDetail, cardId: string, columnId: string
 }
 
 /**
- * The board after `placement`, with every card's lock state recomputed the way the API will.
- * Used to show a move before the API confirms it. Positions are left as they were; the next
- * fetch brings the real ones.
+ * The board after `placement`, with every card's lock state recomputed the way the API will, and
+ * the card changed now. Used to show a move before the API confirms it. Positions are left as
+ * they were; the next fetch brings the real ones.
  *
  * @throws Error if the card or `beforeId` is not on the board.
  */
@@ -114,6 +114,7 @@ export function applyPlacement(board: BoardDetail, placement: CardPlacement): Bo
   if (insertAt === -1) {
     throw new Error(`Card ${placement.beforeId} is not on board ${board.id}.`);
   }
-  const cards = others.toSpliced(insertAt, 0, { ...moving, columnId: placement.columnId });
+  const moved = { ...moving, columnId: placement.columnId, updatedAt: new Date().toISOString() };
+  const cards = others.toSpliced(insertAt, 0, moved);
   return withLocks({ ...board, cards });
 }

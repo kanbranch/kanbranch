@@ -207,7 +207,8 @@ export function withCardAdded(board: BoardDetail, card: NewCard): BoardDetail {
 }
 
 /**
- * The board after `changes` to a card, with locks recomputed the way the API will.
+ * The board after `changes` to a card, which changed now, with locks recomputed the way the API
+ * will.
  *
  * @throws Error if the card is not on the board.
  */
@@ -219,7 +220,10 @@ export function withCardChanged(
   if (!board.cards.some((card) => card.id === cardId)) {
     throw new Error(`Card ${cardId} is not on board ${board.id}.`);
   }
-  const cards = board.cards.map((card) => (card.id === cardId ? { ...card, ...changes } : card));
+  const updatedAt = new Date().toISOString();
+  const cards = board.cards.map((card) =>
+    card.id === cardId ? { ...card, ...changes, updatedAt } : card,
+  );
   return withLocks({ ...board, cards });
 }
 

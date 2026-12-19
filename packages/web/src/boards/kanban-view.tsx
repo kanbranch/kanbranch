@@ -33,7 +33,7 @@ import { useRightDragPan } from "@/components/use-right-drag-pan";
 import { useStoredValue } from "@/components/use-stored-value";
 import { cn } from "@/lib/utils";
 import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
-import { boardLanes, type CardTile, type Lane, titleOf } from "./board-lanes";
+import { boardLanes, type CardTile, type Lane, placedCard, titleOf } from "./board-lanes";
 import { EditCardButton, ShowCardProvider, useEditCard } from "./card-actions";
 import { MAX_TITLE_LENGTH, pendingCardId } from "./card-edits";
 import { type CardPlacement, hasCard, mayDropInto } from "./card-moves";
@@ -41,6 +41,15 @@ import { CardNumber } from "./card-number";
 import { CategoryDot } from "./category-dot";
 import { PENDING_COLUMN_ID } from "./column-edits";
 import { ColumnSheet, type ColumnTarget } from "./column-sheet";
+import { LaneSortMenu } from "./lane-sort-menu";
+import {
+  isSorted,
+  type LaneSort,
+  laneSortOf,
+  laneSortsFromStorage,
+  storedLaneSorts,
+  withLaneSort,
+} from "./lane-sorts";
 import {
   clampWidth,
   laneWidthsFromStorage,
@@ -86,8 +95,9 @@ type DropCheck = (cardId: string) => boolean;
  * Kanban view of a board. Cards move by drag and drop, with the mouse, touch or keyboard;
  * a lane that the board's lock policy closes to a locked card refuses it while dragging.
  * A double click on a card edits it, and a card added at a lane's foot is scrolled into sight and
- * outlined. Columns are added and changed from a side panel, and resized from the gap after them;
- * this browser remembers their widths, per board.
+ * outlined. Columns are added and changed from a side panel, and resized from the gap after them.
+ * Each column's cards can be sorted for the viewer, by date, instead of their custom order; this
+ * browser remembers the sorts and the widths, per board.
  */
 export function KanbanView({ board }: { board: BoardDetail }) {
   const moveCard = useMoveCard(board.id);
@@ -115,7 +125,12 @@ export function KanbanView({ board }: { board: BoardDetail }) {
     }
   }
 
-  const { order, handlers } = useCardDrag(board, place);
+  const [laneSorts, setLaneSorts] = useStoredValue(
+    `kanbranch-lane-sorts-${board.id}`,
+    laneSortsFromStorage,
+    storedLaneSorts,
+  );
+  const { order, handlers } = useCardDrag(board, laneSorts, place);
   const plugins = useDragAnnouncements({
     itemName: (cardId) => `card "${titleOf(board, cardId)}"`,
     groupName: (columnId) =>
@@ -153,6 +168,11 @@ export function KanbanView({ board }: { board: BoardDetail }) {
               key={lane.column.id}
               lane={lane}
               accepts={(cardId) => mayDropInto(board, cardId, lane.column.id)}
+              holds={(cardId) => placedCard(board, cardId)?.column.id === lane.column.id}
+              sort={laneSortOf(laneSorts, lane.column.id)}
+              onSortChange={(sort) =>
+                setLaneSorts(withLaneSort(laneSorts, columnIds, lane.column.id, sort))
+              }
               pointOutWhenShown={pointOutWhenShown}
               onEdit={() => setColumnTarget({ kind: "column", id: lane.column.id })}
               width={laneWidths[lane.column.id]}
@@ -216,6 +236,9 @@ function usePointOutWhenShown(
 function LaneView({
   lane: { column, tiles },
   accepts,
+  holds,
+  sort,
+  onSortChange,
   pointOutWhenShown,
   onEdit,
   width,
@@ -223,6 +246,11 @@ function LaneView({
 }: {
   lane: Lane;
   accepts: DropCheck;
+  /** Whether the board has a card in this column, wherever a drag shows it. */
+  holds: (cardId: string) => boolean;
+  /** How the viewer sorted the column's cards. */
+  sort: LaneSort;
+  onSortChange: (sort: LaneSort) => void;
   /** Brings a card into sight and outlines it once the board shows it. */
   pointOutWhenShown: (cardId: string) => void;
   /** Opens the column's settings. */
@@ -242,6 +270,8 @@ function LaneView({
   });
   const { source } = useDragOperation();
   const closed = source?.type === CARD && !accepts(String(source.id));
+  const sorted = isSorted(sort);
+  const reorderRefused = sorted && source?.type === CARD && holds(String(source.id));
 
   return (
     <section
@@ -260,6 +290,12 @@ function LaneView({
           {column.name}
         </h2>
         <span className="ml-auto text-muted-foreground text-xs">{tiles.length}</span>
+        <LaneSortMenu
+          columnName={column.name}
+          sort={sort}
+          onSortChange={onSortChange}
+          disabled={column.id === PENDING_COLUMN_ID}
+        />
         <Button
           variant="ghost"
           size="icon-xs"
@@ -274,6 +310,9 @@ function LaneView({
       {closed && (
         <p className="px-1 text-muted-foreground text-xs">Locked cards can't move here.</p>
       )}
+      {reorderRefused && (
+        <p className="px-1 text-muted-foreground text-xs">Choose custom order to rearrange.</p>
+      )}
       {/* Padded by the width of the cards' outline, which its scrolling would cut off. */}
       <ol className="-m-px flex min-h-12 flex-col gap-2 overflow-y-auto p-px">
         {tiles.map((tile, index) => (
@@ -283,6 +322,7 @@ function LaneView({
             index={index}
             columnId={column.id}
             accepts={accepts}
+            sorted={sorted}
           />
         ))}
       </ol>
@@ -496,11 +536,17 @@ function CardTileView({
   index,
   columnId,
   accepts,
+  sorted,
 }: {
   tile: CardTile;
   index: number;
   columnId: string;
   accepts: DropCheck;
+  /**
+   * Whether its column is sorted, so a drag can't put cards before or after it: the column puts
+   * them in its order itself.
+   */
+  sorted: boolean;
 }) {
   const { ref, handleRef, isDragging } = useSortable({
     id: card.id,
@@ -508,6 +554,7 @@ function CardTileView({
     group: columnId,
     type: CARD,
     accept: (source) => source.type === CARD && accepts(String(source.id)),
+    disabled: { droppable: sorted },
   });
   const edit = useEditCard(card);
   const hasContent = card.description !== "" || waitingOn !== undefined || levels.length > 0;

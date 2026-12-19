@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fixtureBoard } from "./board-fixture";
 import { cardOrder } from "./board-lanes";
 import { applyPlacement, type CardPlacement } from "./card-moves";
+import type { LaneSorts } from "./lane-sorts";
 import { useCardDrag } from "./use-card-drag";
 
 type Handlers = ReturnType<typeof useCardDrag>["handlers"];
@@ -11,16 +12,19 @@ type StartArguments = Parameters<NonNullable<Handlers["onDragStart"]>>;
 type OverArguments = Parameters<NonNullable<Handlers["onDragOver"]>>;
 type EndArguments = Parameters<NonNullable<Handlers["onDragEnd"]>>;
 
-/** The hook on a board, driven by the parts of dnd-kit's events it reads: jsdom can't drag. */
-function setUp() {
+/**
+ * The hook on a board, its columns sorted as `sorts` says, driven by the parts of dnd-kit's
+ * events it reads: jsdom can't drag.
+ */
+function setUp(board = fixtureBoard(), sorts: LaneSorts = {}) {
   const onDrop = vi.fn((_placement: CardPlacement) => Promise.resolve());
   const stop = vi.fn();
   const manager = {
     actions: { stop },
     dragOperation: { shape: null, position: { current: { x: 0, y: 0 } } },
   };
-  const { result, rerender } = renderHook(({ board }) => useCardDrag(board, onDrop), {
-    initialProps: { board: fixtureBoard() },
+  const { result, rerender } = renderHook(({ board }) => useCardDrag(board, sorts, onDrop), {
+    initialProps: { board },
   });
 
   function eventFor(cardId: string, targetId: string | null, canceled = false) {
@@ -55,6 +59,18 @@ function setUp() {
 function without(board: BoardDetail, cardId: string): BoardDetail {
   return { ...board, cards: board.cards.filter((card) => card.id !== cardId) };
 }
+
+/** The fixture with its cards made on these days of December 2026. */
+function madeOn(days: Readonly<Record<string, number>>): BoardDetail {
+  const board = fixtureBoard();
+  const cards = board.cards.map((card) => {
+    const day = days[card.id];
+    return day === undefined ? card : { ...card, createdAt: `2026-12-0${day}T10:00:00.000Z` };
+  });
+  return { ...board, cards };
+}
+
+const NEWEST_FIRST: LaneSorts = { todo: { key: "created", order: "desc" } };
 
 describe("useCardDrag", () => {
   it("shows the drag, and drops the card where it shows it", async () => {
@@ -124,6 +140,33 @@ describe("useCardDrag", () => {
     expect(drag.order()).toEqual(cardOrder(board));
 
     await drag.end("docs");
+    expect(drag.onDrop).not.toHaveBeenCalled();
+  });
+
+  it("shows a sorted column in its order, the dragged card too, and drops it last there", async () => {
+    const drag = setUp(madeOn({ repo: 1, launch: 3, spec: 4, docs: 5 }), NEWEST_FIRST);
+    expect(drag.order().todo).toEqual(["docs", "launch", "repo"]);
+
+    drag.start("spec");
+    drag.over("spec", "todo");
+    expect(drag.order().todo).toEqual(["docs", "spec", "launch", "repo"]);
+
+    await drag.end("spec");
+    expect(drag.onDrop).toHaveBeenCalledExactlyOnceWith({
+      cardId: "spec",
+      columnId: "todo",
+      beforeId: undefined,
+    });
+  });
+
+  it("doesn't reorder a sorted column", async () => {
+    const drag = setUp(madeOn({ repo: 1, launch: 3, docs: 5 }), NEWEST_FIRST);
+    drag.start("repo");
+    drag.over("repo", "todo");
+    drag.over("repo", "docs");
+    expect(drag.order().todo).toEqual(["docs", "launch", "repo"]);
+
+    await drag.end("repo");
     expect(drag.onDrop).not.toHaveBeenCalled();
   });
 

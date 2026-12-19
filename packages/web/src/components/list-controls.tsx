@@ -15,7 +15,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { choiceOf } from "@/lib/choice";
 import { cn } from "@/lib/utils";
 import { CONTROL_SURFACE } from "./control-surface";
-import { type ListSort, SORT_KEYS, SORT_ORDERS, type SortKey, type SortOrder } from "./list-order";
+import {
+  type ListSort,
+  SORT_KEYS,
+  SORT_ORDERS,
+  type Sort,
+  type SortKey,
+  type SortOrder,
+} from "./list-order";
 
 export const VIEWS = ["grid", "list"] as const;
 export type View = (typeof VIEWS)[number];
@@ -39,7 +46,7 @@ const SORT_KEY_SHORT_LABELS: Record<SortKey, string> = {
   manual: "Custom",
 };
 
-const SORT_ORDER_LABELS: Record<SortOrder, string> = {
+export const SORT_ORDER_LABELS: Readonly<Record<SortOrder, string>> = {
   asc: "Ascending",
   desc: "Descending",
 };
@@ -69,40 +76,65 @@ export function SortMenu({
         {keyLabel} {!manual && (sort.order === "asc" ? "↑" : "↓")}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto min-w-44">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Sort by</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={sort.key}
-            onValueChange={(key: string) =>
-              onSortChange({ ...sort, key: choiceOf(key, SORT_KEYS) })
-            }
-          >
-            {SORT_KEYS.map((key) => (
-              <DropdownMenuRadioItem key={key} value={key}>
-                {SORT_KEY_LABELS[key]}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Order</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={sort.order}
-            disabled={manual}
-            onValueChange={(order: string) =>
-              onSortChange({ ...sort, order: choiceOf(order, SORT_ORDERS) })
-            }
-          >
-            {SORT_ORDERS.map((order) => (
-              <DropdownMenuRadioItem key={order} value={order}>
-                {SORT_ORDER_LABELS[order]}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
+        <SortChoices
+          keys={SORT_KEYS}
+          labels={SORT_KEY_LABELS}
+          sort={sort}
+          onSortChange={onSortChange}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/**
+ * The inside of a sort menu: what to sort by, among `keys`, and which way, which the `manual`
+ * order has no use for.
+ */
+export function SortChoices<Key extends string>({
+  keys,
+  labels,
+  sort,
+  onSortChange,
+}: {
+  keys: readonly Key[];
+  labels: Readonly<Record<Key, string>>;
+  sort: Sort<Key>;
+  onSortChange: (sort: Sort<Key>) => void;
+}) {
+  return (
+    <>
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>Sort by</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={sort.key}
+          onValueChange={(key: string) => onSortChange({ ...sort, key: choiceOf(key, keys) })}
+        >
+          {keys.map((key) => (
+            <DropdownMenuRadioItem key={key} value={key}>
+              {labels[key]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>Order</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={sort.order}
+          disabled={sort.key === "manual"}
+          onValueChange={(order: string) =>
+            onSortChange({ ...sort, order: choiceOf(order, SORT_ORDERS) })
+          }
+        >
+          {SORT_ORDERS.map((order) => (
+            <DropdownMenuRadioItem key={order} value={order}>
+              {SORT_ORDER_LABELS[order]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuGroup>
+    </>
   );
 }
 

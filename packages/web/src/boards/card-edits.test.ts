@@ -1,5 +1,5 @@
 import type { BoardDetail } from "@kanbranch/api-client";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { fixtureBoard } from "./board-fixture";
 import { cardOrder } from "./board-lanes";
 import {
@@ -179,6 +179,17 @@ describe("withCardChanged", () => {
       title: "Write the guide",
       description: "User guide.",
     });
+  });
+
+  it("marks the card changed now, as the API does", () => {
+    vi.useFakeTimers({ now: Date.parse("2026-12-20T09:00:00.000Z") });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const board = withCardChanged(fixtureBoard(), "docs", { title: "Write the guide" });
+
+    expect(cardOf(board, "docs").updatedAt).toBe("2026-12-20T09:00:00.000Z");
+    expect(cardOf(board, "repo").updatedAt).toBe(fixtureBoard().updatedAt);
   });
 
   it("sets the rule and recomputes the card's lock", () => {

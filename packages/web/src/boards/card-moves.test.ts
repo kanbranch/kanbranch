@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { fixtureBoard } from "./board-fixture";
 import { cardOrder } from "./board-lanes";
 import {
@@ -148,6 +148,25 @@ describe("applyPlacement", () => {
 
     expect(cardOrder(moved)).toMatchObject({ todo: ["repo", "launch"], done: ["docs", "spec"] });
     expect(moved.cards.find((card) => card.id === "launch")?.locked).toBe(false);
+  });
+
+  it("marks the card changed now, as the API does", () => {
+    vi.useFakeTimers({ now: Date.parse("2026-12-20T09:00:00.000Z") });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const moved = applyPlacement(fixtureBoard(), {
+      cardId: "docs",
+      columnId: "done",
+      beforeId: undefined,
+    });
+
+    expect(moved.cards.find((card) => card.id === "docs")?.updatedAt).toBe(
+      "2026-12-20T09:00:00.000Z",
+    );
+    expect(moved.cards.find((card) => card.id === "repo")?.updatedAt).toBe(
+      fixtureBoard().updatedAt,
+    );
   });
 
   it("refuses a sibling that is not on the board", () => {

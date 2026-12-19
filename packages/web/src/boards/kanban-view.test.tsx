@@ -27,6 +27,18 @@ function cardTitles(laneName: string): (string | null | undefined)[] {
 }
 
 const WIDTHS_KEY = "kanbranch-lane-widths-board";
+const SORTS_KEY = "kanbranch-lane-sorts-board";
+
+/** The fixture with its To do cards made on these days of December 2026: repo, launch, docs. */
+function datedBoard() {
+  const days: Record<string, number> = { repo: 1, launch: 2, docs: 3 };
+  const board = fixtureBoard();
+  const cards = board.cards.map((card) => {
+    const day = days[card.id];
+    return day === undefined ? card : { ...card, createdAt: `2026-12-0${day}T10:00:00.000Z` };
+  });
+  return { ...board, cards };
+}
 
 afterEach(() => {
   localStorage.clear();
@@ -141,5 +153,38 @@ describe("KanbanView", () => {
     expect(scrollIntoView.mock.contexts).toEqual([card]);
     expect(document.activeElement).toBe(card);
     expect(card?.hasAttribute("data-shown")).toBe(true);
+  });
+
+  it("sorts a column for the viewer, and remembers it for the board", async () => {
+    renderBoard(datedBoard());
+
+    fireEvent.click(screen.getByRole("button", { name: "Sort column To do: Custom order" }));
+    const menu = await screen.findByRole("menu");
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Creation date" }));
+
+    expect(cardTitles("To do")).toEqual(["Write the docs", "Launch", "Set up the repository"]);
+    const sortButton = screen.getByRole("button", {
+      name: "Sort column To do: Creation date, descending",
+    });
+    expect(sortButton.textContent).toBe("Created ↓");
+    expect(JSON.parse(localStorage.getItem(SORTS_KEY) ?? "")).toEqual({ todo: "created-desc" });
+
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Ascending" }));
+    expect(cardTitles("To do")).toEqual(["Set up the repository", "Launch", "Write the docs"]);
+    expect(cardTitles("In progress")).toEqual(["Build the API"]);
+
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Custom order" }));
+    expect(cardTitles("To do")).toEqual(["Set up the repository", "Write the docs", "Launch"]);
+    expect(localStorage.getItem(SORTS_KEY)).toBe("{}");
+  });
+
+  it("opens with the sorts kept for the board", () => {
+    localStorage.setItem(SORTS_KEY, JSON.stringify({ todo: "created-desc" }));
+    renderBoard(datedBoard());
+
+    expect(cardTitles("To do")).toEqual(["Write the docs", "Launch", "Set up the repository"]);
+    expect(
+      screen.getByRole("button", { name: "Sort column To do: Creation date, descending" }),
+    ).toBeDefined();
   });
 });
