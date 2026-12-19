@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContentArea } from "./content-area";
 import { FloatingWindow } from "./floating-window";
@@ -24,7 +24,15 @@ function hole(): CSSStyleDeclaration | undefined {
 }
 
 /** A page with a sidebar beside it, whose button opens a window. */
-function App({ resizable }: { resizable?: boolean }) {
+function App({
+  resizable,
+  title = "Notes",
+  footer,
+}: {
+  resizable?: boolean;
+  title?: ReactNode;
+  footer?: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -35,7 +43,8 @@ function App({ resizable }: { resizable?: boolean }) {
       <ContentArea>
         <p>The page</p>
         <FloatingWindow
-          title="Notes"
+          title={title}
+          footer={footer}
           icon={null}
           tokens={{ "--win-min-width": "320px", "--win-min-height": "80px" }}
           resizable={resizable}
@@ -155,6 +164,27 @@ describe("FloatingWindow", () => {
     fireEvent.pointerMove(close, { pointerId: 1, clientX: 600, clientY: 90 });
 
     expect(window.style.transform).toBe("translate(400px, 40px)");
+  });
+
+  it("doesn't move by controls in its bar, such as a field for its name", () => {
+    render(<App title={<input aria-label="Name" defaultValue="Notes" />} />);
+    const window = openWindow();
+    const field = screen.getByRole("textbox", { name: "Name" });
+
+    fireEvent.pointerDown(field, { button: 0, pointerId: 1, clientX: 450, clientY: 20 });
+    fireEvent.pointerMove(field, { pointerId: 1, clientX: 600, clientY: 90 });
+
+    expect(window.style.transform).toBe("translate(400px, 40px)");
+  });
+
+  it("keeps its footer out of the content that scrolls", () => {
+    render(<App footer={<button type="button">Done</button>} />);
+    openWindow();
+
+    const done = screen.getByRole("button", { name: "Done" });
+    expect(done.closest("[data-slot=floating-window-footer]")).not.toBeNull();
+    expect(done.closest(".win-content")).toBeNull();
+    expect(screen.getByRole("button", { name: "Inside" }).closest(".win-content")).not.toBeNull();
   });
 
   it("stays on the screen when the browser gets smaller", () => {

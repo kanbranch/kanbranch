@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/combobox";
 import { focusMark, useFocusMarks } from "@/components/use-focus-marks";
 import { placedCard } from "./board-lanes";
-import { isPendingCard } from "./card-edits";
+import { cardLabel, isPendingCard } from "./card-edits";
 import { CardLine } from "./card-line";
 import { type PrerequisiteOption, prerequisiteOptions } from "./prerequisite-edits";
 
@@ -113,7 +113,8 @@ function PrerequisitePicker({
   return (
     <Combobox
       items={options}
-      itemToStringLabel={(option: PrerequisiteOption) => option.placed.card.title}
+      // Typing finds cards by number too, as the list shows it.
+      itemToStringLabel={(option: PrerequisiteOption) => cardLabel(option.placed.card)}
       autoHighlight
       // It picks a card to add and starts over, so nothing stays selected in it.
       value={null}

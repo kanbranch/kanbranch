@@ -20,13 +20,21 @@ export interface BoardSettingsWindowState {
   readonly boardId: string;
 }
 
+/** The window that edits a card on a board. */
+export interface CardWindowState {
+  readonly kind: "card";
+  readonly boardId: string;
+  readonly cardId: string;
+}
+
 /** The windows that open over any page, from the sidebar or a page. */
 export type AppWindow =
   | "settings"
   | "new-workspace"
   | WorkspaceWindowState
   | NewBoardWindowState
-  | BoardSettingsWindowState;
+  | BoardSettingsWindowState
+  | CardWindowState;
 
 export interface AppWindows {
   /** The window open over the page, if any: one at a time. */
@@ -71,7 +79,7 @@ export function ownerIdOf(open: AppWindow | undefined): string | undefined {
   if (typeof open !== "object") {
     return undefined;
   }
-  return open.kind === "board-settings" ? open.boardId : open.workspaceId;
+  return open.kind === "board-settings" || open.kind === "card" ? open.boardId : open.workspaceId;
 }
 
 /** The workspace window `open` is, if it is one. */
@@ -89,6 +97,11 @@ export function boardSettingsWindowOf(
   open: AppWindow | undefined,
 ): BoardSettingsWindowState | undefined {
   return typeof open === "object" && open.kind === "board-settings" ? open : undefined;
+}
+
+/** The card window `open` is, if it is one. */
+export function cardWindowOf(open: AppWindow | undefined): CardWindowState | undefined {
+  return typeof open === "object" && open.kind === "card" ? open : undefined;
 }
 
 /** The panel `open` shows of the workspace `workspaceId`, if it shows one. */

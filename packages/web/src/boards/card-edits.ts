@@ -76,6 +76,12 @@ export function cardNumberText(card: Card): string | undefined {
   return isPendingCard(card.id) ? undefined : `#${card.number}`;
 }
 
+/** The card's number and title, as #12 Write the docs, or only its title while it has no number. */
+export function cardLabel(card: Card): string {
+  const number = cardNumberText(card);
+  return number === undefined ? card.title : `${number} ${card.title}`;
+}
+
 /**
  * Where a new card goes when no lane says: the column `chosenId` while it is still on the
  * board, else the first not-started column, else the first. Undefined on a board without

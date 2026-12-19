@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { SettingsIcon } from "lucide-react";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import { boardQuery, workspacesQuery } from "@/api/queries";
 import { ErrorMessage } from "@/components/error-message";
 import { IconButton } from "@/components/icon-button";
@@ -10,7 +10,6 @@ import { cn } from "@/lib/utils";
 import { WorkspacePath } from "@/workspaces/workspace-path";
 import { BoardViewSwitch } from "./board-view-switch";
 import { type CardActions, CardActionsProvider } from "./card-actions";
-import { CardDialog } from "./card-dialog";
 import { KanbanView } from "./kanban-view";
 import { useBoardEvents } from "./use-board-events";
 
@@ -24,10 +23,13 @@ export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewN
   const board = useQuery(boardQuery(boardId));
   const workspaces = useQuery(workspacesQuery());
   useBoardEvents(boardId);
-  const [editedCardId, setEditedCardId] = useState<string | undefined>(undefined);
   const windows = useAppWindows();
   const showingSettings = boardSettingsWindowOf(windows.open)?.boardId === boardId;
-  const cardActions = useMemo<CardActions>(() => ({ editCard: setEditedCardId }), []);
+  const { show } = windows;
+  const cardActions = useMemo<CardActions>(
+    () => ({ editCard: (cardId) => show({ kind: "card", boardId, cardId }) }),
+    [show, boardId],
+  );
 
   if (board.isPending) {
     return <p className="p-6 text-muted-foreground">Loading board...</p>;
@@ -81,11 +83,6 @@ export function BoardPage({ boardId, view }: { boardId: string; view: BoardViewN
           </Suspense>
         )}
       </CardActionsProvider>
-      <CardDialog
-        board={board.data}
-        cardId={editedCardId}
-        onClose={() => setEditedCardId(undefined)}
-      />
     </div>
   );
 }

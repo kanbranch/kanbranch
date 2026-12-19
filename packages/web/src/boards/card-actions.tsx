@@ -6,7 +6,7 @@ import { isPendingCard } from "./card-edits";
 
 /** What a card in any board view can ask the page to do. */
 export interface CardActions {
-  /** Opens the dialog that edits or deletes the card. */
+  /** Opens the window that edits or deletes the card. */
   editCard(cardId: string): void;
   /**
    * Brings the card into sight, focuses it and outlines it for a moment. Each board view adds

@@ -36,7 +36,7 @@ describe("LockMark", () => {
     fireEvent.mouseEnter(lock);
     fireEvent.mouseMove(lock);
     const popover = await screen.findByRole("dialog", { name: "Blocked by" });
-    expect(itemTexts(popover)).toEqual(["Set up the repositoryTo do"]);
+    expect(itemTexts(popover)).toEqual(["#3Set up the repositoryTo do"]);
     expect(within(popover).queryByText(/Enough to unlock it/)).toBeNull();
     expect(lock.hasAttribute("data-pinned")).toBe(false);
 
@@ -68,7 +68,7 @@ describe("LockMark", () => {
     fireEvent.click(renderLockOf("launch"));
 
     const popover = await screen.findByRole("dialog", { name: "Blocked by" });
-    expect(itemTexts(popover)).toEqual(["Write the docsTo do", "Build the APIIn progress"]);
+    expect(itemTexts(popover)).toEqual(["#4Write the docsTo do", "#2Build the APIIn progress"]);
     expect(
       within(popover).getByText("Enough to unlock it: Write the docs or Build the API."),
     ).toBeDefined();
@@ -215,7 +215,7 @@ describe("LockMark on a board", () => {
     fireEvent.click(screen.getByRole("button", { name: 'Locked: what blocks "Launch"' }));
 
     const popover = await screen.findByRole("dialog", { name: "Blocked by" });
-    fireEvent.click(within(popover).getByRole("button", { name: /^Build the API/ }));
+    fireEvent.click(within(popover).getByRole("button", { name: /Build the API/ }));
 
     expect(showCard).toHaveBeenCalledWith("api");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

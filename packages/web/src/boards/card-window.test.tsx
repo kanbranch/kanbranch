@@ -48,7 +48,15 @@ function titlesIn(laneName: string): (string | null | undefined)[] {
 
 async function editCard(title: string): Promise<HTMLElement> {
   fireEvent.click(await screen.findByRole("button", { name: `Edit "${title}"` }));
-  return screen.findByRole("dialog", { name: /^Edit card #\d+$/ });
+  return screen.findByRole("dialog", { name: (name) => name.endsWith(` ${title}`) });
+}
+
+/** Presses the title in the window's bar and types `title` in the field it turns into. */
+function retitle(dialog: HTMLElement, from: string, title: string): HTMLElement {
+  fireEvent.click(within(dialog).getByRole("button", { name: from }));
+  const field = within(dialog).getByRole("textbox", { name: "Title" });
+  fireEvent.change(field, { target: { value: title } });
+  return field;
 }
 
 describe("adding cards", () => {
@@ -78,7 +86,7 @@ describe("adding cards", () => {
   });
 });
 
-describe("CardDialog", () => {
+describe("CardWindow", () => {
   it("opens on a double click, like the Edit button, which is the card's only button", async () => {
     renderApp("/boards/board", apiFor(fixtureBoard()));
 
@@ -91,29 +99,45 @@ describe("CardDialog", () => {
     ]);
 
     fireEvent.doubleClick(title);
-    const dialog = await screen.findByRole("dialog", { name: "Edit card #4" });
-    expect(within(dialog).getByRole("textbox", { name: "Title" })).toHaveProperty(
-      "value",
-      "Write the docs",
+    const dialog = await screen.findByRole("dialog", { name: "#4 Write the docs" });
+    expect(dialog.getAttribute("data-slot")).toBe("floating-window");
+    expect(within(dialog).getByRole("button", { name: "Write the docs" }).title).toBe(
+      "Change the title",
     );
   });
 
-  it("closes on a click outside, but not on the second click of the double click that opened it", async () => {
+  it("changes the title from the window's bar: Enter keeps it, Escape puts it back", async () => {
     renderApp("/boards/board", apiFor(fixtureBoard()));
-    function clickOutside(detail: number): void {
-      const backdrop = document.querySelector('[data-slot="dialog-overlay"]');
-      if (backdrop === null) throw new Error("The dialog has no backdrop.");
-      fireEvent.pointerDown(backdrop, { pointerType: "mouse" });
-      fireEvent.mouseDown(backdrop, { detail });
-      fireEvent.click(backdrop, { detail });
-    }
-
     const dialog = await editCard("Write the docs");
-    clickOutside(2);
-    expect(screen.queryByRole("dialog")).toBe(dialog);
 
-    clickOutside(1);
+    const field = retitle(dialog, "Write the docs", "Write the guide");
+    expect(document.activeElement).toBe(field);
+    fireEvent.keyDown(field, { key: "Enter" });
+    const title = within(dialog).getByRole("button", { name: "Write the guide" });
+    expect(document.activeElement).toBe(title);
+
+    fireEvent.keyDown(retitle(dialog, "Write the guide", "Something else"), { key: "Escape" });
+    expect(within(dialog).getByRole("button", { name: "Write the guide" })).toBeDefined();
+    expect(screen.getByRole("dialog")).toBe(dialog);
+
+    fireEvent.blur(retitle(dialog, "Write the guide", "  "));
+    expect(within(dialog).getByRole("button", { name: "Write the guide" })).toBeDefined();
+    expect(within(dialog).queryByRole("textbox", { name: "Title" })).toBeNull();
+  });
+
+  it("stays open when the page behind is pressed, and starts afresh when opened again", async () => {
+    renderApp("/boards/board", apiFor(fixtureBoard()));
+
+    let dialog = await editCard("Write the docs");
+    fireEvent.pointerDown(document.body, { button: 0 });
+    fireEvent.click(document.body);
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    fireEvent.keyDown(retitle(dialog, "Write the docs", "Write the guide"), { key: "Enter" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    dialog = await editCard("Write the docs");
+    expect(within(dialog).getByRole("button", { name: "Write the docs" })).toBeDefined();
   });
 
   it("saves the text and the unlock rule in one request", async () => {
@@ -121,9 +145,7 @@ describe("CardDialog", () => {
     renderApp("/boards/board", api);
 
     const dialog = await editCard("Launch");
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "Title" }), {
-      target: { value: "Go live" },
-    });
+    retitle(dialog, "Launch", "Go live");
     fireEvent.click(within(dialog).getByRole("radio", { name: "Every prerequisite done" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
@@ -139,9 +161,8 @@ describe("CardDialog", () => {
     renderApp("/boards/board", api);
 
     const dialog = await editCard("Write the docs");
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "Title" }), {
-      target: { value: "Write the guide" },
-    });
+    retitle(dialog, "Write the docs", "Write the guide");
+    fireEvent.click(within(dialog).getByRole("tab", { name: "Write" }));
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Description" }), {
       target: { value: "Install, then first board." },
     });
@@ -157,6 +178,60 @@ describe("CardDialog", () => {
         body: { title: "Write the guide", description: "Install, then first board." },
       },
     ]);
+  });
+
+  it("previews the description as Markdown, and goes back to writing on a click", async () => {
+    const board = fixtureBoard();
+    Object.assign(cardOf(board, "docs"), {
+      description: "Covers **setup** and:\n\n- boards\n- agents",
+    });
+    renderApp("/boards/board", apiFor(board));
+    const dialog = await editCard("Write the docs");
+
+    const preview = within(dialog).getByRole("tabpanel", { name: "Preview" });
+    expect(within(preview).getByText("setup").tagName).toBe("STRONG");
+    expect(
+      within(preview)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["boards", "agents"]);
+    expect(within(dialog).queryByRole("textbox", { name: "Description" })).toBeNull();
+
+    fireEvent.click(preview);
+    const field = within(dialog).getByRole("textbox", { name: "Description" });
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(field, { target: { value: "Only _this_ now." } });
+    fireEvent.click(within(dialog).getByRole("tab", { name: "Preview" }));
+    expect(within(dialog).getByText("this").tagName).toBe("EM");
+  });
+
+  it("keeps previewing when a click selected text in it or pressed a link", async () => {
+    const board = fixtureBoard();
+    Object.assign(cardOf(board, "docs"), { description: "See the [guide](https://example.com)." });
+    renderApp("/boards/board", apiFor(board));
+    const dialog = await editCard("Write the docs");
+    const preview = within(dialog).getByRole("tabpanel", { name: "Preview" });
+
+    const range = document.createRange();
+    range.selectNodeContents(within(preview).getByText(/See the/));
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    fireEvent.click(preview);
+    window.getSelection()?.removeAllRanges();
+    fireEvent.click(within(preview).getByRole("link", { name: "guide" }));
+
+    expect(within(dialog).getByRole("tabpanel", { name: "Preview" })).toBe(preview);
+    expect(within(dialog).queryByRole("textbox", { name: "Description" })).toBeNull();
+  });
+
+  it("opens on writing when there is no description yet", async () => {
+    renderApp("/boards/board", apiFor(fixtureBoard()));
+    const dialog = await editCard("Launch");
+
+    expect(within(dialog).getByRole("tab", { name: "Write" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(within(dialog).getByRole("textbox", { name: "Description" })).toBeDefined();
   });
 
   it("deletes a card after saying who stops waiting on it", async () => {
@@ -191,7 +266,7 @@ describe("CardDialog", () => {
   });
 });
 
-describe("prerequisites in the card's dialog", () => {
+describe("prerequisites in the card's window", () => {
   /** A fake API that also links cards to "launch" and unlinks them, as the real one does. */
   function linkingApiFor(board: BoardDetail): FakeApi {
     const api = apiFor(board);
@@ -255,15 +330,15 @@ describe("prerequisites in the card's dialog", () => {
     const picker = pickerIn(dialog);
     search(picker, "repos");
     expect((await foundCards()).map((option) => option.textContent)).toEqual([
-      "Set up the repositoryTo do",
+      "#3Set up the repositoryTo do",
     ]);
     fireEvent.keyDown(picker, { key: "Enter" });
 
     await waitFor(() =>
       expect(prerequisitesIn(dialog)).toEqual([
-        "Build the APIIn progress",
-        "Set up the repositoryTo do",
-        "Write the docsTo do",
+        "#2Build the APIIn progress",
+        "#3Set up the repositoryTo do",
+        "#4Write the docsTo do",
       ]),
     );
     expect(picker).toHaveProperty("value", "");
@@ -282,6 +357,16 @@ describe("prerequisites in the card's dialog", () => {
     ]);
   });
 
+  it("finds cards by their number too", async () => {
+    renderApp("/boards/board", linkingApiFor(fixtureBoard()));
+    const dialog = await editCard("Launch");
+
+    search(pickerIn(dialog), "#3");
+    expect((await foundCards()).map((option) => option.textContent)).toEqual([
+      "#3Set up the repositoryTo do",
+    ]);
+  });
+
   it("doesn't save the form on Enter when no card matches", async () => {
     const api = linkingApiFor(fixtureBoard());
     renderApp("/boards/board", api);
@@ -293,7 +378,7 @@ describe("prerequisites in the card's dialog", () => {
 
     expect(fireEvent.keyDown(picker, { key: "Enter" })).toBe(false);
     expect(picker).toHaveProperty("value", "");
-    expect(screen.getByRole("dialog", { name: "Edit card #5" })).toBe(dialog);
+    expect(screen.getByRole("dialog", { name: "#5 Launch" })).toBe(dialog);
   });
 
   it("shows but refuses cards that would close a loop", async () => {
@@ -303,7 +388,7 @@ describe("prerequisites in the card's dialog", () => {
 
     search(pickerIn(dialog), "launch");
     const [option] = await foundCards();
-    expect(option?.textContent).toBe("LaunchWould close a loop");
+    expect(option?.textContent).toBe("#5LaunchWould close a loop");
     expect(option?.getAttribute("aria-disabled")).toBe("true");
 
     if (option !== undefined) fireEvent.click(option);
@@ -319,7 +404,7 @@ describe("prerequisites in the card's dialog", () => {
       within(dialog).getByRole("button", { name: `Stop requiring "${title}"` });
 
     fireEvent.click(removeButton("Build the API"));
-    expect(prerequisitesIn(dialog)).toEqual(["Write the docsTo do"]);
+    expect(prerequisitesIn(dialog)).toEqual(["#4Write the docsTo do"]);
     expect(document.activeElement).toBe(removeButton("Write the docs"));
     expect(within(dialog).getAllByRole("combobox", { name: "Card" })).toHaveLength(1);
 
@@ -349,10 +434,10 @@ describe("prerequisites in the card's dialog", () => {
     const dialog = await editCard("Launch");
 
     await pick(pickerIn(dialog), "repos");
-    expect(prerequisitesIn(dialog)).toContain("Set up the repositoryNot in the rule");
+    expect(prerequisitesIn(dialog)).toContain("#3Set up the repositoryNot in the rule");
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Card" }));
-    expect(prerequisitesIn(dialog)).toContain("Set up the repositoryTo do");
+    expect(prerequisitesIn(dialog)).toContain("#3Set up the repositoryTo do");
   });
 
   it("keeps the form open when a link is refused, and does the rest when saved again", async () => {

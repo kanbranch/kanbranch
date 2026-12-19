@@ -1,0 +1,349 @@
+import type { BoardDetail, Card } from "@kanbranch/api-client";
+import { useQuery } from "@tanstack/react-query";
+import { PencilIcon } from "lucide-react";
+import { useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { toast } from "sonner";
+import { errorMessage } from "@/api/client";
+import { boardQuery } from "@/api/queries";
+import { ConfirmButton } from "@/components/confirm-button";
+import type { WindowTokens } from "@/components/content-area";
+import { FloatingWindow } from "@/components/floating-window";
+import { Button } from "@/components/ui/button";
+import { DialogClose } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import {
+  type CardWindowState,
+  cardWindowOf,
+  useAppWindows,
+  useShownWindow,
+} from "@/layout/app-windows";
+import {
+  cardDraftOf,
+  cardEdit,
+  dependentCount,
+  keptRule,
+  MAX_TITLE_LENGTH,
+  withPrerequisiteAdded,
+  withPrerequisiteRemoved,
+} from "./card-edits";
+import { CardNumber } from "./card-number";
+import { linkErrorMessage } from "./dependency-edits";
+import { DescriptionField } from "./description-field";
+import { prerequisiteIdsWith } from "./prerequisite-edits";
+import { PrerequisiteFields } from "./prerequisite-fields";
+import { leftOutOf, ruleDraftProblems } from "./rule-draft";
+import { RuleFields } from "./rule-fields";
+import { useDeleteCard, useUpdateCard } from "./use-card-edits";
+
+/** Without the bar's grip, which a long title would run into. */
+const WINDOW_TOKENS: WindowTokens = { "--win-width": "600px", "--win-grip-opacity": "0" };
+
+/**
+ * The window that edits the title, description, prerequisites and unlock rule of the card a board
+ * opens it on, or deletes it. Its form starts afresh each time it opens. It closes by itself if
+ * the card disappears, e.g. deleted by someone else.
+ */
+export function CardWindow() {
+  const windows = useAppWindows();
+  const open = cardWindowOf(windows.open);
+  const shown = useShownWindow(open);
+  const opening = useOpeningCount(open);
+  if (shown === undefined) {
+    return null;
+  }
+
+  return (
+    <BoardCardWindow
+      key={opening}
+      boardId={shown.boardId}
+      cardId={shown.cardId}
+      open={open !== undefined}
+      onClose={windows.close}
+    />
+  );
+}
+
+/** A number that changes each time `open` becomes another window. */
+function useOpeningCount(open: CardWindowState | undefined): number {
+  const [last, setLast] = useState({ open, count: 0 });
+  if (open === last.open) {
+    return last.count;
+  }
+  const count = open === undefined ? last.count : last.count + 1;
+  setLast({ open, count });
+  return count;
+}
+
+function BoardCardWindow({
+  boardId,
+  cardId,
+  open,
+  onClose,
+}: {
+  boardId: string;
+  cardId: string;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const board = useQuery(boardQuery(boardId)).data;
+  const card = board?.cards.find((candidate) => candidate.id === cardId);
+  // Keeps the form in the window while it fades out, when there is no card anymore, on the board
+  // as it was then: the form looks its card up there.
+  const [shown, setShown] = useState(
+    board === undefined || card === undefined ? undefined : { board, card },
+  );
+  if (
+    board !== undefined &&
+    card !== undefined &&
+    (card !== shown?.card || board !== shown.board)
+  ) {
+    setShown({ board, card });
+  }
+  if (shown === undefined) {
+    return null;
+  }
+
+  return (
+    <CardEditor
+      board={shown.board}
+      card={shown.card}
+      open={open && card !== undefined}
+      onClose={onClose}
+    />
+  );
+}
+
+function CardEditor({
+  board,
+  card,
+  open,
+  onClose,
+}: {
+  board: BoardDetail;
+  card: Card;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const formId = useId();
+  // What the form opened with, so saving sends only what was edited here and leaves alone what
+  // others changed meanwhile.
+  const [opened] = useState(() => cardDraftOf(board, card));
+  const [draft, setDraft] = useState(opened);
+  const [saveError, setSaveError] = useState<string | undefined>(undefined);
+  const updateCard = useUpdateCard(board.id);
+  const ruleProblems = ruleDraftProblems(keptRule(opened, draft), draft.rule);
+  const prerequisiteIds = useMemo(
+    () => prerequisiteIdsWith(board, card.id, draft.prerequisites),
+    [board, card.id, draft.prerequisites],
+  );
+
+  async function save(): Promise<void> {
+    const edit = cardEdit(board, card.id, opened, draft);
+    setSaveError(undefined);
+    try {
+      if (edit !== undefined) {
+        await updateCard.mutateAsync(edit);
+      }
+      onClose();
+    } catch (error) {
+      setSaveError(linkErrorMessage(board, error));
+    }
+  }
+
+  return (
+    <FloatingWindow
+      title={
+        <CardTitle
+          card={card}
+          title={draft.title}
+          onChange={(title) => setDraft((current) => ({ ...current, title }))}
+        />
+      }
+      icon={<PencilIcon aria-hidden />}
+      tokens={WINDOW_TOKENS}
+      open={open}
+      onOpenChange={(isOpen) => {
+        if (!isOpen) {
+          onClose();
+        }
+      }}
+      footer={
+        <>
+          <DeleteCard board={board} card={card} onDeleting={onClose} />
+          <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
+          <Button
+            type="submit"
+            form={formId}
+            disabled={draft.title.trim() === "" || ruleProblems.length > 0 || updateCard.isPending}
+          >
+            {updateCard.isPending ? "Saving..." : "Save"}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        // A window made taller gives its room to the description.
+        className="flex min-h-full flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <DescriptionField
+          value={draft.description}
+          onChange={(description) => setDraft((current) => ({ ...current, description }))}
+        />
+        <PrerequisiteFields
+          board={board}
+          card={card}
+          prerequisiteIds={prerequisiteIds}
+          leftOut={leftOutOf(draft.rule, prerequisiteIds)}
+          onAdd={(cardId) => setDraft(withPrerequisiteAdded(draft, cardId))}
+          onRemove={(cardId) => setDraft(withPrerequisiteRemoved(draft, cardId))}
+        />
+        <RuleFields
+          board={board}
+          card={card}
+          prerequisiteIds={prerequisiteIds}
+          draft={draft.rule}
+          problems={ruleProblems}
+          onChange={(rule) => setDraft({ ...draft, rule })}
+        />
+        {saveError !== undefined && (
+          <p role="alert" className="text-destructive">
+            Could not save the card. {saveError}
+          </p>
+        )}
+      </form>
+    </FloatingWindow>
+  );
+}
+
+/**
+ * The card's number and title, in the window's bar. Pressing the title turns it into a field,
+ * whose change the form saves with the rest. Enter or leaving the field keeps it, Escape puts the
+ * title back, and so does leaving it blank.
+ */
+function CardTitle({
+  card,
+  title,
+  onChange,
+}: {
+  card: Card;
+  title: string;
+  onChange: (title: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  // The title as it was when the field opened, until it closes.
+  const before = useRef<string | undefined>(undefined);
+  const field = useRef<HTMLInputElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+
+  function edit(): void {
+    before.current = title;
+    flushSync(() => setEditing(true));
+    field.current?.focus();
+    field.current?.select();
+  }
+
+  function finish({ revert, refocus }: { revert: boolean; refocus: boolean }): void {
+    const original = before.current;
+    if (original === undefined) {
+      return;
+    }
+    before.current = undefined;
+    if (revert || title.trim() === "") {
+      onChange(original);
+    }
+    if (refocus) {
+      flushSync(() => setEditing(false));
+      button.current?.focus();
+    } else {
+      setEditing(false);
+    }
+  }
+
+  return (
+    // Room for the field's ring, which the bar's title would cut off.
+    <span className="flex min-w-0 items-center gap-1.5 py-1 pr-1">
+      <CardNumber card={card} className="shrink-0" />
+      {editing ? (
+        <Input
+          ref={field}
+          aria-label="Title"
+          required
+          maxLength={MAX_TITLE_LENGTH}
+          value={title}
+          className="h-7 flex-1 cursor-text select-text md:text-[13px]"
+          onChange={(event) => onChange(event.target.value)}
+          onBlur={() => finish({ revert: false, refocus: false })}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === "Escape") {
+              // Only the field closes, not the window.
+              event.preventDefault();
+              event.stopPropagation();
+              finish({ revert: event.key === "Escape", refocus: true });
+            }
+          }}
+        />
+      ) : (
+        <button
+          ref={button}
+          type="button"
+          title="Change the title"
+          className="-mx-1 min-w-0 cursor-text truncate rounded-sm px-1 py-0.5 outline-none hover:bg-accent focus-visible:bg-accent"
+          onClick={edit}
+        >
+          {title}
+        </button>
+      )}
+    </span>
+  );
+}
+
+function DeleteCard({
+  board,
+  card,
+  onDeleting,
+}: {
+  board: BoardDetail;
+  card: Card;
+  /** Called as the delete starts; the card leaves the board at once. */
+  onDeleting: () => void;
+}) {
+  const deleteCard = useDeleteCard(board.id);
+
+  async function remove(): Promise<void> {
+    onDeleting();
+    try {
+      await deleteCard.mutateAsync(card.id);
+      toast.success(`Deleted "${card.title}".`);
+    } catch (error) {
+      toast.error(`Could not delete "${card.title}".`, { description: errorMessage(error) });
+    }
+  }
+
+  return (
+    <div className="mr-auto">
+      <ConfirmButton
+        variant="destructive"
+        label="Delete card"
+        title={`Delete "${card.title}"?`}
+        description={`${dependentsText(dependentCount(board, card.id))} This can't be undone.`}
+        pending={deleteCard.isPending}
+        onConfirm={() => void remove()}
+      />
+    </div>
+  );
+}
+
+/** What deleting a card does to the cards that require it. */
+function dependentsText(count: number): string {
+  if (count === 0) {
+    return "No other card requires it.";
+  }
+  const cards = count === 1 ? "1 card requires it" : `${count} cards require it`;
+  return `${cards} and will stop waiting on it.`;
+}

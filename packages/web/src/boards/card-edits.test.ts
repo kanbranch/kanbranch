@@ -6,6 +6,7 @@ import {
   cardChanges,
   cardDraftOf,
   cardEdit,
+  cardLabel,
   cardNumberText,
   columnForNewCard,
   dependentCount,
@@ -150,6 +151,13 @@ describe("cardNumberText", () => {
 
     expect(cardNumberText(cardOf(board, "docs"))).toBe("#4");
     expect(cardNumberText(cardOf(board, pendingCardId("todo")))).toBeUndefined();
+  });
+
+  it("labels a card with its number and title, or its title alone while it has no number", () => {
+    const board = withCardAdded(fixtureBoard(), { columnId: "todo", title: "Ship it" });
+
+    expect(cardLabel(cardOf(board, "docs"))).toBe("#4 Write the docs");
+    expect(cardLabel(cardOf(board, pendingCardId("todo")))).toBe("Ship it");
   });
 });
 

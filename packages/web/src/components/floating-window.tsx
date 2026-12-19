@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { Dialog, DialogClose, DialogPortal, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 import { useContentArea, type WindowTokens } from "./content-area";
 import {
   keptOnScreen,
@@ -28,8 +29,12 @@ type ContentArea = ReturnType<typeof useContentArea>;
 /** What a window focuses when it opens. Other controls hide inputs of their own. */
 const TEXT_FIELD = '[data-slot="input"], [data-slot="textarea"]';
 
+/** What a press on the title bar uses instead of dragging the window. */
+const CONTROL = "button, a, input, select, textarea";
+
 interface WindowProps {
-  title: string;
+  /** Its name, or controls that show and change it, such as a field to rename what it shows. */
+  title: ReactNode;
   /** Drawn before the title, e.g. `<SettingsIcon />`. */
   icon: ReactNode;
   /**
@@ -39,6 +44,8 @@ interface WindowProps {
   tokens?: WindowTokens;
   /** A row under the title bar that stays as the content scrolls, e.g. tabs. */
   toolbar?: ReactNode;
+  /** A row under the content that stays as it scrolls, e.g. a form's buttons. */
+  footer?: ReactNode;
   /** Whether its edges and corners can be dragged to change its size. On by default. */
   resizable?: boolean;
   children: ReactNode;
@@ -74,6 +81,7 @@ function WindowPanel({
   icon,
   tokens,
   toolbar,
+  footer,
   resizable = true,
   children,
   contentArea,
@@ -97,7 +105,7 @@ function WindowPanel({
       ref={panelRef}
       data-slot="floating-window"
       data-dragging={moving ? "" : undefined}
-      data-resized={box.size === NATURAL_SIZE ? undefined : ""}
+      data-resized={resizedDirections(box.size)}
       // Its first text field, or the window itself; never its X, which Enter would press.
       initialFocus={() =>
         panelRef.current?.querySelector<HTMLElement>(TEXT_FIELD) ?? panelRef.current
@@ -111,9 +119,9 @@ function WindowPanel({
       }}
     >
       <div data-slot="floating-window-bar" className="win-bar" {...dragHandlers()}>
-        <div className="flex min-w-0 items-center gap-2 text-muted-foreground [&>svg]:size-3.5 [&>svg]:shrink-0">
+        <div className="flex min-w-0 flex-1 items-center gap-2 text-muted-foreground [&>svg]:size-3.5 [&>svg]:shrink-0">
           {icon}
-          <DialogTitle className="truncate text-[13px] text-foreground leading-4">
+          <DialogTitle className="min-w-0 flex-1 truncate text-[13px] text-foreground leading-4">
             {title}
           </DialogTitle>
         </div>
@@ -131,7 +139,22 @@ function WindowPanel({
           {toolbar}
         </div>
       )}
-      <div className="win-content min-h-0 overflow-y-auto px-6 pt-5 pb-7">{children}</div>
+      <div
+        className={cn(
+          "win-content min-h-0 flex-1 overflow-y-auto px-6 pt-5",
+          footer === undefined ? "pb-7" : "pb-5",
+        )}
+      >
+        {children}
+      </div>
+      {footer !== undefined && (
+        <div
+          data-slot="floating-window-footer"
+          className="flex shrink-0 items-center justify-end gap-2 border-(--win-divider) border-t px-6 py-4"
+        >
+          {footer}
+        </div>
+      )}
       {resizable && <ResizeHandles dragHandlers={dragHandlers} onResizeBy={resizeBy} />}
     </DialogPrimitive.Popup>
   );
@@ -299,9 +322,9 @@ function useWindowBox(
 
   function startDrag(event: PointerEvent<HTMLElement>, side: Side | undefined): void {
     const panel = panelRef.current;
-    const button = event.target instanceof Element ? event.target.closest("button") : null;
-    const onOtherButton = button !== null && button !== event.currentTarget;
-    if (panel === null || event.button !== 0 || onOtherButton) {
+    const control = event.target instanceof Element ? event.target.closest(CONTROL) : null;
+    const onOtherControl = control !== null && control !== event.currentTarget;
+    if (panel === null || event.button !== 0 || onOtherControl) {
       return;
     }
     // Keeps the moves coming when the pointer gets ahead of the window.
@@ -365,6 +388,18 @@ function useWindowBox(
     }),
     resizeBy,
   };
+}
+
+/**
+ * The directions its viewer resized a window in, "width", "height" or both, which its
+ * `data-resized` names, e.g. so that a field takes the room it was given. Undefined for neither.
+ */
+function resizedDirections(size: Partial<Size>): string | undefined {
+  const directions = [
+    size.width !== undefined && "width",
+    size.height !== undefined && "height",
+  ].filter((direction) => direction !== false);
+  return directions.length === 0 ? undefined : directions.join(" ");
 }
 
 /** The size of `ref`'s element, kept current as it changes. */

@@ -6,11 +6,11 @@ import { fixtureBoard } from "./board-fixture";
 import { CardActionsProvider } from "./card-actions";
 import { KanbanView } from "./kanban-view";
 
-function renderBoard(): void {
+function renderBoard(board = fixtureBoard()): void {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <CardActionsProvider actions={{ editCard: () => {} }}>
-        <KanbanView board={fixtureBoard()} />
+        <KanbanView board={board} />
       </CardActionsProvider>
     </QueryClientProvider>,
   );
@@ -61,6 +61,23 @@ describe("KanbanView", () => {
       const instructions = document.getElementById(card?.getAttribute("aria-describedby") ?? "");
       expect(instructions?.textContent).toBe(DRAG_INSTRUCTIONS);
     }
+  });
+
+  it("starts each card's description as one paragraph, keeping its inline formatting", () => {
+    const board = fixtureBoard();
+    const docs = board.cards.find(({ id }) => id === "docs");
+    if (docs === undefined) throw new Error("No docs card.");
+    docs.description = "## Guide\n\n- **Install** it\n- [Read](https://example.com) on";
+    renderBoard(board);
+
+    const card = within(lane("To do")).getAllByRole("listitem")[1];
+    if (card === undefined) throw new Error("No second card.");
+    expect(within(card).getByText("Install").tagName).toBe("STRONG");
+    expect(within(card).queryByRole("heading", { level: 2 })).toBeNull();
+    expect(within(card).queryByRole("link")).toBeNull();
+    expect(card.querySelector(".markdown-preview")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "Guide Install it Read on",
+    );
   });
 
   it("marks locked cards and names what they wait on", () => {
@@ -120,7 +137,7 @@ describe("KanbanView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: 'Locked: what blocks "Launch"' }));
     const popover = await screen.findByRole("dialog", { name: "Blocked by" });
-    fireEvent.click(within(popover).getByRole("button", { name: /^Build the API/ }));
+    fireEvent.click(within(popover).getByRole("button", { name: /Build the API/ }));
 
     const card = within(lane("In progress")).getByText("Build the API").closest("[data-card-id]");
     expect(scrollIntoView.mock.contexts).toEqual([card]);

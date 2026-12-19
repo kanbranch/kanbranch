@@ -1,19 +1,23 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { fakeApi, json, renderApp } from "@/testing";
 import { fixtureBoard } from "./board-fixture";
-import { CardDialog } from "./card-dialog";
 
-function renderDialog(cardId: string): void {
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <CardDialog board={fixtureBoard()} cardId={cardId} onClose={() => {}} />
-    </QueryClientProvider>,
+/** Opens the window of the card `cardId` on the fixture board. */
+async function openCard(cardId: string): Promise<void> {
+  const board = fixtureBoard();
+  const card = board.cards.find((candidate) => candidate.id === cardId);
+  if (card === undefined) throw new Error(`No card ${cardId}.`);
+  renderApp(
+    "/boards/board",
+    fakeApi().on("GET /api/v1/boards/board", () => json(board)),
   );
+  fireEvent.click(await screen.findByRole("button", { name: `Edit "${card.title}"` }));
+  await screen.findByRole("dialog");
 }
 
 function preview(): string | null {
-  return screen.getByRole("status").textContent;
+  return within(screen.getByRole("dialog")).getByRole("status").textContent;
 }
 
 function saveButton(): HTMLButtonElement {
@@ -24,7 +28,7 @@ function saveButton(): HTMLButtonElement {
 
 describe("RuleFields", () => {
   it("opens on the card's custom rule with what it waits on", async () => {
-    renderDialog("launch");
+    await openCard("launch");
 
     expect(await screen.findByRole("radio", { name: "Custom rule" })).toHaveProperty(
       "ariaChecked",
@@ -44,7 +48,7 @@ describe("RuleFields", () => {
   });
 
   it("updates the preview as the rule changes", async () => {
-    renderDialog("launch");
+    await openCard("launch");
 
     fireEvent.change(await screen.findByRole("combobox", { name: "Group type" }), {
       target: { value: "all" },
@@ -54,7 +58,7 @@ describe("RuleFields", () => {
   });
 
   it("blocks saving while a group is empty, and lets go once it is removed", async () => {
-    renderDialog("launch");
+    await openCard("launch");
 
     fireEvent.click(await screen.findByRole("button", { name: "Group" }));
 
@@ -66,7 +70,7 @@ describe("RuleFields", () => {
   });
 
   it("keeps focus in the rule as conditions are removed", async () => {
-    renderDialog("launch");
+    await openCard("launch");
     function removeFocused(): void {
       const button = document.activeElement;
       if (!(button instanceof HTMLButtonElement)) throw new Error("No button has focus.");
@@ -88,7 +92,7 @@ describe("RuleFields", () => {
   });
 
   it("starts a custom rule from the default for a card without one", async () => {
-    renderDialog("api");
+    await openCard("api");
 
     expect(await screen.findByRole("radio", { name: "Every prerequisite done" })).toHaveProperty(
       "ariaChecked",
@@ -104,7 +108,7 @@ describe("RuleFields", () => {
   });
 
   it("explains that a card without prerequisites has nothing to edit", async () => {
-    renderDialog("repo");
+    await openCard("repo");
 
     expect(await screen.findByText(/requires no other cards/)).toBeDefined();
     expect(screen.queryByRole("radio")).toBeNull();

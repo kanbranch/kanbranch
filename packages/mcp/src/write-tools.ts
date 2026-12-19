@@ -15,7 +15,10 @@ const beforeCardId = z
   .optional()
   .describe("Place it right before this card of the column. Leave out to place it last.");
 const title = z.string().trim().min(1).max(500);
-const description = z.string().max(20_000).describe("Plain text.");
+const description = z
+  .string()
+  .max(20_000)
+  .describe("Markdown, GitHub's flavor: people see it formatted.");
 
 const movedCardSchema = cardViewSchema.extend({
   warnings: z.array(z.string()).describe("Things to tell the user about the move. Usually empty."),

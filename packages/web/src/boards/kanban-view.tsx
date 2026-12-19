@@ -22,6 +22,7 @@ import {
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { useDragAnnouncements } from "@/components/drag-announcements";
+import { Markdown } from "@/components/markdown";
 import { NameForm } from "@/components/name-form";
 import { badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -483,7 +484,11 @@ function CardTileView({
         {hasContent && (
           <CardContent className="flex flex-col gap-1">
             {card.description !== "" && (
-              <p className="line-clamp-2 text-muted-foreground">{card.description}</p>
+              <Markdown
+                preview
+                text={card.description}
+                className="line-clamp-2 text-muted-foreground"
+              />
             )}
             {waitingOn !== undefined && <p className="text-xs">Waiting on {waitingOn}</p>}
           </CardContent>

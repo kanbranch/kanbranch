@@ -69,7 +69,7 @@ describe("showing cards in the tree", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: 'Locked: what blocks "Launch"' }));
     const popover = await screen.findByRole("dialog", { name: "Blocked by" });
-    fireEvent.click(within(popover).getByRole("button", { name: /^Build the API/ }));
+    fireEvent.click(within(popover).getByRole("button", { name: /Build the API/ }));
 
     const card = screen.getByText("Build the API").closest<HTMLElement>("[data-card-id]");
     expect(card?.hasAttribute("data-shown")).toBe(true);
@@ -88,11 +88,7 @@ describe("editing cards in the tree", () => {
     expect(within(node).getByText("#4")).toBeDefined();
     fireEvent.doubleClick(title);
 
-    const dialog = await screen.findByRole("dialog", { name: "Edit card #4" });
-    expect(within(dialog).getByRole("textbox", { name: "Title" })).toHaveProperty(
-      "value",
-      "Write the docs",
-    );
+    expect(await screen.findByRole("dialog", { name: "#4 Write the docs" })).toBeDefined();
   });
 });
 
