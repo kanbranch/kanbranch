@@ -2,11 +2,17 @@ import type { BoardDetail, CardScale } from "@kanbranch/api-client";
 import { CARD_SCALES } from "@kanbranch/core";
 import { useId } from "react";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { SCALE_NAMES } from "./card-levels";
-
-/** The value of the option for no level. */
-const NONE = "";
+import { SCALE_ICONS } from "./level-icons";
 
 /**
  * The part of a card's form that picks its priority and complexity from its board's levels, or
@@ -27,7 +33,7 @@ export function LevelFields({
     return null;
   }
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-2 gap-3 border-t pt-4">
       {offered.map((kind) => (
         <LevelField
           key={kind}
@@ -53,22 +59,37 @@ function LevelField({
   onChange: (levelId: string | null) => void;
 }) {
   const id = useId();
+  const levels = board.scales[kind].levels;
+  const Icon = SCALE_ICONS[kind];
+  // A level deleted meanwhile shows as none, which is what the next fetch will say.
+  const shown = levels.some((level) => level.id === levelId) ? levelId : null;
+  const items = [
+    { value: null, label: "None" },
+    ...levels.map((level) => ({ value: level.id, label: level.name })),
+  ];
+
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <Label htmlFor={id}>{SCALE_NAMES[kind]}</Label>
-      <NativeSelect
-        id={id}
-        className="w-full"
-        value={levelId ?? NONE}
-        onChange={(event) => onChange(event.target.value === NONE ? null : event.target.value)}
-      >
-        <NativeSelectOption value={NONE}>None</NativeSelectOption>
-        {board.scales[kind].levels.map((level) => (
-          <NativeSelectOption key={level.id} value={level.id}>
-            {level.name}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+      <Select<string | null> items={items} value={shown} onValueChange={onChange}>
+        <SelectTrigger id={id} className="w-full">
+          <Icon aria-hidden className="text-muted-foreground" />
+          <SelectValue className={shown === null ? "text-muted-foreground" : undefined} />
+        </SelectTrigger>
+        <SelectContent sideOffset={6} alignItemWithTrigger={false}>
+          <SelectGroup>
+            <SelectItem value={null}>None</SelectItem>
+          </SelectGroup>
+          <SelectSeparator />
+          <SelectGroup>
+            {levels.map((level) => (
+              <SelectItem key={level.id} value={level.id}>
+                {level.name}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
     </div>
   );
 }

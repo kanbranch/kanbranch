@@ -1,13 +1,7 @@
-import type { CardScale } from "@kanbranch/api-client";
-import { FlagIcon, GaugeIcon, type LucideIcon } from "lucide-react";
 import { badgeVariants } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { type CardLevel, SCALE_NAMES } from "./card-levels";
-
-const SCALE_ICONS: Readonly<Record<CardScale, LucideIcon>> = {
-  priority: FlagIcon,
-  complexity: GaugeIcon,
-};
+import { SCALE_ICONS } from "./level-icons";
 
 /**
  * The levels a card is rated with, each with its scale's icon, which screen readers hear as

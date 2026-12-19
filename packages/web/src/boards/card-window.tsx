@@ -41,7 +41,7 @@ import { useDeleteCard, useUpdateCard } from "./use-card-edits";
 const WINDOW_TOKENS: WindowTokens = { "--win-width": "600px", "--win-grip-opacity": "0" };
 
 /**
- * The window that edits the title, levels, description, prerequisites and unlock rule of the card a board
+ * The window that edits the title, description, levels, prerequisites and unlock rule of the card a board
  * opens it on, or deletes it. Its form starts afresh each time it opens. It closes by itself if
  * the card disappears, e.g. deleted by someone else.
  */
@@ -192,16 +192,16 @@ function CardEditor({
           void save();
         }}
       >
+        <DescriptionField
+          value={draft.description}
+          onChange={(description) => setDraft((current) => ({ ...current, description }))}
+        />
         <LevelFields
           board={board}
           levels={draft.levels}
           onChange={(kind, levelId) =>
             setDraft((current) => ({ ...current, levels: { ...current.levels, [kind]: levelId } }))
           }
-        />
-        <DescriptionField
-          value={draft.description}
-          onChange={(description) => setDraft((current) => ({ ...current, description }))}
         />
         <PrerequisiteFields
           board={board}

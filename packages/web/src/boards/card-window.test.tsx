@@ -57,6 +57,16 @@ function cardIn(lane: HTMLElement, title: string): HTMLElement {
   return card;
 }
 
+/** Opens `select` and picks the option named `name`. */
+async function choose(select: HTMLElement, name: string): Promise<void> {
+  fireEvent.click(select);
+  const option = await screen.findByRole("option", { name });
+  // The menu takes a click only when it also began on the option.
+  fireEvent.pointerDown(option);
+  fireEvent.click(option);
+  expect(await within(select).findByText(name)).toBeDefined();
+}
+
 async function editCard(title: string): Promise<HTMLElement> {
   fireEvent.click(await screen.findByRole("button", { name: `Edit "${title}"` }));
   return screen.findByRole("dialog", { name: (name) => name.endsWith(` ${title}`) });
@@ -230,12 +240,8 @@ describe("CardWindow", () => {
     renderApp("/boards/board", api);
 
     const dialog = await editCard("Write the docs");
-    fireEvent.change(within(dialog).getByRole("combobox", { name: "Priority" }), {
-      target: { value: "high" },
-    });
-    fireEvent.change(within(dialog).getByRole("combobox", { name: "Complexity" }), {
-      target: { value: "s" },
-    });
+    await choose(within(dialog).getByRole("combobox", { name: "Priority" }), "High");
+    await choose(within(dialog).getByRole("combobox", { name: "Complexity" }), "S");
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
