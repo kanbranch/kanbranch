@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient, unwrapAuth } from "./auth-client";
+import { confirmEmailUrl } from "./confirm-email-page";
 
 export type AuthMode = "sign-in" | "sign-up";
 
@@ -17,8 +18,8 @@ const SUBMIT_TEXT: Record<AuthMode, { idle: string; pending: string }> = {
 };
 
 /**
- * Signs in with an email and a password, or signs up with a name too. Better Auth sets the
- * session cookie; `onSignedIn` runs once it has.
+ * Signs in with an email and a password, or signs up with a name too, which emails a link to
+ * confirm the address. Better Auth sets the session cookie; `onSignedIn` runs once it has.
  */
 export function AuthForm({
   mode,
@@ -42,7 +43,9 @@ export function AuthForm({
         await unwrapAuth(authClient.signIn.email({ email, password }));
       } else {
         const name = fieldValue(form, "name");
-        await unwrapAuth(authClient.signUp.email({ name, email, password }));
+        await unwrapAuth(
+          authClient.signUp.email({ name, email, password, callbackURL: confirmEmailUrl() }),
+        );
       }
       await onSignedIn();
     } catch (caught) {

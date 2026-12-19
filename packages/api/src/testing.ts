@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AgentRole, WorkspaceRole } from "@kanbranch/core";
-import { createDatabase, type Database, type DatabaseConnection } from "@kanbranch/db";
+import { createDatabase, type Database, type DatabaseConnection, users } from "@kanbranch/db";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, vi } from "vitest";
 import { createApp } from "./app";
 import type { AuthSettings } from "./auth";
@@ -61,8 +62,11 @@ export interface TestSession {
   readonly anonymous: InProcessClient;
   /** Sends a raw request to the app, for protocols the clients don't speak, such as MCP. */
   fetch(request: Request): Promise<Response>;
-  /** Signs up another user and returns a client acting as them. */
-  signUp(name: string): Promise<TestUser>;
+  /**
+   * Signs up another user and returns a client acting as them. Their email counts as confirmed
+   * unless `emailVerified` is false.
+   */
+  signUp(name: string, options?: { emailVerified?: boolean }): Promise<TestUser>;
   /** A client sending this API token. */
   withToken(secret: string): InProcessClient;
 }
@@ -101,9 +105,10 @@ export function useRollbackClient(
           mails,
           anonymous: inProcessClient(app),
           fetch: async (request) => app.request(request),
-          signUp: async (name) => {
+          signUp: async (name, { emailVerified = true } = {}) => {
             const email = testEmail(name);
             const client = await signUp(app, { name, email, password: TEST_PASSWORD });
+            await tx.update(users).set({ emailVerified }).where(eq(users.id, client.userId));
             return { ...client, email };
           },
           withToken: (secret) => inProcessClient(app, { token: secret }),

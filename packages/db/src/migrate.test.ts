@@ -126,6 +126,41 @@ describe.skipIf(databaseUrl === undefined)("migrateDatabase", () => {
     });
   });
 
+  it("counts the emails of people who signed up before confirmation as confirmed", async () => {
+    await withScratchDatabase(async (url) => {
+      const older = await migrationsUpTo("0008_require_card_numbers");
+      try {
+        await migrateDatabase(url, older.folder);
+      } finally {
+        await older.remove();
+      }
+
+      const scratch = postgres(url, { max: 1, onnotice: () => {} });
+      try {
+        await scratch`insert into users (name, email) values ('Ada', 'ada@example.com')`;
+        const [workspace] =
+          await scratch`insert into workspaces (name) values ('Acme') returning id`;
+        const [robot] = await scratch`
+          insert into users (name, email) values ('Robot', 'robot@kanbranch.invalid') returning id`;
+        await scratch`
+          insert into workspace_members (workspace_id, user_id, role)
+          values (${workspace?.id}, ${robot?.id}, 'member')`;
+        await scratch`insert into agents (user_id, workspace_id) values (${robot?.id}, ${workspace?.id})`;
+
+        await migrateDatabase(url, migrationsFolder);
+
+        const users = await scratch<{ name: string; email_verified: boolean }[]>`
+          select name, email_verified from users order by name`;
+        expect(users).toEqual([
+          { name: "Ada", email_verified: true },
+          { name: "Robot", email_verified: false },
+        ]);
+      } finally {
+        await scratch.end();
+      }
+    });
+  });
+
   it("leaves a current database alone, even when two servers start together", async () => {
     await expect(
       Promise.all([

@@ -64,6 +64,13 @@
       "when": 1797622835552,
       "tag": "0008_require_card_numbers",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797640070635,
+      "tag": "0009_confirm_existing_emails",
+      "breakpoints": true
     }
   ]
 }

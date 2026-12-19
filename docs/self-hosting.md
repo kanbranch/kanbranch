@@ -27,7 +27,7 @@ The first build takes a few minutes. On every start, KanBranch applies any pendi
 
 ## Send email
 
-KanBranch emails people a link when they forget their password. Give it a mail server in `.env`:
+KanBranch emails people a link to confirm their address when they sign up, and another when they forget their password. A workspace's owners and admins can only add people whose address is confirmed. Give it a mail server in `.env`:
 
 - `SMTP_URL`: the server and its login, such as `smtps://user:password@smtp.example.com` (port 465), or `smtp://...:587` for one that starts TLS itself. Encode special characters in the password, such as `@` as `%40`.
 - `MAIL_FROM`: who the emails come from, such as `KanBranch <kanbranch@example.com>`. Most providers only send from addresses or domains you verified with them.
@@ -40,7 +40,7 @@ Without a mail server, each email goes to KanBranch's log instead, so you can pa
 docker compose logs kanbranch | grep -A 8 "Email to"
 ```
 
-A reset link works for an hour, once, and signs the account out everywhere.
+A confirmation link works for a day; people ask for a new one in their settings. A reset link works for an hour, once, and signs the account out everywhere.
 
 ## Put it behind HTTPS
 

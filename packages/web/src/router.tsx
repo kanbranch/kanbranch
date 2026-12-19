@@ -10,6 +10,7 @@ import {
 import type { JSX } from "react";
 import { sessionQuery } from "@/api/queries";
 import type { AuthMode } from "@/auth/auth-form";
+import { CONFIRM_EMAIL_PATH, ConfirmEmailPage } from "@/auth/confirm-email-page";
 import { RESET_PASSWORD_PATH } from "@/auth/password-reset-forms";
 import { ForgotPasswordPage, ResetPasswordPage } from "@/auth/password-reset-pages";
 import { safeRedirect } from "@/auth/redirect";
@@ -96,6 +97,20 @@ const resetPasswordRoute = createRoute({
 function ResetPasswordRoute(): JSX.Element {
   const { token, error } = resetPasswordRoute.useSearch();
   return <ResetPasswordPage token={token} error={error} />;
+}
+
+const confirmEmailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: CONFIRM_EMAIL_PATH,
+  validateSearch: (search: Record<string, unknown>): { readonly error?: string | undefined } => ({
+    error: typeof search.error === "string" ? search.error : undefined,
+  }),
+  component: ConfirmEmailRoute,
+});
+
+function ConfirmEmailRoute(): JSX.Element {
+  const { error } = confirmEmailRoute.useSearch();
+  return <ConfirmEmailPage error={error} />;
 }
 
 /** Every page below needs a session; without one, it sends people to sign in first. */
@@ -196,6 +211,7 @@ const routeTree = rootRoute.addChildren([
   signUpRoute,
   forgotPasswordRoute,
   resetPasswordRoute,
+  confirmEmailRoute,
   signedInRoute.addChildren([homeRoute, boardRoute, boardTreeRoute, workspaceBoardsRoute]),
 ]);
 

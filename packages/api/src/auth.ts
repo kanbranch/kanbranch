@@ -1,7 +1,12 @@
 import { accounts, type Database, sessions, users, verifications } from "@kanbranch/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { passwordResetMail, RESET_LINK_MINUTES } from "./auth-mails";
+import {
+  CONFIRM_LINK_HOURS,
+  confirmEmailMail,
+  passwordResetMail,
+  RESET_LINK_MINUTES,
+} from "./auth-mails";
 import type { Mail, Mailer } from "./mail";
 import { isAgentUser } from "./store/agents";
 
@@ -28,9 +33,10 @@ export interface AuthSettings {
 
 /**
  * Better Auth on our database: users sign up and in with an email and a password, and get
- * a session cookie that `/api/v1` accepts. A forgotten password is reset through a link that
- * `mailer` sends, which signs the account out everywhere once used. Agents get no such link,
- * so they never get a password.
+ * a session cookie that `/api/v1` accepts. `mailer` sends each new account a link to confirm
+ * its email, which it needs before others can add it to their workspaces, and links to reset a
+ * forgotten password, which sign the account out everywhere once used. Agents get no reset
+ * link, so they never get a password.
  *
  * Ids come from Postgres (`uuidv7()`), like every other row.
  */
@@ -50,6 +56,13 @@ export function createAuth(db: Database, { secret, publicUrl }: AuthSettings, ma
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) => {
         sendInBackground(mailer, passwordResetMail(user, url, publicUrl));
+      },
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      expiresIn: CONFIRM_LINK_HOURS * 60 * 60,
+      sendVerificationEmail: async ({ user, url }) => {
+        sendInBackground(mailer, confirmEmailMail(user, url, publicUrl));
       },
     },
     databaseHooks: {

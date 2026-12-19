@@ -72,7 +72,7 @@ describe("AuthForm", () => {
     expect(screen.getByRole("button", { name: "Sign in" })).toHaveProperty("disabled", false);
   });
 
-  it("signs up with a name too", async () => {
+  it("signs up with a name too, asking for a link back to the page that confirms the email", async () => {
     answer(200, { token: "t", user: { id: "u1", name: "Ada" } });
     const onSignedIn = vi.fn();
     render(<AuthForm mode="sign-up" onSignedIn={onSignedIn} />);
@@ -85,7 +85,12 @@ describe("AuthForm", () => {
     await vi.waitFor(() => expect(onSignedIn).toHaveBeenCalledOnce());
     expect(sentRequest()).toEqual({
       path: "/api/auth/sign-up/email",
-      body: { name: "Ada", email: "ada@example.com", password: "correct horse" },
+      body: {
+        name: "Ada",
+        email: "ada@example.com",
+        password: "correct horse",
+        callbackURL: `${window.location.origin}/confirm-email`,
+      },
     });
   });
 });

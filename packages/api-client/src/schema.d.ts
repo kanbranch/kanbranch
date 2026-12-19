@@ -393,7 +393,7 @@ export interface paths {
                         "application/json": components["schemas"]["Member"];
                     };
                 };
-                /** @description The body is invalid, or no account uses the email. */
+                /** @description The body is invalid, or no account uses the email, or its owner hasn't confirmed it yet. */
                 400: {
                     headers: {
                         [name: string]: unknown;

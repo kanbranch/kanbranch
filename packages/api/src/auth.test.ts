@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { AUTH_PREFIX } from "./auth";
 import { type RequestHandler, SignInError, signIn } from "./in-process-client";
+import type { Mail } from "./mail";
 import {
   addAgent,
   hasTestDatabase,
@@ -13,12 +14,19 @@ import {
   useRollbackClient,
 } from "./testing";
 
+const RESET_SUBJECT = "Reset your KanBranch password";
+const CONFIRM_SUBJECT = "Confirm your email for KanBranch";
 const RESET_PAGE = `${TEST_AUTH.publicUrl}/reset-password`;
 const NEW_PASSWORD = "a new password, long enough";
 
 /** The app behind a test session, for the clients that sign in. */
 function appOf({ fetch }: TestSession): RequestHandler {
   return { request: (path, init) => fetch(new Request(`${TEST_AUTH.publicUrl}${path}`, init)) };
+}
+
+/** The emails the app sent with `subject`, oldest first. */
+function mailsAbout({ mails }: TestSession, subject: string): Mail[] {
+  return mails.filter((mail) => mail.subject === subject);
 }
 
 async function postAuth(session: TestSession, path: string, body: unknown): Promise<Response> {
@@ -31,17 +39,22 @@ async function postAuth(session: TestSession, path: string, body: unknown): Prom
   );
 }
 
+/** Opens the link in an email, as a browser would, and returns where it leads. */
+async function openLink(session: TestSession, mail: Mail | undefined): Promise<URL> {
+  const link = mail?.text.match(/https?:\/\/\S+\/api\/auth\/\S+/)?.[0];
+  expect(link).toBeDefined();
+  const response = await session.fetch(new Request(link ?? "", { redirect: "manual" }));
+  expect(response.status).toBe(302);
+  return new URL(response.headers.get("Location") ?? "", TEST_AUTH.publicUrl);
+}
+
 async function requestReset(session: TestSession, email: string): Promise<Response> {
   return postAuth(session, "/request-password-reset", { email, redirectTo: RESET_PAGE });
 }
 
-/** Opens the emailed link, as a browser would, and returns the token it hands the web app. */
-async function tokenFromLink(session: TestSession, text: string): Promise<string> {
-  const link = text.match(/https?:\/\/\S+\/reset-password\/\S+/)?.[0];
-  expect(link).toBeDefined();
-  const response = await session.fetch(new Request(link ?? "", { redirect: "manual" }));
-  expect(response.status).toBe(302);
-  const target = new URL(response.headers.get("Location") ?? "");
+/** Opens the reset link emailed last, and returns the token it hands the web app. */
+async function resetToken(session: TestSession): Promise<string> {
+  const target = await openLink(session, mailsAbout(session, RESET_SUBJECT).at(-1));
   expect(`${target.origin}${target.pathname}`).toBe(RESET_PAGE);
   return target.searchParams.get("token") ?? "";
 }
@@ -53,11 +66,9 @@ describe.skipIf(!hasTestDatabase)("password reset", () => {
     await withClient(async (ada, session) => {
       expect((await requestReset(session, ada.email)).status).toBe(200);
 
-      expect(session.mails).toHaveLength(1);
-      const [mail] = session.mails;
-      expect(mail?.to).toBe(ada.email);
-      expect(mail?.subject).toBe("Reset your KanBranch password");
-      const token = await tokenFromLink(session, mail?.text ?? "");
+      const mails = mailsAbout(session, RESET_SUBJECT);
+      expect(mails.map(({ to }) => to)).toEqual([ada.email]);
+      const token = await resetToken(session);
 
       const reset = await postAuth(session, "/reset-password", {
         token,
@@ -78,7 +89,7 @@ describe.skipIf(!hasTestDatabase)("password reset", () => {
   it("takes each link once", async () => {
     await withClient(async (ada, session) => {
       await requestReset(session, ada.email);
-      const token = await tokenFromLink(session, session.mails[0]?.text ?? "");
+      const token = await resetToken(session);
       await postAuth(session, "/reset-password", { token, newPassword: NEW_PASSWORD });
 
       const again = await postAuth(session, "/reset-password", {
@@ -94,7 +105,7 @@ describe.skipIf(!hasTestDatabase)("password reset", () => {
       const response = await requestReset(session, "nobody@example.com");
 
       expect(response.status).toBe(200);
-      expect(session.mails).toEqual([]);
+      expect(mailsAbout(session, RESET_SUBJECT)).toEqual([]);
     });
   });
 
@@ -107,12 +118,71 @@ describe.skipIf(!hasTestDatabase)("password reset", () => {
       const response = await requestReset(session, agent?.email ?? "");
 
       expect(response.status).toBe(200);
-      expect(session.mails).toEqual([]);
+      expect(mailsAbout(session, RESET_SUBJECT)).toEqual([]);
       const tokens = await session.db
         .select()
         .from(verifications)
         .where(eq(verifications.value, agentId));
       expect(tokens).toEqual([]);
+    });
+  });
+});
+
+describe.skipIf(!hasTestDatabase)("email confirmation", () => {
+  const withClient = useRollbackClient();
+
+  async function isConfirmed(session: TestSession, userId: string): Promise<boolean> {
+    const [user] = await session.db.select().from(users).where(eq(users.id, userId));
+    return user?.emailVerified ?? false;
+  }
+
+  it("emails each new account a link that confirms its email", async () => {
+    await withClient(async (_ada, session) => {
+      const grace = await session.signUp("Grace", { emailVerified: false });
+
+      const [mail, ...others] = mailsAbout(session, CONFIRM_SUBJECT).filter(
+        ({ to }) => to === grace.email,
+      );
+      expect(others).toEqual([]);
+      expect(await isConfirmed(session, grace.userId)).toBe(false);
+
+      await openLink(session, mail);
+
+      expect(await isConfirmed(session, grace.userId)).toBe(true);
+    });
+  });
+
+  it("adds people to workspaces only by a confirmed email", async () => {
+    await withClient(async (ada, session) => {
+      const workspace = await ada.post<Ids>("/workspaces", { name: "Acme" });
+      const grace = await session.signUp("Grace", { emailVerified: false });
+      const add = () =>
+        ada.post(`/workspaces/${workspace.body.id}/members`, {
+          email: grace.email,
+          role: "member",
+        });
+
+      const refused = await add();
+      expect(refused.status).toBe(400);
+      expect(JSON.stringify(refused.body)).toContain("isn't confirmed yet");
+
+      const mail = mailsAbout(session, CONFIRM_SUBJECT).find(({ to }) => to === grace.email);
+      await openLink(session, mail);
+      expect((await add()).status).toBe(201);
+    });
+  });
+
+  it("sends a new link when asked, while the email is unconfirmed", async () => {
+    await withClient(async (_ada, session) => {
+      const grace = await session.signUp("Grace", { emailVerified: false });
+      const sentBefore = mailsAbout(session, CONFIRM_SUBJECT).length;
+
+      const response = await postAuth(session, "/send-verification-email", {
+        email: grace.email,
+      });
+
+      expect(response.status).toBe(200);
+      expect(mailsAbout(session, CONFIRM_SUBJECT)).toHaveLength(sentBefore + 1);
     });
   });
 });

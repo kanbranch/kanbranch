@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
 import { forgetViewer } from "@/api/queries";
 import { AuthForm, type AuthMode } from "./auth-form";
 import { AUTH_LINK_CLASS, AuthPage } from "./auth-page";
@@ -29,6 +30,9 @@ export function SignInPage({ mode, redirect }: { mode: AuthMode; redirect: strin
   async function signedIn(): Promise<void> {
     // Whatever is cached belonged to whoever used this tab before.
     forgetViewer(queryClient);
+    if (mode === "sign-up") {
+      toast("Welcome! We emailed you a link to confirm your address.");
+    }
     await navigate({ href: safeRedirect(redirect) });
   }
 

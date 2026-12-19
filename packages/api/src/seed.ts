@@ -1,4 +1,5 @@
-import { createDatabase } from "@kanbranch/db";
+import { createDatabase, users } from "@kanbranch/db";
+import { eq } from "drizzle-orm";
 import { createApp } from "./app";
 import { loadConfig } from "./config";
 import { createDemoBoard } from "./demo-board";
@@ -10,8 +11,13 @@ const DEMO_USER = { name: "Demo", email: "demo@kanbranch.dev", password: "kanbra
 const config = loadConfig(process.env);
 const connection = createDatabase(config.databaseUrl);
 try {
-  const app = createApp({ db: connection.db, auth: config.auth });
+  // The demo user's address is made up: there is no one to email.
+  const app = createApp({ db: connection.db, auth: config.auth, mailer: { send: async () => {} } });
   const client = await demoUserClient(app);
+  await connection.db
+    .update(users)
+    .set({ emailVerified: true })
+    .where(eq(users.email, DEMO_USER.email));
   const { boardId } = await createDemoBoard(client);
   console.log(
     `Created demo board ${boardId}. Start pnpm dev:api and pnpm dev:web, then sign in as ${DEMO_USER.email} with password ${DEMO_USER.password}.`,

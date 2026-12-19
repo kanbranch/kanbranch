@@ -52,7 +52,9 @@ const addMemberRoute = createRoute({
   },
   responses: {
     201: jsonResponse("The new member.", memberSchema),
-    400: problemContent("The body is invalid, or no account uses the email."),
+    400: problemContent(
+      "The body is invalid, or no account uses the email, or its owner hasn't confirmed it yet.",
+    ),
     403: problemContent("Your role does not allow giving this role."),
     404: problemContent("No such workspace."),
     409: problemContent("The account is already a member."),
@@ -118,6 +120,13 @@ export function memberRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         const user = await findPersonByEmail(tx, email);
         if (user === undefined) {
           throw invalidField("email", "No account uses this email. They need to sign up first.");
+        }
+        // Anyone can sign up with any address: only its owner may be added by it.
+        if (!user.emailVerified) {
+          throw invalidField(
+            "email",
+            `${user.email} isn't confirmed yet. You can add them once they open the link KanBranch emailed them; they can ask for a new one in their settings.`,
+          );
         }
         const existing = await findMember(tx, workspaceId, user.id);
         if (existing !== undefined) {

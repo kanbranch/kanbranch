@@ -14,6 +14,7 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { ColorChoice } from "./color-choice";
 import { DEFAULT_THEME_COLOR, THEME_COLORS } from "./custom-theme";
+import { EmailSetting } from "./email-setting";
 import {
   chooseGlass,
   chooseGlassBlur,
@@ -61,6 +62,7 @@ export function SettingsWindow({
       onOpenChange={onOpenChange}
     >
       <div className="flex flex-col gap-6">
+        <EmailSetting />
         <ThemeSetting />
         {theme === "custom" && <ThemeColorSetting />}
         <GlassSetting />

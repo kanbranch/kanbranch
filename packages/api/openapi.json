@@ -1130,7 +1130,7 @@
             }
           },
           "400": {
-            "description": "The body is invalid, or no account uses the email.",
+            "description": "The body is invalid, or no account uses the email, or its owner hasn't confirmed it yet.",
             "content": {
               "application/problem+json": {
                 "schema": {
