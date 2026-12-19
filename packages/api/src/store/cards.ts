@@ -133,6 +133,26 @@ export async function replaceLevel(
   await db.update(cards).set(changes).where(eq(column, levelId));
 }
 
+/**
+ * Rates the board's cards rated with a level of `kind` with the level `levels` maps it to, or
+ * none for null. Cards rated with a level it doesn't name keep it.
+ */
+export async function remapLevels(
+  db: Database,
+  boardId: string,
+  kind: CardScale,
+  levels: ReadonlyMap<string, string | null>,
+): Promise<void> {
+  const column = kind === "priority" ? cards.priorityId : cards.complexityId;
+  for (const [from, to] of levels) {
+    const changes = kind === "priority" ? { priorityId: to } : { complexityId: to };
+    await db
+      .update(cards)
+      .set(changes)
+      .where(and(eq(cards.boardId, boardId), eq(column, from)));
+  }
+}
+
 /** Deletes the card and its dependencies. False if it did not exist. */
 export async function deleteCard(db: Database, id: string): Promise<boolean> {
   const deleted = await db.delete(cards).where(eq(cards.id, id)).returning({ id: cards.id });

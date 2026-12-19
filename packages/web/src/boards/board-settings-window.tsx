@@ -13,6 +13,7 @@ import { FloatingWindow } from "@/components/floating-window";
 import { NameSetting } from "@/components/name-setting";
 import { PAGE_BAR_WINDOW_TOKENS } from "@/components/page-bar";
 import { boardSettingsWindowOf, useAppWindows, useShownWindow } from "@/layout/app-windows";
+import { BoardLevelsSetting } from "@/levels/board-levels-setting";
 import { LOCK_POLICY_TEXT } from "./board-settings";
 import { useDeleteBoard, useUpdateBoard } from "./use-board-edits";
 
@@ -57,7 +58,7 @@ function BoardSettingsContent({ boardId }: { boardId: string }) {
   return <BoardSettingsPanel board={board.data} />;
 }
 
-/** A board's name and lock policy, and deleting it. */
+/** A board's name, lock policy and levels, and deleting it. */
 function BoardSettingsPanel({ board }: { board: BoardDetail }) {
   const updateBoard = useUpdateBoard(board.id, board.workspaceId);
   const deleteBoard = useDeleteBoard(board.id, board.workspaceId);
@@ -92,6 +93,7 @@ function BoardSettingsPanel({ board }: { board: BoardDetail }) {
           onChange={(lockPolicy) => void changeLockPolicy(lockPolicy)}
         />
       </fieldset>
+      <BoardLevelsSetting board={board} />
       <DeleteSetting
         kind="board"
         name={board.name}

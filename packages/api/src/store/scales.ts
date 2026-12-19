@@ -172,6 +172,54 @@ export async function deleteLevel(db: Database, id: string): Promise<boolean> {
   return deleted.length > 0;
 }
 
+/**
+ * Gives a board a scale of its own with copies of `levels`, in their order.
+ *
+ * @returns The new scale, and the id of each copy by the id of the level it copies.
+ */
+export async function insertBoardScale(
+  db: Database,
+  board: { id: string; workspaceId: string },
+  kind: CardScale,
+  levels: readonly LevelRow[],
+): Promise<{ scale: ScaleWithLevels; copies: ReadonlyMap<string, string> }> {
+  const scale = singleRow(
+    await db
+      .insert(scales)
+      .values({ workspaceId: board.workspaceId, boardId: board.id, kind })
+      .returning(),
+    "Scale insert",
+  );
+  const copied =
+    levels.length === 0
+      ? []
+      : await db
+          .insert(scaleLevels)
+          .values(
+            levels.map(({ name, position }) => ({
+              workspaceId: board.workspaceId,
+              scaleId: scale.id,
+              name,
+              position,
+            })),
+          )
+          .returning();
+  const byPosition = new Map(copied.map((copy) => [copy.position, copy.id]));
+  const copies = new Map(
+    levels.flatMap((level) => {
+      const copyId = byPosition.get(level.position);
+      return copyId === undefined ? [] : [[level.id, copyId] as const];
+    }),
+  );
+  const ordered = copied.toSorted((first, second) => (first.position < second.position ? -1 : 1));
+  return { scale: { ...scale, levels: ordered }, copies };
+}
+
+/** Deletes a scale with its levels. Fails with a card key while cards are rated with them. */
+export async function deleteScale(db: Database, id: string): Promise<void> {
+  await db.delete(scales).where(eq(scales.id, id));
+}
+
 async function withLevels(db: Database, rows: readonly ScaleRow[]): Promise<ScaleWithLevels[]> {
   const levels =
     rows.length === 0

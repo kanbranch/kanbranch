@@ -48,8 +48,11 @@ export function ConfirmButton({
   confirmLabel?: string;
   /** For buttons whose label alone doesn't say what they act on, e.g. in a list. */
   ariaLabel?: string | undefined;
-  /** Quiet by default, for lists; `destructive` where deleting is the point, e.g. in settings. */
-  variant?: "ghost" | "destructive";
+  /**
+   * Quiet by default, for lists; `outline` beside other settings' buttons; `destructive` where
+   * deleting is the point, e.g. in settings.
+   */
+  variant?: "ghost" | "outline" | "destructive";
   className?: string;
   pending: boolean;
 }) {

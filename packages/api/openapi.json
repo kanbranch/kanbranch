@@ -3359,6 +3359,129 @@
           }
         }
       }
+    },
+    "/api/v1/boards/{boardId}/scales/{kind}": {
+      "put": {
+        "tags": [
+          "Levels"
+        ],
+        "summary": "Give a board levels of its own",
+        "description": "Owners and admins only. The board gets a copy of its workspace's levels of this kind, which its cards are rated with from then on and which change apart from the workspace's. A board with levels of its own keeps them.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "boardId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/CardScale"
+            },
+            "required": true,
+            "description": "What cards are rated on, each with its own ordered levels.",
+            "name": "kind",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The board's levels, which it had already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scale"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The board's new levels.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scale"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role does not allow changing levels (owners and admins only).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Levels"
+        ],
+        "summary": "Put a board back on its workspace's levels",
+        "description": "Owners and admins only. The board's own levels of this kind go. Its cards keep a level whose name the workspace's levels have too, whatever its case, and lose the others.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "boardId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/CardScale"
+            },
+            "required": true,
+            "description": "What cards are rated on, each with its own ordered levels.",
+            "name": "kind",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The board rates its cards with its workspace's levels."
+          },
+          "403": {
+            "description": "Your role does not allow changing levels (owners and admins only).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board, or it has no levels of its own of this kind.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "webhooks": {}

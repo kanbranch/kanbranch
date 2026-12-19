@@ -1,4 +1,4 @@
-import type { Board, BoardDetail } from "@kanbranch/api-client";
+import type { Board, BoardDetail, Scale } from "@kanbranch/api-client";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
@@ -33,6 +33,20 @@ function settingsButton(): Promise<HTMLElement> {
 async function openSettings(): Promise<HTMLElement> {
   fireEvent.click(await settingsButton());
   return screen.findByRole("dialog", { name: "Board settings" });
+}
+
+/** The board's own copy of `scale`, each level's id its name in lowercase after "own-". */
+function ownCopy(scale: Scale, names = scale.levels.map((level) => level.name)): Scale {
+  return {
+    ...scale,
+    id: `own-${scale.kind}`,
+    boardId: "board",
+    levels: names.map((name, index) => ({
+      id: `own-${name.toLowerCase()}`,
+      name,
+      position: `a${index}`,
+    })),
+  };
 }
 
 async function expectClosed(): Promise<void> {
@@ -84,6 +98,87 @@ describe("BoardSettingsWindow", () => {
       ]),
     );
     expect(window.getByRole("radio", { name: /^Warn/ }).ariaChecked).toBe("true");
+  });
+
+  it("gives the board levels of its own, which it then edits", async () => {
+    const board = fixtureBoard();
+    const api = apiFor(board).on("PUT /api/v1/boards/board/scales/priority", () => {
+      board.scales.priority = ownCopy(board.scales.priority);
+      return json(board.scales.priority, 201);
+    });
+    renderApp("/boards/board", api);
+
+    const window = within(await openSettings());
+    const priority = window.getByRole("region", { name: "Priority" });
+    expect(within(priority).getByText("The workspace's: Low, Medium, High, Urgent.")).toBeDefined();
+    fireEvent.click(
+      await within(priority).findByRole("button", { name: "Use own levels for priority" }),
+    );
+
+    await window.findByRole("button", { name: "Use workspace's levels for priority" });
+    expect(api.sent("PUT").map(({ path }) => path)).toEqual([
+      "/api/v1/boards/board/scales/priority",
+    ]);
+    const levels = within(window.getByRole("region", { name: "Priority" }));
+    expect(levels.getByText("This board's own, apart from the workspace's.")).toBeDefined();
+    expect(levels.getByRole("button", { name: "Delete level Urgent" })).toBeDefined();
+    expect(levels.getByRole("textbox", { name: "New priority level" })).toBeDefined();
+    expect(window.getByRole("button", { name: "Use own levels for complexity" })).toBeDefined();
+  });
+
+  it("goes back to the workspace's levels, saying which cards lose theirs", async () => {
+    const board = fixtureBoard();
+    const shared = board.scales.priority;
+    board.scales.priority = ownCopy(shared, ["low", "Important"]);
+    const ratings: Record<string, string> = { spec: "own-important", repo: "own-low" };
+    board.cards = board.cards.map((card) => ({ ...card, priorityId: ratings[card.id] ?? null }));
+    const api = apiFor(board)
+      .on("GET /api/v1/workspaces/workspace/scales", () =>
+        json({ items: [shared, board.scales.complexity] }),
+      )
+      .on("DELETE /api/v1/boards/board/scales/priority", () => {
+        board.scales.priority = shared;
+        return new Response(null, { status: 204 });
+      });
+    renderApp("/boards/board", api);
+
+    const window = within(await openSettings());
+    fireEvent.click(
+      await window.findByRole("button", { name: "Use workspace's levels for priority" }),
+    );
+    const question = await screen.findByRole("alertdialog", {
+      name: "Use the workspace's priority levels?",
+    });
+    await within(question).findByText(
+      "This board's own priority levels are deleted. 1 card rated Important loses its level: the workspace's have none by that name.",
+    );
+    expect(api.sent("DELETE")).toEqual([]);
+    fireEvent.click(within(question).getByRole("button", { name: "Use workspace's levels" }));
+
+    expect(await window.findByText("The workspace's: Low, Medium, High, Urgent.")).toBeDefined();
+    expect(api.sent("DELETE").map(({ path }) => path)).toEqual([
+      "/api/v1/boards/board/scales/priority",
+    ]);
+  });
+
+  it("shows members the board's levels without letting them change them", async () => {
+    const board = fixtureBoard();
+    board.scales.complexity = ownCopy(board.scales.complexity, ["Small", "Big"]);
+    const api = apiFor(board).on("GET /api/v1/workspaces/workspace", () =>
+      json(fixtureWorkspace({ role: "member" })),
+    );
+    renderApp("/boards/board", api);
+
+    const window = within(await openSettings());
+    expect(await window.findByText("Only owners and admins can change the levels.")).toBeDefined();
+    expect(window.getByText("The workspace's: Low, Medium, High, Urgent.")).toBeDefined();
+    const complexity = within(window.getByRole("region", { name: "Complexity" }));
+    expect(complexity.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Small",
+      "Big",
+    ]);
+    expect(window.queryByRole("button", { name: /^Use / })).toBeNull();
+    expect(window.queryByRole("button", { name: /^Delete level/ })).toBeNull();
   });
 
   it("closes with the button that opened it", async () => {

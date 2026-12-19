@@ -1,4 +1,4 @@
-import { ensureOk, unwrap } from "@kanbranch/api-client";
+import { type CardScale, ensureOk, unwrap } from "@kanbranch/api-client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { workspaceScalesQuery } from "@/api/queries";
@@ -70,6 +70,38 @@ export function useDeleteLevel(workspaceId: string) {
             path: { levelId },
             query: moveCardsTo === null ? {} : { moveCardsTo },
           },
+        }),
+      ),
+    onSettled: refresh,
+  });
+}
+
+/**
+ * Gives a board a copy of its workspace's levels of a kind, which its cards move to and which
+ * then change apart from the workspace's.
+ */
+export function useOwnScale(boardId: string, workspaceId: string) {
+  const refresh = useRefreshLevels(workspaceId);
+  return useMutation({
+    mutationFn: (kind: CardScale) =>
+      unwrap(
+        api.PUT("/api/v1/boards/{boardId}/scales/{kind}", { params: { path: { boardId, kind } } }),
+      ),
+    onSettled: refresh,
+  });
+}
+
+/**
+ * Puts a board back on its workspace's levels of a kind, deleting its own. Its cards keep a level
+ * whose name the workspace's have, whatever its case, and lose the others.
+ */
+export function useSharedScale(boardId: string, workspaceId: string) {
+  const refresh = useRefreshLevels(workspaceId);
+  return useMutation({
+    mutationFn: (kind: CardScale) =>
+      ensureOk(
+        api.DELETE("/api/v1/boards/{boardId}/scales/{kind}", {
+          params: { path: { boardId, kind } },
         }),
       ),
     onSettled: refresh,

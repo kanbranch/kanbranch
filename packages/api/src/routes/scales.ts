@@ -2,9 +2,10 @@ import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Database } from "@kanbranch/db";
 import { positionBefore } from "../positions";
 import { type AppEnv, principalOf } from "../principal";
-import { createRouter, invalidField, notFound, problemContent } from "../problem";
+import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
 import {
   beforeIdSchema,
+  cardScaleSchema,
   jsonBody,
   jsonResponse,
   levelNameSchema,
@@ -14,15 +15,20 @@ import {
   toLevel,
   toScale,
 } from "../schemas";
-import { replaceLevel } from "../store/cards";
+import { findBoard, lockBoard } from "../store/boards";
+import { remapLevels, replaceLevel } from "../store/cards";
 import {
   deleteLevel,
+  deleteScale,
   findLevel,
   findScale,
   hasLevelNamed,
+  insertBoardScale,
   insertLevel,
+  listBoardScales,
   listLevelPositions,
   listWorkspaceScales,
+  type ScaleWithLevels,
   updateLevel,
 } from "../store/scales";
 import { requireWorkspace } from "../workspace-access";
@@ -31,6 +37,7 @@ const tags = ["Levels"];
 const workspaceParams = z.object({ workspaceId: z.uuid() });
 const scaleParams = z.object({ scaleId: z.uuid() });
 const levelParams = z.object({ levelId: z.uuid() });
+const boardScaleParams = z.object({ boardId: z.uuid(), kind: cardScaleSchema });
 const BEFORE_ID_MESSAGE = "Must be another level of the same scale.";
 const FORBIDDEN = "Your role does not allow changing levels (owners and admins only).";
 
@@ -127,6 +134,37 @@ const deleteLevelRoute = createRoute({
   },
 });
 
+const ownScaleRoute = createRoute({
+  method: "put",
+  path: "/boards/{boardId}/scales/{kind}",
+  tags,
+  summary: "Give a board levels of its own",
+  description:
+    "Owners and admins only. The board gets a copy of its workspace's levels of this kind, which its cards are rated with from then on and which change apart from the workspace's. A board with levels of its own keeps them.",
+  request: { params: boardScaleParams },
+  responses: {
+    200: jsonResponse("The board's levels, which it had already.", scaleSchema),
+    201: jsonResponse("The board's new levels.", scaleSchema),
+    403: problemContent(FORBIDDEN),
+    404: problemContent("No such board."),
+  },
+});
+
+const sharedScaleRoute = createRoute({
+  method: "delete",
+  path: "/boards/{boardId}/scales/{kind}",
+  tags,
+  summary: "Put a board back on its workspace's levels",
+  description:
+    "Owners and admins only. The board's own levels of this kind go. Its cards keep a level whose name the workspace's levels have too, whatever its case, and lose the others.",
+  request: { params: boardScaleParams },
+  responses: {
+    204: { description: "The board rates its cards with its workspace's levels." },
+    403: problemContent(FORBIDDEN),
+    404: problemContent("No such board, or it has no levels of its own of this kind."),
+  },
+});
+
 export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
   /**
    * The level, if the caller may change it.
@@ -151,6 +189,22 @@ export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     if (await hasLevelNamed(tx, scaleId, name, exceptId)) {
       throw invalidField("name", `Another level of this scale is named ${name}.`);
     }
+  }
+
+  /**
+   * The board, locked until the transaction ends, with the scales it uses, if the caller may
+   * change them.
+   *
+   * @throws ProblemError 404 when it doesn't exist or is in another workspace, 403 for members.
+   */
+  async function boardToRescale(tx: Database, boardId: string, userId: string) {
+    const board = await findBoard(tx, boardId, userId);
+    if (board === undefined) {
+      throw notFound("Board", boardId);
+    }
+    await requireWorkspace(tx, board.workspaceId, userId, "manageScales");
+    await lockBoard(tx, boardId);
+    return { board, scales: await listBoardScales(tx, board) };
   }
 
   return createRouter()
@@ -211,6 +265,34 @@ export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       }
       return c.json(toLevel(moved), 200);
     })
+    .openapi(ownScaleRoute, async (c) => {
+      const { boardId, kind } = c.req.valid("param");
+      const { scale, created } = await db.transaction(async (tx) => {
+        const { board, scales } = await boardToRescale(tx, boardId, principalOf(c).userId);
+        const used = scales[kind];
+        if (used.boardId !== null) {
+          return { scale: used, created: false };
+        }
+        const { scale: own, copies } = await insertBoardScale(tx, board, kind, used.levels);
+        await remapLevels(tx, boardId, kind, copies);
+        return { scale: own, created: true };
+      });
+      return created ? c.json(toScale(scale), 201) : c.json(toScale(scale), 200);
+    })
+    .openapi(sharedScaleRoute, async (c) => {
+      const { boardId, kind } = c.req.valid("param");
+      await db.transaction(async (tx) => {
+        const { board, scales } = await boardToRescale(tx, boardId, principalOf(c).userId);
+        const own = scales[kind];
+        if (own.boardId === null) {
+          throw new ProblemError(404, `Board ${boardId} has no ${kind} levels of its own.`);
+        }
+        const shared = await workspaceScale(tx, board.workspaceId, kind);
+        await remapLevels(tx, boardId, kind, levelsByName(own, shared));
+        await deleteScale(tx, own.id);
+      });
+      return c.body(null, 204);
+    })
     .openapi(deleteLevelRoute, async (c) => {
       const { levelId } = c.req.valid("param");
       const { moveCardsTo } = c.req.valid("query");
@@ -227,4 +309,32 @@ export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       });
       return c.body(null, 204);
     });
+}
+
+/**
+ * The workspace's own scale of `kind`.
+ *
+ * @throws Error if it has none, which every workspace has.
+ */
+async function workspaceScale(
+  db: Database,
+  workspaceId: string,
+  kind: ScaleWithLevels["kind"],
+): Promise<ScaleWithLevels> {
+  const scale = (await listWorkspaceScales(db, workspaceId)).find((each) => each.kind === kind);
+  if (scale === undefined) {
+    throw new Error(`Workspace ${workspaceId} has no ${kind} scale.`);
+  }
+  return scale;
+}
+
+/** Each level of `from` with the level of `to` named the same, whatever its case, or null. */
+function levelsByName(
+  from: ScaleWithLevels,
+  to: ScaleWithLevels,
+): ReadonlyMap<string, string | null> {
+  const byName = new Map(to.levels.map((level) => [level.name.toLowerCase(), level.id]));
+  return new Map(
+    from.levels.map((level) => [level.id, byName.get(level.name.toLowerCase()) ?? null]),
+  );
 }

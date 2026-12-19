@@ -121,6 +121,7 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         tokenId: agent.tokenId,
         scaleId: scale?.id ?? "",
         levelId: scale?.levels[0]?.id ?? "",
+        kind: "priority",
       };
       const bob = await signUp("Bob");
       /** Valid bodies, so a 404 can't hide behind a 400. */

@@ -192,4 +192,90 @@ describe.skipIf(!hasTestDatabase)("level routes", () => {
       ]);
     });
   });
+
+  it("gives a board levels of its own, which change apart from the workspace's", async () => {
+    await withClient(async (client) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(client);
+      const other = await client.post<Ids>(`/workspaces/${workspaceId}/boards`, { name: "Other" });
+      const shared = await workspaceScales(client, workspaceId);
+      const [cardId = ""] = await seedCards(client, boardId, columnIds[0], ["Rated"]);
+      await client.patch(`/cards/${cardId}`, { priorityId: levelId(shared.priority, "High") });
+
+      const own = await client.put<ScaleBody>(`/boards/${boardId}/scales/priority`);
+      expect(own).toMatchObject({ status: 201, body: { kind: "priority", boardId } });
+      expect(names(own.body)).toEqual(names(shared.priority));
+      expect((await client.get(`/cards/${cardId}`)).body).toMatchObject({
+        priorityId: levelId(own.body, "High"),
+      });
+
+      await client.patch(`/levels/${levelId(own.body, "High")}`, { name: "Important" });
+      expect(names((await workspaceScales(client, workspaceId)).priority)).toContain("High");
+      const otherBoard = await client.get<{ scales: Record<string, ScaleBody> }>(
+        `/boards/${other.body.id}`,
+      );
+      expect(otherBoard.body.scales.priority?.id).toBe(shared.priority.id);
+      // A workspace level no longer rates this board's cards.
+      const refused = await client.patch(`/cards/${cardId}`, {
+        priorityId: levelId(shared.priority, "Low"),
+      });
+      expect(refused.status).toBe(400);
+
+      const again = await client.put<ScaleBody>(`/boards/${boardId}/scales/priority`);
+      expect(again).toMatchObject({ status: 200, body: { id: own.body.id } });
+    });
+  });
+
+  it("puts a board back on its workspace's levels, keeping the cards' levels by name", async () => {
+    await withClient(async (client) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(client);
+      const shared = await workspaceScales(client, workspaceId);
+      const own = (await client.put<ScaleBody>(`/boards/${boardId}/scales/priority`)).body;
+      await client.patch(`/levels/${levelId(own, "Low")}`, { name: "LOW" });
+      await client.patch(`/levels/${levelId(own, "High")}`, { name: "Important" });
+      const [low = "", important = ""] = await seedCards(client, boardId, columnIds[0], [
+        "Low one",
+        "Important one",
+      ]);
+      await client.patch(`/cards/${low}`, { priorityId: levelId(own, "Low") });
+      await client.patch(`/cards/${important}`, { priorityId: levelId(own, "High") });
+
+      const back = await client.delete(`/boards/${boardId}/scales/priority`);
+      expect(back.status).toBe(204);
+      expect((await client.get(`/cards/${low}`)).body).toMatchObject({
+        priorityId: levelId(shared.priority, "Low"),
+      });
+      expect((await client.get(`/cards/${important}`)).body).toMatchObject({ priorityId: null });
+      const board = await client.get<{ scales: Record<string, ScaleBody> }>(`/boards/${boardId}`);
+      expect(board.body.scales.priority?.id).toBe(shared.priority.id);
+
+      const again = await client.delete(`/boards/${boardId}/scales/priority`);
+      expect(again).toMatchObject({
+        status: 404,
+        body: { detail: `Board ${boardId} has no priority levels of its own.` },
+      });
+    });
+  });
+
+  it("deletes a board with levels of its own, and cards rated with them", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds } = await seedBoard(client);
+      const own = (await client.put<ScaleBody>(`/boards/${boardId}/scales/complexity`)).body;
+      const [cardId = ""] = await seedCards(client, boardId, columnIds[0], ["Rated"]);
+      await client.patch(`/cards/${cardId}`, { complexityId: levelId(own, "M") });
+
+      expect((await client.delete(`/boards/${boardId}`)).status).toBe(204);
+    });
+  });
+
+  it("lets only owners and admins give a board levels of its own, or take them back", async () => {
+    await withClient(async (ada, { signUp }) => {
+      const { workspaceId, boardId } = await seedBoard(ada);
+      const bob = await signUp("Bob");
+      await addMember(ada, workspaceId, bob, "member");
+
+      expect((await bob.put(`/boards/${boardId}/scales/priority`)).status).toBe(403);
+      await ada.put(`/boards/${boardId}/scales/priority`);
+      expect((await bob.delete(`/boards/${boardId}/scales/priority`)).status).toBe(403);
+    });
+  });
 });
