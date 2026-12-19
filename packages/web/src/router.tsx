@@ -15,7 +15,7 @@ import { RESET_PASSWORD_PATH } from "@/auth/password-reset-forms";
 import { ForgotPasswordPage, ResetPasswordPage } from "@/auth/password-reset-pages";
 import { safeRedirect } from "@/auth/redirect";
 import { SignInPage } from "@/auth/sign-in-page";
-import { BoardPage } from "@/boards/board-page";
+import { BoardPage, type BoardSearchChanges } from "@/boards/board-page";
 import { HomePage } from "@/home/home-page";
 import { AppLayout } from "@/layout/app-layout";
 import { WorkspaceBoardsPage } from "@/workspaces/workspace-boards-page";
@@ -143,6 +143,24 @@ function querySearch(query: string): QuerySearch {
   return query === "" ? {} : { q: query };
 }
 
+/** Search params of a board's views: what its search field searches for and which tags it keeps. */
+interface BoardSearch extends QuerySearch {
+  /** The names of the tags whose cards it shows, between commas, e.g. "bug,UI". */
+  tags?: string;
+}
+
+function validateBoardSearch(search: Record<string, unknown>): BoardSearch {
+  const tags = typeof search.tags === "string" && search.tags !== "" ? search.tags : undefined;
+  return { ...validateQuerySearch(search), ...(tags !== undefined && { tags }) };
+}
+
+/** `search` with `changes`, leaving out what they empty. */
+function changedBoardSearch(search: BoardSearch, changes: BoardSearchChanges): BoardSearch {
+  const query = changes.query ?? search.q ?? "";
+  const tags = changes.tags ?? search.tags ?? "";
+  return { ...querySearch(query), ...(tags !== "" && { tags }) };
+}
+
 const homeRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/",
@@ -165,21 +183,24 @@ function HomeRoute(): JSX.Element {
 const boardRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/boards/$boardId",
-  validateSearch: validateQuerySearch,
+  validateSearch: validateBoardSearch,
   staticData: { dots: false },
   component: BoardRoute,
 });
 
 function BoardRoute(): JSX.Element {
   const { boardId } = boardRoute.useParams();
-  const { q } = boardRoute.useSearch();
+  const { q, tags } = boardRoute.useSearch();
   const navigate = boardRoute.useNavigate();
   return (
     <BoardPage
       boardId={boardId}
       view="kanban"
       query={q ?? ""}
-      onQueryChange={(query) => void navigate({ search: querySearch(query), replace: true })}
+      tagFilter={tags ?? ""}
+      onSearchChange={(changes) =>
+        void navigate({ search: (search) => changedBoardSearch(search, changes), replace: true })
+      }
     />
   );
 }
@@ -187,20 +208,23 @@ function BoardRoute(): JSX.Element {
 const boardTreeRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/boards/$boardId/tree",
-  validateSearch: validateQuerySearch,
+  validateSearch: validateBoardSearch,
   component: BoardTreeRoute,
 });
 
 function BoardTreeRoute(): JSX.Element {
   const { boardId } = boardTreeRoute.useParams();
-  const { q } = boardTreeRoute.useSearch();
+  const { q, tags } = boardTreeRoute.useSearch();
   const navigate = boardTreeRoute.useNavigate();
   return (
     <BoardPage
       boardId={boardId}
       view="tree"
       query={q ?? ""}
-      onQueryChange={(query) => void navigate({ search: querySearch(query), replace: true })}
+      tagFilter={tags ?? ""}
+      onSearchChange={(changes) =>
+        void navigate({ search: (search) => changedBoardSearch(search, changes), replace: true })
+      }
     />
   );
 }

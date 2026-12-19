@@ -1,24 +1,15 @@
 import type { CardScale, Level, LevelColor, Scale } from "@kanbranch/api-client";
-import { LEVEL_COLORS } from "@kanbranch/core";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { SCALE_NAMES } from "@/boards/card-levels";
-import { ColorDot, LEVEL_COLOR_NAMES } from "@/boards/level-colors";
+import { ColorDot, ColorMenu } from "@/boards/level-colors";
 import { SCALE_ICONS } from "@/boards/level-icons";
 import { ConfirmButton } from "@/components/confirm-button";
 import { IconButton } from "@/components/icon-button";
 import { InlineRename } from "@/components/inline-rename";
 import { NameForm } from "@/components/name-form";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -27,7 +18,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { choiceOf } from "@/lib/choice";
 import { defaultReplacement, type LevelPlacement, neighborPlacement } from "./level-moves";
 import { useAddLevel, useDeleteLevel, useMoveLevel, useUpdateLevel } from "./use-level-edits";
 
@@ -189,7 +179,6 @@ function LevelRow({
 /** A level's color, as a dot that opens a menu of the others. */
 function LevelColorMenu({ workspaceId, level }: { workspaceId: string; level: Level }) {
   const updateLevel = useUpdateLevel(workspaceId);
-  const label = `Color of ${level.name}: ${LEVEL_COLOR_NAMES[level.color]}`;
 
   async function recolor(color: LevelColor): Promise<void> {
     try {
@@ -202,29 +191,12 @@ function LevelColorMenu({ workspaceId, level }: { workspaceId: string; level: Le
   }
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={label}
-        title={label}
-        disabled={updateLevel.isPending}
-        render={<Button variant="ghost" size="icon-sm" />}
-      >
-        <ColorDot color={level.color} />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-auto min-w-36">
-        <DropdownMenuRadioGroup
-          value={level.color}
-          onValueChange={(color: string) => void recolor(choiceOf(color, LEVEL_COLORS))}
-        >
-          {LEVEL_COLORS.map((color) => (
-            <DropdownMenuRadioItem key={color} value={color}>
-              <ColorDot color={color} />
-              {LEVEL_COLOR_NAMES[color]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <ColorMenu
+      name={level.name}
+      color={level.color}
+      disabled={updateLevel.isPending}
+      onColorChange={(color) => void recolor(color)}
+    />
   );
 }
 

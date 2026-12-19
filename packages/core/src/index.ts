@@ -19,6 +19,7 @@ export type { BoardState, CardState } from "./locks";
 export { defaultUnlockCondition, findLockedCards, invalidReferences } from "./locks";
 export type { RuleTextContext } from "./rule-text";
 export { waitingOnText } from "./rule-text";
+export { nextTagColor, TAG_NAME_MAX_LENGTH, tagNameProblem } from "./tags";
 export type {
   AllCondition,
   AnyCondition,

@@ -40,6 +40,11 @@ const cardLevelsSchema = {
   complexity: z.string().optional().describe("Its complexity level, if it has one."),
 };
 
+/** A card's tags, by name, left out when it has none. */
+const cardTagsSchema = {
+  tags: z.array(z.string()).optional().describe("Its tags, if it has some."),
+};
+
 const cardSummarySchema = z.object({
   id: z.string(),
   number: cardNumberSchema,
@@ -50,6 +55,7 @@ const cardSummarySchema = z.object({
       `Markdown. Whole when asked for; otherwise its first ${DESCRIPTION_START_LENGTH} characters on one line, ending in … when cut.`,
     ),
   ...cardLevelsSchema,
+  ...cardTagsSchema,
   locked: z.boolean().describe("Whether its unlock rule is unmet."),
   waitingOn: z
     .string()
@@ -79,6 +85,7 @@ export const boardViewSchema = z.object({
   levels: z
     .object({ priority: z.array(z.string()), complexity: z.array(z.string()) })
     .describe("The levels its cards can have on each scale, lowest first."),
+  tags: z.array(z.string()).describe("The tags its cards can have: its workspace's, by name."),
   columns: z
     .array(
       z.object({
@@ -93,6 +100,9 @@ export const boardViewSchema = z.object({
 
 const cardRefSchema = z.object({ id: z.string(), number: cardNumberSchema, title: z.string() });
 
+/** A card another one links to, whose number the card's own explains. */
+const linkedCardSchema = z.object({ id: z.string(), number: z.int(), title: z.string() });
+
 export const cardViewSchema = z.object({
   id: z.string(),
   number: cardNumberSchema,
@@ -106,6 +116,7 @@ export const cardViewSchema = z.object({
     ),
   priority: z.string().nullable().describe("Its priority level, or null for none."),
   complexity: z.string().nullable().describe("Its complexity level, or null for none."),
+  tags: z.array(z.string()).describe("Its tags, by name."),
   column: z.object({ id: z.string(), name: z.string(), category: categorySchema }),
   locked: z.boolean().describe("Whether its unlock rule is unmet."),
   waitingOn: z.string().optional().describe("For a locked card: what the rule still waits on."),
@@ -118,15 +129,16 @@ export const cardViewSchema = z.object({
       "The custom unlock rule over its prerequisites, as set_unlock_rule takes it, or null: then every prerequisite must be done.",
     ),
   prerequisites: z
-    .array(cardRefSchema.extend({ category: categorySchema }))
+    .array(linkedCardSchema.extend({ category: categorySchema }))
     .describe("The cards it requires."),
   dependents: z
-    .array(cardRefSchema.extend({ locked: z.boolean() }))
+    .array(linkedCardSchema.extend({ locked: z.boolean() }))
     .describe("The cards that require it."),
 });
 
 const readyCardSchema = cardRefSchema.extend({
   ...cardLevelsSchema,
+  ...cardTagsSchema,
   column: z.string().describe("Column name."),
 });
 
@@ -194,6 +206,7 @@ export function boardView(board: BoardDetail, fullDescriptions = false): BoardVi
       priority: levelNamesOf(board, "priority"),
       complexity: levelNamesOf(board, "complexity"),
     },
+    tags: board.tags.map((tag) => tag.name),
     columns: board.columns.map((column) => ({
       id: column.id,
       name: column.name,
@@ -285,6 +298,7 @@ export function cardView(board: BoardDetail, cardId: string): CardView {
     revision: card.revision,
     priority: index.levelName(card, "priority") ?? null,
     complexity: index.levelName(card, "complexity") ?? null,
+    tags: index.tagNames(card),
     column: { id: column.id, name: column.name, category: column.category },
     locked: card.locked,
     ...(waitingOn === undefined ? {} : { waitingOn }),
@@ -320,6 +334,7 @@ export function readyCards(board: BoardDetail): ReadyCards {
             number: card.number,
             title: card.title,
             ...index.levelsOf(card),
+            ...index.tagsOf(card),
             column: column.name,
           })),
       );
@@ -381,6 +396,7 @@ class BoardIndex {
       title: card.title,
       description: fullDescription ? card.description : descriptionStart(card.description),
       ...this.levelsOf(card),
+      ...this.tagsOf(card),
       locked: card.locked,
       ...(waitingOn === undefined ? {} : { waitingOn }),
       prerequisiteIds: this.prerequisiteIdsOf(card.id),
@@ -401,6 +417,17 @@ class BoardIndex {
         return name === undefined ? [] : [[kind, name]];
       }),
     );
+  }
+
+  /** The names of the card's tags, as the board lists its tags. */
+  tagNames(card: Card): string[] {
+    return this.#board.tags.filter((tag) => card.tagIds.includes(tag.id)).map((tag) => tag.name);
+  }
+
+  /** The card's tags by name, left out when it has none. */
+  tagsOf(card: Card): { tags?: string[] } {
+    const tags = this.tagNames(card);
+    return tags.length === 0 ? {} : { tags };
   }
 
   /** What a locked card's rule still waits on, in words. Undefined when unlocked. */

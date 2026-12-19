@@ -11,41 +11,38 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { SCALE_NAMES } from "./card-levels";
 import { LEVEL_TEXT_CLASSES } from "./level-colors";
 import { SCALE_ICONS } from "./level-icons";
 
 /**
  * The part of a card's form that picks its priority and complexity from its board's levels, or
- * none. A scale without levels isn't offered.
+ * none: a field for each, side by side in the row around them, each with `fieldClassName`. A
+ * scale without levels isn't offered.
  */
 export function LevelFields({
   board,
   levels,
   onChange,
+  fieldClassName,
 }: {
   board: BoardDetail;
   /** The level the form has for each scale, or null for none. */
   levels: Readonly<Record<CardScale, string | null>>;
   onChange: (kind: CardScale, levelId: string | null) => void;
+  fieldClassName?: string;
 }) {
-  const offered = CARD_SCALES.filter((kind) => board.scales[kind].levels.length > 0);
-  if (offered.length === 0) {
-    return null;
-  }
-  return (
-    <div className="grid grid-cols-2 gap-3 border-t pt-4">
-      {offered.map((kind) => (
-        <LevelField
-          key={kind}
-          board={board}
-          kind={kind}
-          levelId={levels[kind]}
-          onChange={(levelId) => onChange(kind, levelId)}
-        />
-      ))}
-    </div>
-  );
+  return CARD_SCALES.filter((kind) => board.scales[kind].levels.length > 0).map((kind) => (
+    <LevelField
+      key={kind}
+      board={board}
+      kind={kind}
+      levelId={levels[kind]}
+      onChange={(levelId) => onChange(kind, levelId)}
+      className={fieldClassName}
+    />
+  ));
 }
 
 function LevelField({
@@ -53,11 +50,13 @@ function LevelField({
   kind,
   levelId,
   onChange,
+  className,
 }: {
   board: BoardDetail;
   kind: CardScale;
   levelId: string | null;
   onChange: (levelId: string | null) => void;
+  className: string | undefined;
 }) {
   const id = useId();
   const levels = board.scales[kind].levels;
@@ -71,7 +70,7 @@ function LevelField({
   ];
 
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
       <Label htmlFor={id}>{SCALE_NAMES[kind]}</Label>
       <Select<string | null> items={items} value={shown} onValueChange={onChange}>
         <SelectTrigger id={id} className="w-full">

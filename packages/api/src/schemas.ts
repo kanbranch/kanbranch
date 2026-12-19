@@ -7,6 +7,8 @@ import {
   type Dependency,
   LEVEL_COLORS,
   LOCK_POLICIES,
+  TAG_NAME_MAX_LENGTH,
+  tagNameProblem,
   type UnlockCondition,
   unlockConditionSchema,
   WORKSPACE_ROLES,
@@ -19,6 +21,7 @@ import type { CardRow, WorkspaceCardRow } from "./store/cards";
 import type { ColumnRow } from "./store/columns";
 import type { MemberRow } from "./store/members";
 import type { BoardScales, LevelRow, ScaleWithLevels } from "./store/scales";
+import type { TagRow } from "./store/tags";
 import type { MemberWorkspaceRow } from "./store/workspaces";
 
 // Request and response shapes shared by the route groups, plus row-to-response mapping.
@@ -187,7 +190,7 @@ export const cardScaleSchema = z.enum(CARD_SCALES).openapi("CardScale", {
 
 export const levelColorSchema = z.enum(LEVEL_COLORS).openapi("LevelColor", {
   description:
-    "How a level stands out, by name; each theme picks its shade. Gray is the quiet one.",
+    "How a level or a tag stands out, by name; each theme picks its shade. Gray is the quiet one.",
 });
 
 export const levelSchema = z
@@ -217,6 +220,34 @@ export const scaleSchema = z
     levels: z.array(levelSchema).openapi({ description: "Lowest first." }),
   })
   .openapi("Scale");
+
+export const tagSchema = z
+  .object({ id: z.uuid(), name: z.string(), color: levelColorSchema })
+  .openapi("Tag", { description: "A free label for cards, shared by a workspace's boards." });
+
+export const tagNameSchema = z
+  .string()
+  .trim()
+  .superRefine((name, context) => {
+    const problem = tagNameProblem(name);
+    if (problem !== undefined) {
+      context.addIssue({ code: "custom", message: problem });
+    }
+  })
+  .openapi({
+    description: "Unique in its workspace, whatever its case. Without commas.",
+    maxLength: TAG_NAME_MAX_LENGTH,
+  });
+
+/** A card's tags in a request: tag ids of its workspace, replacing those it has. */
+export const tagIdsField = z
+  .array(z.uuid())
+  .max(50)
+  .refine((ids) => new Set(ids).size === ids.length, "Name each tag once.")
+  .optional()
+  .openapi({
+    description: "Tags of the card's workspace, replacing those it has; [] for none.",
+  });
 
 /** The card fields holding a level of each scale. */
 export const LEVEL_FIELDS = {
@@ -265,6 +296,9 @@ export const cardSchema = z
     }),
     complexityId: z.uuid().nullable().openapi({
       description: "A level of the complexity scale its board uses, or null for none.",
+    }),
+    tagIds: z.array(z.uuid()).openapi({
+      description: "Its tags, of its workspace's, by name. Its board lists them in `tags`.",
     }),
     ...timestamps,
   })
@@ -315,6 +349,9 @@ export const boardDetailSchema = boardSchema
       description:
         "The scales its cards are rated on: for each kind, the board's own, or its workspace's.",
     }),
+    tags: z.array(tagSchema).openapi({
+      description: "Its workspace's tags, which its cards may have, by name.",
+    }),
   })
   .openapi("BoardDetail");
 
@@ -333,6 +370,7 @@ export type CardResponse = z.infer<typeof cardSchema>;
 export type WorkspaceCardResponse = z.infer<typeof workspaceCardSchema>;
 export type LevelResponse = z.infer<typeof levelSchema>;
 export type ScaleResponse = z.infer<typeof scaleSchema>;
+export type TagResponse = z.infer<typeof tagSchema>;
 export type Warning = z.infer<typeof warningSchema>;
 export type DependencyResponse = z.infer<typeof dependencySchema>;
 export type BoardDetailResponse = z.infer<typeof boardDetailSchema>;
@@ -405,7 +443,11 @@ export function toColumn(row: ColumnRow): ColumnResponse {
   };
 }
 
-export function toCard(row: CardRow, locked: boolean): CardResponse {
+/**
+ * A card as the API returns it. Its lock state and its tags come from its board, `tagIds` in
+ * the order of their names.
+ */
+export function toCard(row: CardRow, locked: boolean, tagIds: readonly string[]): CardResponse {
   return {
     id: row.id,
     number: row.number,
@@ -419,6 +461,7 @@ export function toCard(row: CardRow, locked: boolean): CardResponse {
     revision: cardRevision(row),
     priorityId: row.priorityId,
     complexityId: row.complexityId,
+    tagIds: [...tagIds],
     ...timestampsOf(row),
   };
 }
@@ -451,6 +494,10 @@ export function toScale(scale: ScaleWithLevels): ScaleResponse {
   };
 }
 
+export function toTag(row: TagRow): TagResponse {
+  return { id: row.id, name: row.name, color: row.color };
+}
+
 export function toDependency(dependency: Dependency): DependencyResponse {
   return { prerequisiteId: dependency.prerequisite, dependentId: dependency.dependent };
 }
@@ -460,12 +507,16 @@ export function toBoardDetail(
   contents: BoardContents,
   locked: ReadonlySet<string>,
   scales: BoardScales,
+  tags: readonly TagRow[],
 ): BoardDetailResponse {
   return {
     ...toBoard(board),
     columns: contents.columns.map(toColumn),
-    cards: contents.cards.map((card) => toCard(card, locked.has(card.id))),
+    cards: contents.cards.map((card) =>
+      toCard(card, locked.has(card.id), contents.tagIdsByCard.get(card.id) ?? []),
+    ),
     dependencies: contents.dependencies.map(toDependency),
     scales: { priority: toScale(scales.priority), complexity: toScale(scales.complexity) },
+    tags: tags.map(toTag),
   };
 }

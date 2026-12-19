@@ -93,6 +93,34 @@ describe("levels", () => {
   });
 });
 
+describe("tags", () => {
+  /** The fixture board with Write the docs tagged UI and bug. */
+  function taggedBoard(): BoardDetail {
+    const board = fixtureBoard();
+    board.cards = board.cards.map((card) =>
+      card.id === IDS.docs ? { ...card, tagIds: [IDS.ui, IDS.bug] } : card,
+    );
+    return board;
+  }
+
+  it("lists the workspace's tags and names those cards have, leaving out none", () => {
+    const view = boardView(taggedBoard());
+
+    expect(view.tags).toEqual(["bug", "UI"]);
+    expect(view.columns[0]?.cards[0]).toMatchObject({
+      title: "Write the docs",
+      tags: ["bug", "UI"],
+    });
+    expect(view.columns[0]?.cards[1]).not.toHaveProperty("tags");
+    expect(readyCards(taggedBoard()).canStart[0]).toMatchObject({ tags: ["bug", "UI"] });
+  });
+
+  it("gives a card's tags, empty for none", () => {
+    expect(cardView(taggedBoard(), IDS.docs).tags).toEqual(["bug", "UI"]);
+    expect(cardView(taggedBoard(), IDS.api).tags).toEqual([]);
+  });
+});
+
 describe("descriptionStart", () => {
   it("keeps a short description, on one line", () => {
     expect(descriptionStart("Plan it.\n\n- Build it\n- Ship it")).toBe(

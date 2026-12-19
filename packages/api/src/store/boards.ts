@@ -6,6 +6,7 @@ import type { CardRow } from "./cards";
 import type { ColumnRow } from "./columns";
 import { listDependencies } from "./dependencies";
 import { singleRow } from "./rows";
+import { listBoardCardTags } from "./tags";
 import { inWorkspacesOf } from "./workspaces";
 
 export type BoardRow = typeof boards.$inferSelect;
@@ -24,6 +25,8 @@ export interface BoardContents {
   readonly cards: CardRow[];
   /** Oldest first. */
   readonly dependencies: Dependency[];
+  /** The tags of each card that has some, by name. */
+  readonly tagIdsByCard: ReadonlyMap<string, readonly string[]>;
 }
 
 /** Creates a board with the default columns, atomically. */
@@ -103,7 +106,7 @@ export async function lockBoard(db: Database, id: string): Promise<BoardRow | un
 }
 
 export async function loadBoardContents(db: Database, boardId: string): Promise<BoardContents> {
-  const [columns, boardCards, boardDependencies] = await Promise.all([
+  const [columns, boardCards, boardDependencies, tagIdsByCard] = await Promise.all([
     db
       .select()
       .from(boardColumns)
@@ -115,8 +118,9 @@ export async function loadBoardContents(db: Database, boardId: string): Promise<
       .where(eq(cards.boardId, boardId))
       .orderBy(asc(cards.columnId), asc(cards.position)),
     listDependencies(db, boardId),
+    listBoardCardTags(db, boardId),
   ]);
-  return { columns, cards: boardCards, dependencies: boardDependencies };
+  return { columns, cards: boardCards, dependencies: boardDependencies, tagIdsByCard };
 }
 
 export async function updateBoard(

@@ -19,6 +19,7 @@ import {
   useAppWindows,
   useShownWindow,
 } from "@/layout/app-windows";
+import { tagIdsWith, withTagAdded, withTagRemoved } from "@/tags/tags";
 import {
   cardDraftOf,
   cardEdit,
@@ -39,15 +40,16 @@ import { PrerequisiteFields } from "./prerequisite-fields";
 import { leftOutOf, ruleDraftProblems } from "./rule-draft";
 import { RuleFields } from "./rule-fields";
 import { motionAllowed } from "./show-card";
+import { TagFields } from "./tag-fields";
 import { useDeleteCard, useUpdateCard } from "./use-card-edits";
 
 /** Without the bar's grip, which a long title would run into. */
 const WINDOW_TOKENS: WindowTokens = { "--win-width": "600px", "--win-grip-opacity": "0" };
 
 /**
- * The window that edits the title, description, levels, prerequisites and unlock rule of the card a board
- * opens it on, or deletes it. Its form starts afresh each time it opens. It closes by itself if
- * the card disappears, e.g. deleted by someone else.
+ * The window that edits the title, description, levels, tags, prerequisites and unlock rule of
+ * the card a board opens it on, or deletes it. Its form starts afresh each time it opens. It
+ * closes by itself if the card disappears, e.g. deleted by someone else.
  */
 export function CardWindow() {
   const windows = useAppWindows();
@@ -238,13 +240,31 @@ function CardEditor({
             </CardNumberLink>
           )}
         />
-        <LevelFields
-          board={board}
-          levels={shownLevels(opened, draft, card)}
-          onChange={(kind, levelId) =>
-            setDraft((current) => ({ ...current, levels: { ...current.levels, [kind]: levelId } }))
-          }
-        />
+        {/* Levels and tags share a row, tags taking more of it and the next line when narrow. */}
+        <div className="flex flex-wrap gap-3 border-t pt-4">
+          <LevelFields
+            board={board}
+            levels={shownLevels(opened, draft, card)}
+            onChange={(kind, levelId) =>
+              setDraft((current) => ({
+                ...current,
+                levels: { ...current.levels, [kind]: levelId },
+              }))
+            }
+            fieldClassName="flex-1 basis-32"
+          />
+          <TagFields
+            board={board}
+            tagIds={tagIdsWith(board, card, draft.tags)}
+            onAdd={(tagId) =>
+              setDraft((current) => ({ ...current, tags: withTagAdded(current.tags, tagId) }))
+            }
+            onRemove={(tagId) =>
+              setDraft((current) => ({ ...current, tags: withTagRemoved(current.tags, tagId) }))
+            }
+            className="flex-2 basis-56"
+          />
+        </div>
         <PrerequisiteFields
           board={board}
           card={card}

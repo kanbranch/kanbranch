@@ -52,6 +52,7 @@ function card(
     revision: `revision-${id}`,
     priorityId: null,
     complexityId: null,
+    tagIds: [],
     ...TIMESTAMPS,
     ...fields,
   };
@@ -62,7 +63,7 @@ function card(
  * In progress: "api" (waits on "spec" and "repo").
  * Done: "spec". Archive (done): nothing. "repo" is in To do, so "api" shows locked.
  * The default levels, priorities Low to Urgent and complexities XS to XL, with ids such as "high"
- * and "xs".
+ * and "xs". The workspace's tags "bug" and "UI", with ids "bug" and "ui", which no card has.
  */
 export function fixtureBoard(): BoardDetail {
   return {
@@ -105,6 +106,10 @@ export function fixtureBoard(): BoardDetail {
       priority: scale("priority"),
       complexity: scale("complexity"),
     },
+    tags: [
+      { id: "bug", name: "bug", color: "red" },
+      { id: "ui", name: "UI", color: "blue" },
+    ],
   };
 }
 

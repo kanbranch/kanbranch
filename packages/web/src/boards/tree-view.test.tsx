@@ -12,7 +12,7 @@ function renderTree(board = fixtureBoard()): HTMLElement {
   const { container } = render(
     <QueryClientProvider client={new QueryClient()}>
       <CardActionsProvider actions={{ editCard: () => {} }}>
-        <TreeView board={board} />
+        <TreeView board={board} tagFilter={new Set()} />
       </CardActionsProvider>
     </QueryClientProvider>,
   );
@@ -40,6 +40,7 @@ function apiFor(board: BoardDetail): FakeApi {
         revision: `revision-new-${created}`,
         priorityId: null,
         complexityId: null,
+        tagIds: [],
         createdAt: board.createdAt,
         updatedAt: board.createdAt,
       };
@@ -129,6 +130,22 @@ describe("searching the tree", () => {
 
     fireEvent.keyDown(screen.getByRole("searchbox", { name: "Search cards" }), { key: "Enter" });
     expect(searchMarkOf("Write the docs")).toBe("current");
+  });
+
+  it("fades the cards without the tags its filter keeps", async () => {
+    stubReactFlowApis();
+    const board = fixtureBoard();
+    const tagged = {
+      ...board,
+      cards: board.cards.map((card) => (card.id === "docs" ? { ...card, tagIds: ["ui"] } : card)),
+    };
+    renderApp("/boards/board/tree?tags=UI", apiFor(tagged));
+
+    const searchMarkOf = (title: string) =>
+      screen.getByText(title).closest("[data-card-id]")?.getAttribute("data-search");
+    await waitFor(() => expect(searchMarkOf("Write the docs")).toBe("match"));
+    expect(searchMarkOf("Launch")).toBe("other");
+    expect(screen.queryByRole("button", { name: "Next match" })).toBeNull();
   });
 });
 

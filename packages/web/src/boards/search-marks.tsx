@@ -10,6 +10,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { passesTagFilter } from "@/tags/tags";
 import {
   currentMatch,
   type SearchStep,
@@ -27,7 +28,7 @@ interface RevealedMatch {
 
 /** What a board view shows of its page's card search. */
 export interface SearchMarks {
-  /** Whether the search has words, so the cards that don't match fade. */
+  /** Whether the search has words or keeps only some tags, so the cards that don't match fade. */
   readonly searching: boolean;
   readonly matches: ReadonlySet<string>;
   /** The match the search is on, which the view outlines. */
@@ -51,6 +52,7 @@ const SearchMarksContext = createContext<SearchMarks>(NO_SEARCH);
 /** A card search on a board's page: what its views show, and what its field shows and does. */
 export interface BoardSearch {
   readonly marks: SearchMarks;
+  /** Whether the search has words, which it steps through. */
   readonly searching: boolean;
   /** Where the search is, e.g. "2 of 5". */
   readonly status: string;
@@ -60,22 +62,36 @@ export interface BoardSearch {
 }
 
 /**
- * Searches a board's `cards` for the words of `query`, in the order its view shows them, starting
- * at the first match. Give `marks` to the view through `SearchMarksProvider`.
+ * Searches a board's `cards` for the words of `query`, among those with any of the tags in
+ * `tagFilter` when it has some, in the order its view shows them, starting at the first match.
+ * Give `marks` to the view through `SearchMarksProvider`. Without words, every card the filter
+ * keeps matches, and the search is on none of them.
  */
-export function useBoardSearch(cards: readonly Card[], query: string): BoardSearch {
+export function useBoardSearch(
+  cards: readonly Card[],
+  query: string,
+  tagFilter: ReadonlySet<string>,
+): BoardSearch {
   const words = useMemo(() => searchWordsOf(query), [query]);
   const searching = words.length > 0;
+  const marking = searching || tagFilter.size > 0;
   const [shownOrder, setShownOrder] = useState<readonly string[]>([]);
   const [picked, setPicked] = useState<RevealedMatch | undefined>(undefined);
   if (!searching && picked !== undefined) {
     setPicked(undefined);
   }
   const matches = useMemo(
-    () => searchMatches(cards, shownOrder, words),
-    [cards, shownOrder, words],
+    () =>
+      marking
+        ? searchMatches(
+            cards.filter((card) => passesTagFilter(card, tagFilter)),
+            shownOrder,
+            words,
+          )
+        : [],
+    [marking, cards, tagFilter, shownOrder, words],
   );
-  const current = currentMatch(matches, picked?.cardId);
+  const current = searching ? currentMatch(matches, picked?.cardId) : undefined;
   const reachedByTyping = useMemo(
     () => (current === undefined ? undefined : { cardId: current }),
     [current],
@@ -88,8 +104,8 @@ export function useBoardSearch(cards: readonly Card[], query: string): BoardSear
     [],
   );
   const marks = useMemo<SearchMarks>(
-    () => ({ searching, matches: new Set(matches), current, revealed, showOrder }),
-    [searching, matches, current, revealed, showOrder],
+    () => ({ searching: marking, matches: new Set(matches), current, revealed, showOrder }),
+    [marking, matches, current, revealed, showOrder],
   );
 
   return {

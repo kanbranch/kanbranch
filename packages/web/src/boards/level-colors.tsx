@@ -1,4 +1,14 @@
 import type { LevelColor } from "@kanbranch/api-client";
+import { LEVEL_COLORS } from "@kanbranch/core";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { choiceOf } from "@/lib/choice";
 import { cn } from "@/lib/utils";
 
 /** What each level color is called, for people. */
@@ -50,5 +60,48 @@ export function ColorDot({ color, className }: { color: LevelColor; className?: 
         className,
       )}
     />
+  );
+}
+
+/**
+ * The color of something named `name`, such as a level or a tag, as a dot that opens a menu of
+ * the others.
+ */
+export function ColorMenu({
+  name,
+  color,
+  disabled,
+  onColorChange,
+}: {
+  name: string;
+  color: LevelColor;
+  disabled?: boolean;
+  onColorChange: (color: LevelColor) => void;
+}) {
+  const label = `Color of ${name}: ${LEVEL_COLOR_NAMES[color]}`;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={label}
+        title={label}
+        disabled={disabled}
+        render={<Button variant="ghost" size="icon-sm" />}
+      >
+        <ColorDot color={color} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-auto min-w-36">
+        <DropdownMenuRadioGroup
+          value={color}
+          onValueChange={(chosen: string) => onColorChange(choiceOf(chosen, LEVEL_COLORS))}
+        >
+          {LEVEL_COLORS.map((each) => (
+            <DropdownMenuRadioItem key={each} value={each}>
+              <ColorDot color={each} />
+              {LEVEL_COLOR_NAMES[each]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

@@ -1,5 +1,6 @@
 import type { BoardDetail } from "@kanbranch/api-client";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { NO_TAG_CHANGES, withTagAdded, withTagRemoved } from "@/tags/tags";
 import { fixtureBoard } from "./board-fixture";
 import { cardOrder } from "./board-lanes";
 import {
@@ -137,6 +138,32 @@ describe("cardEdit", () => {
     expect(cardEdit(board, "launch", launch, rated, "seen")).not.toHaveProperty("revision");
     expect(cardEdit(board, "launch", launch, unlinked, "seen")).not.toHaveProperty("revision");
   });
+
+  it("sends the card's tags once they change, without the revision", () => {
+    const tagged = { ...launch, tags: withTagAdded(NO_TAG_CHANGES, "ui") };
+
+    expect(cardEdit(board, "launch", launch, tagged, "seen")).toEqual({
+      cardId: "launch",
+      prerequisites: { added: [], removed: [] },
+      changes: { tagIds: ["ui"] },
+    });
+  });
+
+  it("keeps tags others gave the card meanwhile, and sends nothing when the tags end as they are", () => {
+    const taggedMeanwhile: BoardDetail = {
+      ...board,
+      cards: board.cards.map((card) =>
+        card.id === "launch" ? { ...card, tagIds: ["bug"] } : card,
+      ),
+    };
+    const added = { ...launch, tags: withTagAdded(NO_TAG_CHANGES, "ui") };
+    const undone = { ...launch, tags: withTagRemoved(withTagAdded(NO_TAG_CHANGES, "bug"), "ui") };
+
+    expect(cardEdit(taggedMeanwhile, "launch", launch, added)?.changes).toEqual({
+      tagIds: ["bug", "ui"],
+    });
+    expect(cardEdit(taggedMeanwhile, "launch", launch, undone)).toBe(undefined);
+  });
 });
 
 describe("shownLevels", () => {
@@ -181,6 +208,16 @@ describe("withCardAdded", () => {
     expect(cardOf(board, id)).toMatchObject({ title: "Ship it", locked: false, description: "" });
     expect(isPendingCard(id)).toBe(true);
     expect(isPendingCard("docs")).toBe(false);
+  });
+
+  it("gives the stand-in the tags it was made with that the board has", () => {
+    const board = withCardAdded(fixtureBoard(), {
+      columnId: "todo",
+      title: "Fix it",
+      tagIds: ["bug", "gone"],
+    });
+
+    expect(cardOf(board, pendingCardId("todo")).tagIds).toEqual(["bug"]);
   });
 });
 

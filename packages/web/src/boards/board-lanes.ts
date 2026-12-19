@@ -1,4 +1,4 @@
-import type { BoardDetail, Card, Column } from "@kanbranch/api-client";
+import type { BoardDetail, Card, Column, Tag } from "@kanbranch/api-client";
 import {
   blockingCards,
   type ColumnCategory,
@@ -6,6 +6,7 @@ import {
   type RuleTextContext,
   waitingOnText,
 } from "@kanbranch/core";
+import { tagsOf } from "@/tags/tags";
 import { type CardLevel, cardLevels } from "./card-levels";
 import { effectiveRule } from "./unlock-rules";
 
@@ -34,6 +35,8 @@ export interface CardTile {
   readonly blockers: Blockers | undefined;
   /** The levels it is rated with, priority first. */
   readonly levels: readonly CardLevel[];
+  /** Its tags, by name. */
+  readonly tags: readonly Tag[];
 }
 
 export interface Lane {
@@ -158,6 +161,7 @@ export function boardLanes(board: BoardDetail, order: CardOrder = cardOrder(boar
         waitingOn: waitingOn(card),
         blockers: blockersOf(board, card),
         levels: cardLevels(board, card),
+        tags: tagsOf(board, card),
       };
     }),
   }));

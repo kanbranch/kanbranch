@@ -13,11 +13,11 @@ import { deleteDependency, putDependency } from "./use-dependency-edits";
 /** Adds a card last in its column on `boardId`, showing it at once. */
 export function useCreateCard(boardId: string) {
   return useBoardMutation(boardId, {
-    mutationFn: ({ columnId, title }: NewCard) =>
+    mutationFn: ({ columnId, title, tagIds }: NewCard) =>
       unwrap(
         api.POST("/api/v1/boards/{boardId}/cards", {
           params: { path: { boardId } },
-          body: { columnId, title },
+          body: { columnId, title, ...(tagIds !== undefined && { tagIds: [...tagIds] }) },
         }),
       ),
     expected: withCardAdded,

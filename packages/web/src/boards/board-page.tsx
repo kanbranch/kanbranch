@@ -1,4 +1,4 @@
-import type { Card } from "@kanbranch/api-client";
+import type { Card, Tag } from "@kanbranch/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { SettingsIcon } from "lucide-react";
 import { lazy, Suspense, useMemo } from "react";
@@ -9,6 +9,8 @@ import { PAGE_BAR_BUTTON, PageBar, PageBarBadge, PageBarDivider } from "@/compon
 import { SearchToggle } from "@/components/search-toggle";
 import { boardSettingsWindowOf, useAppWindows } from "@/layout/app-windows";
 import { cn } from "@/lib/utils";
+import { TagFilterMenu } from "@/tags/tag-filter-menu";
+import { tagFilterOf, tagFilterParam } from "@/tags/tags";
 import { WorkspacePath } from "@/workspaces/workspace-path";
 import { BoardViewSwitch } from "./board-view-switch";
 import { type CardActions, CardActionsProvider } from "./card-actions";
@@ -22,25 +24,37 @@ const TreeView = lazy(() => import("./tree-view").then(({ TreeView }) => ({ defa
 /** The ways a board can be shown. */
 export type BoardViewName = "kanban" | "tree";
 
+/** A change to what a board's page searches for, or to the names of the tags it keeps. */
+export interface BoardSearchChanges {
+  readonly query?: string;
+  readonly tags?: string;
+}
+
 const NO_CARDS: readonly Card[] = [];
+const NO_TAGS: readonly Tag[] = [];
 
 /**
- * A board in one of its views, under a bar with its path, a search of its cards, its views and
- * its settings. The search's `query` lives in the URL, which `onQueryChange` updates.
+ * A board in one of its views, under a bar with its path, a search of its cards, a filter by
+ * tags, its views and its settings. The search's `query` and the names of the tags the filter
+ * keeps, `tagFilter` (e.g. "bug,UI"), live in the URL, which `onSearchChange` updates.
  */
 export function BoardPage({
   boardId,
   view,
   query,
-  onQueryChange,
+  tagFilter,
+  onSearchChange,
 }: {
   boardId: string;
   view: BoardViewName;
   query: string;
-  onQueryChange: (query: string) => void;
+  tagFilter: string;
+  onSearchChange: (changes: BoardSearchChanges) => void;
 }) {
   const board = useQuery(boardQuery(boardId));
-  const search = useBoardSearch(board.data?.cards ?? NO_CARDS, query);
+  const tags = board.data?.tags ?? NO_TAGS;
+  const filter = useMemo(() => tagFilterOf(tags, tagFilter), [tags, tagFilter]);
+  const search = useBoardSearch(board.data?.cards ?? NO_CARDS, query, filter);
   const workspaces = useQuery(workspacesQuery());
   useBoardEvents(boardId);
   const windows = useAppWindows();
@@ -84,7 +98,7 @@ export function BoardPage({
           <SearchToggle
             label="Search cards"
             query={query}
-            onQueryChange={onQueryChange}
+            onQueryChange={(typed) => onSearchChange({ query: typed })}
             steps={
               search.searching
                 ? {
@@ -96,6 +110,11 @@ export function BoardPage({
             }
             shortcut
             variant="bar"
+          />
+          <TagFilterMenu
+            tags={tags}
+            filter={filter}
+            onFilterChange={(kept) => onSearchChange({ tags: tagFilterParam(tags, kept) })}
           />
           <BoardViewSwitch boardId={boardId} />
           <PageBarDivider />
@@ -113,10 +132,10 @@ export function BoardPage({
       <CardActionsProvider actions={cardActions}>
         <SearchMarksProvider marks={search.marks}>
           {view === "kanban" ? (
-            <KanbanView board={board.data} />
+            <KanbanView board={board.data} tagFilter={filter} />
           ) : (
             <Suspense fallback={<p className="p-6 text-muted-foreground">Loading the tree...</p>}>
-              <TreeView board={board.data} />
+              <TreeView board={board.data} tagFilter={filter} />
             </Suspense>
           )}
         </SearchMarksProvider>

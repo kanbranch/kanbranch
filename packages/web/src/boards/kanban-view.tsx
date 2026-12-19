@@ -17,6 +17,7 @@ import {
   type RefObject,
   useCallback,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -34,6 +35,7 @@ import { useRightDragPan } from "@/components/use-right-drag-pan";
 import { useStoredValue } from "@/components/use-stored-value";
 import { cn } from "@/lib/utils";
 import { TagChips } from "@/tags/tag-chips";
+import { withTagFilter } from "@/tags/tags";
 import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
 import { boardLanes, type CardTile, type Lane, placedCard, titleOf } from "./board-lanes";
 import { EditCardButton, ShowCardProvider, useEditCard } from "./card-actions";
@@ -114,9 +116,18 @@ interface ArrangeQuestion extends ArrangeDrop {
  * order; this browser remembers the sorts and the widths, per board. Rearranging a sorted column's
  * cards asks first, then makes the order shown its custom order and stops sorting it. While the
  * page searches, the cards it doesn't find fade, and the match it is on is outlined and scrolled
- * into sight.
+ * into sight. While its filter keeps only cards with any of the tags in `tagFilter`, the others
+ * are left out: cards dropped among those shown go before the next one shown, and new cards get
+ * the filter's tags.
  */
-export function KanbanView({ board }: { board: BoardDetail }) {
+export function KanbanView({
+  board,
+  tagFilter,
+}: {
+  board: BoardDetail;
+  tagFilter: ReadonlySet<string>;
+}) {
+  const shownBoard = useMemo(() => withTagFilter(board, tagFilter), [board, tagFilter]);
   const moveCard = useMoveCard(board.id);
   const arrangeCards = useArrangeCards(board.id);
   const [arranging, setArranging] = useState<ArrangeQuestion | undefined>(undefined);
@@ -172,7 +183,7 @@ export function KanbanView({ board }: { board: BoardDetail }) {
     }
   }
 
-  const { order, handlers } = useCardDrag(board, laneSorts, (drop) =>
+  const { order, handlers } = useCardDrag(shownBoard, laneSorts, (drop) =>
     drop.kind === "move" ? place(drop.placement) : arrange(drop),
   );
   const plugins = useDragAnnouncements({
@@ -226,6 +237,7 @@ export function KanbanView({ board }: { board: BoardDetail }) {
                 setLaneSorts(withLaneSort(laneSorts, columnIds, lane.column.id, sort))
               }
               pointOutWhenShown={pointOutWhenShown}
+              newCardTags={tagFilter}
               onEdit={() => setColumnTarget({ kind: "column", id: lane.column.id })}
               width={laneWidths[lane.column.id]}
               onWidthChange={(width) =>
@@ -320,6 +332,7 @@ function LaneView({
   sort,
   onSortChange,
   pointOutWhenShown,
+  newCardTags,
   onEdit,
   width,
   onWidthChange,
@@ -333,6 +346,8 @@ function LaneView({
   onSortChange: (sort: LaneSort) => void;
   /** Brings a card into sight and outlines it once the board shows it. */
   pointOutWhenShown: (cardId: string) => void;
+  /** The tags of the cards added at its foot. */
+  newCardTags: ReadonlySet<string>;
   /** Opens the column's settings. */
   onEdit: () => void;
   /** The width the viewer gave the column, in px, or undefined for the default. */
@@ -405,7 +420,7 @@ function LaneView({
       </ol>
       {column.id !== PENDING_COLUMN_ID && (
         <>
-          <AddCard column={column} pointOutWhenShown={pointOutWhenShown} />
+          <AddCard column={column} tagIds={newCardTags} pointOutWhenShown={pointOutWhenShown} />
           <LaneResizer
             columnName={column.name}
             width={shownWidth}
@@ -559,14 +574,17 @@ function LaneResizer({
 }
 
 /**
- * A button at the foot of a lane that opens a field for new cards, one after another. Each new
- * card is pointed out as it shows, first under its stand-in id, then under its own.
+ * A button at the foot of a lane that opens a field for new cards, one after another, each with
+ * the tags `tagIds`. Each new card is pointed out as it shows, first under its stand-in id, then
+ * under its own.
  */
 function AddCard({
   column,
+  tagIds,
   pointOutWhenShown,
 }: {
   column: Column;
+  tagIds: ReadonlySet<string>;
   pointOutWhenShown: (cardId: string) => void;
 }) {
   const [adding, setAdding] = useState(false);
@@ -575,7 +593,11 @@ function AddCard({
 
   async function add(title: string): Promise<void> {
     pointOutWhenShown(pendingCardId(column.id));
-    const card = await createCard.mutateAsync({ columnId: column.id, title });
+    const card = await createCard.mutateAsync({
+      columnId: column.id,
+      title,
+      ...(tagIds.size > 0 && { tagIds: [...tagIds] }),
+    });
     pointOutWhenShown(card.id);
   }
 

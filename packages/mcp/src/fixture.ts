@@ -23,6 +23,8 @@ export const IDS = {
   high: "01900000-0000-7000-8000-000000000011",
   small: "01900000-0000-7000-8000-000000000012",
   large: "01900000-0000-7000-8000-000000000013",
+  bug: "01900000-0000-7000-8000-000000000014",
+  ui: "01900000-0000-7000-8000-000000000015",
 } as const;
 
 function card(
@@ -47,6 +49,7 @@ function card(
     revision: `revision-${number}`,
     priorityId: null,
     complexityId: null,
+    tagIds: [],
     ...TIMESTAMPS,
   };
 }
@@ -125,5 +128,9 @@ export function fixtureBoard(): BoardDetail {
         ],
       },
     },
+    tags: [
+      { id: IDS.bug, name: "bug", color: "red" },
+      { id: IDS.ui, name: "UI", color: "blue" },
+    ],
   };
 }

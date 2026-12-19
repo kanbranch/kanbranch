@@ -25,6 +25,7 @@ import { errorMessage } from "@/api/client";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { TagChips } from "@/tags/tag-chips";
 import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
 import { titleOf } from "./board-lanes";
 import { EditCardButton, ShowCardProvider, useCardActions } from "./card-actions";
@@ -72,9 +73,16 @@ const HELP =
  * or its Remove button, drops it. A link that would close a loop is refused while dragging,
  * with the check the API runs. New cards are added from a panel in the corner, and a double
  * click on a card edits it, so it doesn't zoom. While the page searches, the cards it doesn't
- * find fade, and the tree pans to the match it is on, which is outlined.
+ * find fade, and the tree pans to the match it is on, which is outlined. While its filter keeps
+ * only cards with any of the tags in `tagFilter`, the others fade too, and new cards get its tags.
  */
-export function TreeView({ board }: { board: BoardDetail }) {
+export function TreeView({
+  board,
+  tagFilter,
+}: {
+  board: BoardDetail;
+  tagFilter: ReadonlySet<string>;
+}) {
   const layout = useTreeLayout(board);
   const view = useRef<HTMLDivElement>(null);
 
@@ -87,7 +95,7 @@ export function TreeView({ board }: { board: BoardDetail }) {
   return (
     <div ref={view} {...BOARD_VIEW_MARK} className="min-h-0 flex-1">
       <ReactFlowProvider>
-        <DependencyTree board={board} layout={layout.data} view={view} />
+        <DependencyTree board={board} layout={layout.data} view={view} newCardTags={tagFilter} />
       </ReactFlowProvider>
     </div>
   );
@@ -112,10 +120,12 @@ function DependencyTree({
   board,
   layout,
   view,
+  newCardTags,
 }: {
   board: BoardDetail;
   layout: TreeLayout;
   view: RefObject<HTMLElement | null>;
+  newCardTags: ReadonlySet<string>;
 }) {
   const { editCard } = useCardActions();
   const centerOn = useCenterOnCard(view);
@@ -216,7 +226,7 @@ function DependencyTree({
       >
         <Background />
         <Controls showInteractive={false} fitViewOptions={FIT_VIEW_OPTIONS} />
-        <TreeAddCard board={board} showNewCard={showNewCard} />
+        <TreeAddCard board={board} tagIds={newCardTags} showNewCard={showNewCard} />
         <TreeHint board={board} graph={graph} />
       </ReactFlow>
     </ShowCardProvider>
@@ -286,7 +296,7 @@ function TreeHint({ board, graph }: { board: BoardDetail; graph: DependencyGraph
   );
 }
 
-function CardNodeView({ data: { card, column, blockers, levels } }: NodeProps<CardNode>) {
+function CardNodeView({ data: { card, column, blockers, levels, tags } }: NodeProps<CardNode>) {
   const searchMark = useSearchMark(card.id);
   return (
     <div
@@ -313,6 +323,7 @@ function CardNodeView({ data: { card, column, blockers, levels } }: NodeProps<Ca
         <CategoryDot category={column.category} />
         <span className="truncate">{column.name}</span>
         <LevelChips levels={levels} compact className="shrink-0 flex-nowrap" />
+        <TagChips tags={tags} variant="dots" className="shrink-0" />
         {blockers !== undefined && (
           <LockMark
             card={card}

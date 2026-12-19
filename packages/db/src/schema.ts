@@ -293,6 +293,25 @@ export const scaleLevels = pgTable(
   ],
 );
 
+/** Free labels for cards, which a workspace's boards share. Anyone in the workspace makes them. */
+export const tags = pgTable(
+  "tags",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    color: levelColor("color").notNull().default("gray"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique("tags_id_workspace_unique").on(table.id, table.workspaceId),
+    uniqueIndex("tags_name_unique").on(table.workspaceId, sql`lower(${table.name})`),
+  ],
+);
+
 export const boardColumns = pgTable(
   "board_columns",
   {
@@ -370,6 +389,39 @@ export const cards = pgTable(
     index("cards_board_idx").on(table.boardId),
     index("cards_priority_idx").on(table.priorityId),
     index("cards_complexity_idx").on(table.complexityId),
+  ],
+);
+
+/** The tags each card has. */
+export const cardTags = pgTable(
+  "card_tags",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    // The card's, so writes notify its board as other board tables do.
+    boardId: uuid("board_id").notNull(),
+    cardId: uuid("card_id").notNull(),
+    tagId: uuid("tag_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ name: "card_tags_pk", columns: [table.cardId, table.tagId] }),
+    foreignKey({
+      name: "card_tags_board_fk",
+      columns: [table.boardId, table.workspaceId],
+      foreignColumns: [boards.id, boards.workspaceId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "card_tags_card_fk",
+      columns: [table.cardId, table.boardId],
+      foreignColumns: [cards.id, cards.boardId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "card_tags_tag_fk",
+      columns: [table.tagId, table.workspaceId],
+      foreignColumns: [tags.id, tags.workspaceId],
+    }).onDelete("cascade"),
+    index("card_tags_board_idx").on(table.boardId),
+    index("card_tags_tag_idx").on(table.tagId),
   ],
 );
 

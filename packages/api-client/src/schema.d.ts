@@ -1493,6 +1493,8 @@ export interface paths {
                          * @description A level of the complexity scale the card's board uses, or null for none.
                          */
                         complexityId?: string | null;
+                        /** @description Tags of the card's workspace, replacing those it has; [] for none. */
+                        tagIds?: string[];
                     };
                 };
             };
@@ -1609,8 +1611,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Edit a card's title, description, unlock rule or levels
-         * @description An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done. With `If-Match`, the edit is only made if the card's title, description and rule are still as they were when it was read.
+         * Edit a card's title, description, unlock rule, levels or tags
+         * @description An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done. `tagIds` replaces the card's tags. With `If-Match`, the edit is only made if the card's title, description and rule are still as they were when it was read.
          */
         patch: {
             parameters: {
@@ -1640,6 +1642,8 @@ export interface paths {
                          * @description A level of the complexity scale the card's board uses, or null for none.
                          */
                         complexityId?: string | null;
+                        /** @description Tags of the card's workspace, replacing those it has; [] for none. */
+                        tagIds?: string[];
                     };
                 };
             };
@@ -2549,6 +2553,226 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspaceId}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a workspace's tags
+         * @description By name, whatever its case. Every board of the workspace shares them.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The workspace's tags. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["Tag"][];
+                        };
+                    };
+                };
+                /** @description No such workspace. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Make a tag
+         * @description Any member may. Cards get it through their `tagIds`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Unique in its workspace, whatever its case. Without commas. */
+                        name: string;
+                        color?: components["schemas"]["LevelColor"] & unknown;
+                    };
+                };
+            };
+            responses: {
+                /** @description The new tag. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tag"];
+                    };
+                };
+                /** @description The body is invalid, or another tag has the name. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such workspace. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Another tag got the name at the same moment. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tags/{tagId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a tag
+         * @description Any member may. The cards that had it lose it.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tagId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The tag is gone. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No such tag. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Rename a tag or change its color
+         * @description Any member may. Its cards keep it.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tagId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Unique in its workspace, whatever its case. Without commas. */
+                        name?: string;
+                        color?: components["schemas"]["LevelColor"];
+                    };
+                };
+            };
+            responses: {
+                /** @description The changed tag. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tag"];
+                    };
+                };
+                /** @description The body is invalid, or another tag has the name. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such tag. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Another tag got the name at the same moment. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2685,6 +2909,8 @@ export interface components {
                 priority: components["schemas"]["Scale"];
                 complexity: components["schemas"]["Scale"];
             };
+            /** @description Its workspace's tags, which its cards may have, by name. */
+            tags: components["schemas"]["Tag"][];
         };
         Column: {
             /** Format: uuid */
@@ -2730,6 +2956,8 @@ export interface components {
              * @description A level of the complexity scale its board uses, or null for none.
              */
             complexityId: string | null;
+            /** @description Its tags, of its workspace's, by name. Its board lists them in `tags`. */
+            tagIds: string[];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -2771,10 +2999,17 @@ export interface components {
             position: string;
         };
         /**
-         * @description How a level stands out, by name; each theme picks its shade. Gray is the quiet one.
+         * @description How a level or a tag stands out, by name; each theme picks its shade. Gray is the quiet one.
          * @enum {string}
          */
         LevelColor: "gray" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink";
+        /** @description A free label for cards, shared by a workspace's boards. */
+        Tag: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            color: components["schemas"]["LevelColor"];
+        };
         Board: {
             /** Format: uuid */
             id: string;

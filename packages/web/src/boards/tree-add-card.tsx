@@ -11,15 +11,17 @@ import { columnForNewCard, MAX_TITLE_LENGTH } from "./card-edits";
 import { useCreateCard } from "./use-card-edits";
 
 /**
- * Adds cards from the tree view, by default to the board's first not-started column. Once a
- * new card is laid out, `showNewCard` brings it into sight. Renders inside React Flow, whose
- * nodes it waits for.
+ * Adds cards from the tree view, by default to the board's first not-started column, each with
+ * the tags `tagIds`. Once a new card is laid out, `showNewCard` brings it into sight. Renders
+ * inside React Flow, whose nodes it waits for.
  */
 export function TreeAddCard({
   board,
+  tagIds,
   showNewCard,
 }: {
   board: BoardDetail;
+  tagIds: ReadonlySet<string>;
   /** Brings a laid out card into sight and outlines it, leaving the focus in the form. */
   showNewCard: (cardId: string) => void;
 }) {
@@ -39,6 +41,7 @@ export function TreeAddCard({
       <NewCardForm
         board={board}
         column={column}
+        tagIds={tagIds}
         onChooseColumn={setChosenColumnId}
         onAdded={setArrivingCardId}
         onClose={() => setAdding(false)}
@@ -71,12 +74,14 @@ export function TreeAddCard({
 function NewCardForm({
   board,
   column,
+  tagIds,
   onChooseColumn,
   onAdded,
   onClose,
 }: {
   board: BoardDetail;
   column: Column;
+  tagIds: ReadonlySet<string>;
   onChooseColumn: (columnId: string) => void;
   /** Called with the id the API gave each new card. */
   onAdded: (cardId: string) => void;
@@ -86,7 +91,11 @@ function NewCardForm({
   const columnFieldId = useId();
 
   async function add(title: string): Promise<void> {
-    const card = await createCard.mutateAsync({ columnId: column.id, title });
+    const card = await createCard.mutateAsync({
+      columnId: column.id,
+      title,
+      ...(tagIds.size > 0 && { tagIds: [...tagIds] }),
+    });
     onAdded(card.id);
   }
 

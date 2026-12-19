@@ -108,4 +108,84 @@ describe("BoardPage", () => {
       );
     });
   });
+
+  describe("tag filter", () => {
+    /** The fixture with "Write the docs" tagged UI and "Build the API" bug, whose new cards join it. */
+    function taggedApi() {
+      const board = fixtureBoard();
+      const [template] = board.cards;
+      if (template === undefined) throw new Error("The fixture has no cards.");
+      const tagIds: Record<string, string[]> = { docs: ["ui"], api: ["bug"] };
+      let tagged = {
+        ...board,
+        cards: board.cards.map((card) => ({ ...card, tagIds: tagIds[card.id] ?? [] })),
+      };
+      return fakeApi()
+        .on("GET /api/v1/workspaces", () => json({ items: [fixtureWorkspace()] }))
+        .on("GET /api/v1/boards/board", () => json(tagged))
+        .on("POST /api/v1/boards/board/cards", (body) => {
+          const card = { ...template, ...(body as object), id: "new", number: 6, position: "z" };
+          tagged = { ...tagged, cards: [...tagged.cards, card] };
+          return json(card, 201);
+        });
+    }
+
+    function shownTitles(): (string | null)[] {
+      return [...document.querySelectorAll('[data-slot="card-title"]')].map(
+        (title) => title.textContent,
+      );
+    }
+
+    it("shows only the cards with the tags it keeps, as the URL says", async () => {
+      const router = renderApp("/boards/board", taggedApi());
+      await screen.findByText("Write the docs");
+
+      fireEvent.click(screen.getByRole("button", { name: "Filter by tag" }));
+      fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "UI" }));
+      await waitFor(() => expect(router.state.location.search).toEqual({ tags: "UI" }));
+      expect(shownTitles()).toEqual(["Write the docs"]);
+
+      fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "bug" }));
+      await waitFor(() => expect(router.state.location.search).toEqual({ tags: "bug,UI" }));
+      expect(shownTitles()).toEqual(["Write the docs", "Build the API"]);
+      expect(screen.getByRole("button", { name: "Filter by tag: bug, UI" })).toBeDefined();
+
+      fireEvent.click(screen.getByRole("menuitem", { name: "Show all cards" }));
+      await waitFor(() => expect(router.state.location.search).toEqual({}));
+      expect(shownTitles()).toHaveLength(5);
+    });
+
+    it("searches only the cards it keeps, and keeps both when switching views", async () => {
+      const router = renderApp("/boards/board?q=write&tags=ui", taggedApi());
+      const field = await screen.findByRole("searchbox", { name: "Search cards" });
+
+      await waitFor(() =>
+        expect(within(field.parentElement as HTMLElement).getByRole("status").textContent).toBe(
+          "1 of 1",
+        ),
+      );
+      fireEvent.click(screen.getByRole("link", { name: "Tree" }));
+      await waitFor(() => expect(router.state.location.pathname).toBe("/boards/board/tree"));
+      expect(router.state.location.search).toEqual({ q: "write", tags: "ui" });
+    });
+
+    it("gives new cards the tags it keeps", async () => {
+      const api = taggedApi();
+      renderApp("/boards/board?tags=bug", api);
+      await screen.findByText("Build the API");
+
+      const todo = screen.getByRole("region", { name: "To do" });
+      fireEvent.click(within(todo).getByRole("button", { name: "Add card" }));
+      const title = within(todo).getByRole("textbox", { name: "New card in To do" });
+      fireEvent.change(title, { target: { value: "Fix the crash" } });
+      fireEvent.submit(title);
+
+      await waitFor(() =>
+        expect(api.sent("POST").map(({ body }) => body)).toEqual([
+          { columnId: "todo", title: "Fix the crash", tagIds: ["bug"] },
+        ]),
+      );
+      expect(await screen.findByText("Fix the crash")).toBeDefined();
+    });
+  });
 });

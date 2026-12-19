@@ -81,6 +81,20 @@ export function workspaceScalesQuery(workspaceId: string) {
   });
 }
 
+/** The workspace's tags, by name, which its boards share. */
+export function workspaceTagsQuery(workspaceId: string) {
+  return queryOptions({
+    queryKey: ["workspaces", workspaceId, "tags"],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET("/api/v1/workspaces/{workspaceId}/tags", {
+          params: { path: { workspaceId } },
+          signal,
+        }),
+      ),
+  });
+}
+
 export function workspaceBoardsQuery(workspaceId: string) {
   return queryOptions({
     queryKey: ["workspaces", workspaceId, "boards"],

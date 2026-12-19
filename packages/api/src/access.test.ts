@@ -109,6 +109,9 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         `/workspaces/${workspaceId}/scales`,
       );
       const [scale] = scales.body.items;
+      const tag = await ada.post<{ id: string }>(`/workspaces/${workspaceId}/tags`, {
+        name: "bug",
+      });
       const params = {
         workspaceId,
         boardId,
@@ -122,6 +125,7 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         scaleId: scale?.id ?? "",
         levelId: scale?.levels[0]?.id ?? "",
         kind: "priority",
+        tagId: tag.body.id,
       };
       const bob = await signUp("Bob");
       /** Valid bodies, so a 404 can't hide behind a 400. */
@@ -143,6 +147,8 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         "POST /scales/{scaleId}/levels": { name: "Intruder" },
         "PATCH /levels/{levelId}": { name: "Taken" },
         "POST /levels/{levelId}/move": {},
+        "POST /workspaces/{workspaceId}/tags": { name: "Intruder" },
+        "PATCH /tags/{tagId}": { name: "Taken" },
       };
       const snapshot = async () => [
         await ada.get(`/workspaces/${workspaceId}`),
@@ -150,6 +156,7 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         await ada.get(`/workspaces/${workspaceId}/agents`),
         await ada.get(`/boards/${boardId}`),
         await ada.get(`/workspaces/${workspaceId}/scales`),
+        await ada.get(`/workspaces/${workspaceId}/tags`),
       ];
       const before = await snapshot();
 

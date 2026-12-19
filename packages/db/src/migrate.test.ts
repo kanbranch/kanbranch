@@ -65,10 +65,12 @@ describe.skipIf(databaseUrl === undefined)("migrateDatabase", () => {
       expect(triggers.map((trigger) => trigger.tgname)).toEqual([
         "board_columns_notify_change",
         "boards_notify_change",
+        "card_tags_notify_change",
         "cards_notify_change",
         "dependencies_notify_change",
         "scale_levels_notify_change",
         "scales_notify_change",
+        "tags_notify_change",
       ]);
     });
   });

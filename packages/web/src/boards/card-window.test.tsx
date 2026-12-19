@@ -301,6 +301,48 @@ describe("CardWindow", () => {
     expect(within(unrated).queryAllByRole("listitem")).toEqual([]);
   });
 
+  it("tags a card with the workspace's tags or a new one, and shows them on it", async () => {
+    const board = fixtureBoard();
+    const api = apiFor(board).on("POST /api/v1/workspaces/workspace/tags", (body) => {
+      const tag = { id: "copy", name: (body as { name: string }).name, color: "green" as const };
+      board.tags = [...board.tags, tag].toSorted((first, second) =>
+        first.name.toLowerCase().localeCompare(second.name.toLowerCase()),
+      );
+      return json(tag, 201);
+    });
+    renderApp("/boards/board", api);
+
+    const dialog = await editCard("Write the docs");
+    const field = within(dialog).getByRole("combobox", { name: "Tags" });
+    field.focus();
+    fireEvent.input(field, { target: { value: "u" }, inputType: "insertText" });
+    fireEvent.click(await screen.findByRole("option", { name: "UI" }));
+    expect(await within(dialog).findByRole("button", { name: "Remove tag UI" })).toBeDefined();
+
+    fireEvent.input(field, { target: { value: " Copy " }, inputType: "insertText" });
+    expect(await screen.findByRole("option", { name: 'Make tag "Copy"' })).toBeDefined();
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(await within(dialog).findByRole("button", { name: "Remove tag Copy" })).toBeDefined();
+    expect(field).toHaveProperty("value", "");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.sent("POST")).toEqual([
+      { method: "POST", path: "/api/v1/workspaces/workspace/tags", body: { name: "Copy" } },
+    ]);
+    // Tags are not part of the revision either.
+    expect(api.sent("PATCH")).toEqual([
+      { method: "PATCH", path: "/api/v1/cards/docs", body: { tagIds: ["copy", "ui"] } },
+    ]);
+    const card = cardIn(screen.getByRole("region", { name: "To do" }), "Write the docs");
+    const tags = within(card).getByRole("list", { name: "Tags" });
+    expect(
+      within(tags)
+        .getAllByRole("listitem")
+        .map((chip) => chip.textContent),
+    ).toEqual(["Copy", "UI"]);
+  });
+
   it("previews the description as Markdown, and goes back to writing on a click", async () => {
     const board = fixtureBoard();
     Object.assign(cardOf(board, "docs"), {

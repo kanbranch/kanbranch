@@ -15,6 +15,7 @@ import { type DescriptionEdit, editedDescription } from "./description-edits";
 import { explainFailure, type FailedWrite } from "./errors";
 import { type LevelNames, levelIdsByName, levelNameInputs, namesAnyLevel } from "./level-names";
 import { fetchBoard, fetchBoardOfCard, fetchCardView, jsonResult } from "./results";
+import { tagIdsByName, tagNamesInput } from "./tag-names";
 import { cardViewSchema } from "./views";
 
 /** Write tools change only KanBranch data. Each sets its own destructive and idempotent hints. */
@@ -60,21 +61,24 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
         title,
         description: description.optional(),
         ...levelNameInputs,
+        tags: tagNamesInput,
         beforeCardId,
       }),
       outputSchema: cardViewSchema,
       annotations: { ...WRITES, destructiveHint: false, idempotentHint: false },
     },
-    async ({ boardId, beforeCardId, priority, complexity, ...fields }) => {
-      const [beforeId, levels] = await Promise.all([
+    async ({ boardId, beforeCardId, priority, complexity, tags, ...fields }) => {
+      const board = once(() => fetchBoard(api, boardId));
+      const [beforeId, levels, tagIds] = await Promise.all([
         idOf(beforeCardId),
-        levelIdsOn(() => fetchBoard(api, boardId), { priority, complexity }),
+        levelIdsOn(board, { priority, complexity }),
+        tagIdsOn(api, board, tags),
       ]);
       const card = await attempt({ board: () => fetchBoard(api, boardId) }, () =>
         unwrap(
           api.POST("/api/v1/boards/{boardId}/cards", {
             params: { path: { boardId } },
-            body: { ...fields, ...levels, beforeId },
+            body: { ...fields, ...levels, ...tagIds, beforeId },
           }),
         ),
       );
@@ -87,12 +91,13 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
     {
       title: "Update a card",
       description:
-        "Change a card's title, description, priority or complexity. Give at least one. To change part of a long description, use edit_card.",
+        "Change a card's title, description, priority, complexity or tags. Give at least one. To change part of a long description, use edit_card.",
       inputSchema: z.object({
         cardId,
         title: title.optional(),
         description: description.optional(),
         ...levelNameInputs,
+        tags: tagNamesInput,
         revision: z
           .string()
           .optional()
@@ -103,17 +108,18 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
       outputSchema: cardViewSchema,
       annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
     },
-    async ({ cardId: ref, priority, complexity, revision, ...changes }) => {
+    async ({ cardId: ref, priority, complexity, tags, revision, ...changes }) => {
       const cardId = await cards.idOf(ref);
-      const levels = await levelIdsOn(() => fetchBoardOfCard(api, cardId), {
-        priority,
-        complexity,
-      });
+      const board = once(() => fetchBoardOfCard(api, cardId));
+      const [levels, tagIds] = await Promise.all([
+        levelIdsOn(board, { priority, complexity }),
+        tagIdsOn(api, board, tags),
+      ]);
       const card = await attempt(failedOn(api, cardId), () =>
         unwrap(
           api.PATCH("/api/v1/cards/{cardId}", {
             params: { path: { cardId }, header: ifMatch(revision) },
-            body: { ...changes, ...levels },
+            body: { ...changes, ...levels, ...tagIds },
           }),
         ),
       );
@@ -307,6 +313,24 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
  */
 async function levelIdsOn(board: () => Promise<BoardDetail>, names: LevelNames) {
   return namesAnyLevel(names) ? levelIdsByName(await board(), names) : {};
+}
+
+/** The tag ids the API takes for `names`, making the tags none has, or nothing without names. */
+async function tagIdsOn(
+  api: ApiClient,
+  board: () => Promise<BoardDetail>,
+  names: readonly string[] | undefined,
+): Promise<{ tagIds?: string[] }> {
+  return names === undefined ? {} : { tagIds: await tagIdsByName(api, await board(), names) };
+}
+
+/** `load`, called at most once: later calls share its first promise. */
+function once<T>(load: () => Promise<T>): () => Promise<T> {
+  let loaded: Promise<T> | undefined;
+  return () => {
+    loaded ??= load();
+    return loaded;
+  };
 }
 
 /** A write on an existing card, whose board is fetched only if its failure needs wording. */

@@ -6,11 +6,11 @@ import { fixtureBoard } from "./board-fixture";
 import { CardActionsProvider } from "./card-actions";
 import { KanbanView } from "./kanban-view";
 
-function renderBoard(board = fixtureBoard()): void {
+function renderBoard(board = fixtureBoard(), tagFilter: ReadonlySet<string> = new Set()): void {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <CardActionsProvider actions={{ editCard: () => {} }}>
-        <KanbanView board={board} />
+        <KanbanView board={board} tagFilter={tagFilter} />
       </CardActionsProvider>
     </QueryClientProvider>,
   );

@@ -5,9 +5,11 @@ import {
   boardColumns,
   boards,
   cards,
+  cardTags,
   dependencies,
   scaleLevels,
   scales,
+  tags,
   workspaces,
 } from "./schema";
 
@@ -147,6 +149,86 @@ describe.skipIf(databaseUrl === undefined)("board change notifications", () => {
 
       await vi.waitFor(() => expect(notified).toContain("done"));
       expect(notified).toEqual([setUp.shared, setUp.own, "done"]);
+    } finally {
+      if (workspaceId !== undefined) {
+        await db.delete(workspaces).where(eq(workspaces.id, workspaceId));
+      }
+      await listening.unlisten();
+      await connection.close();
+    }
+  });
+
+  it("name a card's board when its tags change, and every board when a tag does", async () => {
+    const connection = createDatabase(databaseUrl ?? "");
+    const { db } = connection;
+    const notified: string[] = [];
+    const listening = await connection.listen(
+      BOARD_CHANGES_CHANNEL,
+      (payload) => notified.push(payload),
+      () => {},
+    );
+    let workspaceId: string | undefined;
+    try {
+      const setUp = await db.transaction(async (tx) => {
+        const [workspace] = await tx.insert(workspaces).values({ name: "Tags" }).returning();
+        if (workspace === undefined) throw new Error("Workspace insert returned nothing.");
+        workspaceId = workspace.id;
+        const [tagged, other] = await tx
+          .insert(boards)
+          .values([
+            { workspaceId: workspace.id, name: "Tagged" },
+            { workspaceId: workspace.id, name: "Other" },
+          ])
+          .returning();
+        if (tagged === undefined || other === undefined) throw new Error("Board insert failed.");
+        const [column] = await tx
+          .insert(boardColumns)
+          .values({
+            workspaceId: workspace.id,
+            boardId: tagged.id,
+            name: "To do",
+            category: "not_started",
+            position: "a0",
+          })
+          .returning();
+        if (column === undefined) throw new Error("Column insert returned nothing.");
+        const [card] = await tx
+          .insert(cards)
+          .values({
+            workspaceId: workspace.id,
+            boardId: tagged.id,
+            columnId: column.id,
+            number: 1,
+            title: "Tagged",
+            position: "a0",
+          })
+          .returning();
+        const [tag] = await tx
+          .insert(tags)
+          .values({ workspaceId: workspace.id, name: "bug" })
+          .returning();
+        if (card === undefined || tag === undefined) throw new Error("Insert failed.");
+        return { tagged: tagged.id, other: other.id, card, tag };
+      });
+      await db.execute(sql`select pg_notify(${BOARD_CHANGES_CHANNEL}, 'set up')`);
+      await vi.waitFor(() => expect(notified).toContain("set up"));
+      notified.length = 0;
+
+      await db.insert(cardTags).values({
+        workspaceId: setUp.card.workspaceId,
+        boardId: setUp.tagged,
+        cardId: setUp.card.id,
+        tagId: setUp.tag.id,
+      });
+      await db.execute(sql`select pg_notify(${BOARD_CHANGES_CHANNEL}, 'tagged')`);
+      await vi.waitFor(() => expect(notified).toContain("tagged"));
+      expect(notified).toEqual([setUp.tagged, "tagged"]);
+      notified.length = 0;
+
+      await db.update(tags).set({ color: "red" }).where(eq(tags.id, setUp.tag.id));
+      await db.execute(sql`select pg_notify(${BOARD_CHANGES_CHANNEL}, 'done')`);
+      await vi.waitFor(() => expect(notified).toContain("done"));
+      expect(notified.toSorted()).toEqual(["done", setUp.tagged, setUp.other].toSorted());
     } finally {
       if (workspaceId !== undefined) {
         await db.delete(workspaces).where(eq(workspaces.id, workspaceId));

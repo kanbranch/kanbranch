@@ -7,6 +7,7 @@ import {
   type UnlockCondition,
 } from "@kanbranch/api-client";
 import { referencedCards, removeCard } from "@kanbranch/core";
+import { NO_TAG_CHANGES, sameTags, type TagChanges, tagIdsWith } from "@/tags/tags";
 import { withLocks } from "./board-locks";
 import { levelIdsOf } from "./card-levels";
 import { withDependency, withoutDependency } from "./dependency-edits";
@@ -41,6 +42,7 @@ export interface CardDraft {
   readonly levels: Readonly<Record<CardScale, string | null>>;
   readonly prerequisites: PrerequisiteChanges;
   readonly rule: RuleDraft;
+  readonly tags: TagChanges;
 }
 
 /** What a card update sends: only what changes. */
@@ -53,6 +55,8 @@ export interface CardChanges {
   readonly priorityId?: string | null;
   /** Null for none. */
   readonly complexityId?: string | null;
+  /** Every tag the card is to have, replacing those it has. */
+  readonly tagIds?: string[];
 }
 
 /** What saving a card's form does: links added and removed, and an update of the card itself. */
@@ -72,6 +76,8 @@ export interface CardEdit {
 export interface NewCard {
   readonly columnId: string;
   readonly title: string;
+  /** Tags it starts with, such as those a filter keeps, so it shows. */
+  readonly tagIds?: readonly string[];
 }
 
 /** Stands in for a new card's id in `columnId` until the API answers with the real one. */
@@ -115,6 +121,7 @@ export function cardDraftOf(board: BoardDetail, card: Card): CardDraft {
     levels: levelIdsOf(card),
     prerequisites: NO_PREREQUISITE_CHANGES,
     rule: ruleDraftOf(card.unlockCondition, prerequisiteIdsOf(board, card.id)),
+    tags: NO_TAG_CHANGES,
   };
 }
 
@@ -183,7 +190,7 @@ export function cardEdit(
   revision?: string,
 ): CardEdit | undefined {
   const prerequisites = unsavedPrerequisites(board, cardId, draft.prerequisites);
-  const changes = cardChanges(opened, draft);
+  const changes = withTagChanges(cardChanges(opened, draft), board, cardId, draft.tags);
   const linkCount = prerequisites.added.length + prerequisites.removed.length;
   if (linkCount === 0 && changes === undefined) {
     return undefined;
@@ -220,6 +227,24 @@ export function cardChanges(opened: CardDraft, draft: CardDraft): CardChanges | 
 }
 
 /**
+ * `changes` with the tags `tagChanges` give the card on the board as it is now, when that differs
+ * from those it has, so others' tags meanwhile stay.
+ */
+function withTagChanges(
+  changes: CardChanges | undefined,
+  board: BoardDetail,
+  cardId: string,
+  tagChanges: TagChanges,
+): CardChanges | undefined {
+  const card = board.cards.find(({ id }) => id === cardId);
+  if (card === undefined || tagChanges === NO_TAG_CHANGES) {
+    return changes;
+  }
+  const tagIds = tagIdsWith(board, card, tagChanges);
+  return sameTags(tagIds, card.tagIds) ? changes : { ...changes, tagIds };
+}
+
+/**
  * The board with a stand-in for `card` last in its column, as the API will add it. A new card
  * requires nothing, so it starts unlocked.
  */
@@ -240,6 +265,7 @@ export function withCardAdded(board: BoardDetail, card: NewCard): BoardDetail {
     revision: "",
     priorityId: null,
     complexityId: null,
+    tagIds: board.tags.filter(({ id }) => card.tagIds?.includes(id)).map(({ id }) => id),
     createdAt: now,
     updatedAt: now,
   };

@@ -26,16 +26,13 @@ export function matchesSearch(card: Card, words: readonly string[]): boolean {
 
 /**
  * The ids of the `cards` that match `words`, in `shownOrder`, the order a view shows them in.
- * Without words, none match.
+ * Without words, all of them match.
  */
 export function searchMatches(
   cards: readonly Card[],
   shownOrder: readonly string[],
   words: readonly string[],
 ): readonly string[] {
-  if (words.length === 0) {
-    return [];
-  }
   const cardsById = new Map(cards.map((card) => [card.id, card]));
   return shownOrder.filter((cardId) => {
     const card = cardsById.get(cardId);

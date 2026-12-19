@@ -18,6 +18,7 @@ import {
   LEVEL_FIELDS,
   listOf,
   movedCardSchema,
+  tagIdsField,
   titleSchema,
   toCard,
   toWorkspaceCard,
@@ -36,11 +37,13 @@ import {
   listWorkspaceCards,
   lockCard,
   setCardPositions,
+  touchCard,
   updateCard,
 } from "../store/cards";
 import { type ColumnRow, findColumn } from "../store/columns";
 import { listDependentIds } from "../store/dependencies";
 import { listBoardScales } from "../store/scales";
+import { setCardTags, strangerTagIds } from "../store/tags";
 import { findWorkspace } from "../store/workspaces";
 
 const tags = ["Cards"];
@@ -69,6 +72,7 @@ const createCardRoute = createRoute({
         columnId: z.uuid(),
         beforeId: beforeIdSchema,
         ...cardLevelsSchema,
+        tagIds: tagIdsField,
       }),
     ),
   },
@@ -148,9 +152,9 @@ const updateCardRoute = createRoute({
   method: "patch",
   path: "/cards/{cardId}",
   tags,
-  summary: "Edit a card's title, description, unlock rule or levels",
+  summary: "Edit a card's title, description, unlock rule, levels or tags",
   description:
-    "An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done. With `If-Match`, the edit is only made if the card's title, description and rule are still as they were when it was read.",
+    "An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done. `tagIds` replaces the card's tags. With `If-Match`, the edit is only made if the card's title, description and rule are still as they were when it was read.",
   request: {
     params: cardParams,
     headers: z.object({
@@ -166,6 +170,7 @@ const updateCardRoute = createRoute({
           description: descriptionSchema.optional(),
           unlockCondition: unlockConditionField.optional(),
           ...cardLevelsSchema,
+          tagIds: tagIdsField,
         })
         .refine(hasAnyField, EMPTY_PATCH_MESSAGE),
     ),
@@ -300,16 +305,39 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     }
   }
 
-  /** The card as the API returns it, with its lock state computed from the whole board. */
+  /**
+   * Checks that the tags a request gives a card are its workspace's.
+   *
+   * @throws ProblemError 400 naming those that are not.
+   */
+  async function checkTags(
+    tx: Database,
+    workspaceId: string,
+    tagIds: readonly string[] | undefined,
+  ): Promise<void> {
+    const strangers = await strangerTagIds(tx, workspaceId, tagIds ?? []);
+    if (strangers.length > 0) {
+      throw invalidField(
+        "tagIds",
+        `Must be tags of the card's workspace; these are not: ${strangers.join(", ")}.`,
+      );
+    }
+  }
+
+  /** The card as the API returns it, with its lock state and tags from the whole board. */
   async function cardResponse(card: CardRow) {
     const contents = await loadBoardContents(db, card.boardId);
-    return toCard(card, lockedCardsOf(contents).has(card.id));
+    return toCard(
+      card,
+      lockedCardsOf(contents).has(card.id),
+      contents.tagIdsByCard.get(card.id) ?? [],
+    );
   }
 
   return createRouter()
     .openapi(createCardRoute, async (c) => {
       const { boardId } = c.req.valid("param");
-      const { columnId, beforeId, ...fields } = c.req.valid("json");
+      const { columnId, beforeId, tagIds, ...fields } = c.req.valid("json");
       const { userId } = principalOf(c);
       const board = await findBoard(db, boardId, userId);
       if (board === undefined) {
@@ -322,13 +350,18 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       }
       const card = await db.transaction(async (tx) => {
         await checkLevels(tx, board, fields);
-        return insertCard(tx, {
+        await checkTags(tx, board.workspaceId, tagIds);
+        const inserted = await insertCard(tx, {
           ...fields,
           workspaceId: board.workspaceId,
           boardId,
           columnId: column.id,
           position,
         });
+        if (tagIds !== undefined) {
+          await setCardTags(tx, inserted, tagIds);
+        }
+        return inserted;
       });
       return c.json(await cardResponse(card), 201);
     })
@@ -367,7 +400,7 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     })
     .openapi(updateCardRoute, async (c) => {
       const { cardId } = c.req.valid("param");
-      const changes = c.req.valid("json");
+      const { tagIds, ...changes } = c.req.valid("json");
       const { "if-match": ifMatch } = c.req.valid("header");
       const updated = await db.transaction(async (tx) => {
         const card = await findCard(tx, cardId, principalOf(c).userId);
@@ -390,7 +423,11 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
             );
           }
         }
-        return updateCard(tx, cardId, changes);
+        if (tagIds !== undefined) {
+          await checkTags(tx, card.workspaceId, tagIds);
+          await setCardTags(tx, card, tagIds);
+        }
+        return hasAnyField(changes) ? updateCard(tx, cardId, changes) : touchCard(tx, cardId);
       });
       if (updated === undefined) {
         throw notFound("Card", cardId);
@@ -457,7 +494,7 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
               ]
             : [];
         // A card's lock depends on its prerequisites, not on its own column.
-        return { ...toCard(moved, locked), warnings };
+        return { ...toCard(moved, locked, contents.tagIdsByCard.get(cardId) ?? []), warnings };
       });
       return c.json(response, 200);
     })
@@ -488,7 +525,9 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         const cardsById = new Map(siblings.map((card) => [card.id, card]));
         return positions.flatMap(({ id, position }) => {
           const card = cardsById.get(id);
-          return card === undefined ? [] : [toCard({ ...card, position }, locked.has(id))];
+          return card === undefined
+            ? []
+            : [toCard({ ...card, position }, locked.has(id), contents.tagIdsByCard.get(id) ?? [])];
         });
       });
       return c.json({ items }, 200);

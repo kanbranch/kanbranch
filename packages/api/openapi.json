@@ -456,13 +456,21 @@
                   "complexity"
                 ],
                 "description": "The scales its cards are rated on: for each kind, the board's own, or its workspace's."
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Tag"
+                },
+                "description": "Its workspace's tags, which its cards may have, by name."
               }
             },
             "required": [
               "columns",
               "cards",
               "dependencies",
-              "scales"
+              "scales",
+              "tags"
             ]
           }
         ]
@@ -581,6 +589,14 @@
             "format": "uuid",
             "description": "A level of the complexity scale its board uses, or null for none."
           },
+          "tagIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Its tags, of its workspace's, by name. Its board lists them in `tags`."
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -603,6 +619,7 @@
           "revision",
           "priorityId",
           "complexityId",
+          "tagIds",
           "createdAt",
           "updatedAt"
         ]
@@ -705,7 +722,28 @@
           "purple",
           "pink"
         ],
-        "description": "How a level stands out, by name; each theme picks its shade. Gray is the quiet one."
+        "description": "How a level or a tag stands out, by name; each theme picks its shade. Gray is the quiet one."
+      },
+      "Tag": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "$ref": "#/components/schemas/LevelColor"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "color"
+        ],
+        "description": "A free label for cards, shared by a workspace's boards."
       },
       "Board": {
         "type": "object",
@@ -2564,6 +2602,15 @@
                     ],
                     "format": "uuid",
                     "description": "A level of the complexity scale the card's board uses, or null for none."
+                  },
+                  "tagIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 50,
+                    "description": "Tags of the card's workspace, replacing those it has; [] for none."
                   }
                 },
                 "required": [
@@ -2653,8 +2700,8 @@
         "tags": [
           "Cards"
         ],
-        "summary": "Edit a card's title, description, unlock rule or levels",
-        "description": "An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done. With `If-Match`, the edit is only made if the card's title, description and rule are still as they were when it was read.",
+        "summary": "Edit a card's title, description, unlock rule, levels or tags",
+        "description": "An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done. `tagIds` replaces the card's tags. With `If-Match`, the edit is only made if the card's title, description and rule are still as they were when it was read.",
         "parameters": [
           {
             "schema": {
@@ -2721,6 +2768,15 @@
                     ],
                     "format": "uuid",
                     "description": "A level of the complexity scale the card's board uses, or null for none."
+                  },
+                  "tagIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 50,
+                    "description": "Tags of the card's workspace, replacing those it has; [] for none."
                   }
                 },
                 "additionalProperties": false
@@ -3776,6 +3832,266 @@
           },
           "404": {
             "description": "No such board, or it has no levels of its own of this kind.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/tags": {
+      "get": {
+        "tags": [
+          "Tags"
+        ],
+        "summary": "List a workspace's tags",
+        "description": "By name, whatever its case. Every board of the workspace shares them.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The workspace's tags.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Tag"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Tags"
+        ],
+        "summary": "Make a tag",
+        "description": "Any member may. Cards get it through their `tagIds`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "description": "Unique in its workspace, whatever its case. Without commas."
+                  },
+                  "color": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/LevelColor"
+                      },
+                      {
+                        "description": "Left out, the first color but gray that the fewest of the workspace's tags have."
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new tag.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tag"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is invalid, or another tag has the name.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another tag got the name at the same moment.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tags/{tagId}": {
+      "patch": {
+        "tags": [
+          "Tags"
+        ],
+        "summary": "Rename a tag or change its color",
+        "description": "Any member may. Its cards keep it.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "tagId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "description": "Unique in its workspace, whatever its case. Without commas."
+                  },
+                  "color": {
+                    "$ref": "#/components/schemas/LevelColor"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The changed tag.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tag"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is invalid, or another tag has the name.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tag.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another tag got the name at the same moment.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Tags"
+        ],
+        "summary": "Delete a tag",
+        "description": "Any member may. The cards that had it lose it.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "tagId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The tag is gone."
+          },
+          "404": {
+            "description": "No such tag.",
             "content": {
               "application/problem+json": {
                 "schema": {

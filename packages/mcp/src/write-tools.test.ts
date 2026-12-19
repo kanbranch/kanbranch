@@ -4,6 +4,7 @@ import { IDS } from "./fixture";
 import { cardOf, type FakeApi, fakeApi, json, problem, useMcpClients } from "./testing";
 
 const NEW_CARD = "01900000-0000-7000-8000-00000000000b";
+const NEW_TAG = "01900000-0000-7000-8000-000000000020";
 
 function noContent(): Response {
   return new Response(null, { status: 204 });
@@ -181,6 +182,59 @@ describe("write tools", () => {
       { method: "POST", body: { title: "Rated", priorityId: IDS.high } },
       { method: "PATCH", body: { priorityId: null, complexityId: IDS.large } },
     ]);
+  });
+
+  it("create_card and update_card take tags by name, making the ones the workspace lacks", async () => {
+    const api: FakeApi = fakeApi()
+      .on(`POST /api/v1/workspaces/${IDS.workspace}/tags`, (body) => {
+        const tag = {
+          id: NEW_TAG,
+          name: (body as { name: string }).name,
+          color: "orange" as const,
+        };
+        api.board.tags.push(tag);
+        return json(tag, 201);
+      })
+      .on(`POST /api/v1/boards/${IDS.board}/cards`, () => json(cardOf(api.board, IDS.docs), 201))
+      .on(`PATCH /api/v1/cards/${IDS.docs}`, (body) =>
+        json(Object.assign(cardOf(api.board, IDS.docs), body)),
+      );
+    const client = await connect(api.send);
+
+    await client.callTool({
+      name: "create_card",
+      arguments: {
+        boardId: IDS.board,
+        columnId: IDS.todo,
+        title: "Tagged",
+        tags: ["BUG", " Docs ", "docs"],
+      },
+    });
+    const result = await client.callTool({
+      name: "update_card",
+      arguments: { cardId: "#3", tags: ["ui", "docs"] },
+    });
+
+    expect(api.requests.filter(({ method }) => method !== "GET")).toMatchObject([
+      { method: "POST", body: { name: "Docs" } },
+      { method: "POST", body: { title: "Tagged", tagIds: [IDS.bug, NEW_TAG] } },
+      { method: "PATCH", body: { tagIds: [IDS.ui, NEW_TAG] } },
+    ]);
+    expect(result.structuredContent).toMatchObject({ tags: ["UI", "Docs"] });
+  });
+
+  it("refuses tag names the API would", async () => {
+    const api = fakeApi();
+    const client = await connect(api.send);
+
+    const result = await client.callTool({
+      name: "update_card",
+      arguments: { cardId: IDS.docs, tags: ["a,b"] },
+    });
+
+    expect(result).toMatchObject({ isError: true });
+    expect(JSON.stringify(result.content)).toContain("Tag names can't hold commas.");
+    expect(api.requests).toEqual([]);
   });
 
   it("refuses a level the board doesn't have, naming those it has", async () => {

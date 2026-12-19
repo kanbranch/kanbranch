@@ -27,6 +27,7 @@ import {
   updateBoard,
 } from "../store/boards";
 import { listBoardScales } from "../store/scales";
+import { listTags } from "../store/tags";
 import { requireWorkspace } from "../workspace-access";
 
 const tags = ["Boards"];
@@ -120,9 +121,12 @@ export function boardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       const { name, lockPolicy } = c.req.valid("json");
       await requireWorkspace(db, workspaceId, principalOf(c).userId);
       const { board, columns } = await insertBoard(db, { workspaceId, name, lockPolicy });
-      const contents = { columns, cards: [], dependencies: [] };
-      const scales = await listBoardScales(db, board);
-      return c.json(toBoardDetail(board, contents, new Set(), scales), 201);
+      const contents = { columns, cards: [], dependencies: [], tagIdsByCard: new Map() };
+      const [scales, workspaceTags] = await Promise.all([
+        listBoardScales(db, board),
+        listTags(db, workspaceId),
+      ]);
+      return c.json(toBoardDetail(board, contents, new Set(), scales, workspaceTags), 201);
     })
     .openapi(listBoardsRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
@@ -136,11 +140,15 @@ export function boardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       if (board === undefined) {
         throw notFound("Board", boardId);
       }
-      const [contents, scales] = await Promise.all([
+      const [contents, scales, workspaceTags] = await Promise.all([
         loadBoardContents(db, boardId),
         listBoardScales(db, board),
+        listTags(db, board.workspaceId),
       ]);
-      return c.json(toBoardDetail(board, contents, lockedCardsOf(contents), scales), 200);
+      return c.json(
+        toBoardDetail(board, contents, lockedCardsOf(contents), scales, workspaceTags),
+        200,
+      );
     })
     .openapi(updateBoardRoute, async (c) => {
       const { boardId } = c.req.valid("param");

@@ -201,6 +201,16 @@ export async function updateCard(
   return row;
 }
 
+/** Marks the card changed now, for changes kept in other tables, such as its tags. */
+export async function touchCard(db: Database, id: string): Promise<CardRow | undefined> {
+  const [row] = await db
+    .update(cards)
+    .set({ updatedAt: new Date() })
+    .where(eq(cards.id, id))
+    .returning();
+  return row;
+}
+
 /** Rates every card rated `levelId` on the `kind` scale with `replacementId`, or none. */
 export async function replaceLevel(
   db: Database,

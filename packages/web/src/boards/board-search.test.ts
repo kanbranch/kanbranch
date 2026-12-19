@@ -49,9 +49,12 @@ describe("searchMatches", () => {
     expect(searchMatches(fixtureBoard().cards, shownOrder, ["write"])).toEqual(["docs", "spec"]);
   });
 
-  it("leaves out cards the view doesn't show, and matches none without words", () => {
+  it("leaves out cards the view doesn't show, and matches all without words", () => {
     expect(searchMatches(fixtureBoard().cards, ["spec", "gone"], ["write"])).toEqual(["spec"]);
-    expect(searchMatches(fixtureBoard().cards, shownOrder, [])).toEqual([]);
+    expect(searchMatches(fixtureBoard().cards, ["spec", "gone", "api"], [])).toEqual([
+      "spec",
+      "api",
+    ]);
   });
 });
 
