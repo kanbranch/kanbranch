@@ -1,4 +1,11 @@
-import type { BoardDetail, Card, CardScale, Column, Workspace } from "@kanbranch/api-client";
+import type {
+  BoardDetail,
+  Card,
+  CardScale,
+  Column,
+  Workspace,
+  WorkspaceCard,
+} from "@kanbranch/api-client";
 import {
   CARD_SCALES,
   COLUMN_CATEGORIES,
@@ -23,6 +30,9 @@ const cardNumberSchema = z
 
 /** How much of each description a board shows unless asked for them whole. */
 const DESCRIPTION_START_LENGTH = 200;
+
+/** How much of a description a passage shows before the words a search found there. */
+const PASSAGE_LEAD = 40;
 
 /** A card's level of each scale, by name, left out when it has none. */
 const cardLevelsSchema = {
@@ -120,6 +130,27 @@ const readyCardSchema = cardRefSchema.extend({
   column: z.string().describe("Column name."),
 });
 
+const foundCardSchema = cardRefSchema.extend({
+  board: z.string().describe("Board name."),
+  boardId: z.string(),
+  column: z.string().describe("Column name."),
+  category: categorySchema,
+  description: z
+    .string()
+    .describe(
+      `Markdown on one line: ${DESCRIPTION_START_LENGTH} characters or so from a little before where the words first show, or from its start, with … where cut.`,
+    ),
+});
+
+export const foundCardsSchema = z.object({
+  cards: z
+    .array(foundCardSchema)
+    .describe("Those with every word in their title first, then the most recently changed."),
+  more: z
+    .boolean()
+    .describe("Whether more cards have the words: add words, or raise limit, to see them."),
+});
+
 export const readyCardsSchema = z.object({
   inProgress: z.array(readyCardSchema).describe("Unlocked cards in active columns."),
   canStart: z.array(readyCardSchema).describe("Unlocked cards in not_started columns."),
@@ -129,6 +160,7 @@ export type BoardList = z.infer<typeof boardListSchema>;
 export type BoardView = z.infer<typeof boardViewSchema>;
 export type CardView = z.infer<typeof cardViewSchema>;
 export type ReadyCards = z.infer<typeof readyCardsSchema>;
+export type FoundCards = z.infer<typeof foundCardsSchema>;
 type CardSummary = z.infer<typeof cardSummarySchema>;
 
 export function boardList(
@@ -186,6 +218,52 @@ export function descriptionStart(description: string): string {
   const lastSpace = cut.lastIndexOf(" ");
   const words = lastSpace > 0 ? cut.slice(0, lastSpace) : cut.slice(0, DESCRIPTION_START_LENGTH);
   return `${words}…`;
+}
+
+/**
+ * The first `limit` of the cards a search for `words` found, each with the passage of its
+ * description where they show.
+ *
+ * @param found What the API found, which may be more than `limit`, to tell whether there is more.
+ */
+export function foundCards(
+  found: readonly WorkspaceCard[],
+  words: string,
+  limit: number,
+): FoundCards {
+  const wordList = words.split(/\s+/).filter((word) => word !== "");
+  return {
+    cards: found.slice(0, limit).map((card) => ({
+      id: card.id,
+      number: card.number,
+      title: card.title,
+      board: card.boardName,
+      boardId: card.boardId,
+      column: card.columnName,
+      category: card.category,
+      description: passageWith(card.description, wordList),
+    })),
+    more: found.length > limit,
+  };
+}
+
+/**
+ * The passage of a description where one of `words` first shows, whatever its case: its start,
+ * as `descriptionStart` gives it, when that shows the word, or else from a little before it.
+ */
+export function passageWith(description: string, words: readonly string[]): string {
+  const oneLine = description.replace(/\s+/g, " ").trim();
+  const lower = oneLine.toLowerCase();
+  const matches = words
+    .map((word) => ({ index: lower.indexOf(word.toLowerCase()), length: word.length }))
+    .filter(({ index }) => index !== -1)
+    .toSorted((first, second) => first.index - second.index);
+  const [first] = matches;
+  if (first === undefined || first.index + first.length <= DESCRIPTION_START_LENGTH) {
+    return descriptionStart(oneLine);
+  }
+  const start = oneLine.lastIndexOf(" ", first.index - PASSAGE_LEAD) + 1;
+  return `…${descriptionStart(oneLine.slice(start))}`;
 }
 
 /**

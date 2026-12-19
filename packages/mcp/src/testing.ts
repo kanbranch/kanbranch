@@ -18,6 +18,8 @@ type Send = (request: Request) => Promise<Response>;
 export interface RecordedRequest {
   readonly method: string;
   readonly path: string;
+  /** Its query string, e.g. `?q=login`, or empty. */
+  readonly query: string;
   readonly body: unknown;
   readonly authorization: string | null;
   readonly ifMatch: string | null;
@@ -88,12 +90,13 @@ export function fakeApi(): FakeApi {
       return fake;
     },
     async send(request) {
-      const path = new URL(request.url).pathname;
+      const { pathname: path, search: query } = new URL(request.url);
       const text = await request.text();
       const body: unknown = text === "" ? undefined : JSON.parse(text);
       requests.push({
         method: request.method,
         path,
+        query,
         body,
         authorization: request.headers.get("Authorization"),
         ifMatch: request.headers.get("If-Match"),

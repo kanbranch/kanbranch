@@ -15,7 +15,7 @@ import { cardRevision } from "./card-revision";
 import type { AgentRow } from "./store/agents";
 import type { ApiTokenRow } from "./store/api-tokens";
 import type { BoardContents, BoardRow, BoardSummaryRow } from "./store/boards";
-import type { CardRow } from "./store/cards";
+import type { CardRow, WorkspaceCardRow } from "./store/cards";
 import type { ColumnRow } from "./store/columns";
 import type { MemberRow } from "./store/members";
 import type { BoardScales, LevelRow, ScaleWithLevels } from "./store/scales";
@@ -270,6 +270,20 @@ export const cardSchema = z
   })
   .openapi("Card");
 
+export const workspaceCardSchema = cardSchema
+  .pick({
+    id: true,
+    number: true,
+    boardId: true,
+    columnId: true,
+    title: true,
+    description: true,
+    createdAt: true,
+    updatedAt: true,
+  })
+  .extend({ boardName: z.string(), columnName: z.string(), category: categorySchema })
+  .openapi("WorkspaceCard");
+
 export const WARNING_CODES = ["movedWhileLocked"] as const;
 
 /** Something a request did that the client may want to point out to the user. */
@@ -316,6 +330,7 @@ export type BoardResponse = z.infer<typeof boardSchema>;
 export type BoardSummaryResponse = z.infer<typeof boardSummarySchema>;
 export type ColumnResponse = z.infer<typeof columnSchema>;
 export type CardResponse = z.infer<typeof cardSchema>;
+export type WorkspaceCardResponse = z.infer<typeof workspaceCardSchema>;
 export type LevelResponse = z.infer<typeof levelSchema>;
 export type ScaleResponse = z.infer<typeof scaleSchema>;
 export type Warning = z.infer<typeof warningSchema>;
@@ -404,6 +419,21 @@ export function toCard(row: CardRow, locked: boolean): CardResponse {
     revision: cardRevision(row),
     priorityId: row.priorityId,
     complexityId: row.complexityId,
+    ...timestampsOf(row),
+  };
+}
+
+export function toWorkspaceCard(row: WorkspaceCardRow): WorkspaceCardResponse {
+  return {
+    id: row.id,
+    number: row.number,
+    boardId: row.boardId,
+    columnId: row.columnId,
+    title: row.title,
+    description: row.description,
+    boardName: row.boardName,
+    columnName: row.columnName,
+    category: row.category,
     ...timestampsOf(row),
   };
 }

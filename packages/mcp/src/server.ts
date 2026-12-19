@@ -9,7 +9,7 @@ A card can require other cards (its prerequisites). It is locked until its unloc
 Columns are named freely, but each has a category: not_started, active or done. Rules and locks only look at categories.
 Cards have numbers, unique in their workspace, which people use to name them (#12): tools take a card's number or its id.
 Cards may have a priority and a complexity, each a level of its board named in get_board's levels, lowest first.
-Start with list_boards, then get_board for the whole board or list_ready_cards for what can be worked on now. get_card explains one card in full.
+Start with list_boards, then get_board for the whole board or list_ready_cards for what can be worked on now. get_card explains one card in full, and find_cards finds cards by words in their title or description across the workspace's boards.
 To plan work, create a card per step with create_card, link steps with add_prerequisite, and use set_unlock_rule when a step needs only some of its prerequisites. Move cards between columns with move_card as work progresses. To change part of a description, give edit_card the old and new text instead of sending it all with update_card. Write tools answer with the card as it is afterwards.`;
 
 /**

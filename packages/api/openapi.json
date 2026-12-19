@@ -817,6 +817,69 @@
           "message"
         ]
       },
+      "WorkspaceCard": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "What people call the card, shown as #12: unique in its workspace, counted from 1 in the order cards were made. A deleted card's number is not given again."
+          },
+          "boardId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "columnId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "boardName": {
+            "type": "string"
+          },
+          "columnName": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "not_started",
+              "active",
+              "done"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "boardId",
+          "columnId",
+          "title",
+          "description",
+          "createdAt",
+          "updatedAt",
+          "boardName",
+          "columnName",
+          "category"
+        ]
+      },
       "MovedCard": {
         "allOf": [
           {
@@ -2731,6 +2794,92 @@
           },
           "404": {
             "description": "No such card.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/cards": {
+      "get": {
+        "tags": [
+          "Cards"
+        ],
+        "summary": "List or find a workspace's cards",
+        "description": "Across its boards, most recently changed first. With `q`, only the cards whose title or description contains each of its words, whatever their case, those whose title has them all first.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "Words to look for, separated by spaces.",
+              "example": "login error"
+            },
+            "required": false,
+            "description": "Words to look for, separated by spaces.",
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The cards, at most `limit` of them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WorkspaceCard"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace.",
             "content": {
               "application/problem+json": {
                 "schema": {

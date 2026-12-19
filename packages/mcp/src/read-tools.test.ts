@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { IDS } from "./fixture";
-import { fakeApi, useMcpClients } from "./testing";
+import { fakeApi, json, useMcpClients } from "./testing";
 import { type BoardView, boardViewSchema } from "./views";
 
 /** The first card of the first column in a get_board result. */
@@ -77,6 +77,52 @@ describe("read tools", () => {
       inProgress: [{ title: "Build the API" }],
       canStart: [{ title: "Write the docs" }],
     });
+  });
+
+  it("find_cards looks for the words in the agent's workspace, asking for one more card", async () => {
+    const api = fakeApi().on(`GET /api/v1/workspaces/${IDS.workspace}/cards`, () =>
+      json({
+        items: [
+          {
+            id: IDS.docs,
+            number: 3,
+            boardId: IDS.board,
+            columnId: IDS.todo,
+            title: "Write the docs",
+            description: "Say how to sign in.",
+            boardName: "Launch plan",
+            columnName: "To do",
+            category: "not_started",
+            createdAt: "2026-12-19T10:00:00.000Z",
+            updatedAt: "2026-12-19T10:00:00.000Z",
+          },
+        ],
+      }),
+    );
+    const client = await connect(api.send);
+
+    const result = await client.callTool({
+      name: "find_cards",
+      arguments: { words: " sign in ", limit: 5 },
+    });
+
+    expect(result.structuredContent).toEqual({
+      cards: [
+        {
+          id: IDS.docs,
+          number: 3,
+          title: "Write the docs",
+          board: "Launch plan",
+          boardId: IDS.board,
+          column: "To do",
+          category: "not_started",
+          description: "Say how to sign in.",
+        },
+      ],
+      more: false,
+    });
+    const query = new URLSearchParams(api.requests.at(-1)?.query);
+    expect([query.get("q"), query.get("limit")]).toEqual(["sign in", "6"]);
   });
 
   it("get_card takes a card's number", async () => {

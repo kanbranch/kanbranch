@@ -20,8 +20,10 @@ import {
   movedCardSchema,
   titleSchema,
   toCard,
+  toWorkspaceCard,
   unlockConditionField,
   type Warning,
+  workspaceCardSchema,
 } from "../schemas";
 import { findBoard, loadBoardContents, lockBoard } from "../store/boards";
 import {
@@ -31,6 +33,7 @@ import {
   findCardByNumber,
   insertCard,
   listCardPositions,
+  listWorkspaceCards,
   lockCard,
   setCardPositions,
   updateCard,
@@ -38,6 +41,7 @@ import {
 import { type ColumnRow, findColumn } from "../store/columns";
 import { listDependentIds } from "../store/dependencies";
 import { listBoardScales } from "../store/scales";
+import { findWorkspace } from "../store/workspaces";
 
 const tags = ["Cards"];
 const boardParams = z.object({ boardId: z.uuid() });
@@ -84,6 +88,36 @@ const getCardRoute = createRoute({
   responses: {
     200: jsonResponse("The card.", cardSchema),
     404: problemContent("No such card."),
+  },
+});
+
+const listWorkspaceCardsRoute = createRoute({
+  method: "get",
+  path: "/workspaces/{workspaceId}/cards",
+  tags,
+  summary: "List or find a workspace's cards",
+  description:
+    "Across its boards, most recently changed first. With `q`, only the cards whose title or description contains each of its words, whatever their case, those whose title has them all first.",
+  request: {
+    params: z.object({ workspaceId: z.uuid() }),
+    query: z.object({
+      q: z.string().max(200).optional().openapi({
+        description: "Words to look for, separated by spaces.",
+        example: "login error",
+      }),
+      limit: z.coerce
+        .number()
+        .int()
+        .min(1)
+        .max(100)
+        .default(20)
+        .openapi({ type: "integer", minimum: 1, maximum: 100, default: 20 }),
+    }),
+  },
+  responses: {
+    200: jsonResponse("The cards, at most `limit` of them.", listOf(workspaceCardSchema)),
+    400: problemContent("The query is invalid."),
+    404: problemContent("No such workspace."),
   },
 });
 
@@ -305,6 +339,23 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         throw notFound("Card", cardId);
       }
       return c.json(await cardResponse(card), 200);
+    })
+    .openapi(listWorkspaceCardsRoute, async (c) => {
+      const { workspaceId } = c.req.valid("param");
+      const { q = "", limit } = c.req.valid("query");
+      if ((await findWorkspace(db, workspaceId, principalOf(c).userId)) === undefined) {
+        throw notFound("Workspace", workspaceId);
+      }
+      const words = [
+        ...new Set(
+          q
+            .toLowerCase()
+            .split(/\s+/)
+            .filter((word) => word !== ""),
+        ),
+      ];
+      const rows = await listWorkspaceCards(db, workspaceId, { words, limit });
+      return c.json({ items: rows.map(toWorkspaceCard) }, 200);
     })
     .openapi(getCardByNumberRoute, async (c) => {
       const { workspaceId, number } = c.req.valid("param");

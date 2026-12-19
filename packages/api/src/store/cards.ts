@@ -1,6 +1,6 @@
 import type { CardScale, UnlockCondition } from "@kanbranch/core";
-import { cards, type Database, workspaces } from "@kanbranch/db";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { boardColumns, boards, cards, type Database, workspaces } from "@kanbranch/db";
+import { and, asc, desc, eq, ilike, inArray, or, type SQL, sql } from "drizzle-orm";
 import type { Positioned } from "../positions";
 import { singleRow } from "./rows";
 import { inWorkspacesOf } from "./workspaces";
@@ -89,6 +89,59 @@ export async function findCardByNumber(
       ),
     );
   return row;
+}
+
+/** A card as listed across its workspace's boards, with where it sits. */
+export type WorkspaceCardRow = Pick<
+  CardRow,
+  "id" | "number" | "boardId" | "columnId" | "title" | "description" | "createdAt" | "updatedAt"
+> & {
+  boardName: string;
+  columnName: string;
+  category: (typeof boardColumns.$inferSelect)["category"];
+};
+
+/**
+ * The workspace's cards, at most `limit`, most recently changed first. With `words`, only those
+ * whose title or description contains each one, whatever its case, those whose title has them
+ * all first. Trusts its caller to have checked the workspace is the user's.
+ */
+export async function listWorkspaceCards(
+  db: Database,
+  workspaceId: string,
+  { words, limit }: { words: readonly string[]; limit: number },
+): Promise<WorkspaceCardRow[]> {
+  const patterns = words.map(likePattern);
+  const inTitle = patterns.map((pattern) => ilike(cards.title, pattern));
+  const found = patterns.map((pattern, index) =>
+    or(inTitle[index], ilike(cards.description, pattern)),
+  );
+  const titleFirst: SQL[] = inTitle.length === 0 ? [] : [desc(sql`${and(...inTitle)}`)];
+  return db
+    .select({
+      id: cards.id,
+      number: cards.number,
+      boardId: cards.boardId,
+      columnId: cards.columnId,
+      title: cards.title,
+      description: cards.description,
+      createdAt: cards.createdAt,
+      updatedAt: cards.updatedAt,
+      boardName: boards.name,
+      columnName: boardColumns.name,
+      category: boardColumns.category,
+    })
+    .from(cards)
+    .innerJoin(boards, eq(boards.id, cards.boardId))
+    .innerJoin(boardColumns, eq(boardColumns.id, cards.columnId))
+    .where(and(eq(cards.workspaceId, workspaceId), ...found))
+    .orderBy(...titleFirst, desc(cards.updatedAt), desc(cards.number))
+    .limit(limit);
+}
+
+/** An `ilike` pattern matching text that contains `word`, its wildcards taken as they are. */
+function likePattern(word: string): string {
+  return `%${word.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
 }
 
 /** The cards with these ids, for a caller that already reached them through `findCard`. */

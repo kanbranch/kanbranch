@@ -280,6 +280,42 @@ describe.skipIf(!hasTestDatabase)("card routes", () => {
     });
   });
 
+  it("lists a workspace's cards across its boards, or those with every word given", async () => {
+    await withClient(async (client) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(client);
+      const [todo, doing] = columnIds;
+      const other = await client.post<{ id: string; columns: { id: string }[] }>(
+        `/workspaces/${workspaceId}/boards`,
+        { name: "Other" },
+      );
+      const elsewhere = await seedBoard(client, "Elsewhere");
+      const add = (cardBoardId: string, columnId: string, title: string, description = "") =>
+        client.post(`/boards/${cardBoardId}/cards`, { title, description, columnId });
+      await add(boardId, doing, "Write docs", "Explain what a LOGIN error says.");
+      await add(boardId, todo, "Fix the login error");
+      await add(other.body.id, other.body.columns[0]?.id ?? "", "Login page");
+      await add(elsewhere.boardId, elsewhere.columnIds[0], "Login error elsewhere");
+      type Found = { items: { title: string; boardName: string; category: string }[] };
+      const find = async (query: string) =>
+        (await client.get<Found>(`/workspaces/${workspaceId}/cards${query}`)).body.items;
+
+      expect(await find("?q=error%20Login")).toEqual([
+        expect.objectContaining({
+          title: "Fix the login error",
+          boardName: "Board",
+          category: "not_started",
+        }),
+        expect.objectContaining({ title: "Write docs", boardName: "Board", category: "active" }),
+      ]);
+      expect((await find("?limit=2")).map(({ title }) => title)).toEqual([
+        "Login page",
+        "Fix the login error",
+      ]);
+      expect(await find("?q=%25")).toEqual([]);
+      expect((await client.get(`/workspaces/${workspaceId}/cards?limit=0`)).status).toBe(400);
+    });
+  });
+
   it("puts a column's cards in a new order, leaving their modification dates alone", async () => {
     await withClient(async (client) => {
       const { boardId, columnIds } = await seedBoard(client);

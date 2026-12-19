@@ -65,7 +65,7 @@ describe("CardRefs", () => {
     );
 
     await expect(cardRefsOver(api).idOf("#1")).rejects.toThrow(
-      "Card numbers count per workspace, and you can use 2 workspaces: give the card's id instead.",
+      "Card numbers and searches count per workspace, and you can use 2 workspaces: give cards by id instead.",
     );
   });
 

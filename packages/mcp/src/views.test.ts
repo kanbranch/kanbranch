@@ -1,7 +1,14 @@
-import type { BoardDetail } from "@kanbranch/api-client";
+import type { BoardDetail, WorkspaceCard } from "@kanbranch/api-client";
 import { describe, expect, it } from "vitest";
 import { fixtureBoard, IDS } from "./fixture";
-import { boardView, cardView, descriptionStart, readyCards } from "./views";
+import {
+  boardView,
+  cardView,
+  descriptionStart,
+  foundCards,
+  passageWith,
+  readyCards,
+} from "./views";
 
 describe("boardView", () => {
   it("lists cards column by column, saying what locked ones wait on", () => {
@@ -145,5 +152,64 @@ describe("readyCards", () => {
       inProgress: [{ id: IDS.api, number: 2, title: "Build the API", column: "Doing" }],
       canStart: [{ id: IDS.docs, number: 3, title: "Write the docs", column: "To do" }],
     });
+  });
+});
+
+describe("passageWith", () => {
+  const filler = "Some words that come first. ".repeat(10);
+
+  it("shows the start when it has the word, or there is none", () => {
+    expect(passageWith("Fix the  LOGIN\nerror.", ["login"])).toBe("Fix the LOGIN error.");
+    expect(passageWith(`${filler}End.`, ["missing"])).toBe(descriptionStart(`${filler}End.`));
+  });
+
+  it("starts a little before where the first word shows, at a word", () => {
+    const source = `${filler}Then the login error shows. ${filler}`;
+    const passage = passageWith(source, ["error", "login"]);
+    const shown = passage.slice(1, -1);
+
+    expect(passage.startsWith("…") && passage.endsWith("…")).toBe(true);
+    expect(source).toContain(` ${shown}`);
+    expect(shown.indexOf("login")).toBeGreaterThanOrEqual(40);
+    expect(shown.indexOf("login")).toBeLessThan(50);
+  });
+});
+
+describe("foundCards", () => {
+  function found(number: number, title: string): WorkspaceCard {
+    return {
+      id: `card-${number}`,
+      number,
+      boardId: IDS.board,
+      columnId: IDS.todo,
+      title,
+      description: "",
+      boardName: "Launch plan",
+      columnName: "To do",
+      category: "not_started",
+      createdAt: "2026-12-19T10:00:00.000Z",
+      updatedAt: "2026-12-19T10:00:00.000Z",
+    };
+  }
+
+  it("names each card's board and column, and says when more were found than shown", () => {
+    const cards = [found(3, "Login page"), found(2, "Login error")];
+
+    expect(foundCards(cards, "login", 1)).toEqual({
+      cards: [
+        {
+          id: "card-3",
+          number: 3,
+          title: "Login page",
+          board: "Launch plan",
+          boardId: IDS.board,
+          column: "To do",
+          category: "not_started",
+          description: "",
+        },
+      ],
+      more: true,
+    });
+    expect(foundCards(cards, "login", 2).more).toBe(false);
   });
 });

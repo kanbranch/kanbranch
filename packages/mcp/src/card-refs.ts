@@ -25,7 +25,8 @@ export function cardRefInput(description: string) {
 
 /**
  * Turns card references into ids. Numbers count per workspace, and an agent belongs to one, so
- * a number is looked up in the only workspace the agent can use, which is fetched once.
+ * a number is looked up in the only workspace the agent can use, which is fetched once and also
+ * serves tools that search it.
  */
 export class CardRefs {
   readonly #api: ApiClient;
@@ -46,7 +47,7 @@ export class CardRefs {
     if (number === undefined) {
       return ref.trim();
     }
-    const workspaceId = await this.#workspace();
+    const workspaceId = await this.workspaceId();
     const card = await unwrap(
       this.#api.GET("/api/v1/workspaces/{workspaceId}/cards/{number}", {
         params: { path: { workspaceId, number } },
@@ -64,7 +65,12 @@ export class CardRefs {
     return { ...rule, conditions };
   }
 
-  #workspace(): Promise<string> {
+  /**
+   * The id of the only workspace the caller can use.
+   *
+   * @throws Error if the caller can use several workspaces, or none.
+   */
+  workspaceId(): Promise<string> {
     this.#workspaceId ??= this.#onlyWorkspace().catch((error: unknown) => {
       this.#workspaceId = undefined;
       throw error;
@@ -77,7 +83,7 @@ export class CardRefs {
     const [only] = items;
     if (only === undefined || items.length > 1) {
       throw new Error(
-        `Card numbers count per workspace, and you can use ${items.length} workspaces: give the card's id instead.`,
+        `Card numbers and searches count per workspace, and you can use ${items.length} workspaces: give cards by id instead.`,
       );
     }
     return only.id;

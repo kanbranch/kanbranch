@@ -9,6 +9,8 @@ import {
   boardView,
   boardViewSchema,
   cardViewSchema,
+  foundCards,
+  foundCardsSchema,
   readyCards,
   readyCardsSchema,
 } from "./views";
@@ -74,6 +76,36 @@ export function registerReadTools(server: McpServer, api: ApiClient, cards: Card
       annotations: READ_ONLY,
     },
     async ({ boardId }) => jsonResult(readyCards(await fetchBoard(api, boardId))),
+  );
+
+  server.registerTool(
+    "find_cards",
+    {
+      title: "Find cards",
+      description:
+        "Find cards across your workspace's boards by words in their title or description, whatever their case: each card found has every word. Gives each card's number, board and column, and the passage where the words show. Cheaper than reading whole boards to find a card.",
+      inputSchema: z.object({
+        words: z
+          .string()
+          .trim()
+          .min(1)
+          .max(200)
+          .describe('The words to look for, separated by spaces, e.g. "login error".'),
+        limit: z.int().min(1).max(50).optional().describe("The most cards to give. 20 by default."),
+      }),
+      outputSchema: foundCardsSchema,
+      annotations: READ_ONLY,
+    },
+    async ({ words, limit = 20 }) => {
+      const workspaceId = await cards.workspaceId();
+      // One more than shown, to tell whether there are more.
+      const { items } = await unwrap(
+        api.GET("/api/v1/workspaces/{workspaceId}/cards", {
+          params: { path: { workspaceId }, query: { q: words, limit: limit + 1 } },
+        }),
+      );
+      return jsonResult(foundCards(items, words, limit));
+    },
   );
 
   server.registerTool(

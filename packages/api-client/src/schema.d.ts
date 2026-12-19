@@ -1684,6 +1684,71 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/v1/workspaces/{workspaceId}/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List or find a workspace's cards
+         * @description Across its boards, most recently changed first. With `q`, only the cards whose title or description contains each of its words, whatever their case, those whose title has them all first.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Words to look for, separated by spaces. */
+                    q?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The cards, at most `limit` of them. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["WorkspaceCard"][];
+                        };
+                    };
+                };
+                /** @description The query is invalid. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such workspace. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspaceId}/cards/{number}": {
         parameters: {
             query?: never;
@@ -2740,6 +2805,26 @@ export interface components {
             /** @enum {string} */
             code: "movedWhileLocked";
             message: string;
+        };
+        WorkspaceCard: {
+            /** Format: uuid */
+            id: string;
+            /** @description What people call the card, shown as #12: unique in its workspace, counted from 1 in the order cards were made. A deleted card's number is not given again. */
+            number: number;
+            /** Format: uuid */
+            boardId: string;
+            /** Format: uuid */
+            columnId: string;
+            title: string;
+            description: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            boardName: string;
+            columnName: string;
+            /** @enum {string} */
+            category: "not_started" | "active" | "done";
         };
         MovedCard: components["schemas"]["Card"] & {
             /** @description Empty when all is well. */
