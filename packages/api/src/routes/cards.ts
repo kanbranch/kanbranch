@@ -24,6 +24,7 @@ import {
   type CardRow,
   deleteCard,
   findCard,
+  findCardByNumber,
   insertCard,
   listCardPositions,
   updateCard,
@@ -69,6 +70,29 @@ const getCardRoute = createRoute({
   responses: {
     200: jsonResponse("The card.", cardSchema),
     404: problemContent("No such card."),
+  },
+});
+
+const getCardByNumberRoute = createRoute({
+  method: "get",
+  path: "/workspaces/{workspaceId}/cards/{number}",
+  tags,
+  summary: "Get a card by its number",
+  description: "Cards are numbered per workspace, as people call them (#12), whatever their board.",
+  request: {
+    params: z.object({
+      workspaceId: z.uuid(),
+      number: z.coerce
+        .number()
+        .int()
+        .positive()
+        .openapi({ type: "integer", minimum: 1, example: 12 }),
+    }),
+  },
+  responses: {
+    200: jsonResponse("The card.", cardSchema),
+    400: problemContent("The number is not a positive whole number."),
+    404: problemContent("No such card in the workspace."),
   },
 });
 
@@ -181,6 +205,14 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       const card = await findCard(db, cardId, principalOf(c).userId);
       if (card === undefined) {
         throw notFound("Card", cardId);
+      }
+      return c.json(await cardResponse(card), 200);
+    })
+    .openapi(getCardByNumberRoute, async (c) => {
+      const { workspaceId, number } = c.req.valid("param");
+      const card = await findCardByNumber(db, workspaceId, number, principalOf(c).userId);
+      if (card === undefined) {
+        throw notFound("Card", `#${number}`);
       }
       return c.json(await cardResponse(card), 200);
     })

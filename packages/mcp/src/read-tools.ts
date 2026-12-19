@@ -1,6 +1,7 @@
 import { type ApiClient, unwrap } from "@kanbranch/api-client";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { type CardRefs, cardRefInput } from "./card-refs";
 import { fetchBoard, fetchCardView, jsonResult } from "./results";
 import {
   boardList,
@@ -18,7 +19,7 @@ const READ_ONLY = { readOnlyHint: true, idempotentHint: true, openWorldHint: fal
 const boardInput = z.object({ boardId: z.uuid().describe("A board id, from list_boards.") });
 
 /** Tools that look at workspaces, boards and cards without changing them. */
-export function registerReadTools(server: McpServer, api: ApiClient): void {
+export function registerReadTools(server: McpServer, api: ApiClient, cards: CardRefs): void {
   server.registerTool(
     "list_boards",
     {
@@ -81,10 +82,10 @@ export function registerReadTools(server: McpServer, api: ApiClient): void {
       title: "Get a card",
       description:
         "Get one card in full: description, column, unlock rule, what it waits on, its prerequisites and the cards that require it.",
-      inputSchema: z.object({ cardId: z.uuid().describe("A card id, from get_board.") }),
+      inputSchema: z.object({ cardId: cardRefInput("The card.") }),
       outputSchema: cardViewSchema,
       annotations: READ_ONLY,
     },
-    async ({ cardId }) => jsonResult(await fetchCardView(api, cardId)),
+    async ({ cardId }) => jsonResult(await fetchCardView(api, await cards.idOf(cardId))),
   );
 }

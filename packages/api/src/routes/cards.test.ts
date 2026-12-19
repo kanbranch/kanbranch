@@ -59,6 +59,32 @@ describe.skipIf(!hasTestDatabase)("card routes", () => {
     });
   });
 
+  it("finds a card by its workspace and number, whatever its board", async () => {
+    await withClient(async (client) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(client);
+      const other = await client.post<{ id: string; columns: { id: string }[] }>(
+        `/workspaces/${workspaceId}/boards`,
+        { name: "Other" },
+      );
+      await seedCards(client, boardId, columnIds[0], ["First"]);
+      const [second] = await seedCards(client, other.body.id, other.body.columns[0]?.id ?? "", [
+        "Second",
+      ]);
+      const elsewhere = await seedBoard(client, "Elsewhere");
+
+      expect(await client.get(`/workspaces/${workspaceId}/cards/2`)).toMatchObject({
+        status: 200,
+        body: { id: second, number: 2, title: "Second", boardId: other.body.id, locked: false },
+      });
+      expect(await client.get(`/workspaces/${elsewhere.workspaceId}/cards/2`)).toMatchObject({
+        status: 404,
+        body: { detail: "Card #2 does not exist." },
+      });
+      expect((await client.get(`/workspaces/${workspaceId}/cards/two`)).status).toBe(400);
+      expect((await client.get(`/workspaces/${workspaceId}/cards/0`)).status).toBe(400);
+    });
+  });
+
   it("uses no number for a card the database refuses", async () => {
     await withClient(async (client, { db }) => {
       const { workspaceId, boardId, columnIds } = await seedBoard(client);

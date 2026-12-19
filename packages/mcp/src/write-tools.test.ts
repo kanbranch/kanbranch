@@ -151,7 +151,7 @@ describe("write tools", () => {
     ]);
   });
 
-  it("add_prerequisite and remove_prerequisite answer with the card's prerequisites", async () => {
+  it("add_prerequisite and remove_prerequisite take cards by number", async () => {
     const link = `/api/v1/cards/${IDS.launch}/prerequisites/${IDS.design}`;
     const api = fakeApi()
       .on(`PUT ${link}`, () => {
@@ -164,7 +164,7 @@ describe("write tools", () => {
         return noContent();
       });
     const client = await connect(api.send);
-    const edge = { cardId: IDS.launch, prerequisiteId: IDS.design };
+    const edge = { cardId: "#4", prerequisiteId: "1" };
 
     const added = await client.callTool({ name: "add_prerequisite", arguments: edge });
     const removed = await client.callTool({ name: "remove_prerequisite", arguments: edge });
@@ -214,7 +214,7 @@ describe("write tools", () => {
     });
   });
 
-  it("set_unlock_rule sends the rule, or null for the default", async () => {
+  it("set_unlock_rule sends the rule with card ids, or null for the default", async () => {
     const rule: UnlockCondition = {
       type: "atLeast",
       count: 1,
@@ -232,7 +232,16 @@ describe("write tools", () => {
 
     const custom = await client.callTool({
       name: "set_unlock_rule",
-      arguments: { cardId: IDS.launch, rule },
+      arguments: {
+        cardId: "#4",
+        rule: {
+          ...rule,
+          conditions: [
+            { type: "cardDone", card: "#2" },
+            { type: "cardDone", card: IDS.docs },
+          ],
+        },
+      },
     });
     await client.callTool({
       name: "set_unlock_rule",

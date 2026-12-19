@@ -1,11 +1,13 @@
 import type { ApiClient } from "@kanbranch/api-client";
 import { McpServer } from "@modelcontextprotocol/server";
+import { CardRefs } from "./card-refs";
 import { registerReadTools } from "./read-tools";
 import { registerWriteTools } from "./write-tools";
 
 const INSTRUCTIONS = `KanBranch is a kanban whose cards form a dependency graph, like a game's progression tree.
 A card can require other cards (its prerequisites). It is locked until its unlock rule is met: by default every prerequisite done, or a custom rule such as "any of" or "at least 2 of" them.
 Columns are named freely, but each has a category: not_started, active or done. Rules and locks only look at categories.
+Cards have numbers, unique in their workspace, which people use to name them (#12): tools take a card's number or its id.
 Start with list_boards, then get_board for the whole board or list_ready_cards for what can be worked on now. get_card explains one card in full.
 To plan work, create a card per step with create_card, link steps with add_prerequisite, and use set_unlock_rule when a step needs only some of its prerequisites. Move cards between columns with move_card as work progresses. Write tools answer with the card as it is afterwards.`;
 
@@ -18,7 +20,8 @@ export function createKanbranchServer(api: ApiClient): McpServer {
     { name: "kanbranch", title: "KanBranch", version: "0.0.0" },
     { instructions: INSTRUCTIONS },
   );
-  registerReadTools(server, api);
-  registerWriteTools(server, api);
+  const cards = new CardRefs(api);
+  registerReadTools(server, api, cards);
+  registerWriteTools(server, api, cards);
   return server;
 }

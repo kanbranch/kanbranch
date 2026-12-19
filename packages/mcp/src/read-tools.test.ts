@@ -79,6 +79,21 @@ describe("read tools", () => {
     });
   });
 
+  it("get_card takes a card's number", async () => {
+    const client = await connect(fakeApi().send);
+
+    const result = await client.callTool({ name: "get_card", arguments: { cardId: "#5" } });
+    const missing = await client.callTool({ name: "get_card", arguments: { cardId: "#99" } });
+    const nonsense = await client.callTool({ name: "get_card", arguments: { cardId: "the beta" } });
+
+    expect(result.structuredContent).toMatchObject({ id: IDS.beta, title: "Beta" });
+    expect(missing).toMatchObject({ isError: true });
+    expect(nonsense).toMatchObject({
+      isError: true,
+      content: [{ text: expect.stringContaining("Give a card's number as #12, or its id.") }],
+    });
+  });
+
   it("get_card explains a card through its board", async () => {
     const client = await connect(fakeApi().send);
 

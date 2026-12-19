@@ -74,6 +74,9 @@ export function fakeApi(): FakeApi {
   ]);
   for (const card of board.cards) {
     routes.set(`GET /api/v1/cards/${card.id}`, () => json(cardOf(board, card.id)));
+    routes.set(`GET /api/v1/workspaces/${IDS.workspace}/cards/${card.number}`, () =>
+      json(cardOf(board, card.id)),
+    );
   }
 
   const fake: FakeApi = {

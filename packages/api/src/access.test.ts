@@ -110,6 +110,7 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         boardId,
         columnId: todo,
         cardId: second,
+        number: "1",
         prerequisiteId: first,
         userId: ada.userId,
         agentId: agent.agentId,

@@ -60,6 +60,26 @@ export async function findCard(
   return row;
 }
 
+/** The workspace's card with this number, if `userId` is a member of the workspace. */
+export async function findCardByNumber(
+  db: Database,
+  workspaceId: string,
+  number: number,
+  userId: string,
+): Promise<CardRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(cards)
+    .where(
+      and(
+        eq(cards.workspaceId, workspaceId),
+        eq(cards.number, number),
+        inWorkspacesOf(db, cards.workspaceId, userId),
+      ),
+    );
+  return row;
+}
+
 /** The cards with these ids, for a caller that already reached them through `findCard`. */
 export async function listCardsById(db: Database, ids: readonly string[]): Promise<CardRow[]> {
   return ids.length === 0

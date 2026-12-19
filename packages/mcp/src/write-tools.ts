@@ -2,6 +2,7 @@ import { type ApiClient, ensureOk, toApiCondition, unwrap } from "@kanbranch/api
 import { createUnlockConditionShape } from "@kanbranch/core";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { type CardRefs, cardRefInput } from "./card-refs";
 import { explainFailure, type FailedWrite } from "./errors";
 import { fetchBoard, fetchBoardOfCard, fetchCardView, jsonResult } from "./results";
 import { cardViewSchema } from "./views";
@@ -9,11 +10,10 @@ import { cardViewSchema } from "./views";
 /** Write tools change only KanBranch data. Each sets its own destructive and idempotent hints. */
 const WRITES = { readOnlyHint: false, openWorldHint: false } as const;
 
-const cardId = z.uuid().describe("A card id, from get_board.");
-const beforeCardId = z
-  .uuid()
-  .optional()
-  .describe("Place it right before this card of the column. Leave out to place it last.");
+const cardId = cardRefInput("The card.");
+const beforeCardId = cardRefInput(
+  "Place it right before this card of the column. Leave out to place it last.",
+).optional();
 const title = z.string().trim().min(1).max(500);
 const description = z
   .string()
@@ -26,13 +26,16 @@ const movedCardSchema = cardViewSchema.extend({
 
 const RULE_DESCRIPTION = `The card's unlock rule, or null for the default: every prerequisite done.
 A rule is a tree of conditions over the card's own prerequisites (add them first with add_prerequisite):
-{"type":"cardDone","card":"<prerequisite id>"} is met when that card is in a done column;
+{"type":"cardDone","card":"<prerequisite: #12 or its id>"} is met when that card is in a done column;
 {"type":"all","conditions":[...]} and {"type":"any","conditions":[...]} need all or any of their conditions;
 {"type":"atLeast","count":2,"conditions":[...]} needs that many.
 Prerequisites the rule leaves out don't hold the card back.`;
 
 /** Tools that change cards, their places and the dependencies between them. */
-export function registerWriteTools(server: McpServer, api: ApiClient): void {
+export function registerWriteTools(server: McpServer, api: ApiClient, cards: CardRefs): void {
+  /** The id of the card `ref` names, or undefined when there is no ref. */
+  const idOf = (ref: string | undefined) => (ref === undefined ? undefined : cards.idOf(ref));
+
   server.registerTool(
     "create_card",
     {
@@ -50,11 +53,12 @@ export function registerWriteTools(server: McpServer, api: ApiClient): void {
       annotations: { ...WRITES, destructiveHint: false, idempotentHint: false },
     },
     async ({ boardId, beforeCardId, ...fields }) => {
+      const beforeId = await idOf(beforeCardId);
       const card = await attempt({ board: () => fetchBoard(api, boardId) }, () =>
         unwrap(
           api.POST("/api/v1/boards/{boardId}/cards", {
             params: { path: { boardId } },
-            body: { ...fields, beforeId: beforeCardId },
+            body: { ...fields, beforeId },
           }),
         ),
       );
@@ -75,7 +79,8 @@ export function registerWriteTools(server: McpServer, api: ApiClient): void {
       outputSchema: cardViewSchema,
       annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
     },
-    async ({ cardId, ...changes }) => {
+    async ({ cardId: ref, ...changes }) => {
+      const cardId = await cards.idOf(ref);
       const card = await attempt(failedOn(api, cardId), () =>
         unwrap(
           api.PATCH("/api/v1/cards/{cardId}", { params: { path: { cardId } }, body: changes }),
@@ -99,12 +104,13 @@ export function registerWriteTools(server: McpServer, api: ApiClient): void {
       outputSchema: movedCardSchema,
       annotations: { ...WRITES, destructiveHint: false, idempotentHint: true },
     },
-    async ({ cardId, columnId, beforeCardId }) => {
+    async ({ cardId: ref, columnId, beforeCardId }) => {
+      const [cardId, beforeId] = await Promise.all([cards.idOf(ref), idOf(beforeCardId)]);
       const moved = await attempt(failedOn(api, cardId), () =>
         unwrap(
           api.POST("/api/v1/cards/{cardId}/move", {
             params: { path: { cardId } },
-            body: { columnId, beforeId: beforeCardId },
+            body: { columnId, beforeId },
           }),
         ),
       );
@@ -128,7 +134,8 @@ export function registerWriteTools(server: McpServer, api: ApiClient): void {
       outputSchema: z.object({ deletedCardId: z.string() }),
       annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
     },
-    async ({ cardId }) => {
+    async ({ cardId: ref }) => {
+      const cardId = await cards.idOf(ref);
       await attempt(failedOn(api, cardId), () =>
         ensureOk(api.DELETE("/api/v1/cards/{cardId}", { params: { path: { cardId } } })),
       );
@@ -137,8 +144,8 @@ export function registerWriteTools(server: McpServer, api: ApiClient): void {
   );
 
   const link = z.object({
-    cardId: cardId.describe("The card that requires the other."),
-    prerequisiteId: z.uuid().describe("The card it requires, on the same board."),
+    cardId: cardRefInput("The card that requires the other."),
+    prerequisiteId: cardRefInput("The card it requires, on the same board."),
   });
 
   server.registerTool(
@@ -151,7 +158,11 @@ export function registerWriteTools(server: McpServer, api: ApiClient): void {
       outputSchema: cardViewSchema,
       annotations: { ...WRITES, destructiveHint: false, idempotentHint: true },
     },
-    async ({ cardId, prerequisiteId }) => {
+    async (refs) => {
+      const [cardId, prerequisiteId] = await Promise.all([
+        cards.idOf(refs.cardId),
+        cards.idOf(refs.prerequisiteId),
+      ]);
       await attempt(failedOn(api, cardId), () =>
         ensureOk(
           api.PUT("/api/v1/cards/{cardId}/prerequisites/{prerequisiteId}", {
@@ -173,7 +184,11 @@ export function registerWriteTools(server: McpServer, api: ApiClient): void {
       outputSchema: cardViewSchema,
       annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
     },
-    async ({ cardId, prerequisiteId }) => {
+    async (refs) => {
+      const [cardId, prerequisiteId] = await Promise.all([
+        cards.idOf(refs.cardId),
+        cards.idOf(refs.prerequisiteId),
+      ]);
       await attempt(failedOn(api, cardId), () =>
         ensureOk(
           api.DELETE("/api/v1/cards/{cardId}/prerequisites/{prerequisiteId}", {
@@ -198,12 +213,16 @@ export function registerWriteTools(server: McpServer, api: ApiClient): void {
       outputSchema: cardViewSchema,
       annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
     },
-    async ({ cardId, rule }) => {
+    async ({ cardId: ref, rule }) => {
+      const [cardId, ruleWithIds] = await Promise.all([
+        cards.idOf(ref),
+        rule === null ? null : cards.ruleWithIds(rule),
+      ]);
       const card = await attempt(failedOn(api, cardId), () =>
         unwrap(
           api.PATCH("/api/v1/cards/{cardId}", {
             params: { path: { cardId } },
-            body: { unlockCondition: rule === null ? null : toApiCondition(rule) },
+            body: { unlockCondition: ruleWithIds === null ? null : toApiCondition(ruleWithIds) },
           }),
         ),
       );
