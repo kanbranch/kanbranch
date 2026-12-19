@@ -33,6 +33,7 @@ import { useReturnFocus } from "@/components/use-return-focus";
 import { useRightDragPan } from "@/components/use-right-drag-pan";
 import { useStoredValue } from "@/components/use-stored-value";
 import { cn } from "@/lib/utils";
+import { TagChips } from "@/tags/tag-chips";
 import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
 import { boardLanes, type CardTile, type Lane, placedCard, titleOf } from "./board-lanes";
 import { EditCardButton, ShowCardProvider, useEditCard } from "./card-actions";
@@ -389,7 +390,7 @@ function LaneView({
         <p className="px-1 text-muted-foreground text-xs">Locked cards can't move here.</p>
       )}
       {/* Padded by the width of the cards' outline, which its scrolling would cut off. */}
-      <ol className="-m-px flex min-h-12 flex-col gap-2 overflow-y-auto p-px">
+      <ol className="scroll-fade-y -m-px flex min-h-12 flex-col gap-2 overflow-y-auto p-px">
         {tiles.map((tile, index) => (
           <CardTileView
             key={tile.card.id}
@@ -608,7 +609,7 @@ function AddCard({
 }
 
 function CardTileView({
-  tile: { card, waitingOn, blockers, levels },
+  tile: { card, waitingOn, blockers, levels, tags },
   index,
   columnId,
   accepts,
@@ -639,7 +640,8 @@ function CardTileView({
   });
   const edit = useEditCard(card);
   const searchMark = useSearchMark(card.id);
-  const hasContent = card.description !== "" || waitingOn !== undefined || levels.length > 0;
+  const hasContent =
+    card.description !== "" || waitingOn !== undefined || levels.length + tags.length > 0;
 
   // The list item is what dnd-kit lifts while dragging, as it is what React moves when the
   // order changes: dnd-kit only lifts it again when the lifted element itself moved.
@@ -681,7 +683,12 @@ function CardTileView({
               />
             )}
             {waitingOn !== undefined && <p className="text-xs">Waiting on {waitingOn}</p>}
-            <LevelChips levels={levels} className="pt-1" />
+            {levels.length + tags.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1 pt-1">
+                <LevelChips levels={levels} />
+                <TagChips tags={tags} />
+              </div>
+            )}
           </CardContent>
         )}
       </Card>

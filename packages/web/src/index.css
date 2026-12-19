@@ -219,6 +219,8 @@
   --scrollbar-gap: 2px;
   --scrollbar-color: color-mix(in srgb, var(--foreground) 50%, transparent);
   --scrollbar-color-hover: color-mix(in srgb, var(--foreground) 70%, transparent);
+  /* How far a list fades out at an edge with more of it beyond (shadcn's `scroll-fade-y`). */
+  --scroll-fade-size: 32px;
 
   --dots-color: var(--border);
   --dots-size: 0.5px;
@@ -227,6 +229,23 @@
 
 .dark {
   --win-highlight: rgb(255 255 255 / 0.1);
+}
+
+/* What scrolls into sight in a list that fades at its edges, by focus too, keeps clear of the
+   fades, and so do the cards a search or a lock's list points out (`--scroll-fade-room`). */
+:where(.scroll-fade, .scroll-fade-y) {
+  --scroll-fade-room: var(--scroll-fade-size);
+
+  & * {
+    scroll-margin-block: var(--scroll-fade-room);
+  }
+
+  /* Without scroll-driven animations (Firefox for now) shadcn fades both edges always, even with
+     nothing beyond them: cut the list off there instead. */
+  @supports not (animation-timeline: scroll()) {
+    --scroll-fade-t: 0px;
+    --scroll-fade-b: 0px;
+  }
 }
 
 /* The home page's column, and the panel of glass it sits on when its `data-panel` is "on". */
@@ -493,6 +512,7 @@
   outline: 2px solid var(--primary);
   outline-offset: -2px;
   scroll-margin: 8px;
+  scroll-margin-block: calc(8px + var(--scroll-fade-room, 0px));
 }
 
 /* A card just shown from elsewhere, such as a lock's list, or just added (`outlineCard`), until
@@ -501,8 +521,9 @@
   /* Inside the card, as a column cuts off what sticks out of the last one. */
   outline: 2px solid var(--primary);
   outline-offset: -2px;
-  /* Scrolled into sight with some room around it. */
+  /* Scrolled into sight with some room around it, clear of a list's fades. */
   scroll-margin: 8px;
+  scroll-margin-block: calc(8px + var(--scroll-fade-room, 0px));
 }
 
 @media (prefers-reduced-motion: no-preference) {
