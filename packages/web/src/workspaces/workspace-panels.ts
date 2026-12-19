@@ -1,13 +1,19 @@
-/** What a workspace's window shows, opened from its page's bar. */
-export const WORKSPACE_PANELS = ["members", "agents", "levels", "settings"] as const;
+/**
+ * What a workspace's window shows, opened from its page's bar, in its tabs' order: who is in the
+ * workspace, then how it works, from `FIRST_SETTINGS_PANEL` on.
+ */
+export const WORKSPACE_PANELS = ["members", "agents", "settings", "levels"] as const;
 export type WorkspacePanel = (typeof WORKSPACE_PANELS)[number];
+
+/** The tab a line sets apart from those before it. */
+export const FIRST_SETTINGS_PANEL: WorkspacePanel = "settings";
 
 /** Each panel's name, as its window's title. */
 export const PANEL_TITLES: Readonly<Record<WorkspacePanel, string>> = {
   members: "Members",
   agents: "Agents",
-  levels: "Levels",
   settings: "Workspace settings",
+  levels: "Levels",
 };
 
 /** Each panel's name in the window's tabs, where the workspace goes without saying. */

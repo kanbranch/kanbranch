@@ -51,6 +51,11 @@ describe("WorkspaceWindow", () => {
     expect(await screen.findByRole("dialog", { name: "Agents" })).toBe(window);
     expect((await bar()).getByRole("button", { name: /^Members/ }).ariaPressed).toBe("false");
 
+    expect(
+      within(window)
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent),
+    ).toEqual(["Members", "Agents", "Settings", "Levels"]);
     fireEvent.click(within(window).getByRole("tab", { name: "Settings" }));
     expect(await screen.findByRole("dialog", { name: "Workspace settings" })).toBe(window);
     expect((await bar()).getByRole("button", { name: "Workspace settings" }).ariaPressed).toBe(

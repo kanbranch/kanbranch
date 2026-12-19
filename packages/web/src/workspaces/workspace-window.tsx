@@ -1,18 +1,19 @@
 import type { Workspace } from "@kanbranch/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { BotIcon, ChartNoAxesColumnIncreasingIcon, SettingsIcon, UsersIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { AgentsPanel } from "@/agents/agents-panel";
 import { workspaceQuery } from "@/api/queries";
 import { ErrorMessage } from "@/components/error-message";
 import { FloatingWindow } from "@/components/floating-window";
-import { PAGE_BAR_WINDOW_TOKENS } from "@/components/page-bar";
+import { PAGE_BAR_WINDOW_TOKENS, PageBarDivider } from "@/components/page-bar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAppWindows, useShownWindow, workspaceWindowOf } from "@/layout/app-windows";
 import { LevelsPanel } from "@/levels/levels-panel";
 import { choiceOf } from "@/lib/choice";
 import { MembersPanel } from "@/members/members-panel";
 import {
+  FIRST_SETTINGS_PANEL,
   PANEL_TABS,
   PANEL_TITLES,
   WORKSPACE_PANELS,
@@ -23,8 +24,8 @@ import { WorkspaceSettingsPanel } from "./workspace-settings-panel";
 const PANEL_ICONS: Readonly<Record<WorkspacePanel, ReactNode>> = {
   members: <UsersIcon aria-hidden />,
   agents: <BotIcon aria-hidden />,
-  levels: <ChartNoAxesColumnIncreasingIcon aria-hidden />,
   settings: <SettingsIcon aria-hidden />,
+  levels: <ChartNoAxesColumnIncreasingIcon aria-hidden />,
 };
 
 /**
@@ -90,13 +91,15 @@ function PanelTabs() {
   return (
     <TabsList aria-label="Workspace" className="h-auto gap-1 bg-transparent p-0">
       {WORKSPACE_PANELS.map((panel) => (
-        <TabsTrigger
-          key={panel}
-          value={panel}
-          className="h-7 flex-none rounded-[7px] px-2.5 text-[13px] group-data-[variant=default]/tabs-list:data-active:shadow-none data-active:bg-active dark:data-active:border-transparent dark:data-active:bg-active"
-        >
-          {PANEL_TABS[panel]}
-        </TabsTrigger>
+        <Fragment key={panel}>
+          {panel === FIRST_SETTINGS_PANEL && <PageBarDivider />}
+          <TabsTrigger
+            value={panel}
+            className="h-7 flex-none rounded-[7px] px-2.5 text-[13px] group-data-[variant=default]/tabs-list:data-active:shadow-none data-active:bg-active dark:data-active:border-transparent dark:data-active:bg-active"
+          >
+            {PANEL_TABS[panel]}
+          </TabsTrigger>
+        </Fragment>
       ))}
     </TabsList>
   );
