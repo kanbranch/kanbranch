@@ -14,25 +14,27 @@ import {
   Panel,
   Position,
   ReactFlow,
+  ReactFlowProvider,
   useConnection,
   useReactFlow,
 } from "@xyflow/react";
 import { XIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type RefObject, useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { BOARD_VIEW_MARK, cardMark } from "./blocker-lines";
+import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
 import { titleOf } from "./board-lanes";
-import { EditCardButton, useCardActions } from "./card-actions";
+import { EditCardButton, ShowCardProvider, useCardActions } from "./card-actions";
 import { isPendingCard } from "./card-edits";
 import { CardNumber } from "./card-number";
 import { CategoryDot } from "./category-dot";
 import { graphOf, judgeLink, linkErrorMessage } from "./dependency-edits";
 import { LockMark } from "./lock-mark";
-import { TreeAddCard } from "./tree-add-card";
+import { motionAllowed, pointOutCard } from "./show-card";
+import { PAN_DURATION_MS, TreeAddCard } from "./tree-add-card";
 import {
   type CardNode,
   type DependencyEdge,
@@ -44,7 +46,7 @@ import {
   treeNodes,
   withSelections,
 } from "./tree-elements";
-import { layoutTree, type TreeLayout, treeShape } from "./tree-layout";
+import { CARD_NODE_SIZE, layoutTree, type TreeLayout, treeShape } from "./tree-layout";
 import { useAddDependency, useRemoveDependency } from "./use-dependency-edits";
 
 const NODE_TYPES = { card: CardNodeView };
@@ -66,6 +68,7 @@ const HELP =
  */
 export function TreeView({ board }: { board: BoardDetail }) {
   const layout = useTreeLayout(board);
+  const view = useRef<HTMLDivElement>(null);
 
   if (layout.isPending) {
     return <p className="p-6 text-muted-foreground">Laying out the tree...</p>;
@@ -74,8 +77,10 @@ export function TreeView({ board }: { board: BoardDetail }) {
     return <ErrorMessage title="Could not lay out the tree." error={layout.error} />;
   }
   return (
-    <div {...BOARD_VIEW_MARK} className="min-h-0 flex-1">
-      <DependencyTree board={board} layout={layout.data} />
+    <div ref={view} {...BOARD_VIEW_MARK} className="min-h-0 flex-1">
+      <ReactFlowProvider>
+        <DependencyTree board={board} layout={layout.data} view={view} />
+      </ReactFlowProvider>
     </div>
   );
 }
@@ -95,8 +100,17 @@ function useTreeLayout(board: BoardDetail) {
   });
 }
 
-function DependencyTree({ board, layout }: { board: BoardDetail; layout: TreeLayout }) {
+function DependencyTree({
+  board,
+  layout,
+  view,
+}: {
+  board: BoardDetail;
+  layout: TreeLayout;
+  view: RefObject<HTMLElement | null>;
+}) {
   const { editCard } = useCardActions();
+  const showCard = useShowCardInTree(view);
   const addDependency = useAddDependency(board.id);
   const removeDependency = useRemoveDependency(board.id);
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -130,51 +144,74 @@ function DependencyTree({ board, layout }: { board: BoardDetail; layout: TreeLay
   }
 
   return (
-    <ReactFlow<CardNode, DependencyEdge>
-      nodes={nodes}
-      edges={edges}
-      nodeTypes={NODE_TYPES}
-      edgeTypes={EDGE_TYPES}
-      onEdgesChange={(changes) => {
-        const selections = changes.getByType("select");
-        if (selections.length > 0) {
-          setSelectedEdgeIds((current) => withSelections(current, selections));
-        }
-      }}
-      isValidConnection={(connection) =>
-        judgeLink(graph, dependencyOf(connection)).kind === "allowed"
-      }
-      onConnect={(connection) => void link(dependencyOf(connection))}
-      onConnectEnd={(_event, connection) => {
-        if (connection.isValid === false) {
-          const hint = hintOf(board, graph, connection);
-          if (hint.refused) {
-            toast.error(hint.text);
+    <ShowCardProvider showCard={showCard}>
+      <ReactFlow<CardNode, DependencyEdge>
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={NODE_TYPES}
+        edgeTypes={EDGE_TYPES}
+        onEdgesChange={(changes) => {
+          const selections = changes.getByType("select");
+          if (selections.length > 0) {
+            setSelectedEdgeIds((current) => withSelections(current, selections));
           }
+        }}
+        isValidConnection={(connection) =>
+          judgeLink(graph, dependencyOf(connection)).kind === "allowed"
         }
-      }}
-      onDelete={({ edges: removed }) => {
-        for (const edge of removed) {
-          void unlink(dependencyOf(edge));
-        }
-      }}
-      deleteKeyCode={DELETE_KEYS}
-      nodesDraggable={false}
-      zoomOnDoubleClick={false}
-      onNodeDoubleClick={(_event, { id }) => {
-        if (!isPendingCard(id)) {
-          editCard(id);
-        }
-      }}
-      fitView
-      fitViewOptions={FIT_VIEW_OPTIONS}
-      minZoom={0.2}
-    >
-      <Background />
-      <Controls showInteractive={false} fitViewOptions={FIT_VIEW_OPTIONS} />
-      <TreeAddCard board={board} />
-      <TreeHint board={board} graph={graph} />
-    </ReactFlow>
+        onConnect={(connection) => void link(dependencyOf(connection))}
+        onConnectEnd={(_event, connection) => {
+          if (connection.isValid === false) {
+            const hint = hintOf(board, graph, connection);
+            if (hint.refused) {
+              toast.error(hint.text);
+            }
+          }
+        }}
+        onDelete={({ edges: removed }) => {
+          for (const edge of removed) {
+            void unlink(dependencyOf(edge));
+          }
+        }}
+        deleteKeyCode={DELETE_KEYS}
+        nodesDraggable={false}
+        zoomOnDoubleClick={false}
+        onNodeDoubleClick={(_event, { id }) => {
+          if (!isPendingCard(id)) {
+            editCard(id);
+          }
+        }}
+        fitView
+        fitViewOptions={FIT_VIEW_OPTIONS}
+        minZoom={0.2}
+      >
+        <Background />
+        <Controls showInteractive={false} fitViewOptions={FIT_VIEW_OPTIONS} />
+        <TreeAddCard board={board} />
+        <TreeHint board={board} graph={graph} />
+      </ReactFlow>
+    </ShowCardProvider>
+  );
+}
+
+/** Centers the tree in `view` on a card, keeping the zoom, and points the card out. */
+function useShowCardInTree(view: RefObject<HTMLElement | null>): (cardId: string) => void {
+  const { getInternalNode, getZoom, setCenter } = useReactFlow();
+  return useCallback(
+    (cardId: string) => {
+      const node = getInternalNode(cardId);
+      const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
+      if (node === undefined || card === undefined) {
+        return;
+      }
+      pointOutCard(card, card.closest<HTMLElement>(".react-flow__node") ?? card);
+      const { x, y } = node.internals.positionAbsolute;
+      void setCenter(x + CARD_NODE_SIZE.width / 2, y + CARD_NODE_SIZE.height / 2, {
+        zoom: getZoom(),
+        duration: motionAllowed() ? PAN_DURATION_MS : 0,
+      });
+    },
+    [getInternalNode, getZoom, setCenter, view],
   );
 }
 

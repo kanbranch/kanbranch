@@ -47,6 +47,7 @@
   --color-active: var(--active);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
+  --inset-shadow-pressed: inset 0 1px 3px var(--pressed-shadow);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -74,6 +75,8 @@
   --accent: #e9e9ec;
   /* Behind what is chosen or open: the current page, a pressed toggle. */
   --active: #e2e2e6;
+  /* Inside what stays pressed down, such as a lock whose list was pinned open. */
+  --pressed-shadow: oklch(0 0 0 / 14%);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --border: #d9d9de;
@@ -111,6 +114,7 @@
   --muted-foreground: #a1a1aa;
   --accent: #1f1f22;
   --active: #232326;
+  --pressed-shadow: oklch(0 0 0 / 70%);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: #2e2e33;
@@ -357,6 +361,30 @@
 
   &:is(:hover, :focus-visible, [data-resizing])::after {
     background: var(--ring);
+  }
+}
+
+/* A card just shown from elsewhere, such as a lock's list (`pointOutCard`), until it fades. */
+[data-shown] {
+  /* Inside the card, as a column cuts off what sticks out of the last one. */
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  /* Scrolled into sight with some room around it. */
+  scroll-margin: 8px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-shown] {
+    animation: card-shown 1.6s ease-in forwards;
+  }
+}
+
+@keyframes card-shown {
+  60% {
+    outline-color: var(--primary);
+  }
+  100% {
+    outline-color: transparent;
   }
 }
 

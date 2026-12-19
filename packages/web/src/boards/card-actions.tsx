@@ -1,6 +1,6 @@
 import type { Card } from "@kanbranch/api-client";
 import { PencilIcon } from "lucide-react";
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { isPendingCard } from "./card-edits";
 
@@ -8,6 +8,11 @@ import { isPendingCard } from "./card-edits";
 export interface CardActions {
   /** Opens the dialog that edits or deletes the card. */
   editCard(cardId: string): void;
+  /**
+   * Brings the card into sight, focuses it and outlines it for a moment. Each board view adds
+   * its own with `ShowCardProvider`, so it is missing outside one.
+   */
+  showCard?: ((cardId: string) => void) | undefined;
 }
 
 const CardActionsContext = createContext<CardActions | null>(null);
@@ -20,6 +25,24 @@ export function CardActionsProvider({
   children: ReactNode;
 }) {
   return <CardActionsContext value={actions}>{children}</CardActionsContext>;
+}
+
+/** Adds the board view's `showCard` to the page's actions, for the cards in the view. */
+export function ShowCardProvider({
+  showCard,
+  children,
+}: {
+  showCard: (cardId: string) => void;
+  children: ReactNode;
+}) {
+  const pageActions = useCardActions();
+  const actions = useMemo(() => ({ ...pageActions, showCard }), [pageActions, showCard]);
+  return <CardActionsContext value={actions}>{children}</CardActionsContext>;
+}
+
+/** The board view's way to bring a card into sight, if this is inside one. */
+export function useShowCard(): ((cardId: string) => void) | undefined {
+  return useContext(CardActionsContext)?.showCard;
 }
 
 /**

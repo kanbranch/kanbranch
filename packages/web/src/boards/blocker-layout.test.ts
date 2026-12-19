@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Rect } from "@/components/window-position";
-import { clippedTo, linePath, listSpot } from "./blocker-layout";
+import { beamPath, clippedTo, linePath, listSpot, type RoundedRect } from "./blocker-layout";
 
 const BOARD: Rect = { x: 0, y: 0, width: 1200, height: 800 };
 const LIST = { width: 200, height: 100 };
@@ -93,6 +93,46 @@ describe("linePath", () => {
 
     expect(linePath(list, 320, above, BOARD)).toBe("M 700 320 C 770 320, 770 130, 730 130");
     expect(linePath(list, 320, above, narrow)).toBe("M 500 320 C 440 320, 440 130, 480 130");
+  });
+});
+
+describe("beamPath", () => {
+  const list: RoundedRect = { x: 500, y: 300, ...LIST, radius: 0 };
+  const left: RoundedRect = { x: 100, y: 100, width: 200, height: 60, radius: 0 };
+  const above: RoundedRect = { x: 480, y: 100, width: 250, height: 60, radius: 0 };
+
+  it("spans the card's side and the list's that face each other", () => {
+    expect(beamPath(left, list)).toBe(
+      "M 300 100 C 400 100, 400 300, 500 300 L 500 400 C 400 400, 400 160, 300 160 Z",
+    );
+    expect(beamPath({ ...left, x: 900 }, list)).toBe(
+      "M 900 100 C 800 100, 800 300, 700 300 L 700 400 C 800 400, 800 160, 900 160 Z",
+    );
+  });
+
+  it("goes from edge to edge when the list is under the card", () => {
+    expect(beamPath(above, list)).toBe(
+      "M 480 160 C 480 230, 500 230, 500 300 L 700 300 C 700 230, 730 230, 730 160 Z",
+    );
+  });
+
+  it("starts and ends over round corners, along the edges they round off", () => {
+    const roundList = { ...list, radius: 8 };
+
+    expect(beamPath({ ...left, radius: 12 }, roundList)).toBe(
+      "M 288 100 C 400 100, 400 300, 508 300 L 508 400 C 400 400, 400 160, 288 160 Z",
+    );
+    expect(beamPath({ ...above, radius: 12 }, roundList)).toBe(
+      "M 480 148 C 480 230, 500 230, 500 308 L 700 308 C 700 230, 730 230, 730 148 Z",
+    );
+    // No corner is rounder than half its box's shorter side.
+    expect(beamPath({ ...left, radius: 50 }, list)).toMatch(/^M 270 100 /);
+  });
+
+  it("has nothing to span when the list covers part of the card", () => {
+    const covered = { x: 550, y: 320, width: 250, height: 60, radius: 0 };
+
+    expect(beamPath(covered, list)).toBeUndefined();
   });
 });
 

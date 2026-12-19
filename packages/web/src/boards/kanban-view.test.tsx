@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { DRAG_INSTRUCTIONS } from "@/components/drag-announcements";
 import { fixtureBoard } from "./board-fixture";
 import { CardActionsProvider } from "./card-actions";
@@ -107,5 +107,24 @@ describe("KanbanView", () => {
     const edge = screen.getByRole("separator", { name: "Width of column To do" });
 
     expect(fireEvent.dragStart(edge)).toBe(false);
+  });
+
+  it("shows a card pressed in a lock's list: in sight, focused and outlined", async () => {
+    // jsdom has no layout, so no scrolling either.
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    onTestFinished(() => {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    });
+    renderBoard();
+
+    fireEvent.click(screen.getByRole("button", { name: 'Locked: what blocks "Launch"' }));
+    const popover = await screen.findByRole("dialog", { name: "Blocked by" });
+    fireEvent.click(within(popover).getByRole("button", { name: /^Build the API/ }));
+
+    const card = within(lane("In progress")).getByText("Build the API").closest("[data-card-id]");
+    expect(scrollIntoView.mock.contexts).toEqual([card]);
+    expect(document.activeElement).toBe(card);
+    expect(card?.hasAttribute("data-shown")).toBe(true);
   });
 });

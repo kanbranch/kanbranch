@@ -63,6 +63,20 @@ describe("TreeView", () => {
   });
 });
 
+describe("showing cards in the tree", () => {
+  it("focuses and outlines a card pressed in a lock's list", async () => {
+    renderTree();
+
+    fireEvent.click(await screen.findByRole("button", { name: 'Locked: what blocks "Launch"' }));
+    const popover = await screen.findByRole("dialog", { name: "Blocked by" });
+    fireEvent.click(within(popover).getByRole("button", { name: /^Build the API/ }));
+
+    const card = screen.getByText("Build the API").closest<HTMLElement>("[data-card-id]");
+    expect(card?.hasAttribute("data-shown")).toBe(true);
+    expect(document.activeElement).toBe(card?.closest(".react-flow__node"));
+  });
+});
+
 describe("editing cards in the tree", () => {
   it("shows the card's number and opens its dialog on a double click", async () => {
     stubReactFlowApis();

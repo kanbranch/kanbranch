@@ -11,7 +11,14 @@ import { useSortable } from "@dnd-kit/react/sortable";
 import type { BoardDetail, Column } from "@kanbranch/api-client";
 import { ApiError, PROBLEM_TYPES } from "@kanbranch/api-client";
 import { PlusIcon, Settings2Icon } from "lucide-react";
-import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { useDragAnnouncements } from "@/components/drag-announcements";
@@ -22,9 +29,9 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { useReturnFocus } from "@/components/use-return-focus";
 import { useStoredValue } from "@/components/use-stored-value";
 import { cn } from "@/lib/utils";
-import { BOARD_VIEW_MARK, cardMark } from "./blocker-lines";
+import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
 import { boardLanes, type CardTile, type Lane, titleOf } from "./board-lanes";
-import { EditCardButton, useEditCard } from "./card-actions";
+import { EditCardButton, ShowCardProvider, useEditCard } from "./card-actions";
 import { MAX_TITLE_LENGTH } from "./card-edits";
 import { type CardPlacement, mayDropInto } from "./card-moves";
 import { CardNumber } from "./card-number";
@@ -40,6 +47,7 @@ import {
   withLaneWidth,
 } from "./lane-widths";
 import { LockMark } from "./lock-mark";
+import { motionAllowed, pointOutCard } from "./show-card";
 import { useCardDrag } from "./use-card-drag";
 import { useCreateCard } from "./use-card-edits";
 import { useMoveCard } from "./use-move-card";
@@ -114,34 +122,49 @@ export function KanbanView({ board }: { board: BoardDetail }) {
     laneWidthsFromStorage,
     storedLaneWidths,
   );
+  const view = useRef<HTMLDivElement>(null);
+  const showCard = useCallback((cardId: string) => {
+    const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
+    if (card !== undefined) {
+      pointOutCard(card, card);
+      card.scrollIntoView({
+        block: "nearest",
+        inline: "nearest",
+        behavior: motionAllowed() ? "smooth" : "instant",
+      });
+    }
+  }, []);
 
   return (
     <DragDropProvider {...handlers} sensors={CARD_SENSORS} plugins={plugins}>
-      <div
-        {...BOARD_VIEW_MARK}
-        className="flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto p-(--ws-bar-top)"
-      >
-        {boardLanes(board, order).map((lane) => (
-          <LaneView
-            key={lane.column.id}
-            lane={lane}
-            accepts={(cardId) => mayDropInto(board, cardId, lane.column.id)}
-            onEdit={() => setColumnTarget({ kind: "column", id: lane.column.id })}
-            width={laneWidths[lane.column.id]}
-            onWidthChange={(width) =>
-              setLaneWidths(withLaneWidth(laneWidths, columnIds, lane.column.id, width))
-            }
-          />
-        ))}
-        <Button
-          variant="ghost"
-          className="w-(--lane-width) shrink-0 justify-start text-muted-foreground"
-          onClick={() => setColumnTarget({ kind: "new" })}
+      <ShowCardProvider showCard={showCard}>
+        <div
+          ref={view}
+          {...BOARD_VIEW_MARK}
+          className="flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto p-(--ws-bar-top)"
         >
-          <PlusIcon data-icon="inline-start" aria-hidden />
-          Add column
-        </Button>
-      </div>
+          {boardLanes(board, order).map((lane) => (
+            <LaneView
+              key={lane.column.id}
+              lane={lane}
+              accepts={(cardId) => mayDropInto(board, cardId, lane.column.id)}
+              onEdit={() => setColumnTarget({ kind: "column", id: lane.column.id })}
+              width={laneWidths[lane.column.id]}
+              onWidthChange={(width) =>
+                setLaneWidths(withLaneWidth(laneWidths, columnIds, lane.column.id, width))
+              }
+            />
+          ))}
+          <Button
+            variant="ghost"
+            className="w-(--lane-width) shrink-0 justify-start text-muted-foreground"
+            onClick={() => setColumnTarget({ kind: "new" })}
+          >
+            <PlusIcon data-icon="inline-start" aria-hidden />
+            Add column
+          </Button>
+        </div>
+      </ShowCardProvider>
       <ColumnSheet board={board} target={columnTarget} onClose={() => setColumnTarget(undefined)} />
     </DragDropProvider>
   );

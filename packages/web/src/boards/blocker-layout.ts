@@ -74,6 +74,71 @@ export function linePath(list: Rect, y: number, card: Rect, board: Rect): string
   return curve({ x: list.x, y }, farLeft - list.x, { x: card.x, y: cardY }, farLeft - card.x);
 }
 
+/** A box with round corners, as cards and the list are drawn. */
+export interface RoundedRect extends Rect {
+  readonly radius: number;
+}
+
+/**
+ * The band from `card` to the list of what blocks it, between the sides of the two that face
+ * each other, as an SVG path: with the card, it shows which card the list is about. Its edges
+ * leave each box along the box's own edges, over the round corners on that side, so the card,
+ * the band and the list read as one shape. Undefined when they overlap, with no side facing the
+ * other.
+ */
+export function beamPath(card: RoundedRect, list: RoundedRect): string | undefined {
+  const cardCorner = cornerOf(card);
+  const listCorner = cornerOf(list);
+  if (right(card) <= list.x) {
+    const middle = (right(card) + list.x) / 2;
+    return sidewaysBand(card, right(card) - cardCorner, list, list.x + listCorner, middle);
+  }
+  if (card.x >= right(list)) {
+    const middle = (card.x + right(list)) / 2;
+    return sidewaysBand(card, card.x + cardCorner, list, right(list) - listCorner, middle);
+  }
+  if (bottom(card) <= list.y) {
+    const middle = (bottom(card) + list.y) / 2;
+    return uprightBand(card, bottom(card) - cardCorner, list, list.y + listCorner, middle);
+  }
+  if (card.y >= bottom(list)) {
+    const middle = (card.y + bottom(list)) / 2;
+    return uprightBand(card, card.y + cardCorner, list, bottom(list) - listCorner, middle);
+  }
+  return undefined;
+}
+
+/** The radius of the corners of `box`, which can't be more than half its shorter side. */
+function cornerOf(box: RoundedRect): number {
+  return Math.max(0, Math.min(box.radius, box.width / 2, box.height / 2));
+}
+
+/**
+ * A band from `from`, starting at `fromX`, to `to`, ending at `toX`, as tall as each at its
+ * end. Its edges curve around `middle`, leaving and reaching both ends level.
+ */
+function sidewaysBand(from: Rect, fromX: number, to: Rect, toX: number, middle: number): string {
+  const [x1, x2, mx] = [fromX, toX, middle].map(Math.round);
+  const [top1, bottom1, top2, bottom2] = [from.y, bottom(from), to.y, bottom(to)].map(Math.round);
+  return (
+    `M ${x1} ${top1} C ${mx} ${top1}, ${mx} ${top2}, ${x2} ${top2} ` +
+    `L ${x2} ${bottom2} C ${mx} ${bottom2}, ${mx} ${bottom1}, ${x1} ${bottom1} Z`
+  );
+}
+
+/**
+ * A band from `from`, starting at `fromY`, to `to`, ending at `toY`, as wide as each at its end.
+ * Its edges curve around `middle`, leaving and reaching both ends upright.
+ */
+function uprightBand(from: Rect, fromY: number, to: Rect, toY: number, middle: number): string {
+  const [y1, y2, my] = [fromY, toY, middle].map(Math.round);
+  const [left1, right1, left2, right2] = [from.x, right(from), to.x, right(to)].map(Math.round);
+  return (
+    `M ${left1} ${y1} C ${left1} ${my}, ${left2} ${my}, ${left2} ${y2} ` +
+    `L ${right2} ${y2} C ${right2} ${my}, ${right1} ${my}, ${right1} ${y1} Z`
+  );
+}
+
 /**
  * The part of `rect` inside `box`. Wholly outside it, what is left is the edge it went past, so
  * a line to it still points the right way.

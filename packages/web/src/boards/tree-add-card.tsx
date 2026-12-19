@@ -11,7 +11,8 @@ import { columnForNewCard, MAX_TITLE_LENGTH } from "./card-edits";
 import { CARD_NODE_SIZE } from "./tree-layout";
 import { useCreateCard } from "./use-card-edits";
 
-const PAN_DURATION_MS = 300;
+/** How long the tree takes to pan to a card. */
+export const PAN_DURATION_MS = 300;
 
 /**
  * Adds cards from the tree view, by default to the board's first not-started column. Once a
