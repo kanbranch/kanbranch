@@ -9,11 +9,19 @@ export function motionAllowed(): boolean {
 }
 
 /**
- * Focuses `focusTarget` without scrolling and outlines `card` for a moment, through its
- * `data-shown` attribute, which index.css styles. Bringing the card into sight is the caller's.
+ * Focuses `focusTarget` without scrolling and outlines `card` for a moment. Bringing the card
+ * into sight is the caller's.
  */
 export function pointOutCard(card: HTMLElement, focusTarget: HTMLElement): void {
   focusTarget.focus({ preventScroll: true });
+  outlineCard(card);
+}
+
+/**
+ * Outlines `card` for a moment, through its `data-shown` attribute, which index.css styles, and
+ * leaves the focus where it is, e.g. in the field a new card was typed in.
+ */
+export function outlineCard(card: HTMLElement): void {
   window.clearTimeout(shownTimers.get(card));
   card.removeAttribute("data-shown");
   // Reading the layout in between starts the fading again on a card that was still outlined.

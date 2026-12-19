@@ -16,8 +16,8 @@ export interface RecordedRequest {
   readonly body: unknown;
 }
 
-/** Answers one route. `body` is the parsed request body, if any. */
-export type Answer = (body: unknown) => Response;
+/** Answers one route. `body` is the parsed request body, if any. A promise answers later. */
+export type Answer = (body: unknown) => Response | Promise<Response>;
 
 /** A fake KanBranch API, recording every request. */
 export interface FakeApi {

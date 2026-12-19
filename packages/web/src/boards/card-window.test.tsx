@@ -1,10 +1,10 @@
 import type { BoardDetail, Card } from "@kanbranch/api-client";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { boardQuery } from "@/api/queries";
 import { type FakeApi, fakeApi, json, problem, renderApp } from "@/testing";
 import { fixtureBoard } from "./board-fixture";
-import { withoutCard } from "./card-edits";
+import { pendingCardId, withoutCard } from "./card-edits";
 import { withDependency, withoutDependency } from "./dependency-edits";
 
 function cardOf(board: BoardDetail, cardId: string): Card {
@@ -13,12 +13,16 @@ function cardOf(board: BoardDetail, cardId: string): Card {
   return card;
 }
 
-/** A fake API serving the fixture board, which its card writes change. */
-function apiFor(board: BoardDetail): FakeApi {
+/**
+ * A fake API serving the fixture board, which its card writes change. New cards wait for
+ * `release`, so tests can see them before the API answers.
+ */
+function apiFor(board: BoardDetail, release: Promise<void> = Promise.resolve()): FakeApi {
   let created = 0;
   return fakeApi()
     .on("GET /api/v1/boards/board", () => json(board))
-    .on("POST /api/v1/boards/board/cards", (body) => {
+    .on("POST /api/v1/boards/board/cards", async (body) => {
+      await release;
       const { columnId, title } = body as Pick<Card, "columnId" | "title">;
       created += 1;
       const card: Card = { ...cardOf(board, "repo"), id: `new-${created}`, columnId, title };
@@ -44,6 +48,13 @@ function titlesIn(laneName: string): (string | null | undefined)[] {
   return within(screen.getByRole("region", { name: laneName }))
     .queryAllByRole("listitem")
     .map((item) => item.querySelector('[data-slot="card-title"]')?.textContent);
+}
+
+/** The element that draws the card titled `title` in `lane`. */
+function cardIn(lane: HTMLElement, title: string): HTMLElement {
+  const card = within(lane).getByText(title).closest<HTMLElement>("[data-card-id]");
+  if (card === null) throw new Error(`"${title}" is not on a card.`);
+  return card;
 }
 
 async function editCard(title: string): Promise<HTMLElement> {
@@ -75,6 +86,7 @@ describe("adding cards", () => {
     fireEvent.change(field, { target: { value: "Load test" } });
     fireEvent.submit(field);
     await waitFor(() => expect(titlesIn("In progress")).toHaveLength(3));
+    expect(document.activeElement).toBe(field);
     fireEvent.keyDown(field, { key: "Escape" });
 
     expect(titlesIn("In progress")).toEqual(["Build the API", "Review the API", "Load test"]);
@@ -83,6 +95,39 @@ describe("adding cards", () => {
       { columnId: "doing", title: "Load test" },
     ]);
     expect(document.activeElement).toBe(within(lane).getByRole("button", { name: "Add card" }));
+  });
+
+  it("brings a new card into sight and outlines it, from its stand-in to the card itself", async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+    onTestFinished(() => {
+      scrollIntoView.mockRestore();
+    });
+    const saved = Promise.withResolvers<void>();
+    renderApp("/boards/board", apiFor(fixtureBoard(), saved.promise));
+
+    const lane = await screen.findByRole("region", { name: "In progress" });
+    fireEvent.click(within(lane).getByRole("button", { name: "Add card" }));
+    const field = within(lane).getByRole("textbox", { name: "New card in In progress" });
+    fireEvent.change(field, { target: { value: "Review the API" } });
+    fireEvent.submit(field);
+
+    const pending = await waitFor(() => cardIn(lane, "Review the API"));
+    expect(pending.dataset.cardId).toBe(pendingCardId("doing"));
+    expect(pending.hasAttribute("data-shown")).toBe(true);
+    expect(scrollIntoView.mock.contexts).toEqual([pending]);
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      block: "nearest",
+      inline: "nearest",
+      behavior: "smooth",
+    });
+    expect(document.activeElement).toBe(field);
+
+    saved.resolve();
+    await waitFor(() => expect(cardIn(lane, "Review the API").dataset.cardId).toBe("new-1"));
+    const card = cardIn(lane, "Review the API");
+    await waitFor(() => expect(card.hasAttribute("data-shown")).toBe(true));
+    expect(scrollIntoView.mock.contexts).toEqual([pending, card]);
+    expect(document.activeElement).toBe(field);
   });
 });
 

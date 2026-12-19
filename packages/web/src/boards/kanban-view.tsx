@@ -14,6 +14,7 @@ import { PlusIcon, Settings2Icon } from "lucide-react";
 import {
   type KeyboardEvent,
   type PointerEvent,
+  type RefObject,
   useCallback,
   useLayoutEffect,
   useRef,
@@ -34,8 +35,8 @@ import { cn } from "@/lib/utils";
 import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
 import { boardLanes, type CardTile, type Lane, titleOf } from "./board-lanes";
 import { EditCardButton, ShowCardProvider, useEditCard } from "./card-actions";
-import { MAX_TITLE_LENGTH } from "./card-edits";
-import { type CardPlacement, mayDropInto } from "./card-moves";
+import { MAX_TITLE_LENGTH, pendingCardId } from "./card-edits";
+import { type CardPlacement, hasCard, mayDropInto } from "./card-moves";
 import { CardNumber } from "./card-number";
 import { CategoryDot } from "./category-dot";
 import { PENDING_COLUMN_ID } from "./column-edits";
@@ -49,7 +50,7 @@ import {
   withLaneWidth,
 } from "./lane-widths";
 import { LockMark } from "./lock-mark";
-import { motionAllowed, pointOutCard } from "./show-card";
+import { motionAllowed, outlineCard, pointOutCard } from "./show-card";
 import { useCardDrag } from "./use-card-drag";
 import { useCreateCard } from "./use-card-edits";
 import { useMoveCard } from "./use-move-card";
@@ -83,8 +84,9 @@ type DropCheck = (cardId: string) => boolean;
 /**
  * Kanban view of a board. Cards move by drag and drop, with the mouse, touch or keyboard;
  * a lane that the board's lock policy closes to a locked card refuses it while dragging.
- * A double click on a card edits it. Columns are added and changed from a side panel, and resized
- * from the gap after them; this browser remembers their widths, per board.
+ * A double click on a card edits it, and a card added at a lane's foot is scrolled into sight and
+ * outlined. Columns are added and changed from a side panel, and resized from the gap after them;
+ * this browser remembers their widths, per board.
  */
 export function KanbanView({ board }: { board: BoardDetail }) {
   const moveCard = useMoveCard(board.id);
@@ -130,13 +132,10 @@ export function KanbanView({ board }: { board: BoardDetail }) {
     const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
     if (card !== undefined) {
       pointOutCard(card, card);
-      card.scrollIntoView({
-        block: "nearest",
-        inline: "nearest",
-        behavior: motionAllowed() ? "smooth" : "instant",
-      });
+      scrollIntoSight(card);
     }
   }, []);
+  const pointOutWhenShown = usePointOutWhenShown(view, board);
 
   return (
     <DragDropProvider {...handlers} sensors={CARD_SENSORS} plugins={plugins}>
@@ -153,6 +152,7 @@ export function KanbanView({ board }: { board: BoardDetail }) {
               key={lane.column.id}
               lane={lane}
               accepts={(cardId) => mayDropInto(board, cardId, lane.column.id)}
+              pointOutWhenShown={pointOutWhenShown}
               onEdit={() => setColumnTarget({ kind: "column", id: lane.column.id })}
               width={laneWidths[lane.column.id]}
               onWidthChange={(width) =>
@@ -175,15 +175,55 @@ export function KanbanView({ board }: { board: BoardDetail }) {
   );
 }
 
+/** Scrolls the board and the card's column, as little as they need, to bring `card` into sight. */
+function scrollIntoSight(card: HTMLElement): void {
+  card.scrollIntoView({
+    block: "nearest",
+    inline: "nearest",
+    behavior: motionAllowed() ? "smooth" : "instant",
+  });
+}
+
+/**
+ * Brings new cards into sight in the kanban `view` and outlines them, leaving the focus in the
+ * field they are typed in. Returns the function that names the card to wait for: a new card's
+ * stand-in, then the card the API made in its place, which is outlined again as it replaces it.
+ */
+function usePointOutWhenShown(
+  view: RefObject<HTMLElement | null>,
+  board: BoardDetail,
+): (cardId: string) => void {
+  const [awaitedCardId, setAwaitedCardId] = useState<string | undefined>(undefined);
+  const shownCardId =
+    awaitedCardId !== undefined && hasCard(board, awaitedCardId) ? awaitedCardId : undefined;
+
+  useLayoutEffect(() => {
+    if (shownCardId === undefined) {
+      return;
+    }
+    const card = view.current === null ? undefined : cardElementIn(view.current, shownCardId);
+    if (card !== undefined) {
+      outlineCard(card);
+      scrollIntoSight(card);
+    }
+    setAwaitedCardId(undefined);
+  }, [view, shownCardId]);
+
+  return setAwaitedCardId;
+}
+
 function LaneView({
   lane: { column, tiles },
   accepts,
+  pointOutWhenShown,
   onEdit,
   width,
   onWidthChange,
 }: {
   lane: Lane;
   accepts: DropCheck;
+  /** Brings a card into sight and outlines it once the board shows it. */
+  pointOutWhenShown: (cardId: string) => void;
   /** Opens the column's settings. */
   onEdit: () => void;
   /** The width the viewer gave the column, in px, or undefined for the default. */
@@ -247,7 +287,7 @@ function LaneView({
       </ol>
       {column.id !== PENDING_COLUMN_ID && (
         <>
-          <AddCard column={column} />
+          <AddCard column={column} pointOutWhenShown={pointOutWhenShown} />
           <LaneResizer
             columnName={column.name}
             width={shownWidth}
@@ -400,11 +440,26 @@ function LaneResizer({
   );
 }
 
-/** A button at the foot of a lane that opens a field for new cards, one after another. */
-function AddCard({ column }: { column: Column }) {
+/**
+ * A button at the foot of a lane that opens a field for new cards, one after another. Each new
+ * card is pointed out as it shows, first under its stand-in id, then under its own.
+ */
+function AddCard({
+  column,
+  pointOutWhenShown,
+}: {
+  column: Column;
+  pointOutWhenShown: (cardId: string) => void;
+}) {
   const [adding, setAdding] = useState(false);
   const addButton = useReturnFocus<HTMLButtonElement>(adding);
   const createCard = useCreateCard(column.boardId);
+
+  async function add(title: string): Promise<void> {
+    pointOutWhenShown(pendingCardId(column.id));
+    const card = await createCard.mutateAsync({ columnId: column.id, title });
+    pointOutWhenShown(card.id);
+  }
 
   if (adding) {
     return (
@@ -416,7 +471,7 @@ function AddCard({ column }: { column: Column }) {
         submitLabel="Add"
         pendingLabel="Adding..."
         focusOnMount
-        onSubmit={(title) => createCard.mutateAsync({ columnId: column.id, title })}
+        onSubmit={add}
         onCancel={() => setAdding(false)}
       />
     );

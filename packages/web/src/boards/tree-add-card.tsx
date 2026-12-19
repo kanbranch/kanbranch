@@ -1,5 +1,5 @@
 import type { BoardDetail, Column } from "@kanbranch/api-client";
-import { Panel, useInternalNode, useReactFlow } from "@xyflow/react";
+import { Panel, useInternalNode } from "@xyflow/react";
 import { PlusIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { NameForm } from "@/components/name-form";
@@ -8,17 +8,21 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useReturnFocus } from "@/components/use-return-focus";
 import { columnForNewCard, MAX_TITLE_LENGTH } from "./card-edits";
-import { CARD_NODE_SIZE } from "./tree-layout";
 import { useCreateCard } from "./use-card-edits";
-
-/** How long the tree takes to pan to a card. */
-export const PAN_DURATION_MS = 300;
 
 /**
  * Adds cards from the tree view, by default to the board's first not-started column. Once a
- * new card is laid out, the tree pans to it. Renders inside React Flow, whose viewport it moves.
+ * new card is laid out, `showNewCard` brings it into sight. Renders inside React Flow, whose
+ * nodes it waits for.
  */
-export function TreeAddCard({ board }: { board: BoardDetail }) {
+export function TreeAddCard({
+  board,
+  showNewCard,
+}: {
+  board: BoardDetail;
+  /** Brings a laid out card into sight and outlines it, leaving the focus in the form. */
+  showNewCard: (cardId: string) => void;
+}) {
   const [adding, setAdding] = useState(false);
   const [chosenColumnId, setChosenColumnId] = useState<string | undefined>(undefined);
   const [arrivingCardId, setArrivingCardId] = useState<string | undefined>(undefined);
@@ -53,10 +57,11 @@ export function TreeAddCard({ board }: { board: BoardDetail }) {
     <>
       <Panel position="top-left">{content}</Panel>
       {arrivingCardId !== undefined && (
-        <PanToCard
+        <ShowWhenLaidOut
           key={arrivingCardId}
           cardId={arrivingCardId}
-          onPanned={() => setArrivingCardId(undefined)}
+          show={showNewCard}
+          onShown={() => setArrivingCardId(undefined)}
         />
       )}
     </>
@@ -119,21 +124,24 @@ function NewCardForm({
   );
 }
 
-/** Centers the tree on the card `cardId` once it is laid out, keeping the zoom. */
-function PanToCard({ cardId, onPanned }: { cardId: string; onPanned: () => void }) {
-  const position = useInternalNode(cardId)?.internals.positionAbsolute;
-  const { getZoom, setCenter } = useReactFlow();
+/** Calls `show` with the card `cardId` once the tree has laid it out. */
+function ShowWhenLaidOut({
+  cardId,
+  show,
+  onShown,
+}: {
+  cardId: string;
+  show: (cardId: string) => void;
+  onShown: () => void;
+}) {
+  const laidOut = useInternalNode(cardId) !== undefined;
 
   useEffect(() => {
-    if (position === undefined) {
-      return;
+    if (laidOut) {
+      show(cardId);
+      onShown();
     }
-    void setCenter(position.x + CARD_NODE_SIZE.width / 2, position.y + CARD_NODE_SIZE.height / 2, {
-      zoom: getZoom(),
-      duration: PAN_DURATION_MS,
-    });
-    onPanned();
-  }, [position, getZoom, setCenter, onPanned]);
+  }, [laidOut, cardId, show, onShown]);
 
   return null;
 }

@@ -453,7 +453,8 @@
   background: var(--muted);
 }
 
-/* A card just shown from elsewhere, such as a lock's list (`pointOutCard`), until it fades. */
+/* A card just shown from elsewhere, such as a lock's list, or just added (`outlineCard`), until
+   it fades. */
 [data-shown] {
   /* Inside the card, as a column cuts off what sticks out of the last one. */
   outline: 2px solid var(--primary);

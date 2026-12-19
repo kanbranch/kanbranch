@@ -122,4 +122,21 @@ describe("adding cards in the tree", () => {
     expect(screen.queryByRole("group", { name: "New card" })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add card" }));
   });
+
+  it("outlines a new card once it is laid out, leaving the focus in the form", async () => {
+    stubReactFlowApis();
+    renderApp("/boards/board/tree", apiFor(fixtureBoard()));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add card" }));
+    const title = screen.getByRole("textbox", { name: "Title" });
+    fireEvent.change(title, { target: { value: "Write the tests" } });
+    fireEvent.submit(title);
+
+    await waitFor(() => {
+      const card = screen.getByText("Write the tests").closest("[data-card-id]");
+      expect(card?.getAttribute("data-card-id")).toBe("new-1");
+      expect(card?.hasAttribute("data-shown")).toBe(true);
+    });
+    expect(document.activeElement).toBe(title);
+  });
 });

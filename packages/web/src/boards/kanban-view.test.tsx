@@ -127,11 +127,9 @@ describe("KanbanView", () => {
   });
 
   it("shows a card pressed in a lock's list: in sight, focused and outlined", async () => {
-    // jsdom has no layout, so no scrolling either.
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
     onTestFinished(() => {
-      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+      scrollIntoView.mockRestore();
     });
     renderBoard();
 

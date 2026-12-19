@@ -33,8 +33,8 @@ import { CardNumber } from "./card-number";
 import { CategoryDot } from "./category-dot";
 import { graphOf, judgeLink, linkErrorMessage } from "./dependency-edits";
 import { LockMark } from "./lock-mark";
-import { motionAllowed, pointOutCard } from "./show-card";
-import { PAN_DURATION_MS, TreeAddCard } from "./tree-add-card";
+import { motionAllowed, outlineCard, pointOutCard } from "./show-card";
+import { TreeAddCard } from "./tree-add-card";
 import {
   type CardNode,
   type DependencyEdge,
@@ -54,6 +54,8 @@ const EDGE_TYPES = { dependency: DependencyEdgeView };
 const DELETE_KEYS = ["Backspace", "Delete"];
 /** The mouse buttons that pan the tree: the left one, and the right one, as on the kanban. */
 const PAN_BUTTONS = [0, 2];
+/** How long the tree takes to pan to a card. */
+const PAN_DURATION_MS = 300;
 /** Fitting a small tree never zooms past full size, so a lone card doesn't fill the screen. */
 const FIT_VIEW_OPTIONS = { maxZoom: 1 };
 const HANDLE_CLASS = "size-3 border-2 border-muted-foreground bg-background";
@@ -112,7 +114,15 @@ function DependencyTree({
   view: RefObject<HTMLElement | null>;
 }) {
   const { editCard } = useCardActions();
-  const showCard = useShowCardInTree(view);
+  const showInTree = useShowCardInTree(view);
+  const showCard = useCallback(
+    (cardId: string) => showInTree(cardId, { focus: true }),
+    [showInTree],
+  );
+  const showNewCard = useCallback(
+    (cardId: string) => showInTree(cardId, { focus: false }),
+    [showInTree],
+  );
   const addDependency = useAddDependency(board.id);
   const removeDependency = useRemoveDependency(board.id);
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -190,24 +200,33 @@ function DependencyTree({
       >
         <Background />
         <Controls showInteractive={false} fitViewOptions={FIT_VIEW_OPTIONS} />
-        <TreeAddCard board={board} />
+        <TreeAddCard board={board} showNewCard={showNewCard} />
         <TreeHint board={board} graph={graph} />
       </ReactFlow>
     </ShowCardProvider>
   );
 }
 
-/** Centers the tree in `view` on a card, keeping the zoom, and points the card out. */
-function useShowCardInTree(view: RefObject<HTMLElement | null>): (cardId: string) => void {
+/**
+ * Centers the tree in `view` on a laid out card, keeping the zoom, and outlines the card. With
+ * `focus`, as from a lock's list, it focuses the card too; a new card leaves it in its field.
+ */
+function useShowCardInTree(
+  view: RefObject<HTMLElement | null>,
+): (cardId: string, options: { focus: boolean }) => void {
   const { getInternalNode, getZoom, setCenter } = useReactFlow();
   return useCallback(
-    (cardId: string) => {
+    (cardId: string, { focus }: { focus: boolean }) => {
       const node = getInternalNode(cardId);
       const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
       if (node === undefined || card === undefined) {
         return;
       }
-      pointOutCard(card, card.closest<HTMLElement>(".react-flow__node") ?? card);
+      if (focus) {
+        pointOutCard(card, card.closest<HTMLElement>(".react-flow__node") ?? card);
+      } else {
+        outlineCard(card);
+      }
       const { x, y } = node.internals.positionAbsolute;
       void setCenter(x + CARD_NODE_SIZE.width / 2, y + CARD_NODE_SIZE.height / 2, {
         zoom: getZoom(),

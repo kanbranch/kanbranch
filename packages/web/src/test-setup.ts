@@ -18,6 +18,9 @@ window.matchMedia = (media) =>
     removeListener: () => {},
   });
 
+// jsdom has no layout, so no `scrollIntoView` either. Spy on this one to see what was scrolled to.
+Element.prototype.scrollIntoView = () => {};
+
 // jsdom lacks `ResizeObserver` too. This one never reports a change.
 window.ResizeObserver = class {
   observe(): void {}
