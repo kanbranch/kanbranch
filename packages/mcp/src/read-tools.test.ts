@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { IDS } from "./fixture";
 import { fakeApi, useMcpClients } from "./testing";
+import { type BoardView, boardViewSchema } from "./views";
+
+/** The first card of the first column in a get_board result. */
+function firstCardOf(result: {
+  structuredContent?: unknown;
+}): BoardView["columns"][number]["cards"][number] {
+  const card = boardViewSchema.parse(result.structuredContent).columns[0]?.cards[0];
+  if (card === undefined) {
+    throw new Error("The board's first column has no card.");
+  }
+  return card;
+}
 
 describe("read tools", () => {
   const connect = useMcpClients();
@@ -32,6 +44,25 @@ describe("read tools", () => {
       lockPolicy: "block",
       columns: [{ name: "To do" }, { name: "Doing" }, { name: "Done" }],
     });
+    expect(firstCardOf(result)).toMatchObject({
+      title: "Write the docs",
+      description: "About Write the docs.",
+    });
+  });
+
+  it("get_board gives whole descriptions when asked", async () => {
+    const api = fakeApi();
+    const long = `Plan it.\n\n${"word ".repeat(60)}`;
+    api.board.cards = api.board.cards.map((card) =>
+      card.id === IDS.docs ? { ...card, description: long } : card,
+    );
+    const client = await connect(api.send);
+
+    const call = (fullDescriptions?: boolean) =>
+      client.callTool({ name: "get_board", arguments: { boardId: IDS.board, fullDescriptions } });
+
+    expect(firstCardOf(await call()).description).toMatch(/^Plan it\. word .*…$/);
+    expect(firstCardOf(await call(true)).description).toBe(long);
   });
 
   it("list_ready_cards lists unlocked cards in progress and ready to start", async () => {

@@ -48,12 +48,18 @@ export function registerReadTools(server: McpServer, api: ApiClient): void {
     {
       title: "Get a board",
       description:
-        "Get a board column by column: each card with whether it is locked, what it waits on, and the cards it requires.",
-      inputSchema: boardInput,
+        "Get a board column by column: each card with whether it is locked, what it waits on, the cards it requires and the start of its description, or all of it with fullDescriptions.",
+      inputSchema: boardInput.extend({
+        fullDescriptions: z
+          .boolean()
+          .optional()
+          .describe("Give every card's whole description instead of its start. Off by default."),
+      }),
       outputSchema: boardViewSchema,
       annotations: READ_ONLY,
     },
-    async ({ boardId }) => jsonResult(boardView(await fetchBoard(api, boardId))),
+    async ({ boardId, fullDescriptions }) =>
+      jsonResult(boardView(await fetchBoard(api, boardId), fullDescriptions)),
   );
 
   server.registerTool(

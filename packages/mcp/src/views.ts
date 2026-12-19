@@ -21,10 +21,18 @@ const cardNumberSchema = z
   .positive()
   .describe("What people call the card, as #12: unique in its workspace, never reused.");
 
+/** How much of each description a board shows unless asked for them whole. */
+const DESCRIPTION_START_LENGTH = 200;
+
 const cardSummarySchema = z.object({
   id: z.string(),
   number: cardNumberSchema,
   title: z.string(),
+  description: z
+    .string()
+    .describe(
+      `Markdown. Whole when asked for; otherwise its first ${DESCRIPTION_START_LENGTH} characters on one line, ending in … when cut.`,
+    ),
   locked: z.boolean().describe("Whether its unlock rule is unmet."),
   waitingOn: z
     .string()
@@ -114,11 +122,13 @@ export function boardList(
 }
 
 /**
- * The board column by column, each card with its lock state and prerequisites.
+ * The board column by column, each card with its lock state, prerequisites and description.
  *
+ * @param fullDescriptions Whether cards carry their whole description instead of its start,
+ *   which keeps a big board's answer short.
  * @throws Error if a card sits in a column that is not on the board. The API never sends one.
  */
-export function boardView(board: BoardDetail): BoardView {
+export function boardView(board: BoardDetail, fullDescriptions = false): BoardView {
   const index = new BoardIndex(board);
   return {
     id: board.id,
@@ -129,9 +139,21 @@ export function boardView(board: BoardDetail): BoardView {
       id: column.id,
       name: column.name,
       category: column.category,
-      cards: index.cardsIn(column.id).map((card) => index.summaryOf(card)),
+      cards: index.cardsIn(column.id).map((card) => index.summaryOf(card, fullDescriptions)),
     })),
   };
+}
+
+/** A description's first characters on one line, cut after a whole word and ending in … when cut. */
+export function descriptionStart(description: string): string {
+  const oneLine = description.replace(/\s+/g, " ").trim();
+  if (oneLine.length <= DESCRIPTION_START_LENGTH) {
+    return oneLine;
+  }
+  const cut = oneLine.slice(0, DESCRIPTION_START_LENGTH + 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  const words = lastSpace > 0 ? cut.slice(0, lastSpace) : cut.slice(0, DESCRIPTION_START_LENGTH);
+  return `${words}…`;
 }
 
 /**
@@ -237,12 +259,13 @@ class BoardIndex {
       .map((edge) => edge.dependentId);
   }
 
-  summaryOf(card: Card): CardSummary {
+  summaryOf(card: Card, fullDescription: boolean): CardSummary {
     const waitingOn = this.waitingOn(card);
     return {
       id: card.id,
       number: card.number,
       title: card.title,
+      description: fullDescription ? card.description : descriptionStart(card.description),
       locked: card.locked,
       ...(waitingOn === undefined ? {} : { waitingOn }),
       prerequisiteIds: this.prerequisiteIdsOf(card.id),

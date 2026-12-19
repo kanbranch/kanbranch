@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fixtureBoard, IDS } from "./fixture";
-import { boardView, cardView, readyCards } from "./views";
+import { boardView, cardView, descriptionStart, readyCards } from "./views";
 
 describe("boardView", () => {
   it("lists cards column by column, saying what locked ones wait on", () => {
@@ -16,6 +16,7 @@ describe("boardView", () => {
         id: IDS.docs,
         number: 3,
         title: "Write the docs",
+        description: "About Write the docs.",
         locked: false,
         prerequisiteIds: [IDS.design],
       },
@@ -23,6 +24,7 @@ describe("boardView", () => {
         id: IDS.launch,
         number: 4,
         title: "Launch",
+        description: "About Launch.",
         locked: true,
         waitingOn: "Build the API and Write the docs",
         prerequisiteIds: [IDS.api, IDS.docs],
@@ -31,11 +33,46 @@ describe("boardView", () => {
         id: IDS.beta,
         number: 5,
         title: "Beta",
+        description: "About Beta.",
         locked: true,
         waitingOn: "Build the API or Write the docs",
         prerequisiteIds: [IDS.api, IDS.docs],
       },
     ]);
+  });
+
+  it("gives the start of long descriptions, or all of them when asked", () => {
+    const board = fixtureBoard();
+    const long = `**web:** ${"word ".repeat(60)}\n\n- the end`;
+    board.cards = board.cards.map((card) =>
+      card.id === IDS.docs ? { ...card, description: long } : card,
+    );
+
+    const shortened = boardView(board).columns[0]?.cards[0]?.description;
+    const whole = boardView(board, true).columns[0]?.cards[0]?.description;
+
+    expect(shortened).toBe(descriptionStart(long));
+    expect(whole).toBe(long);
+  });
+});
+
+describe("descriptionStart", () => {
+  it("keeps a short description, on one line", () => {
+    expect(descriptionStart("Plan it.\n\n- Build it\n- Ship it")).toBe(
+      "Plan it. - Build it - Ship it",
+    );
+    expect(descriptionStart("")).toBe("");
+  });
+
+  it("cuts a long one after a whole word", () => {
+    const start = descriptionStart(`${"word ".repeat(60)}end`);
+
+    expect(start).toBe(`${"word ".repeat(39)}word…`);
+    expect(start.length).toBeLessThanOrEqual(201);
+  });
+
+  it("cuts a long word where it must", () => {
+    expect(descriptionStart("x".repeat(300))).toBe(`${"x".repeat(200)}…`);
   });
 });
 
