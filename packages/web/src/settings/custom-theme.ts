@@ -1,3 +1,5 @@
+import type { LevelColor } from "@kanbranch/core";
+
 /** A theme made from one color, as `public/theme.js` reads it. */
 export interface CustomTheme {
   /** The page's background, as `#rrggbb`. */
@@ -41,6 +43,8 @@ const PLAIN_GLASS = {
 
 /** The least contrast of text with what is behind it: WCAG's AA. */
 const TEXT_CONTRAST = 4.5;
+/** The least contrast of a shape that means something, such as a level's color, with its surface. */
+const GRAPHIC_CONTRAST = 3;
 /** With less than this, surfaces step away from the text's color instead of towards it. */
 const ROOMY_CONTRAST = 7;
 
@@ -72,6 +76,36 @@ const TEXT = { dark: [250, 250, 250], light: [24, 24, 27] } as const;
 const DESTRUCTIVE = { dark: [255, 100, 103], light: [231, 0, 11] } as const;
 
 /**
+ * The colors levels may have besides gray, which is the muted text's. A theme keeps each as far as
+ * it can be seen on its surfaces; with the app's own backgrounds, they give its own themes'
+ * `--level-*` tokens.
+ */
+const LEVEL_HUES: Readonly<
+  Record<"dark" | "light", Readonly<Record<Exclude<LevelColor, "gray">, Rgb>>>
+> = {
+  dark: {
+    red: [248, 113, 113],
+    orange: [251, 146, 60],
+    yellow: [251, 191, 36],
+    green: [74, 222, 128],
+    teal: [45, 212, 191],
+    blue: [96, 165, 250],
+    purple: [167, 139, 250],
+    pink: [244, 114, 182],
+  },
+  light: {
+    red: [220, 38, 38],
+    orange: [234, 88, 12],
+    yellow: [202, 138, 4],
+    green: [22, 163, 74],
+    teal: [13, 148, 136],
+    blue: [37, 99, 235],
+    purple: [124, 58, 237],
+    pink: [219, 39, 119],
+  },
+};
+
+/**
  * Derives a whole theme from its background. Text is light or dark, whichever reads better on it,
  * and every text color keeps a contrast of 4.5:1 with every surface it is on, whatever the color.
  *
@@ -97,6 +131,10 @@ export function customTheme(color: string): CustomTheme {
   const text = readable(TEXT[scheme], strongest, surfaces);
   const mutedText = readable(mix(text, background, 0.35), text, surfaces);
   const destructive = readable(DESTRUCTIVE[scheme], text, surfaces);
+  const levels = Object.entries(LEVEL_HUES[scheme]).map(
+    ([name, hue]) =>
+      [`--level-${name}`, readable(hue, strongest, surfaces, GRAPHIC_CONTRAST)] as const,
+  );
   const ring = mix(background, text, 0.45);
   const sidebarBorder = surface(steps.sidebarBorder);
 
@@ -126,6 +164,7 @@ export function customTheme(color: string): CustomTheme {
     "--sidebar-accent-foreground": text,
     "--sidebar-border": sidebarBorder,
     "--sidebar-ring": ring,
+    ...Object.fromEntries(levels),
   };
   const formatted = Object.entries(colors).map(([token, value]) => [token, formatColor(value)]);
   return { color, dark, tokens: { ...Object.fromEntries(formatted), ...PLAIN_GLASS } };
@@ -163,11 +202,20 @@ function mix(from: Rgb, to: Rgb, share: number): Rgb {
   return [channel(0), channel(1), channel(2)];
 }
 
-/** `color`, moved towards `strongest` only as far as it takes to read it on all `surfaces`. */
-function readable(color: Rgb, strongest: Rgb, surfaces: readonly Rgb[]): Rgb {
+/**
+ * `color`, moved towards `strongest` only as far as it takes to read it on all `surfaces`.
+ *
+ * @param minimum The contrast it needs with each: text's unless given.
+ */
+function readable(
+  color: Rgb,
+  strongest: Rgb,
+  surfaces: readonly Rgb[],
+  minimum = TEXT_CONTRAST,
+): Rgb {
   for (let percent = 0; percent < 100; percent += 5) {
     const candidate = mix(color, strongest, percent / 100);
-    if (surfaces.every((surface) => contrast(candidate, surface) >= TEXT_CONTRAST)) {
+    if (surfaces.every((surface) => contrast(candidate, surface) >= minimum)) {
       return candidate;
     }
   }

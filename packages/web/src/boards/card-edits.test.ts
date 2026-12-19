@@ -12,6 +12,7 @@ import {
   dependentCount,
   isPendingCard,
   pendingCardId,
+  shownLevels,
   withCardAdded,
   withCardChanged,
   withCardEdited,
@@ -125,6 +126,24 @@ describe("cardEdit", () => {
 
   it("has nothing to do for a form left as it opened", () => {
     expect(cardEdit(board, "launch", launch, launch)).toBe(undefined);
+  });
+});
+
+describe("shownLevels", () => {
+  const board = fixtureBoard();
+  const opened = cardDraftOf(board, cardOf(board, "spec"));
+
+  it("shows the card's levels as they are now, where the form didn't change them", () => {
+    const now = { ...cardOf(board, "spec"), priorityId: "high", complexityId: null };
+
+    expect(shownLevels(opened, opened, now)).toEqual({ priority: "high", complexity: null });
+  });
+
+  it("shows a level chosen here over the card's", () => {
+    const draft = { ...opened, levels: { priority: "low", complexity: "xs" } };
+    const now = { ...cardOf(board, "spec"), priorityId: "high" };
+
+    expect(shownLevels(opened, draft, now)).toEqual({ priority: "low", complexity: "xs" });
   });
 });
 

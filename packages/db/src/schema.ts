@@ -2,6 +2,7 @@ import {
   CARD_SCALES,
   COLUMN_CATEGORIES,
   DEFAULT_LOCK_POLICY,
+  LEVEL_COLORS,
   LOCK_POLICIES,
   type UnlockCondition,
   WORKSPACE_ROLES,
@@ -55,6 +56,8 @@ export const lockPolicy = pgEnum("lock_policy", LOCK_POLICIES);
 export const workspaceRole = pgEnum("workspace_role", WORKSPACE_ROLES);
 
 export const cardScale = pgEnum("card_scale", CARD_SCALES);
+
+export const levelColor = pgEnum("level_color", LEVEL_COLORS);
 
 // Better Auth's tables. Property names are the field names Better Auth uses.
 
@@ -272,6 +275,7 @@ export const scaleLevels = pgTable(
     scaleId: uuid("scale_id").notNull(),
     name: text("name").notNull(),
     position: sortKey("position").notNull(),
+    color: levelColor("color").notNull().default("gray"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

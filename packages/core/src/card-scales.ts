@@ -6,8 +6,37 @@ export const CARD_SCALES = ["priority", "complexity"] as const;
 
 export type CardScale = (typeof CARD_SCALES)[number];
 
-/** The levels a new workspace starts with, lowest first. */
-export const DEFAULT_LEVELS: Readonly<Record<CardScale, readonly string[]>> = {
-  priority: ["Low", "Medium", "High", "Urgent"],
-  complexity: ["XS", "S", "M", "L", "XL"],
+/**
+ * The colors a level may have, by name: each theme decides how it shows them, so they stay
+ * readable on its surfaces. Gray is the quiet one, for levels that don't need to stand out.
+ */
+export const LEVEL_COLORS = [
+  "gray",
+  "red",
+  "orange",
+  "yellow",
+  "green",
+  "teal",
+  "blue",
+  "purple",
+  "pink",
+] as const;
+
+export type LevelColor = (typeof LEVEL_COLORS)[number];
+
+/** A level as a new workspace gets it. */
+export interface DefaultLevel {
+  readonly name: string;
+  readonly color: LevelColor;
+}
+
+/** The levels a new workspace starts with, lowest first: priorities warm up towards Urgent. */
+export const DEFAULT_LEVELS: Readonly<Record<CardScale, readonly DefaultLevel[]>> = {
+  priority: [
+    { name: "Low", color: "gray" },
+    { name: "Medium", color: "yellow" },
+    { name: "High", color: "orange" },
+    { name: "Urgent", color: "red" },
+  ],
+  complexity: ["XS", "S", "M", "L", "XL"].map((name): DefaultLevel => ({ name, color: "gray" })),
 };

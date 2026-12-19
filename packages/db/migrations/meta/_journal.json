@@ -92,6 +92,20 @@
       "when": 1797703828577,
       "tag": "0012_scale_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797705108228,
+      "tag": "0013_level_colors",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797705111231,
+      "tag": "0014_default_level_colors",
+      "breakpoints": true
     }
   ]
 }

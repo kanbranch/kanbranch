@@ -58,7 +58,7 @@ describe("TreeView", () => {
     expect(screen.getAllByText("Locked")).toHaveLength(2);
   });
 
-  it("shows the levels a card is rated with on its node", async () => {
+  it("shows the levels a card is rated with on its node, in their colors", async () => {
     const board = fixtureBoard();
     board.cards = board.cards.map((card) =>
       card.id === "docs" ? { ...card, priorityId: "urgent", complexityId: "xl" } : card,
@@ -72,6 +72,11 @@ describe("TreeView", () => {
         .getAllByRole("listitem")
         .map((chip) => chip.textContent),
     ).toEqual(["Priority: Urgent", "Complexity: XL"]);
+    const icons = within(node)
+      .getAllByRole("listitem")
+      .map((chip) => chip.querySelector("svg")?.getAttribute("class"));
+    expect(icons[0]).toContain("text-level-red");
+    expect(icons[1]).toContain("text-level-gray");
   });
 
   it("explains how to edit links", async () => {

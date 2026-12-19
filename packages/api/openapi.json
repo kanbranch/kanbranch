@@ -667,6 +667,9 @@
           "name": {
             "type": "string"
           },
+          "color": {
+            "$ref": "#/components/schemas/LevelColor"
+          },
           "position": {
             "type": "string",
             "description": "Sort key within the scale, byte-wise."
@@ -675,9 +678,25 @@
         "required": [
           "id",
           "name",
+          "color",
           "position"
         ],
         "description": "One value of a scale, such as High for priority."
+      },
+      "LevelColor": {
+        "type": "string",
+        "enum": [
+          "gray",
+          "red",
+          "orange",
+          "yellow",
+          "green",
+          "teal",
+          "blue",
+          "purple",
+          "pink"
+        ],
+        "description": "How a level stands out, by name; each theme picks its shade. Gray is the quiet one."
       },
       "Board": {
         "type": "object",
@@ -3054,6 +3073,16 @@
                     "maxLength": 40,
                     "description": "Unique in its scale, whatever its case."
                   },
+                  "color": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/LevelColor"
+                      },
+                      {
+                        "description": "Gray when left out."
+                      }
+                    ]
+                  },
                   "beforeId": {
                     "type": "string",
                     "format": "uuid",
@@ -3117,7 +3146,7 @@
         "tags": [
           "Levels"
         ],
-        "summary": "Rename a level",
+        "summary": "Rename a level or change its color",
         "description": "Owners and admins only. Cards rated with it keep it.",
         "parameters": [
           {
@@ -3142,11 +3171,11 @@
                     "minLength": 1,
                     "maxLength": 40,
                     "description": "Unique in its scale, whatever its case."
+                  },
+                  "color": {
+                    "$ref": "#/components/schemas/LevelColor"
                   }
                 },
-                "required": [
-                  "name"
-                ],
                 "additionalProperties": false
               }
             }
@@ -3154,7 +3183,7 @@
         },
         "responses": {
           "200": {
-            "description": "The renamed level.",
+            "description": "The changed level.",
             "content": {
               "application/json": {
                 "schema": {

@@ -5,6 +5,7 @@ import {
   type CardScale,
   COLUMN_CATEGORIES,
   type Dependency,
+  LEVEL_COLORS,
   LOCK_POLICIES,
   type UnlockCondition,
   unlockConditionSchema,
@@ -183,10 +184,16 @@ export const cardScaleSchema = z.enum(CARD_SCALES).openapi("CardScale", {
   description: "What cards are rated on, each with its own ordered levels.",
 });
 
+export const levelColorSchema = z.enum(LEVEL_COLORS).openapi("LevelColor", {
+  description:
+    "How a level stands out, by name; each theme picks its shade. Gray is the quiet one.",
+});
+
 export const levelSchema = z
   .object({
     id: z.uuid(),
     name: z.string(),
+    color: levelColorSchema,
     position: z.string().openapi({ description: "Sort key within the scale, byte-wise." }),
   })
   .openapi("Level", { description: "One value of a scale, such as High for priority." });
@@ -396,7 +403,7 @@ export function toCard(row: CardRow, locked: boolean): CardResponse {
 }
 
 export function toLevel(row: LevelRow): LevelResponse {
-  return { id: row.id, name: row.name, position: row.position };
+  return { id: row.id, name: row.name, color: row.color, position: row.position };
 }
 
 export function toScale(scale: ScaleWithLevels): ScaleResponse {

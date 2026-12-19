@@ -113,6 +113,27 @@ export function cardDraftOf(board: BoardDetail, card: Card): CardDraft {
   };
 }
 
+/**
+ * The levels the form shows: each one edited here as the draft has it, the others as the card has
+ * them now, so a level others changed or deleted meanwhile shows as it is. Saving sends only the
+ * edited ones.
+ */
+export function shownLevels(
+  opened: CardDraft,
+  draft: CardDraft,
+  card: Card,
+): Record<CardScale, string | null> {
+  const now = levelIdsOf(card);
+  return {
+    priority:
+      draft.levels.priority === opened.levels.priority ? now.priority : draft.levels.priority,
+    complexity:
+      draft.levels.complexity === opened.levels.complexity
+        ? now.complexity
+        : draft.levels.complexity,
+  };
+}
+
 /** `draft` with the card requiring `cardId` too, and its rule following. */
 export function withPrerequisiteAdded(draft: CardDraft, cardId: string): CardDraft {
   return {

@@ -13,6 +13,7 @@ function boardWithOwnPriorities(ratings: Record<string, string>): BoardDetail {
     levels: ["Trivial", "low", "Important", "Urgent"].map((name, index) => ({
       id: `own-${name.toLowerCase()}`,
       name,
+      color: "gray",
       position: `a${index}`,
     })),
   };

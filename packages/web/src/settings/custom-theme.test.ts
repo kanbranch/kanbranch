@@ -70,6 +70,32 @@ describe("customTheme", () => {
     expect(unreadable).toEqual([]);
   });
 
+  it("keeps every level color visible on every surface, whatever the color", () => {
+    const unseen = [...SPECTRUM, "#757575", "#777777"].flatMap((color) => {
+      const { tokens } = customTheme(color);
+      const levels = Object.keys(tokens).filter((token) => token.startsWith("--level-"));
+      return levels.flatMap((level) =>
+        SURFACES.filter((surface) => contrastIn(tokens, level, surface) < 3).map(
+          (surface) => `${color}: ${level} on ${surface}`,
+        ),
+      );
+    });
+
+    expect(unseen).toEqual([]);
+  });
+
+  it("gives the app's own level colors from its own backgrounds", () => {
+    for (const background of ["#f4f4f5", "#0a0a0d"]) {
+      const levels = Object.entries(customTheme(background).tokens).filter(([token]) =>
+        token.startsWith("--level-"),
+      );
+      expect(levels).toHaveLength(8);
+      for (const [token, value] of levels) {
+        expect(styles).toContain(`  ${token}: ${value};`);
+      }
+    }
+  });
+
   it("sets cards apart from the page in every offered color", () => {
     for (const { color } of THEME_COLORS) {
       const { tokens } = customTheme(color);

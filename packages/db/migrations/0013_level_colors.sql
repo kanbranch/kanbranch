@@ -1,0 +1,2 @@
+CREATE TYPE "public"."level_color" AS ENUM('gray', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink');--> statement-breakpoint
+ALTER TABLE "scale_levels" ADD COLUMN "color" "level_color" DEFAULT 'gray' NOT NULL;

@@ -13,7 +13,7 @@ interface ScaleBody {
   readonly id: string;
   readonly kind: "priority" | "complexity";
   readonly boardId: string | null;
-  readonly levels: { id: string; name: string }[];
+  readonly levels: { id: string; name: string; color: string }[];
 }
 
 /** The workspace's scales by kind, as its list answers them. */
@@ -39,6 +39,7 @@ function levelId(scale: ScaleBody, name: string): string {
 }
 
 const names = (scale: ScaleBody) => scale.levels.map((level) => level.name);
+const colors = (scale: ScaleBody) => scale.levels.map((level) => level.color);
 
 describe.skipIf(!hasTestDatabase)("level routes", () => {
   const withClient = useRollbackClient();
@@ -50,6 +51,7 @@ describe.skipIf(!hasTestDatabase)("level routes", () => {
 
       expect(scales.priority).toMatchObject({ kind: "priority", boardId: null });
       expect(names(scales.priority)).toEqual(["Low", "Medium", "High", "Urgent"]);
+      expect(colors(scales.priority)).toEqual(["gray", "yellow", "orange", "red"]);
       expect(names(scales.complexity)).toEqual(["XS", "S", "M", "L", "XL"]);
       const board = await client.get<{ scales: Record<string, ScaleBody> }>(`/boards/${boardId}`);
       expect(board.body.scales.priority?.id).toBe(scales.priority.id);
@@ -82,6 +84,31 @@ describe.skipIf(!hasTestDatabase)("level routes", () => {
         "Someday",
         "Blocker",
       ]);
+    });
+  });
+
+  it("colors levels, gray unless told otherwise", async () => {
+    await withClient(async (client) => {
+      const { workspaceId } = await seedBoard(client);
+      const { priority } = await workspaceScales(client, workspaceId);
+
+      const plain = await client.post(`/scales/${priority.id}/levels`, { name: "Someday" });
+      expect(plain).toMatchObject({ status: 201, body: { color: "gray" } });
+      const added = await client.post<Ids>(`/scales/${priority.id}/levels`, {
+        name: "Blocker",
+        color: "purple",
+      });
+      expect(added).toMatchObject({ status: 201, body: { color: "purple" } });
+      const low = levelId(priority, "Low");
+      const recolored = await client.patch(`/levels/${low}`, { color: "blue" });
+      expect(recolored).toMatchObject({ status: 200, body: { name: "Low", color: "blue" } });
+      const both = await client.patch(`/levels/${low}`, { name: "Minor", color: "green" });
+      expect(both).toMatchObject({ status: 200, body: { name: "Minor", color: "green" } });
+
+      const unknown = await client.patch(`/levels/${low}`, { color: "magenta" });
+      expect(unknown).toMatchObject({ status: 400, body: { issues: [{ path: "color" }] } });
+      const empty = await client.patch(`/levels/${low}`, {});
+      expect(empty.status).toBe(400);
     });
   });
 
@@ -204,6 +231,7 @@ describe.skipIf(!hasTestDatabase)("level routes", () => {
       const own = await client.put<ScaleBody>(`/boards/${boardId}/scales/priority`);
       expect(own).toMatchObject({ status: 201, body: { kind: "priority", boardId } });
       expect(names(own.body)).toEqual(names(shared.priority));
+      expect(colors(own.body)).toEqual(colors(shared.priority));
       expect((await client.get(`/cards/${cardId}`)).body).toMatchObject({
         priorityId: levelId(own.body, "High"),
       });

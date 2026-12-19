@@ -1,11 +1,12 @@
 import { badgeVariants } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { type CardLevel, SCALE_NAMES } from "./card-levels";
+import { LEVEL_TEXT_CLASSES } from "./level-colors";
 import { SCALE_ICONS } from "./level-icons";
 
 /**
- * The levels a card is rated with, each with its scale's icon, which screen readers hear as
- * "Priority: High". Shows nothing for a card without levels.
+ * The levels a card is rated with, each with its scale's icon in the level's color, which screen
+ * readers hear as "Priority: High". Shows nothing for a card without levels.
  *
  * @param compact Plain text instead of badges, for small cards such as tree nodes.
  */
@@ -35,7 +36,7 @@ export function LevelChips({
                 : badgeVariants({ variant: "outline" }),
             )}
           >
-            <Icon aria-hidden />
+            <Icon aria-hidden className={LEVEL_TEXT_CLASSES[level.color]} />
             <span className="sr-only">{SCALE_NAMES[kind]}: </span>
             <span className="truncate">{level.name}</span>
           </li>

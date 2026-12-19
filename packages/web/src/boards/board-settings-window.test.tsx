@@ -44,6 +44,7 @@ function ownCopy(scale: Scale, names = scale.levels.map((level) => level.name)):
     levels: names.map((name, index) => ({
       id: `own-${name.toLowerCase()}`,
       name,
+      color: "gray",
       position: `a${index}`,
     })),
   };

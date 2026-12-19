@@ -6,6 +6,7 @@ import type {
   Column,
   Scale,
 } from "@kanbranch/api-client";
+import { DEFAULT_LEVELS } from "@kanbranch/core";
 
 // Test data shaped like the API's board detail.
 
@@ -16,15 +17,16 @@ function column(id: string, name: string, category: Column["category"], position
   return { id, boardId: BOARD_ID, name, category, position, ...TIMESTAMPS };
 }
 
-/** The workspace's scale of `kind` with these levels, each level's id its name in lowercase. */
-function scale(kind: CardScale, names: readonly string[]): Scale {
+/** The workspace's scale of `kind` with the default levels, each level's id its name in lowercase. */
+function scale(kind: CardScale): Scale {
   return {
     id: `${kind}-scale`,
     kind,
     boardId: null,
-    levels: names.map((name, index) => ({
+    levels: DEFAULT_LEVELS[kind].map(({ name, color }, index) => ({
       id: name.toLowerCase(),
       name,
+      color,
       position: `a${index}`,
     })),
   };
@@ -58,7 +60,8 @@ function card(
  * To do: "docs" (waits on "spec"), "launch" (any of "docs" or "api").
  * In progress: "api" (waits on "spec" and "repo").
  * Done: "spec". Archive (done): nothing. "repo" is in To do, so "api" shows locked.
- * Priorities Low to Urgent and complexities XS to XL, with ids such as "high" and "xs".
+ * The default levels, priorities Low to Urgent and complexities XS to XL, with ids such as "high"
+ * and "xs".
  */
 export function fixtureBoard(): BoardDetail {
   return {
@@ -98,8 +101,8 @@ export function fixtureBoard(): BoardDetail {
       { prerequisiteId: "api", dependentId: "launch" },
     ],
     scales: {
-      priority: scale("priority", ["Low", "Medium", "High", "Urgent"]),
-      complexity: scale("complexity", ["XS", "S", "M", "L", "XL"]),
+      priority: scale("priority"),
+      complexity: scale("complexity"),
     },
   };
 }

@@ -2004,6 +2004,7 @@ export interface paths {
                     "application/json": {
                         /** @description Unique in its scale, whatever its case. */
                         name: string;
+                        color?: components["schemas"]["LevelColor"] & unknown;
                         /**
                          * Format: uuid
                          * @description Place the item right before this sibling. Leave out to place it last.
@@ -2133,7 +2134,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Rename a level
+         * Rename a level or change its color
          * @description Owners and admins only. Cards rated with it keep it.
          */
         patch: {
@@ -2149,12 +2150,13 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @description Unique in its scale, whatever its case. */
-                        name: string;
+                        name?: string;
+                        color?: components["schemas"]["LevelColor"];
                     };
                 };
             };
             responses: {
-                /** @description The renamed level. */
+                /** @description The changed level. */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2607,9 +2609,15 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            color: components["schemas"]["LevelColor"];
             /** @description Sort key within the scale, byte-wise. */
             position: string;
         };
+        /**
+         * @description How a level stands out, by name; each theme picks its shade. Gray is the quiet one.
+         * @enum {string}
+         */
+        LevelColor: "gray" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink";
         Board: {
             /** Format: uuid */
             id: string;

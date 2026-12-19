@@ -110,8 +110,8 @@ export function fixtureBoard(): BoardDetail {
         kind: "priority",
         boardId: null,
         levels: [
-          { id: IDS.low, name: "Low", position: "a0" },
-          { id: IDS.high, name: "High", position: "a1" },
+          { id: IDS.low, name: "Low", color: "gray", position: "a0" },
+          { id: IDS.high, name: "High", color: "orange", position: "a1" },
         ],
       },
       complexity: {
@@ -119,8 +119,8 @@ export function fixtureBoard(): BoardDetail {
         kind: "complexity",
         boardId: null,
         levels: [
-          { id: IDS.small, name: "S", position: "a0" },
-          { id: IDS.large, name: "L", position: "a1" },
+          { id: IDS.small, name: "S", color: "gray", position: "a0" },
+          { id: IDS.large, name: "L", color: "gray", position: "a1" },
         ],
       },
     },

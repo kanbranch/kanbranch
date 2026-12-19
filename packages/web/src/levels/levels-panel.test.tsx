@@ -8,7 +8,12 @@ function scale(kind: Scale["kind"], names: readonly string[]): Scale {
     id: `${kind}-scale`,
     kind,
     boardId: null,
-    levels: names.map((name, index) => ({ id: name.toLowerCase(), name, position: `a${index}` })),
+    levels: names.map((name, index) => ({
+      id: name.toLowerCase(),
+      name,
+      color: "gray",
+      position: `a${index}`,
+    })),
   };
 }
 
@@ -40,7 +45,7 @@ function levelNames(window: HTMLElement, scaleName: string): string[] {
 
 describe("LevelsPanel", () => {
   it("lists each scale's levels, lowest first, and adds one", async () => {
-    const urgent: Level = { id: "urgent", name: "Urgent", position: "a3" };
+    const urgent: Level = { id: "urgent", name: "Urgent", color: "gray", position: "a3" };
     const api = apiFor().on("POST /api/v1/scales/priority-scale/levels", () => json(urgent, 201));
     renderApp("/workspaces/workspace", api);
     const window = await openLevels();
@@ -80,6 +85,29 @@ describe("LevelsPanel", () => {
     await waitFor(() =>
       expect(api.sent("POST")).toEqual([
         { method: "POST", path: "/api/v1/levels/medium/move", body: { beforeId: "low" } },
+      ]),
+    );
+  });
+
+  it("changes a level's color from its menu", async () => {
+    const api = apiFor().on("PATCH /api/v1/levels/low", () =>
+      json({ id: "low", name: "Low", color: "blue", position: "a0" }),
+    );
+    renderApp("/workspaces/workspace", api);
+    const window = await openLevels();
+
+    fireEvent.click(await within(window).findByRole("button", { name: "Color of Low: Gray" }));
+    const menu = await screen.findByRole("menu");
+    expect(
+      within(menu)
+        .getAllByRole("menuitemradio")
+        .map((item) => item.textContent),
+    ).toEqual(["Gray", "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink"]);
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Blue" }));
+
+    await waitFor(() =>
+      expect(api.sent("PATCH")).toEqual([
+        { method: "PATCH", path: "/api/v1/levels/low", body: { color: "blue" } },
       ]),
     );
   });

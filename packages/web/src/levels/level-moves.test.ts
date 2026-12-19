@@ -5,6 +5,7 @@ import { defaultReplacement, neighborPlacement } from "./level-moves";
 const LEVELS: Level[] = ["low", "medium", "high"].map((id, index) => ({
   id,
   name: id,
+  color: "gray",
   position: `a${index}`,
 }));
 

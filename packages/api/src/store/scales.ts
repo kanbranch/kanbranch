@@ -1,4 +1,4 @@
-import { CARD_SCALES, type CardScale, DEFAULT_LEVELS } from "@kanbranch/core";
+import { CARD_SCALES, type CardScale, DEFAULT_LEVELS, type LevelColor } from "@kanbranch/core";
 import { type Database, scaleLevels, scales } from "@kanbranch/db";
 import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { type Positioned, withSequentialPositions } from "../positions";
@@ -27,15 +27,15 @@ export async function insertDefaultScales(db: Database, workspaceId: string): Pr
     .insert(scales)
     .values(CARD_SCALES.map((kind) => ({ workspaceId, kind })))
     .returning();
-  await db
-    .insert(scaleLevels)
-    .values(
-      created.flatMap((scale) =>
-        withSequentialPositions(DEFAULT_LEVELS[scale.kind].map((name) => ({ name }))).map(
-          (level) => ({ ...level, workspaceId, scaleId: scale.id }),
-        ),
-      ),
-    );
+  await db.insert(scaleLevels).values(
+    created.flatMap((scale) =>
+      withSequentialPositions(DEFAULT_LEVELS[scale.kind]).map((level) => ({
+        ...level,
+        workspaceId,
+        scaleId: scale.id,
+      })),
+    ),
+  );
 }
 
 /**
@@ -146,7 +146,13 @@ export async function hasLevelNamed(
 
 export async function insertLevel(
   db: Database,
-  values: { workspaceId: string; scaleId: string; name: string; position: string },
+  values: {
+    workspaceId: string;
+    scaleId: string;
+    name: string;
+    color?: LevelColor | undefined;
+    position: string;
+  },
 ): Promise<LevelRow> {
   return singleRow(await db.insert(scaleLevels).values(values).returning(), "Level insert");
 }
@@ -154,7 +160,11 @@ export async function insertLevel(
 export async function updateLevel(
   db: Database,
   id: string,
-  changes: { name?: string | undefined; position?: string | undefined },
+  changes: {
+    name?: string | undefined;
+    color?: LevelColor | undefined;
+    position?: string | undefined;
+  },
 ): Promise<LevelRow | undefined> {
   const [row] = await db.update(scaleLevels).set(changes).where(eq(scaleLevels.id, id)).returning();
   return row;
@@ -196,10 +206,11 @@ export async function insertBoardScale(
       : await db
           .insert(scaleLevels)
           .values(
-            levels.map(({ name, position }) => ({
+            levels.map(({ name, color, position }) => ({
               workspaceId: board.workspaceId,
               scaleId: scale.id,
               name,
+              color,
               position,
             })),
           )

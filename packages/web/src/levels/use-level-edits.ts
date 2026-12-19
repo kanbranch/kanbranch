@@ -1,4 +1,4 @@
-import { type CardScale, ensureOk, unwrap } from "@kanbranch/api-client";
+import { type CardScale, ensureOk, type LevelColor, unwrap } from "@kanbranch/api-client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { workspaceScalesQuery } from "@/api/queries";
@@ -34,12 +34,13 @@ export function useAddLevel(workspaceId: string) {
   });
 }
 
-export function useRenameLevel(workspaceId: string) {
+/** Renames a level or changes its color. */
+export function useUpdateLevel(workspaceId: string) {
   const refresh = useRefreshLevels(workspaceId);
   return useMutation({
-    mutationFn: ({ levelId, name }: { levelId: string; name: string }) =>
+    mutationFn: ({ levelId, ...changes }: { levelId: string; name?: string; color?: LevelColor }) =>
       unwrap(
-        api.PATCH("/api/v1/levels/{levelId}", { params: { path: { levelId } }, body: { name } }),
+        api.PATCH("/api/v1/levels/{levelId}", { params: { path: { levelId } }, body: changes }),
       ),
     onSettled: refresh,
   });

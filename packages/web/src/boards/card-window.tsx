@@ -24,6 +24,7 @@ import {
   dependentCount,
   keptRule,
   MAX_TITLE_LENGTH,
+  shownLevels,
   withPrerequisiteAdded,
   withPrerequisiteRemoved,
 } from "./card-edits";
@@ -198,7 +199,7 @@ function CardEditor({
         />
         <LevelFields
           board={board}
-          levels={draft.levels}
+          levels={shownLevels(opened, draft, card)}
           onChange={(kind, levelId) =>
             setDraft((current) => ({ ...current, levels: { ...current.levels, [kind]: levelId } }))
           }

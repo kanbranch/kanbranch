@@ -331,6 +331,24 @@ describe("CardWindow", () => {
     ]);
   });
 
+  it("shows a level others changed meanwhile, unless it was chosen here", async () => {
+    const board = fixtureBoard();
+    const api = apiFor(board);
+    const router = renderApp("/boards/board", api);
+    const dialog = within(await editCard("Write the docs"));
+    await choose(dialog.getByRole("combobox", { name: "Complexity" }), "S");
+
+    board.cards = board.cards.map((card) =>
+      card.id === "docs" ? { ...card, priorityId: "urgent", complexityId: "xl" } : card,
+    );
+    await act(() => router.options.context.queryClient.invalidateQueries(boardQuery("board")));
+
+    await waitFor(() =>
+      expect(dialog.getByRole("combobox", { name: "Priority" }).textContent).toContain("Urgent"),
+    );
+    expect(dialog.getByRole("combobox", { name: "Complexity" }).textContent).toContain("S");
+  });
+
   it("closes when someone else deletes its card", async () => {
     const board = fixtureBoard();
     const router = renderApp("/boards/board", apiFor(board));

@@ -6,8 +6,11 @@ import { createRouter, invalidField, notFound, ProblemError, problemContent } fr
 import {
   beforeIdSchema,
   cardScaleSchema,
+  EMPTY_PATCH_MESSAGE,
+  hasAnyField,
   jsonBody,
   jsonResponse,
+  levelColorSchema,
   levelNameSchema,
   levelSchema,
   listOf,
@@ -63,7 +66,13 @@ const createLevelRoute = createRoute({
   description: "Owners and admins only.",
   request: {
     params: scaleParams,
-    body: jsonBody(z.strictObject({ name: levelNameSchema, beforeId: beforeIdSchema })),
+    body: jsonBody(
+      z.strictObject({
+        name: levelNameSchema,
+        color: levelColorSchema.optional().openapi({ description: "Gray when left out." }),
+        beforeId: beforeIdSchema,
+      }),
+    ),
   },
   responses: {
     201: jsonResponse("The new level.", levelSchema),
@@ -73,18 +82,22 @@ const createLevelRoute = createRoute({
   },
 });
 
-const renameLevelRoute = createRoute({
+const updateLevelRoute = createRoute({
   method: "patch",
   path: "/levels/{levelId}",
   tags,
-  summary: "Rename a level",
+  summary: "Rename a level or change its color",
   description: "Owners and admins only. Cards rated with it keep it.",
   request: {
     params: levelParams,
-    body: jsonBody(z.strictObject({ name: levelNameSchema })),
+    body: jsonBody(
+      z
+        .strictObject({ name: levelNameSchema.optional(), color: levelColorSchema.optional() })
+        .refine(hasAnyField, EMPTY_PATCH_MESSAGE),
+    ),
   },
   responses: {
-    200: jsonResponse("The renamed level.", levelSchema),
+    200: jsonResponse("The changed level.", levelSchema),
     400: problemContent("The body is invalid, or another level has the name."),
     403: problemContent(FORBIDDEN),
     404: problemContent("No such level."),
@@ -216,7 +229,7 @@ export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     })
     .openapi(createLevelRoute, async (c) => {
       const { scaleId } = c.req.valid("param");
-      const { name, beforeId } = c.req.valid("json");
+      const { name, color, beforeId } = c.req.valid("json");
       const { userId } = principalOf(c);
       const scale = await findScale(db, scaleId, userId);
       if (scale === undefined) {
@@ -232,20 +245,23 @@ export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         workspaceId: scale.workspaceId,
         scaleId,
         name,
+        color,
         position,
       });
       return c.json(toLevel(level), 201);
     })
-    .openapi(renameLevelRoute, async (c) => {
+    .openapi(updateLevelRoute, async (c) => {
       const { levelId } = c.req.valid("param");
-      const { name } = c.req.valid("json");
+      const changes = c.req.valid("json");
       const level = await levelToChange(db, levelId, principalOf(c).userId);
-      await checkNameIsFree(db, level.scaleId, name, levelId);
-      const renamed = await updateLevel(db, levelId, { name });
-      if (renamed === undefined) {
+      if (changes.name !== undefined) {
+        await checkNameIsFree(db, level.scaleId, changes.name, levelId);
+      }
+      const updated = await updateLevel(db, levelId, changes);
+      if (updated === undefined) {
         throw notFound("Level", levelId);
       }
-      return c.json(toLevel(renamed), 200);
+      return c.json(toLevel(updated), 200);
     })
     .openapi(moveLevelRoute, async (c) => {
       const { levelId } = c.req.valid("param");

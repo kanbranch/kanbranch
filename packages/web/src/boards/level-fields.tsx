@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SCALE_NAMES } from "./card-levels";
+import { LEVEL_TEXT_CLASSES } from "./level-colors";
 import { SCALE_ICONS } from "./level-icons";
 
 /**
@@ -61,8 +62,9 @@ function LevelField({
   const id = useId();
   const levels = board.scales[kind].levels;
   const Icon = SCALE_ICONS[kind];
-  // A level deleted meanwhile shows as none, which is what the next fetch will say.
-  const shown = levels.some((level) => level.id === levelId) ? levelId : null;
+  // A level chosen here and deleted meanwhile shows as none.
+  const shownLevel = levels.find((level) => level.id === levelId);
+  const shown = shownLevel?.id ?? null;
   const items = [
     { value: null, label: "None" },
     ...levels.map((level) => ({ value: level.id, label: level.name })),
@@ -73,7 +75,14 @@ function LevelField({
       <Label htmlFor={id}>{SCALE_NAMES[kind]}</Label>
       <Select<string | null> items={items} value={shown} onValueChange={onChange}>
         <SelectTrigger id={id} className="w-full">
-          <Icon aria-hidden className="text-muted-foreground" />
+          <Icon
+            aria-hidden
+            className={
+              shownLevel === undefined
+                ? "text-muted-foreground"
+                : LEVEL_TEXT_CLASSES[shownLevel.color]
+            }
+          />
           <SelectValue className={shown === null ? "text-muted-foreground" : undefined} />
         </SelectTrigger>
         <SelectContent sideOffset={6} alignItemWithTrigger={false}>
@@ -84,6 +93,7 @@ function LevelField({
           <SelectGroup>
             {levels.map((level) => (
               <SelectItem key={level.id} value={level.id}>
+                <Icon aria-hidden className={LEVEL_TEXT_CLASSES[level.color]} />
                 {level.name}
               </SelectItem>
             ))}
