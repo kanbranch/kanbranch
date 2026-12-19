@@ -1,6 +1,6 @@
 import { type MouseEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Markdown } from "@/components/markdown";
+import { type CardNumberRenderer, Markdown } from "@/components/markdown";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,13 +22,17 @@ const TAB =
  * A card's description, in Markdown: written in a field, or previewed formatted. It opens on the
  * preview when there is something to show, and a click there goes back to writing, unless it
  * selected text or pressed a link.
+ *
+ * @param cardNumber Shows the card numbers in the preview, such as `#12`.
  */
 export function DescriptionField({
   value,
   onChange,
+  cardNumber,
 }: {
   value: string;
   onChange: (value: string) => void;
+  cardNumber: CardNumberRenderer;
 }) {
   const [view, setView] = useState<(typeof DESCRIPTION_VIEWS)[number]>(
     value === "" ? "write" : "preview",
@@ -93,7 +97,7 @@ export function DescriptionField({
         {value.trim() === "" ? (
           <p className="text-muted-foreground">Nothing to preview.</p>
         ) : (
-          <Markdown text={value} />
+          <Markdown text={value} cardNumber={cardNumber} />
         )}
       </TabsContent>
     </Tabs>

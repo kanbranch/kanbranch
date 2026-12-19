@@ -94,6 +94,20 @@ export function workspaceBoardsQuery(workspaceId: string) {
   });
 }
 
+/** The card people call `#number` in the workspace, whatever its board. */
+export function workspaceCardQuery(workspaceId: string, number: number) {
+  return queryOptions({
+    queryKey: ["workspaces", workspaceId, "cards", number],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET("/api/v1/workspaces/{workspaceId}/cards/{number}", {
+          params: { path: { workspaceId, number } },
+          signal,
+        }),
+      ),
+  });
+}
+
 export function boardQuery(boardId: string) {
   return queryOptions({
     queryKey: ["boards", boardId],

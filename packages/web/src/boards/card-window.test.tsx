@@ -392,6 +392,49 @@ describe("CardWindow", () => {
     expect(dialog.getByRole("combobox", { name: "Complexity" }).textContent).toContain("S");
   });
 
+  it("leads card numbers in the description to their cards, on this board or another", async () => {
+    const board = fixtureBoard();
+    Object.assign(cardOf(board, "docs"), { description: "After #2 and #7, not #99." });
+    const far: Card = { ...cardOf(board, "spec"), id: "far", boardId: "other", number: 7 };
+    const other: BoardDetail = {
+      ...fixtureBoard(),
+      id: "other",
+      name: "Other",
+      cards: [{ ...far, title: "Far away" }],
+      dependencies: [],
+    };
+    const api = apiFor(board)
+      .on("GET /api/v1/workspaces/workspace/cards/7", () => json({ ...far, title: "Far away" }))
+      .on("GET /api/v1/boards/other", () => json(other));
+    const router = renderApp("/boards/board", api);
+
+    let dialog = await editCard("Write the docs");
+    expect(await within(dialog).findByRole("link", { name: "#7 Far away" })).toBeDefined();
+    expect(within(dialog).getByText(/not #99/)).toBeDefined();
+    fireEvent.click(within(dialog).getByRole("link", { name: "#2 Build the API" }));
+    dialog = await screen.findByRole("dialog", { name: "#2 Build the API" });
+
+    await editCard("Write the docs");
+    fireEvent.click(await screen.findByRole("link", { name: "#7 Far away" }));
+    expect(await screen.findByRole("dialog", { name: "#7 Far away" })).toBeDefined();
+    await waitFor(() => expect(router.state.location.pathname).toBe("/boards/other"));
+  });
+
+  it("asks before a card number's link leaves changes unsaved", async () => {
+    const board = fixtureBoard();
+    Object.assign(cardOf(board, "docs"), { description: "After #2." });
+    renderApp("/boards/board", apiFor(board));
+    const dialog = await editCard("Write the docs");
+
+    fireEvent.keyDown(retitle(dialog, "Write the docs", "Write the guide"), { key: "Enter" });
+    fireEvent.click(within(dialog).getByRole("link", { name: "#2 Build the API" }));
+    const question = await screen.findByRole("alertdialog", { name: "Discard your changes?" });
+    expect(dialog.isConnected).toBe(true);
+    fireEvent.click(within(question).getByRole("button", { name: "Discard changes" }));
+
+    expect(await screen.findByRole("dialog", { name: "#2 Build the API" })).toBeDefined();
+  });
+
   it("closes when someone else deletes its card", async () => {
     const board = fixtureBoard();
     const router = renderApp("/boards/board", apiFor(board));

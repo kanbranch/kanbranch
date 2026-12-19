@@ -1,12 +1,13 @@
 import { ApiError, type BoardDetail, type Card, PROBLEM_TYPES } from "@kanbranch/api-client";
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { PencilIcon } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { boardQuery } from "@/api/queries";
-import { ConfirmButton } from "@/components/confirm-button";
+import { ConfirmButton, ConfirmDialog } from "@/components/confirm-button";
 import type { WindowTokens } from "@/components/content-area";
 import { FloatingWindow } from "@/components/floating-window";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,7 @@ import {
   withPrerequisiteRemoved,
 } from "./card-edits";
 import { CardNumber } from "./card-number";
+import { CardNumberLink, type LinkedCard } from "./card-number-link";
 import { linkErrorMessage } from "./dependency-edits";
 import { DescriptionField } from "./description-field";
 import { LevelFields } from "./level-fields";
@@ -138,11 +140,35 @@ function CardEditor({
   // The card's revision when a save found it changed by someone else, to save over it anyway.
   const [conflict, setConflict] = useState<string | undefined>(undefined);
   const updateCard = useUpdateCard(board.id);
+  const windows = useAppWindows();
+  const navigate = useNavigate();
+  // A card a link in the description leads to, while the viewer is asked about unsaved changes.
+  const [leaving, setLeaving] = useState<{ linked: LinkedCard; open: boolean }>();
   const ruleProblems = ruleDraftProblems(keptRule(opened, draft), draft.rule);
   const prerequisiteIds = useMemo(
     () => prerequisiteIdsWith(board, card.id, draft.prerequisites),
     [board, card.id, draft.prerequisites],
   );
+
+  /** Shows `linked` in this window's place, on its own board's page. */
+  function showLinked(linked: LinkedCard): void {
+    windows.show({ kind: "card", boardId: linked.boardId, cardId: linked.cardId });
+    if (linked.boardId !== board.id) {
+      void navigate({ to: "/boards/$boardId", params: { boardId: linked.boardId } });
+    }
+  }
+
+  /** Follows a link to `linked`, after asking when that would leave unsaved changes. */
+  function openLinked(linked: LinkedCard): void {
+    if (linked.cardId === card.id) {
+      return;
+    }
+    if (cardEdit(board, card.id, opened, draft) === undefined) {
+      showLinked(linked);
+    } else {
+      setLeaving({ linked, open: true });
+    }
+  }
 
   /** @param revision The card's revision the save may replace. */
   async function save(revision: string): Promise<void> {
@@ -206,6 +232,11 @@ function CardEditor({
         <DescriptionField
           value={draft.description}
           onChange={(description) => setDraft((current) => ({ ...current, description }))}
+          cardNumber={(number, text) => (
+            <CardNumberLink board={board} number={number} onOpen={openLinked}>
+              {text}
+            </CardNumberLink>
+          )}
         />
         <LevelFields
           board={board}
@@ -256,6 +287,16 @@ function CardEditor({
           </div>
         )}
       </form>
+      {leaving !== undefined && (
+        <ConfirmDialog
+          open={leaving.open}
+          onOpenChange={(open) => setLeaving({ ...leaving, open })}
+          title="Discard your changes?"
+          description={`Your changes to #${card.number} are not saved. Opening #${leaving.linked.number} leaves them.`}
+          confirmLabel="Discard changes"
+          onConfirm={() => showLinked(leaving.linked)}
+        />
+      )}
     </FloatingWindow>
   );
 }

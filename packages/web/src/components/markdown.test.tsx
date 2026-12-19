@@ -72,4 +72,30 @@ describe("Markdown", () => {
     expect(container.textContent?.replace(/\s+/g, " ").trim()).toBe("Plan Write the spec Read");
     expect(screen.getByText("spec").tagName).toBe("STRONG");
   });
+
+  it("hands card numbers to its renderer, outside words, links and code", () => {
+    const { container } = render(
+      <Markdown
+        text={"Needs #2, then **#13**. Not a#2, ##2, #2b, `#2` or [#2](https://example.com)."}
+        cardNumber={(number, text) => <mark data-number={number}>{text}</mark>}
+      />,
+    );
+
+    expect(
+      [...container.querySelectorAll("mark")].map((mark) => [
+        mark.dataset.number,
+        mark.textContent,
+      ]),
+    ).toEqual([
+      ["2", "#2"],
+      ["13", "#13"],
+    ]);
+    expect(container.textContent).toBe("Needs #2, then #13. Not a#2, ##2, #2b, #2 or #2.");
+  });
+
+  it("leaves card numbers as text without a renderer", () => {
+    const { container } = render(<Markdown text="Needs #2." />);
+
+    expect(container.querySelector("a")).toBeNull();
+  });
 });
