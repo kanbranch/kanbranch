@@ -1,3 +1,5 @@
+export type { CardScale } from "./card-scales";
+export { CARD_SCALES, DEFAULT_LEVELS } from "./card-scales";
 export type { ColumnCategory } from "./column-category";
 export { advancesCategory, COLUMN_CATEGORIES } from "./column-category";
 export type { Dependency, DependencyGraphInput } from "./graph";

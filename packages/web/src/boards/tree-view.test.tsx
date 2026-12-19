@@ -7,12 +7,12 @@ import { fixtureBoard } from "./board-fixture";
 import { CardActionsProvider } from "./card-actions";
 import { TreeView } from "./tree-view";
 
-function renderTree(): HTMLElement {
+function renderTree(board = fixtureBoard()): HTMLElement {
   stubReactFlowApis();
   const { container } = render(
     <QueryClientProvider client={new QueryClient()}>
       <CardActionsProvider actions={{ editCard: () => {} }}>
-        <TreeView board={fixtureBoard()} />
+        <TreeView board={board} />
       </CardActionsProvider>
     </QueryClientProvider>,
   );
@@ -37,6 +37,8 @@ function apiFor(board: BoardDetail): FakeApi {
         position: `z${created}`,
         unlockCondition: null,
         locked: false,
+        priorityId: null,
+        complexityId: null,
         createdAt: board.createdAt,
         updatedAt: board.createdAt,
       };
@@ -54,6 +56,22 @@ describe("TreeView", () => {
       expect(screen.getByText(title)).toBeDefined();
     }
     expect(screen.getAllByText("Locked")).toHaveLength(2);
+  });
+
+  it("shows the levels a card is rated with on its node", async () => {
+    const board = fixtureBoard();
+    board.cards = board.cards.map((card) =>
+      card.id === "docs" ? { ...card, priorityId: "urgent", complexityId: "xl" } : card,
+    );
+    renderTree(board);
+
+    const node = (await screen.findByText("Write the docs")).closest<HTMLElement>("[data-card-id]");
+    if (node === null) throw new Error("The docs card has no node.");
+    expect(
+      within(node)
+        .getAllByRole("listitem")
+        .map((chip) => chip.textContent),
+    ).toEqual(["Priority: Urgent", "Complexity: XL"]);
   });
 
   it("explains how to edit links", async () => {

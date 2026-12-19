@@ -436,12 +436,29 @@
                   "$ref": "#/components/schemas/Dependency"
                 },
                 "description": "Oldest first."
+              },
+              "scales": {
+                "type": "object",
+                "properties": {
+                  "priority": {
+                    "$ref": "#/components/schemas/Scale"
+                  },
+                  "complexity": {
+                    "$ref": "#/components/schemas/Scale"
+                  }
+                },
+                "required": [
+                  "priority",
+                  "complexity"
+                ],
+                "description": "The scales its cards are rated on: for each kind, the board's own, or its workspace's."
               }
             },
             "required": [
               "columns",
               "cards",
-              "dependencies"
+              "dependencies",
+              "scales"
             ]
           }
         ]
@@ -540,6 +557,22 @@
             "type": "boolean",
             "description": "Whether the unlock rule is currently unmet."
           },
+          "priorityId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A level of the priority scale its board uses, or null for none."
+          },
+          "complexityId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A level of the complexity scale its board uses, or null for none."
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -559,6 +592,8 @@
           "position",
           "unlockCondition",
           "locked",
+          "priorityId",
+          "complexityId",
           "createdAt",
           "updatedAt"
         ]
@@ -580,6 +615,69 @@
           "prerequisiteId",
           "dependentId"
         ]
+      },
+      "Scale": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CardScale"
+          },
+          "boardId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The board that took this scale as its own, or null for the workspace's, which boards use until they do."
+          },
+          "levels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Level"
+            },
+            "description": "Lowest first."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "boardId",
+          "levels"
+        ]
+      },
+      "CardScale": {
+        "type": "string",
+        "enum": [
+          "priority",
+          "complexity"
+        ],
+        "description": "What cards are rated on, each with its own ordered levels."
+      },
+      "Level": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string",
+            "description": "Sort key within the scale, byte-wise."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "position"
+        ],
+        "description": "One value of a scale, such as High for priority."
       },
       "Board": {
         "type": "object",
@@ -2359,6 +2457,22 @@
                     "type": "string",
                     "format": "uuid",
                     "description": "Place the item right before this sibling. Leave out to place it last."
+                  },
+                  "priorityId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid",
+                    "description": "A level of the priority scale the card's board uses, or null for none."
+                  },
+                  "complexityId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid",
+                    "description": "A level of the complexity scale the card's board uses, or null for none."
                   }
                 },
                 "required": [
@@ -2448,7 +2562,7 @@
         "tags": [
           "Cards"
         ],
-        "summary": "Edit a card's title, description or unlock rule",
+        "summary": "Edit a card's title, description, unlock rule or levels",
         "description": "An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done.",
         "parameters": [
           {
@@ -2490,6 +2604,22 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "priorityId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid",
+                    "description": "A level of the priority scale the card's board uses, or null for none."
+                  },
+                  "complexityId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid",
+                    "description": "A level of the complexity scale the card's board uses, or null for none."
                   }
                 },
                 "additionalProperties": false

@@ -17,6 +17,12 @@ export const IDS = {
   docs: "01900000-0000-7000-8000-000000000008",
   launch: "01900000-0000-7000-8000-000000000009",
   beta: "01900000-0000-7000-8000-00000000000a",
+  priorities: "01900000-0000-7000-8000-00000000000c",
+  complexities: "01900000-0000-7000-8000-00000000000d",
+  low: "01900000-0000-7000-8000-000000000010",
+  high: "01900000-0000-7000-8000-000000000011",
+  small: "01900000-0000-7000-8000-000000000012",
+  large: "01900000-0000-7000-8000-000000000013",
 } as const;
 
 function card(
@@ -38,6 +44,8 @@ function card(
     position,
     unlockCondition,
     locked,
+    priorityId: null,
+    complexityId: null,
     ...TIMESTAMPS,
   };
 }
@@ -96,5 +104,25 @@ export function fixtureBoard(): BoardDetail {
       { prerequisiteId: IDS.api, dependentId: IDS.beta },
       { prerequisiteId: IDS.docs, dependentId: IDS.beta },
     ],
+    scales: {
+      priority: {
+        id: IDS.priorities,
+        kind: "priority",
+        boardId: null,
+        levels: [
+          { id: IDS.low, name: "Low", position: "a0" },
+          { id: IDS.high, name: "High", position: "a1" },
+        ],
+      },
+      complexity: {
+        id: IDS.complexities,
+        kind: "complexity",
+        boardId: null,
+        levels: [
+          { id: IDS.small, name: "S", position: "a0" },
+          { id: IDS.large, name: "L", position: "a1" },
+        ],
+      },
+    },
   };
 }

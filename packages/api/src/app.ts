@@ -61,6 +61,8 @@ const RACE_CONSTRAINTS: ReadonlySet<string> = new Set([
   "board_columns_position_unique",
   "cards_position_unique",
   "cards_column_fk",
+  "cards_priority_fk",
+  "cards_complexity_fk",
 ]);
 
 export interface AppOptions {

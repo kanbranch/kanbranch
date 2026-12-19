@@ -1,4 +1,5 @@
 import {
+  CARD_SCALES,
   COLUMN_CATEGORIES,
   DEFAULT_LOCK_POLICY,
   LOCK_POLICIES,
@@ -20,6 +21,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -51,6 +53,8 @@ export const columnCategory = pgEnum("column_category", COLUMN_CATEGORIES);
 export const lockPolicy = pgEnum("lock_policy", LOCK_POLICIES);
 
 export const workspaceRole = pgEnum("workspace_role", WORKSPACE_ROLES);
+
+export const cardScale = pgEnum("card_scale", CARD_SCALES);
 
 // Better Auth's tables. Property names are the field names Better Auth uses.
 
@@ -228,6 +232,63 @@ export const boards = pgTable(
   ],
 );
 
+/**
+ * The ordered levels cards are rated on for one kind, such as priority. A workspace has one
+ * scale per kind (no board), which its boards use until a board takes its own.
+ */
+export const scales = pgTable(
+  "scales",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    /** Null for the workspace's own scale. */
+    boardId: uuid("board_id"),
+    kind: cardScale("kind").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    // Checked only for boards' scales: a null board_id skips the key.
+    foreignKey({
+      name: "scales_board_fk",
+      columns: [table.boardId, table.workspaceId],
+      foreignColumns: [boards.id, boards.workspaceId],
+    }).onDelete("cascade"),
+    // One per kind for the workspace and for each board.
+    unique("scales_owner_kind_unique")
+      .on(table.workspaceId, table.boardId, table.kind)
+      .nullsNotDistinct(),
+    unique("scales_id_workspace_unique").on(table.id, table.workspaceId),
+  ],
+);
+
+/** A scale's levels, ordered lowest first by position. */
+export const scaleLevels = pgTable(
+  "scale_levels",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id").notNull(),
+    scaleId: uuid("scale_id").notNull(),
+    name: text("name").notNull(),
+    position: sortKey("position").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "scale_levels_scale_fk",
+      columns: [table.scaleId, table.workspaceId],
+      foreignColumns: [scales.id, scales.workspaceId],
+    }).onDelete("cascade"),
+    unique("scale_levels_id_workspace_unique").on(table.id, table.workspaceId),
+    // Equal keys would make the order ambiguous. Also serves lookups by scale.
+    unique("scale_levels_position_unique").on(table.scaleId, table.position),
+    // Boards going back to their workspace's levels keep cards' values by name.
+    uniqueIndex("scale_levels_name_unique").on(table.scaleId, sql`lower(${table.name})`),
+  ],
+);
+
 export const boardColumns = pgTable(
   "board_columns",
   {
@@ -266,6 +327,10 @@ export const cards = pgTable(
     position: sortKey("position").notNull(),
     /** Custom unlock rule; null means every prerequisite must be done. */
     unlockCondition: jsonb("unlock_condition").$type<UnlockCondition>(),
+    /** A level of the priority scale the card's board uses, or null for none. */
+    priorityId: uuid("priority_id"),
+    /** A level of the complexity scale the card's board uses, or null for none. */
+    complexityId: uuid("complexity_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -281,12 +346,26 @@ export const cards = pgTable(
       columns: [table.columnId, table.boardId],
       foreignColumns: [boardColumns.id, boardColumns.boardId],
     }),
+    // No cascade: deleting a level moves its cards to another level or to none first. The API
+    // checks that a level belongs to the scale the card's board uses, which a key can't express.
+    foreignKey({
+      name: "cards_priority_fk",
+      columns: [table.priorityId, table.workspaceId],
+      foreignColumns: [scaleLevels.id, scaleLevels.workspaceId],
+    }),
+    foreignKey({
+      name: "cards_complexity_fk",
+      columns: [table.complexityId, table.workspaceId],
+      foreignColumns: [scaleLevels.id, scaleLevels.workspaceId],
+    }),
     unique("cards_id_board_unique").on(table.id, table.boardId),
     // Also serves lookups by number.
     unique("cards_workspace_number_unique").on(table.workspaceId, table.number),
     // Equal keys would make the order ambiguous. Also serves lookups by column.
     unique("cards_position_unique").on(table.columnId, table.position),
     index("cards_board_idx").on(table.boardId),
+    index("cards_priority_idx").on(table.priorityId),
+    index("cards_complexity_idx").on(table.complexityId),
   ],
 );
 

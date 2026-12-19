@@ -14,6 +14,8 @@ import {
   boards,
   cards,
   dependencies,
+  scaleLevels,
+  scales,
   users,
   workspaceMembers,
   workspaces,
@@ -288,6 +290,107 @@ describe.skipIf(databaseUrl === undefined)("schema", () => {
         const rows = await tx.select().from(table).where(eq(table.boardId, scope.boardId));
         expect(rows).toEqual([]);
       }
+    });
+  });
+
+  /** A priority scale with two levels, the workspace's or, given `boardId`, the board's own. */
+  async function seedPriorities(tx: Database, workspaceId: string, boardId?: string) {
+    const [scale] = await tx
+      .insert(scales)
+      .values({ workspaceId, boardId, kind: "priority" })
+      .returning();
+    if (scale === undefined) throw new Error("Scale insert returned nothing.");
+    const [low, high] = await tx
+      .insert(scaleLevels)
+      .values([
+        { workspaceId, scaleId: scale.id, name: "Low", position: "a0" },
+        { workspaceId, scaleId: scale.id, name: "High", position: "a1" },
+      ])
+      .returning();
+    if (low === undefined || high === undefined) throw new Error("Level insert failed.");
+    return { scale, low, high };
+  }
+
+  it("keeps one scale of each kind for a workspace and for each board", async () => {
+    await inRollback(async (tx) => {
+      const { scope } = await seedBoard(tx);
+      await seedPriorities(tx, scope.workspaceId);
+      await seedPriorities(tx, scope.workspaceId, scope.boardId);
+      await tx.insert(scales).values({ workspaceId: scope.workspaceId, kind: "complexity" });
+
+      await expectViolation(tx, "scales_owner_kind_unique", (savepoint) =>
+        savepoint.insert(scales).values({ workspaceId: scope.workspaceId, kind: "priority" }),
+      );
+      await expectViolation(tx, "scales_owner_kind_unique", (savepoint) =>
+        savepoint.insert(scales).values({ ...scope, kind: "priority" }),
+      );
+    });
+  });
+
+  it("rejects levels whose names differ only in case", async () => {
+    await inRollback(async (tx) => {
+      const { scope } = await seedBoard(tx);
+      const { scale } = await seedPriorities(tx, scope.workspaceId);
+      await expectViolation(tx, "scale_levels_name_unique", (savepoint) =>
+        savepoint.insert(scaleLevels).values({
+          workspaceId: scope.workspaceId,
+          scaleId: scale.id,
+          name: "HIGH",
+          position: "b",
+        }),
+      );
+    });
+  });
+
+  it("rejects a card rated with another workspace's level", async () => {
+    await inRollback(async (tx) => {
+      const home = await seedBoard(tx, "Home");
+      const away = await seedBoard(tx, "Away");
+      const { high } = await seedPriorities(tx, away.workspace.id);
+      await expectViolation(tx, "cards_priority_fk", (savepoint) =>
+        savepoint.update(cards).set({ priorityId: high.id }).where(eq(cards.id, home.first.id)),
+      );
+      await expectViolation(tx, "cards_complexity_fk", (savepoint) =>
+        savepoint.update(cards).set({ complexityId: high.id }).where(eq(cards.id, home.first.id)),
+      );
+    });
+  });
+
+  it("refuses to delete a level cards are rated with", async () => {
+    await inRollback(async (tx) => {
+      const { scope, first } = await seedBoard(tx);
+      const { high } = await seedPriorities(tx, scope.workspaceId);
+      await tx.update(cards).set({ priorityId: high.id }).where(eq(cards.id, first.id));
+      await expectViolation(tx, "cards_priority_fk", (savepoint) =>
+        savepoint.delete(scaleLevels).where(eq(scaleLevels.id, high.id)),
+      );
+    });
+  });
+
+  it("deletes a board's own levels with the board, and the workspace's with the workspace", async () => {
+    await inRollback(async (tx) => {
+      const { scope, first, second } = await seedBoard(tx);
+      const workspaceScale = await seedPriorities(tx, scope.workspaceId);
+      const boardScale = await seedPriorities(tx, scope.workspaceId, scope.boardId);
+      await tx.update(cards).set({ priorityId: boardScale.high.id }).where(eq(cards.id, first.id));
+      await tx
+        .update(cards)
+        .set({ priorityId: workspaceScale.high.id })
+        .where(eq(cards.id, second.id));
+
+      await tx.delete(boards).where(eq(boards.id, scope.boardId));
+      const boardLevels = await tx
+        .select()
+        .from(scaleLevels)
+        .where(eq(scaleLevels.scaleId, boardScale.scale.id));
+      expect(boardLevels).toEqual([]);
+
+      await tx.delete(workspaces).where(eq(workspaces.id, scope.workspaceId));
+      const workspaceScales = await tx
+        .select()
+        .from(scales)
+        .where(eq(scales.workspaceId, scope.workspaceId));
+      expect(workspaceScales).toEqual([]);
     });
   });
 

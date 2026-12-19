@@ -49,6 +49,7 @@ import {
   widthAfterKey,
   withLaneWidth,
 } from "./lane-widths";
+import { LevelChips } from "./level-chips";
 import { LockMark } from "./lock-mark";
 import { motionAllowed, outlineCard, pointOutCard } from "./show-card";
 import { useCardDrag } from "./use-card-drag";
@@ -491,7 +492,7 @@ function AddCard({
 }
 
 function CardTileView({
-  tile: { card, waitingOn, blockers },
+  tile: { card, waitingOn, blockers, levels },
   index,
   columnId,
   accepts,
@@ -509,7 +510,7 @@ function CardTileView({
     accept: (source) => source.type === CARD && accepts(String(source.id)),
   });
   const edit = useEditCard(card);
-  const hasContent = card.description !== "" || waitingOn !== undefined;
+  const hasContent = card.description !== "" || waitingOn !== undefined || levels.length > 0;
 
   // The list item is what dnd-kit lifts while dragging, as it is what React moves when the
   // order changes: dnd-kit only lifts it again when the lifted element itself moved.
@@ -550,6 +551,7 @@ function CardTileView({
               />
             )}
             {waitingOn !== undefined && <p className="text-xs">Waiting on {waitingOn}</p>}
+            <LevelChips levels={levels} className="pt-1" />
           </CardContent>
         )}
       </Card>

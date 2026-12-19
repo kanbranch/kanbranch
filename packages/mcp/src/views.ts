@@ -1,7 +1,7 @@
-import type { BoardDetail, Card, Column, Workspace } from "@kanbranch/api-client";
+import type { BoardDetail, Card, CardScale, Column, Workspace } from "@kanbranch/api-client";
 import {
+  CARD_SCALES,
   COLUMN_CATEGORIES,
-  createUnlockConditionShape,
   defaultUnlockCondition,
   LOCK_POLICIES,
   WORKSPACE_ROLES,
@@ -24,6 +24,12 @@ const cardNumberSchema = z
 /** How much of each description a board shows unless asked for them whole. */
 const DESCRIPTION_START_LENGTH = 200;
 
+/** A card's level of each scale, by name, left out when it has none. */
+const cardLevelsSchema = {
+  priority: z.string().optional().describe("Its priority level, if it has one."),
+  complexity: z.string().optional().describe("Its complexity level, if it has one."),
+};
+
 const cardSummarySchema = z.object({
   id: z.string(),
   number: cardNumberSchema,
@@ -33,6 +39,7 @@ const cardSummarySchema = z.object({
     .describe(
       `Markdown. Whole when asked for; otherwise its first ${DESCRIPTION_START_LENGTH} characters on one line, ending in … when cut.`,
     ),
+  ...cardLevelsSchema,
   locked: z.boolean().describe("Whether its unlock rule is unmet."),
   waitingOn: z
     .string()
@@ -59,6 +66,9 @@ export const boardViewSchema = z.object({
   lockPolicy: z
     .enum(LOCK_POLICIES)
     .describe("block: a locked card can't move to a later category. warn: it can, with a warning."),
+  levels: z
+    .object({ priority: z.array(z.string()), complexity: z.array(z.string()) })
+    .describe("The levels its cards can have on each scale, lowest first."),
   columns: z
     .array(
       z.object({
@@ -79,13 +89,18 @@ export const cardViewSchema = z.object({
   boardId: z.string(),
   title: z.string(),
   description: z.string(),
+  priority: z.string().nullable().describe("Its priority level, or null for none."),
+  complexity: z.string().nullable().describe("Its complexity level, or null for none."),
   column: z.object({ id: z.string(), name: z.string(), category: categorySchema }),
   locked: z.boolean().describe("Whether its unlock rule is unmet."),
   waitingOn: z.string().optional().describe("For a locked card: what the rule still waits on."),
-  unlockCondition: createUnlockConditionShape()
+  // Described rather than spelled out: the rule's full shape, which set_unlock_rule's input
+  // gives, would make every tool answering with a card cost agents 2 kB more to list.
+  unlockCondition: z
+    .record(z.string(), z.unknown())
     .nullable()
     .describe(
-      "The custom unlock rule over its prerequisites, or null: then every prerequisite must be done.",
+      "The custom unlock rule over its prerequisites, as set_unlock_rule takes it, or null: then every prerequisite must be done.",
     ),
   prerequisites: z
     .array(cardRefSchema.extend({ category: categorySchema }))
@@ -95,7 +110,10 @@ export const cardViewSchema = z.object({
     .describe("The cards that require it."),
 });
 
-const readyCardSchema = cardRefSchema.extend({ column: z.string().describe("Column name.") });
+const readyCardSchema = cardRefSchema.extend({
+  ...cardLevelsSchema,
+  column: z.string().describe("Column name."),
+});
 
 export const readyCardsSchema = z.object({
   inProgress: z.array(readyCardSchema).describe("Unlocked cards in active columns."),
@@ -135,6 +153,10 @@ export function boardView(board: BoardDetail, fullDescriptions = false): BoardVi
     workspaceId: board.workspaceId,
     name: board.name,
     lockPolicy: board.lockPolicy,
+    levels: {
+      priority: levelNamesOf(board, "priority"),
+      complexity: levelNamesOf(board, "complexity"),
+    },
     columns: board.columns.map((column) => ({
       id: column.id,
       name: column.name,
@@ -142,6 +164,11 @@ export function boardView(board: BoardDetail, fullDescriptions = false): BoardVi
       cards: index.cardsIn(column.id).map((card) => index.summaryOf(card, fullDescriptions)),
     })),
   };
+}
+
+/** The names of the board's levels of `kind`, lowest first. */
+export function levelNamesOf(board: BoardDetail, kind: CardScale): string[] {
+  return board.scales[kind].levels.map((level) => level.name);
 }
 
 /** A description's first characters on one line, cut after a whole word and ending in … when cut. */
@@ -172,6 +199,8 @@ export function cardView(board: BoardDetail, cardId: string): CardView {
     boardId: card.boardId,
     title: card.title,
     description: card.description,
+    priority: index.levelName(card, "priority") ?? null,
+    complexity: index.levelName(card, "complexity") ?? null,
     column: { id: column.id, name: column.name, category: column.category },
     locked: card.locked,
     ...(waitingOn === undefined ? {} : { waitingOn }),
@@ -206,6 +235,7 @@ export function readyCards(board: BoardDetail): ReadyCards {
             id: card.id,
             number: card.number,
             title: card.title,
+            ...index.levelsOf(card),
             column: column.name,
           })),
       );
@@ -266,10 +296,27 @@ class BoardIndex {
       number: card.number,
       title: card.title,
       description: fullDescription ? card.description : descriptionStart(card.description),
+      ...this.levelsOf(card),
       locked: card.locked,
       ...(waitingOn === undefined ? {} : { waitingOn }),
       prerequisiteIds: this.prerequisiteIdsOf(card.id),
     };
+  }
+
+  /** The name of the card's level of `kind`, or undefined when it has none. */
+  levelName(card: Card, kind: CardScale): string | undefined {
+    const levelId = kind === "priority" ? card.priorityId : card.complexityId;
+    return this.#board.scales[kind].levels.find((level) => level.id === levelId)?.name;
+  }
+
+  /** The card's levels by name, only those it has. */
+  levelsOf(card: Card): { priority?: string; complexity?: string } {
+    return Object.fromEntries(
+      CARD_SCALES.flatMap((kind) => {
+        const name = this.levelName(card, kind);
+        return name === undefined ? [] : [[kind, name]];
+      }),
+    );
   }
 
   /** What a locked card's rule still waits on, in words. Undefined when unlocked. */

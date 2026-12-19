@@ -1,6 +1,8 @@
 import { z } from "@hono/zod-openapi";
 import {
   AGENT_ROLES,
+  CARD_SCALES,
+  type CardScale,
   COLUMN_CATEGORIES,
   type Dependency,
   LOCK_POLICIES,
@@ -14,6 +16,7 @@ import type { BoardContents, BoardRow, BoardSummaryRow } from "./store/boards";
 import type { CardRow } from "./store/cards";
 import type { ColumnRow } from "./store/columns";
 import type { MemberRow } from "./store/members";
+import type { BoardScales, LevelRow, ScaleWithLevels } from "./store/scales";
 import type { MemberWorkspaceRow } from "./store/workspaces";
 
 // Request and response shapes shared by the route groups, plus row-to-response mapping.
@@ -176,6 +179,52 @@ export const columnSchema = z
   })
   .openapi("Column");
 
+export const cardScaleSchema = z.enum(CARD_SCALES).openapi("CardScale", {
+  description: "What cards are rated on, each with its own ordered levels.",
+});
+
+export const levelSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    position: z.string().openapi({ description: "Sort key within the scale, byte-wise." }),
+  })
+  .openapi("Level", { description: "One value of a scale, such as High for priority." });
+
+export const scaleSchema = z
+  .object({
+    id: z.uuid(),
+    kind: cardScaleSchema,
+    boardId: z.uuid().nullable().openapi({
+      description:
+        "The board that took this scale as its own, or null for the workspace's, which boards use until they do.",
+    }),
+    levels: z.array(levelSchema).openapi({ description: "Lowest first." }),
+  })
+  .openapi("Scale");
+
+/** The card fields holding a level of each scale. */
+export const LEVEL_FIELDS = {
+  priority: "priorityId",
+  complexity: "complexityId",
+} as const satisfies Record<CardScale, string>;
+
+/** A card's level of one scale in a request: a level id, or null for none. */
+function levelField(kind: CardScale) {
+  return z
+    .uuid()
+    .nullable()
+    .optional()
+    .openapi({
+      description: `A level of the ${kind} scale the card's board uses, or null for none.`,
+    });
+}
+
+export const cardLevelsSchema = {
+  priorityId: levelField("priority"),
+  complexityId: levelField("complexity"),
+} satisfies Record<(typeof LEVEL_FIELDS)[CardScale], z.ZodType>;
+
 export const cardSchema = z
   .object({
     id: z.uuid(),
@@ -192,6 +241,12 @@ export const cardSchema = z
       description: "Custom unlock rule. Null means every prerequisite must be done.",
     }),
     locked: z.boolean().openapi({ description: "Whether the unlock rule is currently unmet." }),
+    priorityId: z.uuid().nullable().openapi({
+      description: "A level of the priority scale its board uses, or null for none.",
+    }),
+    complexityId: z.uuid().nullable().openapi({
+      description: "A level of the complexity scale its board uses, or null for none.",
+    }),
     ...timestamps,
   })
   .openapi("Card");
@@ -223,6 +278,10 @@ export const boardDetailSchema = boardSchema
     columns: z.array(columnSchema).openapi({ description: "In display order." }),
     cards: z.array(cardSchema).openapi({ description: "Grouped by column, in display order." }),
     dependencies: z.array(dependencySchema).openapi({ description: "Oldest first." }),
+    scales: z.object({ priority: scaleSchema, complexity: scaleSchema }).openapi({
+      description:
+        "The scales its cards are rated on: for each kind, the board's own, or its workspace's.",
+    }),
   })
   .openapi("BoardDetail");
 
@@ -238,6 +297,8 @@ export type BoardResponse = z.infer<typeof boardSchema>;
 export type BoardSummaryResponse = z.infer<typeof boardSummarySchema>;
 export type ColumnResponse = z.infer<typeof columnSchema>;
 export type CardResponse = z.infer<typeof cardSchema>;
+export type LevelResponse = z.infer<typeof levelSchema>;
+export type ScaleResponse = z.infer<typeof scaleSchema>;
 export type Warning = z.infer<typeof warningSchema>;
 export type DependencyResponse = z.infer<typeof dependencySchema>;
 export type BoardDetailResponse = z.infer<typeof boardDetailSchema>;
@@ -321,7 +382,22 @@ export function toCard(row: CardRow, locked: boolean): CardResponse {
     position: row.position,
     unlockCondition: row.unlockCondition,
     locked,
+    priorityId: row.priorityId,
+    complexityId: row.complexityId,
     ...timestampsOf(row),
+  };
+}
+
+export function toLevel(row: LevelRow): LevelResponse {
+  return { id: row.id, name: row.name, position: row.position };
+}
+
+export function toScale(scale: ScaleWithLevels): ScaleResponse {
+  return {
+    id: scale.id,
+    kind: scale.kind,
+    boardId: scale.boardId,
+    levels: scale.levels.map(toLevel),
   };
 }
 
@@ -333,11 +409,13 @@ export function toBoardDetail(
   board: BoardRow,
   contents: BoardContents,
   locked: ReadonlySet<string>,
+  scales: BoardScales,
 ): BoardDetailResponse {
   return {
     ...toBoard(board),
     columns: contents.columns.map(toColumn),
     cards: contents.cards.map((card) => toCard(card, locked.has(card.id))),
     dependencies: contents.dependencies.map(toDependency),
+    scales: { priority: toScale(scales.priority), complexity: toScale(scales.complexity) },
   };
 }

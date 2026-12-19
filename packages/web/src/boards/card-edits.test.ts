@@ -71,6 +71,16 @@ describe("cardChanges", () => {
     });
   });
 
+  it("sends a level the form changed, or null for none", () => {
+    const rated = cardDraftOf(board, { ...cardOf(board, "docs"), complexityId: "s" });
+
+    expect(rated.levels).toEqual({ priority: null, complexity: "s" });
+    expect(
+      cardChanges(rated, { ...rated, levels: { priority: "high", complexity: null } }),
+    ).toEqual({ priorityId: "high", complexityId: null });
+    expect(cardChanges(rated, { ...rated, levels: { ...rated.levels } })).toBe(undefined);
+  });
+
   it("leaves out a rule that was not changed", () => {
     const sameRule = cardDraftOf(board, cardOf(board, "launch")).rule;
 

@@ -225,6 +225,33 @@ describe("CardWindow", () => {
     ]);
   });
 
+  it("rates a card with its board's levels, and shows them on it", async () => {
+    const api = apiFor(fixtureBoard());
+    renderApp("/boards/board", api);
+
+    const dialog = await editCard("Write the docs");
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Priority" }), {
+      target: { value: "high" },
+    });
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Complexity" }), {
+      target: { value: "s" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.sent("PATCH").map(({ body }) => body)).toEqual([
+      { priorityId: "high", complexityId: "s" },
+    ]);
+    const card = cardIn(screen.getByRole("region", { name: "To do" }), "Write the docs");
+    expect(
+      within(card)
+        .getAllByRole("listitem")
+        .map((chip) => chip.textContent),
+    ).toEqual(["Priority: High", "Complexity: S"]);
+    const unrated = cardIn(screen.getByRole("region", { name: "To do" }), "Launch");
+    expect(within(unrated).queryAllByRole("listitem")).toEqual([]);
+  });
+
   it("previews the description as Markdown, and goes back to writing on a click", async () => {
     const board = fixtureBoard();
     Object.assign(cardOf(board, "docs"), {

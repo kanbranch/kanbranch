@@ -21,4 +21,18 @@ describe.skipIf(!hasTestDatabase)("createDemoBoard", () => {
       ]);
     });
   });
+
+  it("rates some cards with the workspace's levels", async () => {
+    await withClient(async (client) => {
+      const { boardId } = await createDemoBoard(client);
+
+      const board = await client.get<{
+        cards: { title: string; priorityId: string | null }[];
+        scales: { priority: { levels: { id: string; name: string }[] } };
+      }>(`/boards/${boardId}`);
+      const urgent = board.body.scales.priority.levels.find((level) => level.name === "Urgent");
+      const card = board.body.cards.find((candidate) => candidate.title === "Beta test");
+      expect(card?.priorityId).toBe(urgent?.id);
+    });
+  });
 });

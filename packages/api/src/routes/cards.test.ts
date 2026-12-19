@@ -3,6 +3,12 @@ import type { InProcessClient } from "../in-process-client";
 import { insertCard, listCardPositions } from "../store/cards";
 import { hasTestDatabase, seedBoard, seedCards, useRollbackClient } from "../testing";
 
+interface Scale {
+  readonly kind: string;
+  readonly boardId: string | null;
+  readonly levels: { id: string; name: string }[];
+}
+
 async function titlesIn(
   client: InProcessClient,
   boardId: string,
@@ -82,6 +88,76 @@ describe.skipIf(!hasTestDatabase)("card routes", () => {
       });
       expect((await client.get(`/workspaces/${workspaceId}/cards/two`)).status).toBe(400);
       expect((await client.get(`/workspaces/${workspaceId}/cards/0`)).status).toBe(400);
+    });
+  });
+
+  it("rates cards with the levels of their board's scales, by default the workspace's", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds } = await seedBoard(client);
+      const board = await client.get<{ scales: Record<string, Scale> }>(`/boards/${boardId}`);
+      const { priority, complexity } = board.body.scales;
+      expect(priority).toMatchObject({ kind: "priority", boardId: null });
+      expect(priority?.levels.map((level) => level.name)).toEqual([
+        "Low",
+        "Medium",
+        "High",
+        "Urgent",
+      ]);
+      expect(complexity?.levels.map((level) => level.name)).toEqual(["XS", "S", "M", "L", "XL"]);
+      const high = priority?.levels[2]?.id;
+      const small = complexity?.levels[1]?.id;
+
+      const created = await client.post<{ id: string }>(`/boards/${boardId}/cards`, {
+        title: "Rated",
+        columnId: columnIds[0],
+        priorityId: high,
+      });
+      expect(created.body).toMatchObject({ priorityId: high, complexityId: null });
+
+      const cardId = created.body.id;
+      expect(
+        (await client.patch(`/cards/${cardId}`, { priorityId: null, complexityId: small })).body,
+      ).toMatchObject({ priorityId: null, complexityId: small });
+      expect((await client.patch(`/cards/${cardId}`, { title: "Renamed" })).body).toMatchObject({
+        priorityId: null,
+        complexityId: small,
+      });
+    });
+  });
+
+  it("refuses a level of another scale or another workspace", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds } = await seedBoard(client);
+      const elsewhere = await seedBoard(client, "Elsewhere");
+      const levelsOf = async (id: string) =>
+        (await client.get<{ scales: Record<string, Scale> }>(`/boards/${id}`)).body.scales;
+      const here = await levelsOf(boardId);
+      const there = await levelsOf(elsewhere.boardId);
+      const [cardId] = await seedCards(client, boardId, columnIds[0], ["Card"]);
+
+      const wrongKind = await client.patch(`/cards/${cardId}`, {
+        priorityId: here.complexity?.levels[0]?.id,
+      });
+      expect(wrongKind).toMatchObject({
+        status: 400,
+        body: {
+          issues: [
+            {
+              path: "priorityId",
+              message: "Must be a priority level of the card's board, or null.",
+            },
+          ],
+        },
+      });
+      const otherWorkspace = await client.post(`/boards/${boardId}/cards`, {
+        title: "Rated elsewhere",
+        columnId: columnIds[0],
+        complexityId: there.complexity?.levels[0]?.id,
+      });
+      expect(otherWorkspace).toMatchObject({
+        status: 400,
+        body: { issues: [{ path: "complexityId" }] },
+      });
     });
   });
 

@@ -1,8 +1,13 @@
-import type { UnlockCondition } from "@kanbranch/core";
+import type { CardScale, UnlockCondition } from "@kanbranch/core";
 import type { InProcessClient, InProcessResponse } from "./in-process-client";
 
 interface Created {
   readonly id: string;
+}
+
+interface CreatedBoard extends Created {
+  readonly columns: { id: string; name: string }[];
+  readonly scales: Record<CardScale, { levels: { id: string; name: string }[] }>;
 }
 
 type DefaultColumn = "To do" | "In progress" | "Done";
@@ -11,6 +16,9 @@ interface DemoCard {
   readonly title: string;
   readonly column: DefaultColumn;
   readonly requires?: readonly string[];
+  /** Level names of the workspace's default scales. */
+  readonly priority?: string;
+  readonly complexity?: string;
   /** Custom rule over the required cards, by title. Leave out for the default rule. */
   readonly rule?: (cardId: (title: string) => string) => UnlockCondition;
 }
@@ -23,10 +31,29 @@ const DEMO_CARDS: readonly DemoCard[] = [
     title: "Build the API",
     column: "In progress",
     requires: ["Write the spec", "Set up the repository"],
+    priority: "High",
+    complexity: "L",
   },
-  { title: "Write the docs", column: "To do", requires: ["Write the spec"] },
-  { title: "Build the web app", column: "To do", requires: ["Build the API"] },
-  { title: "Beta test", column: "To do", requires: ["Build the web app", "Write the docs"] },
+  {
+    title: "Write the docs",
+    column: "To do",
+    requires: ["Write the spec"],
+    priority: "Medium",
+    complexity: "S",
+  },
+  {
+    title: "Build the web app",
+    column: "To do",
+    requires: ["Build the API"],
+    priority: "High",
+    complexity: "XL",
+  },
+  {
+    title: "Beta test",
+    column: "To do",
+    requires: ["Build the web app", "Write the docs"],
+    priority: "Urgent",
+  },
   {
     title: "Announce the beta",
     column: "To do",
@@ -55,11 +82,18 @@ export async function createDemoBoard(
     client.post<Created>("/workspaces", { name: "Demo" }),
   );
   const board = await expectStatus(201, "Create board", () =>
-    client.post<Created & { columns: { id: string; name: string }[] }>(
-      `/workspaces/${workspace.id}/boards`,
-      { name: "Launch plan" },
-    ),
+    client.post<CreatedBoard>(`/workspaces/${workspace.id}/boards`, { name: "Launch plan" }),
   );
+  const levelId = (kind: CardScale, name: string | undefined): string | undefined => {
+    if (name === undefined) {
+      return undefined;
+    }
+    const level = board.scales[kind].levels.find((candidate) => candidate.name === name);
+    if (level === undefined) {
+      throw new Error(`The demo workspace has no ${kind} level "${name}".`);
+    }
+    return level.id;
+  };
 
   const columnIds = new Map(board.columns.map((column) => [column.name, column.id]));
   const cardIds = new Map<string, string>();
@@ -76,6 +110,8 @@ export async function createDemoBoard(
       client.post<Created>(`/boards/${board.id}/cards`, {
         title: card.title,
         columnId: columnIds.get(card.column),
+        priorityId: levelId("priority", card.priority),
+        complexityId: levelId("complexity", card.complexity),
       }),
     );
     cardIds.set(card.title, created.id);

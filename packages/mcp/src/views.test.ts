@@ -1,3 +1,4 @@
+import type { BoardDetail } from "@kanbranch/api-client";
 import { describe, expect, it } from "vitest";
 import { fixtureBoard, IDS } from "./fixture";
 import { boardView, cardView, descriptionStart, readyCards } from "./views";
@@ -53,6 +54,35 @@ describe("boardView", () => {
 
     expect(shortened).toBe(descriptionStart(long));
     expect(whole).toBe(long);
+  });
+});
+
+describe("levels", () => {
+  /** The fixture board with Write the docs rated High priority. */
+  function ratedBoard(): BoardDetail {
+    const board = fixtureBoard();
+    board.cards = board.cards.map((card) =>
+      card.id === IDS.docs ? { ...card, priorityId: IDS.high } : card,
+    );
+    return board;
+  }
+
+  it("lists a board's levels and names those its cards have", () => {
+    const view = boardView(ratedBoard());
+
+    expect(view.levels).toEqual({ priority: ["Low", "High"], complexity: ["S", "L"] });
+    expect(view.columns[0]?.cards[0]).toMatchObject({ title: "Write the docs", priority: "High" });
+    expect(view.columns[0]?.cards[0]).not.toHaveProperty("complexity");
+    expect(readyCards(ratedBoard()).canStart).toEqual([
+      { id: IDS.docs, number: 3, title: "Write the docs", priority: "High", column: "To do" },
+    ]);
+  });
+
+  it("gives a card's levels, or null for none", () => {
+    expect(cardView(ratedBoard(), IDS.docs)).toMatchObject({
+      priority: "High",
+      complexity: null,
+    });
   });
 });
 

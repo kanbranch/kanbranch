@@ -1,7 +1,7 @@
 import type { Card, UnlockCondition } from "@kanbranch/api-client";
 import { describe, expect, it } from "vitest";
 import { IDS } from "./fixture";
-import { cardOf, fakeApi, json, problem, useMcpClients } from "./testing";
+import { cardOf, type FakeApi, fakeApi, json, problem, useMcpClients } from "./testing";
 
 const NEW_CARD = "01900000-0000-7000-8000-00000000000b";
 
@@ -113,6 +113,47 @@ describe("write tools", () => {
       content: [{ text: expect.stringContaining("Edit 2's old text is not in the description") }],
     });
     expect(api.requests.map((request) => request.method)).not.toContain("PATCH");
+  });
+
+  it("create_card and update_card take levels by name, or null for none", async () => {
+    const api: FakeApi = fakeApi()
+      .on(`POST /api/v1/boards/${IDS.board}/cards`, () => json(cardOf(api.board, IDS.docs), 201))
+      .on(`PATCH /api/v1/cards/${IDS.docs}`, () => json(cardOf(api.board, IDS.docs)));
+    const client = await connect(api.send);
+
+    await client.callTool({
+      name: "create_card",
+      arguments: { boardId: IDS.board, columnId: IDS.todo, title: "Rated", priority: "high" },
+    });
+    await client.callTool({
+      name: "update_card",
+      arguments: { cardId: "#3", priority: null, complexity: " L " },
+    });
+
+    expect(api.requests.filter(({ method }) => method !== "GET")).toMatchObject([
+      { method: "POST", body: { title: "Rated", priorityId: IDS.high } },
+      { method: "PATCH", body: { priorityId: null, complexityId: IDS.large } },
+    ]);
+  });
+
+  it("refuses a level the board doesn't have, naming those it has", async () => {
+    const api = fakeApi();
+    const client = await connect(api.send);
+
+    const result = await client.callTool({
+      name: "update_card",
+      arguments: { cardId: IDS.docs, priority: "Urgent" },
+    });
+
+    expect(result).toMatchObject({
+      isError: true,
+      content: [
+        {
+          text: '"Urgent" is not a priority level of the board. Its levels, lowest first: Low, High.',
+        },
+      ],
+    });
+    expect(api.requests.map(({ method }) => method)).not.toContain("PATCH");
   });
 
   it("lists the fields the API rejected", async () => {

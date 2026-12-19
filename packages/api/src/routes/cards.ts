@@ -1,5 +1,5 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
-import { invalidReferences, judgeMove } from "@kanbranch/core";
+import { CARD_SCALES, invalidReferences, judgeMove } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import { graphOf, lockedCardsOf, stripCardFromRules } from "../locks";
 import { positionBefore } from "../positions";
@@ -7,12 +7,14 @@ import { type AppEnv, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
 import {
   beforeIdSchema,
+  cardLevelsSchema,
   cardSchema,
   descriptionSchema,
   EMPTY_PATCH_MESSAGE,
   hasAnyField,
   jsonBody,
   jsonResponse,
+  LEVEL_FIELDS,
   movedCardSchema,
   titleSchema,
   toCard,
@@ -31,12 +33,19 @@ import {
 } from "../store/cards";
 import { type ColumnRow, findColumn } from "../store/columns";
 import { listDependentIds } from "../store/dependencies";
+import { listBoardScales } from "../store/scales";
 
 const tags = ["Cards"];
 const boardParams = z.object({ boardId: z.uuid() });
 const cardParams = z.object({ cardId: z.uuid() });
 const COLUMN_ID_MESSAGE = "Must be a column on the card's board.";
 const BEFORE_ID_MESSAGE = "Must be another card in the target column.";
+
+/** The levels a request gives a card: level ids, null for none, or undefined to leave them. */
+interface CardLevels {
+  readonly priorityId?: string | null | undefined;
+  readonly complexityId?: string | null | undefined;
+}
 
 const createCardRoute = createRoute({
   method: "post",
@@ -51,6 +60,7 @@ const createCardRoute = createRoute({
         description: descriptionSchema.optional(),
         columnId: z.uuid(),
         beforeId: beforeIdSchema,
+        ...cardLevelsSchema,
       }),
     ),
   },
@@ -100,7 +110,7 @@ const updateCardRoute = createRoute({
   method: "patch",
   path: "/cards/{cardId}",
   tags,
-  summary: "Edit a card's title, description or unlock rule",
+  summary: "Edit a card's title, description, unlock rule or levels",
   description:
     "An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done.",
   request: {
@@ -111,6 +121,7 @@ const updateCardRoute = createRoute({
           title: titleSchema.optional(),
           description: descriptionSchema.optional(),
           unlockCondition: unlockConditionField.optional(),
+          ...cardLevelsSchema,
         })
         .refine(hasAnyField, EMPTY_PATCH_MESSAGE),
     ),
@@ -170,6 +181,29 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     return column;
   }
 
+  /**
+   * Checks that the levels a request gives a card belong to the scales its board uses. Locks the
+   * board first, so the board can't change scales between the check and the write.
+   */
+  async function checkLevels(
+    tx: Database,
+    board: { id: string; workspaceId: string },
+    levels: CardLevels,
+  ): Promise<void> {
+    const kinds = CARD_SCALES.filter((kind) => typeof levels[LEVEL_FIELDS[kind]] === "string");
+    if (kinds.length === 0) {
+      return;
+    }
+    await lockBoard(tx, board.id);
+    const scales = await listBoardScales(tx, board);
+    for (const kind of kinds) {
+      const field = LEVEL_FIELDS[kind];
+      if (!scales[kind].levels.some((level) => level.id === levels[field])) {
+        throw invalidField(field, `Must be a ${kind} level of the card's board, or null.`);
+      }
+    }
+  }
+
   /** The card as the API returns it, with its lock state computed from the whole board. */
   async function cardResponse(card: CardRow) {
     const contents = await loadBoardContents(db, card.boardId);
@@ -179,7 +213,7 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
   return createRouter()
     .openapi(createCardRoute, async (c) => {
       const { boardId } = c.req.valid("param");
-      const { title, description, columnId, beforeId } = c.req.valid("json");
+      const { columnId, beforeId, ...fields } = c.req.valid("json");
       const { userId } = principalOf(c);
       const board = await findBoard(db, boardId, userId);
       if (board === undefined) {
@@ -190,13 +224,15 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       if (position === undefined) {
         throw invalidField("beforeId", BEFORE_ID_MESSAGE);
       }
-      const card = await insertCard(db, {
-        workspaceId: board.workspaceId,
-        boardId,
-        columnId: column.id,
-        title,
-        description,
-        position,
+      const card = await db.transaction(async (tx) => {
+        await checkLevels(tx, board, fields);
+        return insertCard(tx, {
+          ...fields,
+          workspaceId: board.workspaceId,
+          boardId,
+          columnId: column.id,
+          position,
+        });
       });
       return c.json(await cardResponse(card), 201);
     })
@@ -224,6 +260,7 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         if (card === undefined) {
           throw notFound("Card", cardId);
         }
+        await checkLevels(tx, { id: card.boardId, workspaceId: card.workspaceId }, changes);
         const rule = changes.unlockCondition;
         if (rule !== undefined && rule !== null) {
           await lockBoard(tx, card.boardId);

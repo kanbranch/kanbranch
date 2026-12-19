@@ -1,10 +1,17 @@
-import { type ApiClient, ensureOk, toApiCondition, unwrap } from "@kanbranch/api-client";
+import {
+  type ApiClient,
+  type BoardDetail,
+  ensureOk,
+  toApiCondition,
+  unwrap,
+} from "@kanbranch/api-client";
 import { createUnlockConditionShape } from "@kanbranch/core";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { type CardRefs, cardRefInput } from "./card-refs";
 import { editedDescription } from "./description-edits";
 import { explainFailure, type FailedWrite } from "./errors";
+import { type LevelNames, levelIdsByName, levelNameInputs, namesAnyLevel } from "./level-names";
 import { fetchBoard, fetchBoardOfCard, fetchCardView, jsonResult } from "./results";
 import { cardViewSchema } from "./views";
 
@@ -50,18 +57,22 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
         columnId: z.uuid().describe("A column id of that board, from get_board."),
         title,
         description: description.optional(),
+        ...levelNameInputs,
         beforeCardId,
       }),
       outputSchema: cardViewSchema,
       annotations: { ...WRITES, destructiveHint: false, idempotentHint: false },
     },
-    async ({ boardId, beforeCardId, ...fields }) => {
-      const beforeId = await idOf(beforeCardId);
+    async ({ boardId, beforeCardId, priority, complexity, ...fields }) => {
+      const [beforeId, levels] = await Promise.all([
+        idOf(beforeCardId),
+        levelIdsOn(() => fetchBoard(api, boardId), { priority, complexity }),
+      ]);
       const card = await attempt({ board: () => fetchBoard(api, boardId) }, () =>
         unwrap(
           api.POST("/api/v1/boards/{boardId}/cards", {
             params: { path: { boardId } },
-            body: { ...fields, beforeId },
+            body: { ...fields, ...levels, beforeId },
           }),
         ),
       );
@@ -73,20 +84,29 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
     "update_card",
     {
       title: "Update a card",
-      description: "Change a card's title or description. Give at least one.",
+      description:
+        "Change a card's title, description, priority or complexity. Give at least one. To change part of a long description, use edit_card.",
       inputSchema: z.object({
         cardId,
         title: title.optional(),
         description: description.optional(),
+        ...levelNameInputs,
       }),
       outputSchema: cardViewSchema,
       annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
     },
-    async ({ cardId: ref, ...changes }) => {
+    async ({ cardId: ref, priority, complexity, ...changes }) => {
       const cardId = await cards.idOf(ref);
+      const levels = await levelIdsOn(() => fetchBoardOfCard(api, cardId), {
+        priority,
+        complexity,
+      });
       const card = await attempt(failedOn(api, cardId), () =>
         unwrap(
-          api.PATCH("/api/v1/cards/{cardId}", { params: { path: { cardId } }, body: changes }),
+          api.PATCH("/api/v1/cards/{cardId}", {
+            params: { path: { cardId } },
+            body: { ...changes, ...levels },
+          }),
         ),
       );
       return jsonResult(await fetchCardView(api, cardId, card.boardId));
@@ -278,6 +298,16 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
       return jsonResult(await fetchCardView(api, cardId, card.boardId));
     },
   );
+}
+
+/**
+ * The level ids for the names a tool was given, looked up on the board, which is fetched only
+ * when there are names.
+ *
+ * @throws Error naming the board's levels if a name isn't among them.
+ */
+async function levelIdsOn(board: () => Promise<BoardDetail>, names: LevelNames) {
+  return namesAnyLevel(names) ? levelIdsByName(await board(), names) : {};
 }
 
 /** A write on an existing card, whose board is fetched only if its failure needs wording. */

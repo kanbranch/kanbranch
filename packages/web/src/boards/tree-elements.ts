@@ -2,6 +2,7 @@ import type { BoardDetail, Card, Column, Dependency } from "@kanbranch/api-clien
 import { type DependencyGraph, referencedCards } from "@kanbranch/core";
 import type { Edge, HandleType, Node } from "@xyflow/react";
 import { type Blockers, blockersOf, titleOf } from "./board-lanes";
+import { type CardLevel, cardLevels } from "./card-levels";
 import { judgeLink, refusalOf } from "./dependency-edits";
 import { CARD_NODE_SIZE, type TreeLayout } from "./tree-layout";
 
@@ -12,6 +13,8 @@ export type CardNodeData = {
   readonly column: Column;
   /** What keeps a locked card locked. Undefined when unlocked. */
   readonly blockers: Blockers | undefined;
+  /** The levels it is rated with, priority first. */
+  readonly levels: readonly CardLevel[];
 };
 export type CardNode = Node<CardNodeData, "card">;
 
@@ -48,7 +51,7 @@ export function treeNodes(board: BoardDetail, layout: TreeLayout): CardNode[] {
         type: "card",
         position,
         ...CARD_NODE_SIZE,
-        data: { card, column, blockers: blockersOf(board, card) },
+        data: { card, column, blockers: blockersOf(board, card), levels: cardLevels(board, card) },
         draggable: false,
         selectable: false,
         deletable: false,

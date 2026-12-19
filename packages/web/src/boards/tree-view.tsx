@@ -32,6 +32,7 @@ import { isPendingCard } from "./card-edits";
 import { CardNumber } from "./card-number";
 import { CategoryDot } from "./category-dot";
 import { graphOf, judgeLink, linkErrorMessage } from "./dependency-edits";
+import { LevelChips } from "./level-chips";
 import { LockMark } from "./lock-mark";
 import { motionAllowed, outlineCard, pointOutCard } from "./show-card";
 import { TreeAddCard } from "./tree-add-card";
@@ -274,7 +275,7 @@ function TreeHint({ board, graph }: { board: BoardDetail; graph: DependencyGraph
   );
 }
 
-function CardNodeView({ data: { card, column, blockers } }: NodeProps<CardNode>) {
+function CardNodeView({ data: { card, column, blockers, levels } }: NodeProps<CardNode>) {
   return (
     <div
       {...cardMark(card.id)}
@@ -298,6 +299,7 @@ function CardNodeView({ data: { card, column, blockers } }: NodeProps<CardNode>)
         <CardNumber card={card} />
         <CategoryDot category={column.category} />
         <span className="truncate">{column.name}</span>
+        <LevelChips levels={levels} compact className="shrink-0 flex-nowrap" />
         {blockers !== undefined && (
           <LockMark
             card={card}

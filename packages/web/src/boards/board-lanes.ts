@@ -6,6 +6,7 @@ import {
   type RuleTextContext,
   waitingOnText,
 } from "@kanbranch/core";
+import { type CardLevel, cardLevels } from "./card-levels";
 import { effectiveRule } from "./unlock-rules";
 
 /** Card ids by column id, each list in display order. Every column has an entry. */
@@ -31,6 +32,8 @@ export interface CardTile {
   readonly waitingOn: string | undefined;
   /** What keeps a locked card locked. Undefined when unlocked. */
   readonly blockers: Blockers | undefined;
+  /** The levels it is rated with, priority first. */
+  readonly levels: readonly CardLevel[];
 }
 
 export interface Lane {
@@ -150,7 +153,12 @@ export function boardLanes(board: BoardDetail, order: CardOrder = cardOrder(boar
     column,
     tiles: (order[column.id] ?? []).map((id) => {
       const card = cardById(id);
-      return { card, waitingOn: waitingOn(card), blockers: blockersOf(board, card) };
+      return {
+        card,
+        waitingOn: waitingOn(card),
+        blockers: blockersOf(board, card),
+        levels: cardLevels(board, card),
+      };
     }),
   }));
 }

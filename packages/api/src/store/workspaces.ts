@@ -3,6 +3,7 @@ import { agents, type Database, users, workspaceMembers, workspaces } from "@kan
 import { and, asc, eq, getTableColumns, inArray, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { singleRow } from "./rows";
+import { insertDefaultScales } from "./scales";
 
 export type WorkspaceRow = typeof workspaces.$inferSelect;
 
@@ -12,7 +13,7 @@ export interface MemberWorkspaceRow extends WorkspaceRow {
   readonly role: WorkspaceRole;
 }
 
-/** Creates a workspace owned by `ownerId`, atomically. */
+/** Creates a workspace owned by `ownerId`, with the default levels, atomically. */
 export async function insertWorkspace(
   db: Database,
   values: { name: string; ownerId: string },
@@ -29,6 +30,7 @@ export async function insertWorkspace(
         .returning(),
       "Workspace member insert",
     );
+    await insertDefaultScales(tx, workspace.id);
     return { ...workspace, role: member.role };
   });
 }

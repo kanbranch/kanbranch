@@ -1,4 +1,11 @@
-import type { BoardDetail, BoardSummary, Card, Column } from "@kanbranch/api-client";
+import type {
+  BoardDetail,
+  BoardSummary,
+  Card,
+  CardScale,
+  Column,
+  Scale,
+} from "@kanbranch/api-client";
 
 // Test data shaped like the API's board detail.
 
@@ -7,6 +14,20 @@ const BOARD_ID = "board";
 
 function column(id: string, name: string, category: Column["category"], position: string): Column {
   return { id, boardId: BOARD_ID, name, category, position, ...TIMESTAMPS };
+}
+
+/** The workspace's scale of `kind` with these levels, each level's id its name in lowercase. */
+function scale(kind: CardScale, names: readonly string[]): Scale {
+  return {
+    id: `${kind}-scale`,
+    kind,
+    boardId: null,
+    levels: names.map((name, index) => ({
+      id: name.toLowerCase(),
+      name,
+      position: `a${index}`,
+    })),
+  };
 }
 
 function card(
@@ -26,6 +47,8 @@ function card(
     position,
     unlockCondition: null,
     locked: false,
+    priorityId: null,
+    complexityId: null,
     ...TIMESTAMPS,
     ...fields,
   };
@@ -35,6 +58,7 @@ function card(
  * To do: "docs" (waits on "spec"), "launch" (any of "docs" or "api").
  * In progress: "api" (waits on "spec" and "repo").
  * Done: "spec". Archive (done): nothing. "repo" is in To do, so "api" shows locked.
+ * Priorities Low to Urgent and complexities XS to XL, with ids such as "high" and "xs".
  */
 export function fixtureBoard(): BoardDetail {
   return {
@@ -73,12 +97,16 @@ export function fixtureBoard(): BoardDetail {
       { prerequisiteId: "docs", dependentId: "launch" },
       { prerequisiteId: "api", dependentId: "launch" },
     ],
+    scales: {
+      priority: scale("priority", ["Low", "Medium", "High", "Urgent"]),
+      complexity: scale("complexity", ["XS", "S", "M", "L", "XL"]),
+    },
   };
 }
 
 /** The same board as the API lists it in its workspace, with how much it holds. */
 export function fixtureBoardSummary(): BoardSummary {
-  const { columns, cards, dependencies: _dependencies, ...board } = fixtureBoard();
+  const { columns, cards, dependencies: _dependencies, scales: _scales, ...board } = fixtureBoard();
   const doneColumns = new Set(
     columns.filter(({ category }) => category === "done").map(({ id }) => id),
   );

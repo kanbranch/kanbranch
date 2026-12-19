@@ -1483,6 +1483,16 @@ export interface paths {
                          * @description Place the item right before this sibling. Leave out to place it last.
                          */
                         beforeId?: string;
+                        /**
+                         * Format: uuid
+                         * @description A level of the priority scale the card's board uses, or null for none.
+                         */
+                        priorityId?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description A level of the complexity scale the card's board uses, or null for none.
+                         */
+                        complexityId?: string | null;
                     };
                 };
             };
@@ -1599,7 +1609,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Edit a card's title, description or unlock rule
+         * Edit a card's title, description, unlock rule or levels
          * @description An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done.
          */
         patch: {
@@ -1617,6 +1627,16 @@ export interface paths {
                         title?: string;
                         description?: string;
                         unlockCondition?: ((components["schemas"]["UnlockCondition"] | null) | null) | components["schemas"]["UnlockCondition"] | null;
+                        /**
+                         * Format: uuid
+                         * @description A level of the priority scale the card's board uses, or null for none.
+                         */
+                        priorityId?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description A level of the complexity scale the card's board uses, or null for none.
+                         */
+                        complexityId?: string | null;
                     };
                 };
             };
@@ -2034,6 +2054,11 @@ export interface components {
             cards: components["schemas"]["Card"][];
             /** @description Oldest first. */
             dependencies: components["schemas"]["Dependency"][];
+            /** @description The scales its cards are rated on: for each kind, the board's own, or its workspace's. */
+            scales: {
+                priority: components["schemas"]["Scale"];
+                complexity: components["schemas"]["Scale"];
+            };
         };
         Column: {
             /** Format: uuid */
@@ -2067,6 +2092,16 @@ export interface components {
             unlockCondition: ((components["schemas"]["UnlockCondition"] | null) | null) | components["schemas"]["UnlockCondition"] | null;
             /** @description Whether the unlock rule is currently unmet. */
             locked: boolean;
+            /**
+             * Format: uuid
+             * @description A level of the priority scale its board uses, or null for none.
+             */
+            priorityId: string | null;
+            /**
+             * Format: uuid
+             * @description A level of the complexity scale its board uses, or null for none.
+             */
+            complexityId: string | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -2080,6 +2115,31 @@ export interface components {
              * @description The card that requires the prerequisite.
              */
             dependentId: string;
+        };
+        Scale: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["CardScale"];
+            /**
+             * Format: uuid
+             * @description The board that took this scale as its own, or null for the workspace's, which boards use until they do.
+             */
+            boardId: string | null;
+            /** @description Lowest first. */
+            levels: components["schemas"]["Level"][];
+        };
+        /**
+         * @description What cards are rated on, each with its own ordered levels.
+         * @enum {string}
+         */
+        CardScale: "priority" | "complexity";
+        /** @description One value of a scale, such as High for priority. */
+        Level: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Sort key within the scale, byte-wise. */
+            position: string;
         };
         Board: {
             /** Format: uuid */

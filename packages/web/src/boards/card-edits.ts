@@ -1,12 +1,14 @@
 import {
   type BoardDetail,
   type Card,
+  type CardScale,
   type Column,
   toApiCondition,
   type UnlockCondition,
 } from "@kanbranch/api-client";
 import { referencedCards, removeCard } from "@kanbranch/core";
 import { withLocks } from "./board-locks";
+import { levelIdsOf } from "./card-levels";
 import { withDependency, withoutDependency } from "./dependency-edits";
 import {
   NO_PREREQUISITE_CHANGES,
@@ -35,6 +37,8 @@ export const MAX_DESCRIPTION_LENGTH = 20_000;
 export interface CardDraft {
   readonly title: string;
   readonly description: string;
+  /** Its level id for each scale, or null for none. */
+  readonly levels: Readonly<Record<CardScale, string | null>>;
   readonly prerequisites: PrerequisiteChanges;
   readonly rule: RuleDraft;
 }
@@ -45,6 +49,10 @@ export interface CardChanges {
   readonly description?: string;
   /** Null goes back to the default rule: every prerequisite done. */
   readonly unlockCondition?: UnlockCondition | null;
+  /** Null for none. */
+  readonly priorityId?: string | null;
+  /** Null for none. */
+  readonly complexityId?: string | null;
 }
 
 /** What saving a card's form does: links added and removed, and an update of the card itself. */
@@ -99,6 +107,7 @@ export function cardDraftOf(board: BoardDetail, card: Card): CardDraft {
   return {
     title: card.title,
     description: card.description,
+    levels: levelIdsOf(card),
     prerequisites: NO_PREREQUISITE_CHANGES,
     rule: ruleDraftOf(card.unlockCondition, prerequisiteIdsOf(board, card.id)),
   };
@@ -159,6 +168,12 @@ export function cardChanges(opened: CardDraft, draft: CardDraft): CardChanges | 
   const changes: CardChanges = {
     ...(title !== opened.title && { title }),
     ...(draft.description !== opened.description && { description: draft.description }),
+    ...(draft.levels.priority !== opened.levels.priority && {
+      priorityId: draft.levels.priority,
+    }),
+    ...(draft.levels.complexity !== opened.levels.complexity && {
+      complexityId: draft.levels.complexity,
+    }),
     ...(!isSameRule(keptRule(opened, draft), draft.rule) && {
       unlockCondition: chosenRule(draft.rule),
     }),
@@ -183,6 +198,8 @@ export function withCardAdded(board: BoardDetail, card: NewCard): BoardDetail {
     position: "",
     unlockCondition: null,
     locked: false,
+    priorityId: null,
+    complexityId: null,
     createdAt: now,
     updatedAt: now,
   };

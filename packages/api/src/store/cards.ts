@@ -22,6 +22,8 @@ export async function insertCard(
     title: string;
     description?: string | undefined;
     position: string;
+    priorityId?: string | null | undefined;
+    complexityId?: string | null | undefined;
   },
 ): Promise<CardRow> {
   return db.transaction(async (tx) => {
@@ -109,6 +111,8 @@ export async function updateCard(
     position?: string | undefined;
     /** Null resets the card to the default rule. */
     unlockCondition?: UnlockCondition | null | undefined;
+    priorityId?: string | null | undefined;
+    complexityId?: string | null | undefined;
   },
 ): Promise<CardRow | undefined> {
   const [row] = await db.update(cards).set(changes).where(eq(cards.id, id)).returning();
