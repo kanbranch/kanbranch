@@ -8,8 +8,8 @@ import { authClient, unwrapAuth } from "./auth-client";
 export type AuthMode = "sign-in" | "sign-up";
 
 /** Better Auth's default bounds for a password. */
-const MIN_PASSWORD_LENGTH = 8;
-const MAX_PASSWORD_LENGTH = 128;
+export const MIN_PASSWORD_LENGTH = 8;
+export const MAX_PASSWORD_LENGTH = 128;
 
 const SUBMIT_TEXT: Record<AuthMode, { idle: string; pending: string }> = {
   "sign-in": { idle: "Sign in", pending: "Signing in..." },
@@ -92,7 +92,8 @@ export function AuthForm({
   );
 }
 
-function fieldValue(form: FormData, name: string): string {
+/** The text a form's field named `name` holds, or "" without one. */
+export function fieldValue(form: FormData, name: string): string {
   const value = form.get(name);
   return typeof value === "string" ? value : "";
 }

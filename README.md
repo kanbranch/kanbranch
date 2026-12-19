@@ -21,7 +21,7 @@ cp .env.example .env   # set PUBLIC_URL, AUTH_SECRET and POSTGRES_PASSWORD
 docker compose up --detach --build
 ```
 
-[docs/self-hosting.md](docs/self-hosting.md) covers HTTPS, upgrades and backups.
+[docs/self-hosting.md](docs/self-hosting.md) covers email, HTTPS, upgrades and backups.
 
 ## Connect an agent
 
@@ -67,14 +67,14 @@ You need Node 22.12 or newer, pnpm and Docker.
 ```sh
 pnpm install
 cp .env.example .env
-pnpm db:up        # development PostgreSQL
+pnpm db:up        # development PostgreSQL, and Mailpit for emails at http://127.0.0.1:8025
 pnpm db:migrate
 pnpm db:seed      # optional: a demo board for demo@kanbranch.dev / kanbranch-demo
 pnpm dev:api      # API on http://127.0.0.1:3000
 pnpm dev:web      # web app on http://127.0.0.1:5173
 ```
 
-If another program holds port 5432 or 3000, set `POSTGRES_PORT` or `PORT` in `.env` (see `.env.example`).
+If another program holds port 5432, 3000, 1025 or 8025, set `POSTGRES_PORT`, `PORT`, `MAILPIT_SMTP_PORT` or `MAILPIT_WEB_PORT` in `.env` (see `.env.example`).
 
 Before a pull request, `pnpm typecheck`, `pnpm lint` and `pnpm test` must pass. The code is TypeScript throughout, in pnpm workspaces:
 

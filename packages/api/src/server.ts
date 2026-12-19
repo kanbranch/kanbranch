@@ -3,11 +3,15 @@ import { createDatabase, migrateDatabase } from "@kanbranch/db";
 import { API_PREFIX, createApp } from "./app";
 import { BoardEvents, feedFromDatabase } from "./board-events";
 import { loadConfig } from "./config";
+import { logMailer, smtpMailer } from "./mail";
 
 const config = loadConfig(process.env);
 if (config.migrationsDir !== undefined) {
   console.log(`Applying database migrations from ${config.migrationsDir}.`);
   await migrateDatabase(config.databaseUrl, config.migrationsDir);
+}
+if (config.smtp === undefined) {
+  console.log("SMTP_URL is not set: account emails, such as password reset links, go to this log.");
 }
 const connection = createDatabase(config.databaseUrl);
 const events = new BoardEvents();
@@ -19,6 +23,7 @@ const app = createApp({
   events,
   webRoot: config.webRoot,
   sourceUrl: config.sourceUrl,
+  mailer: config.smtp === undefined ? logMailer : smtpMailer(config.smtp),
   logRequests: true,
   signal: shutdown.signal,
 });

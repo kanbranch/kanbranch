@@ -25,6 +25,23 @@ docker compose up --detach --build
 
 The first build takes a few minutes. On every start, KanBranch applies any pending database migrations before it listens. Open `PUBLIC_URL`, create an account, then a workspace and a board.
 
+## Send email
+
+KanBranch emails people a link when they forget their password. Give it a mail server in `.env`:
+
+- `SMTP_URL`: the server and its login, such as `smtps://user:password@smtp.example.com` (port 465), or `smtp://...:587` for one that starts TLS itself. Encode special characters in the password, such as `@` as `%40`.
+- `MAIL_FROM`: who the emails come from, such as `KanBranch <kanbranch@example.com>`. Most providers only send from addresses or domains you verified with them.
+
+A mailbox you already have works, such as Gmail with an app password. Then restart with `docker compose up --detach`.
+
+Without a mail server, each email goes to KanBranch's log instead, so you can pass a link on yourself:
+
+```sh
+docker compose logs kanbranch | grep -A 8 "Email to"
+```
+
+A reset link works for an hour, once, and signs the account out everywhere.
+
 ## Put it behind HTTPS
 
 KanBranch listens on `127.0.0.1:3000` on the host, so only a proxy on the same machine can reach it. With Caddy, which also gets the certificate:

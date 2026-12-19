@@ -49,6 +49,22 @@ describe("loadConfig", () => {
     );
   });
 
+  it("sends email through SMTP when given a server and a sender, and logs it otherwise", () => {
+    const mail = {
+      SMTP_URL: "smtps://user:secret@smtp.example.com",
+      MAIL_FROM: "KanBranch <kb@example.com>",
+    };
+    expect(loadConfig(REQUIRED).smtp).toBeUndefined();
+    expect(loadConfig({ ...REQUIRED, ...mail }).smtp).toEqual({
+      url: mail.SMTP_URL,
+      from: mail.MAIL_FROM,
+    });
+    expect(String(configError({ ...REQUIRED, SMTP_URL: mail.SMTP_URL }))).toContain("MAIL_FROM");
+    expect(
+      String(configError({ ...REQUIRED, ...mail, SMTP_URL: "http://smtp.example.com" })),
+    ).toContain("SMTP_URL");
+  });
+
   it("names every invalid variable", () => {
     const error = configError({
       ...REQUIRED,

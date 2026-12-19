@@ -1,9 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { forgetViewer } from "@/api/queries";
-import { SourceLinks } from "@/components/source-links";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AuthForm, type AuthMode } from "./auth-form";
+import { AUTH_LINK_CLASS, AuthPage } from "./auth-page";
 import { safeRedirect } from "./redirect";
 
 const PAGE_TEXT = {
@@ -34,30 +33,19 @@ export function SignInPage({ mode, redirect }: { mode: AuthMode; redirect: strin
   }
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 p-6">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle>
-            <h1>{text.title}</h1>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <AuthForm key={mode} mode={mode} onSignedIn={signedIn} />
-          <p className="text-muted-foreground text-sm">
-            {text.prompt}{" "}
-            <Link
-              to={text.other.to}
-              search={{ redirect }}
-              className="text-foreground underline underline-offset-4"
-            >
-              {text.other.text}
-            </Link>
-          </p>
-        </CardContent>
-      </Card>
-      <footer className="text-sm">
-        <SourceLinks />
-      </footer>
-    </main>
+    <AuthPage title={text.title}>
+      <AuthForm key={mode} mode={mode} onSignedIn={signedIn} />
+      {mode === "sign-in" && (
+        <Link to="/forgot-password" className={`${AUTH_LINK_CLASS} self-start text-sm`}>
+          Forgot your password?
+        </Link>
+      )}
+      <p className="text-muted-foreground text-sm">
+        {text.prompt}{" "}
+        <Link to={text.other.to} search={{ redirect }} className={AUTH_LINK_CLASS}>
+          {text.other.text}
+        </Link>
+      </p>
+    </AuthPage>
   );
 }

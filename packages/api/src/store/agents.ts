@@ -51,6 +51,16 @@ export function isPerson(db: Database, userId: PgColumn): SQL {
   return notExists(agentWithUserId(db, userId));
 }
 
+/** Whether the user `userId` is an agent. */
+export async function isAgentUser(db: Database, userId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: agents.userId })
+    .from(agents)
+    .where(eq(agents.userId, userId))
+    .limit(1);
+  return rows.length > 0;
+}
+
 /**
  * Creates an agent: a user without any way to sign in, and a member of the workspace. Better
  * Auth requires an email, so it gets a unique made-up one on a reserved domain.

@@ -10,6 +10,8 @@ import {
 import type { JSX } from "react";
 import { sessionQuery } from "@/api/queries";
 import type { AuthMode } from "@/auth/auth-form";
+import { RESET_PASSWORD_PATH } from "@/auth/password-reset-forms";
+import { ForgotPasswordPage, ResetPasswordPage } from "@/auth/password-reset-pages";
 import { safeRedirect } from "@/auth/redirect";
 import { SignInPage } from "@/auth/sign-in-page";
 import { BoardPage } from "@/boards/board-page";
@@ -67,6 +69,33 @@ const signUpRoute = createRoute({
 function SignInRoute({ mode }: { mode: AuthMode }): JSX.Element {
   const { redirect } = (mode === "sign-in" ? signInRoute : signUpRoute).useSearch();
   return <SignInPage mode={mode} redirect={redirect} />;
+}
+
+const forgotPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/forgot-password",
+  component: ForgotPasswordPage,
+});
+
+/** Search params of the page an emailed reset link leads to, as Better Auth sets them. */
+interface ResetPasswordSearch {
+  readonly token?: string | undefined;
+  readonly error?: string | undefined;
+}
+
+const resetPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: RESET_PASSWORD_PATH,
+  validateSearch: (search: Record<string, unknown>): ResetPasswordSearch => ({
+    token: typeof search.token === "string" ? search.token : undefined,
+    error: typeof search.error === "string" ? search.error : undefined,
+  }),
+  component: ResetPasswordRoute,
+});
+
+function ResetPasswordRoute(): JSX.Element {
+  const { token, error } = resetPasswordRoute.useSearch();
+  return <ResetPasswordPage token={token} error={error} />;
 }
 
 /** Every page below needs a session; without one, it sends people to sign in first. */
@@ -165,6 +194,8 @@ function WorkspaceBoardsRoute(): JSX.Element {
 const routeTree = rootRoute.addChildren([
   signInRoute,
   signUpRoute,
+  forgotPasswordRoute,
+  resetPasswordRoute,
   signedInRoute.addChildren([homeRoute, boardRoute, boardTreeRoute, workspaceBoardsRoute]),
 ]);
 

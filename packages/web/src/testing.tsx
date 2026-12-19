@@ -141,9 +141,14 @@ export function stubReactFlowApis(): void {
 /**
  * Renders the whole app at `path`, signed in as Ada, with `api` answering its calls.
  *
+ * @param signedIn Leave it out for Ada's session; false renders the app signed out.
  * @returns The router, to check where the app went.
  */
-export function renderApp(path: string, api: FakeApi): ReturnType<typeof createAppRouter> {
+export function renderApp(
+  path: string,
+  api: FakeApi,
+  { signedIn = true }: { signedIn?: boolean } = {},
+): ReturnType<typeof createAppRouter> {
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
     api.fetch(new Request(input, init)),
   );
@@ -156,7 +161,7 @@ export function renderApp(path: string, api: FakeApi): ReturnType<typeof createA
   });
 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  queryClient.setQueryData(sessionQuery().queryKey, SESSION);
+  queryClient.setQueryData(sessionQuery().queryKey, signedIn ? SESSION : null);
   const router = createAppRouter(queryClient, createMemoryHistory({ initialEntries: [path] }));
   render(
     <QueryClientProvider client={queryClient}>

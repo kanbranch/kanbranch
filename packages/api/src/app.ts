@@ -10,6 +10,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { bearerToken } from "./api-tokens";
 import { AUTH_PREFIX, type AuthSettings, createAuth, SESSION_COOKIE } from "./auth";
 import { BoardEvents } from "./board-events";
+import { logMailer, type Mailer } from "./mail";
 import { type AppEnv, authenticate, authenticateAgent, principalOf } from "./principal";
 import { createRouter, ProblemError, problemResponse } from "./problem";
 import { ABOUT_PATH, aboutRoutes } from "./routes/about";
@@ -76,6 +77,8 @@ export interface AppOptions {
   readonly webRoot?: string | undefined;
   /** Where this server's source code is. Without it, the app links to none. */
   readonly sourceUrl?: string | undefined;
+  /** Sends account emails, such as password reset links. Defaults to `logMailer`. */
+  readonly mailer?: Mailer;
   /** Log one line per request. Off in tests to keep their output readable. */
   readonly logRequests?: boolean;
   /** Aborted when the server shuts down: open MCP streams end then, so it can close. */
@@ -97,11 +100,12 @@ export function createApp({
   streamLimits = DEFAULT_STREAM_LIMITS,
   webRoot,
   sourceUrl,
+  mailer = logMailer,
   logRequests = false,
   signal,
 }: AppOptions): OpenAPIHono<AppEnv> {
   const app = createRouter();
-  const auth = createAuth(db, authSettings);
+  const auth = createAuth(db, authSettings, mailer);
   const requirePrincipal = authenticate({ auth, db });
 
   if (logRequests) {

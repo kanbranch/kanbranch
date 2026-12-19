@@ -12,10 +12,13 @@ export type Session = typeof authClient.$Infer.Session;
 export class AuthError extends Error {
   override name = "AuthError";
   readonly status: number;
+  /** Better Auth's name for the failure, e.g. `INVALID_TOKEN`, when it gives one. */
+  readonly code: string | undefined;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -23,6 +26,7 @@ interface AuthClientError {
   readonly status: number;
   readonly statusText: string;
   readonly message?: string | undefined;
+  readonly code?: string | undefined;
 }
 
 /**
@@ -35,8 +39,12 @@ export async function unwrapAuth<Data>(
 ): Promise<Data> {
   const result = await call;
   if (result.error !== null) {
-    const { status, statusText, message } = result.error;
-    throw new AuthError(status, message || statusText || `Sign-in failed with status ${status}.`);
+    const { status, statusText, message, code } = result.error;
+    throw new AuthError(
+      status,
+      message || statusText || `Sign-in failed with status ${status}.`,
+      code,
+    );
   }
   return result.data;
 }

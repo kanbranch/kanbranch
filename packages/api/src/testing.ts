@@ -11,6 +11,7 @@ import {
   type SignedInClient,
   signUp,
 } from "./in-process-client";
+import type { Mail } from "./mail";
 import type { StreamLimits } from "./routes/board-events";
 
 // Test-only helpers. Integration tests need DATABASE_URL (see .env.example) and a migrated
@@ -23,7 +24,8 @@ export const TEST_AUTH: AuthSettings = {
   publicUrl: "http://127.0.0.1:5173",
 };
 
-const TEST_PASSWORD = "correct horse battery staple";
+/** The password of every user `useRollbackClient` signs up. */
+export const TEST_PASSWORD = "correct horse battery staple";
 
 /** For tests that make dozens of requests, on a machine that is busy with others. */
 const DATABASE_TEST_TIMEOUT_MS = 20_000;
@@ -53,6 +55,8 @@ export interface TestSession {
    * notifies: publish to it to stand in for a change.
    */
   readonly events: BoardEvents;
+  /** The emails the app sent, oldest first. */
+  readonly mails: readonly Mail[];
   /** A client without a session. */
   readonly anonymous: InProcessClient;
   /** Sends a raw request to the app, for protocols the clients don't speak, such as MCP. */
@@ -88,10 +92,13 @@ export function useRollbackClient(
     try {
       await connection.db.transaction(async (tx) => {
         const events = new BoardEvents();
-        const app = createApp({ db: tx, auth: TEST_AUTH, events, streamLimits });
+        const mails: Mail[] = [];
+        const mailer = { send: async (mail: Mail) => void mails.push(mail) };
+        const app = createApp({ db: tx, auth: TEST_AUTH, events, streamLimits, mailer });
         const session: TestSession = {
           db: tx,
           events,
+          mails,
           anonymous: inProcessClient(app),
           fetch: async (request) => app.request(request),
           signUp: async (name) => {

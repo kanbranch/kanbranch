@@ -1,14 +1,20 @@
 import { accounts, type Database, sessions, users, verifications } from "@kanbranch/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { passwordResetMail, RESET_LINK_MINUTES } from "./auth-mails";
+import type { Mail, Mailer } from "./mail";
+import { isAgentUser } from "./store/agents";
 
-/** Where Better Auth's endpoints live: sign-up, sign-in, sign-out, sessions. */
+/** Where Better Auth's endpoints live: sign-up, sign-in, sign-out, sessions, password resets. */
 export const AUTH_PREFIX = "/api/auth";
 
 const COOKIE_PREFIX = "kanbranch";
 
 /** Name of the session cookie; Better Auth prepends `__Secure-` over HTTPS. */
 export const SESSION_COOKIE = `${COOKIE_PREFIX}.session_token`;
+
+/** What Better Auth names the verification rows that hold password reset tokens. */
+const RESET_TOKEN_PREFIX = "reset-password:";
 
 export interface AuthSettings {
   /** Signs session cookies. At least 32 random characters; changing it signs everyone out. */
@@ -22,11 +28,13 @@ export interface AuthSettings {
 
 /**
  * Better Auth on our database: users sign up and in with an email and a password, and get
- * a session cookie that `/api/v1` accepts.
+ * a session cookie that `/api/v1` accepts. A forgotten password is reset through a link that
+ * `mailer` sends, which signs the account out everywhere once used. Agents get no such link,
+ * so they never get a password.
  *
  * Ids come from Postgres (`uuidv7()`), like every other row.
  */
-export function createAuth(db: Database, { secret, publicUrl }: AuthSettings) {
+export function createAuth(db: Database, { secret, publicUrl }: AuthSettings, mailer: Mailer) {
   return betterAuth({
     appName: "KanBranch",
     baseURL: publicUrl,
@@ -36,12 +44,38 @@ export function createAuth(db: Database, { secret, publicUrl }: AuthSettings) {
       provider: "pg",
       schema: { user: users, session: sessions, account: accounts, verification: verifications },
     }),
-    emailAndPassword: { enabled: true },
+    emailAndPassword: {
+      enabled: true,
+      resetPasswordTokenExpiresIn: RESET_LINK_MINUTES * 60,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, url }) => {
+        sendInBackground(mailer, passwordResetMail(user, url, publicUrl));
+      },
+    },
+    databaseHooks: {
+      verification: {
+        create: {
+          // Better Auth answers as if it sent a link, so this tells nobody who is an agent.
+          before: async ({ identifier, value }) =>
+            !(identifier.startsWith(RESET_TOKEN_PREFIX) && (await isAgentUser(db, value))),
+        },
+      },
+    },
     advanced: {
       cookiePrefix: COOKIE_PREFIX,
       database: { generateId: "uuid" },
     },
     telemetry: { enabled: false },
+  });
+}
+
+/**
+ * Sends without waiting, as the time an answer takes would otherwise tell whether an email has
+ * an account. Failures are logged.
+ */
+function sendInBackground(mailer: Mailer, mail: Mail): void {
+  mailer.send(mail).catch((error: unknown) => {
+    console.error(`Could not send "${mail.subject}" to ${mail.to}:`, error);
   });
 }
 
