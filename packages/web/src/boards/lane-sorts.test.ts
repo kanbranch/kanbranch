@@ -1,10 +1,11 @@
-import type { BoardDetail } from "@kanbranch/api-client";
+import type { BoardDetail, Card } from "@kanbranch/api-client";
 import { describe, expect, it } from "vitest";
 import { fixtureBoard } from "./board-fixture";
 import { cardOrder } from "./board-lanes";
 import {
   CUSTOM_ORDER,
   droppedPlacement,
+  type LaneSort,
   type LaneSorts,
   laneSortOf,
   laneSortsFromStorage,
@@ -68,6 +69,31 @@ describe("shownOrder", () => {
   });
 });
 
+describe("shownOrder by levels", () => {
+  /** To do: repo High and M, docs Urgent and no complexity, launch Low and XS. */
+  function rated(): BoardDetail {
+    const levels: Record<string, Pick<Card, "priorityId" | "complexityId">> = {
+      repo: { priorityId: "high", complexityId: "m" },
+      docs: { priorityId: "urgent", complexityId: null },
+      launch: { priorityId: "low", complexityId: "xs" },
+    };
+    const board = fixtureBoard();
+    return { ...board, cards: board.cards.map((card) => ({ ...card, ...levels[card.id] })) };
+  }
+  const sortedBy = (sort: LaneSort) => shownOrder(rated(), cardOrder(rated()), { todo: sort }).todo;
+
+  it("sorts by priority or complexity, cards without one last either way", () => {
+    expect(sortedBy({ key: "priority", order: "desc" })).toEqual(["docs", "repo", "launch"]);
+    expect(sortedBy({ key: "complexity", order: "asc" })).toEqual(["launch", "repo", "docs"]);
+    expect(sortedBy({ key: "complexity", order: "desc" })).toEqual(["repo", "launch", "docs"]);
+  });
+
+  it("sorts by both, the priority's share of its scale minus the complexity's", () => {
+    // High and M: 3/4 - 3/5. Low and XS: 1/4 - 1/5. Docs has no complexity.
+    expect(sortedBy({ key: "score", order: "desc" })).toEqual(["repo", "launch", "docs"]);
+  });
+});
+
 describe("withLaneSort", () => {
   it("keeps a column's sort, and forgets it when it goes back to the custom order", () => {
     const sorted = withLaneSort({}, ["todo"], "todo", { key: "modified", order: "asc" });
@@ -122,6 +148,7 @@ describe("lane sorts in storage", () => {
     const sorts: LaneSorts = {
       todo: { key: "created", order: "asc" },
       done: { key: "modified", order: "desc" },
+      archive: { key: "score", order: "asc" },
     };
     expect(laneSortsFromStorage(storedLaneSorts(sorts))).toEqual(sorts);
   });

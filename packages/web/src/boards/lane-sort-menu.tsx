@@ -12,12 +12,18 @@ import { isSorted, LANE_SORT_KEYS, type LaneSort, type LaneSortKey } from "./lan
 const LANE_SORT_LABELS: Readonly<Record<LaneSortKey, string>> = {
   created: "Creation date",
   modified: "Modification date",
+  priority: "Priority",
+  complexity: "Complexity",
+  score: "Priority and complexity",
   manual: "Custom order",
 };
 
 const SHORT_LABELS: Readonly<Record<LaneSortKey, string>> = {
   created: "Created",
   modified: "Modified",
+  priority: "Priority",
+  complexity: "Complexity",
+  score: "Score",
   manual: "Custom",
 };
 

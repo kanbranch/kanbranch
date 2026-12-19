@@ -1,5 +1,5 @@
 import type { BoardDetail, Card, CardScale, Level } from "@kanbranch/api-client";
-import { CARD_SCALES } from "@kanbranch/core";
+import { CARD_SCALES, type CardRating } from "@kanbranch/core";
 
 /** The card field holding its level of each scale. */
 export const LEVEL_FIELDS = {
@@ -34,4 +34,15 @@ export function cardLevels(board: BoardDetail, card: Card): CardLevel[] {
     const level = board.scales[kind].levels.find((candidate) => candidate.id === levelId);
     return level === undefined ? [] : [{ kind, level }];
   });
+}
+
+/** Where `card`'s levels sit on its board's scales, for ranking it. */
+export function cardRating(board: BoardDetail, card: Card): CardRating {
+  return Object.fromEntries(
+    CARD_SCALES.flatMap((kind) => {
+      const { levels } = board.scales[kind];
+      const index = levels.findIndex((level) => level.id === card[LEVEL_FIELDS[kind]]);
+      return index === -1 ? [] : [[kind, { index, count: levels.length }]];
+    }),
+  );
 }

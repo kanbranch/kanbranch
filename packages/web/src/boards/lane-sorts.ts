@@ -1,14 +1,29 @@
 import type { BoardDetail, Card } from "@kanbranch/api-client";
+import { RATING_KEYS, type RatingKey, rankByRating } from "@kanbranch/core";
 import { parsedSort, type Sort, storedSort } from "@/components/list-order";
 import { type CardOrder, cardOrder } from "./board-lanes";
+import { cardRating } from "./card-levels";
 import { type CardPlacement, changedPlacement, placementIn } from "./card-moves";
 
-/** What a column's cards can be sorted by. `manual` is the custom order, the board's own. */
-export const LANE_SORT_KEYS = ["created", "modified", "manual"] as const;
+/**
+ * What a column's cards can be sorted by: dates, levels (see core's `RATING_KEYS`), or `manual`,
+ * the custom order, the board's own.
+ */
+export const LANE_SORT_KEYS = [
+  "created",
+  "modified",
+  "priority",
+  "complexity",
+  "score",
+  "manual",
+] as const;
 export type LaneSortKey = (typeof LANE_SORT_KEYS)[number];
 export type LaneSort = Sort<LaneSortKey>;
 
-/** The order everyone shares, which drags change. A date chosen after it goes newest first. */
+/**
+ * The order everyone shares, which drags change. A sort chosen after it goes highest first:
+ * newest, most urgent, most complex, or best score.
+ */
 export const CUSTOM_ORDER: LaneSort = { key: "manual", order: "desc" };
 
 /** The sorts the viewer chose, by column id. Other columns show the custom order. */
@@ -60,16 +75,26 @@ export function shownOrder(board: BoardDetail, order: CardOrder, sorts: LaneSort
       if (key === "manual") {
         return [columnId, ids];
       }
+      if (isRatingKey(key)) {
+        return [
+          columnId,
+          rankByRating(ids, key, direction, (id) => cardRating(board, cardById(id))),
+        ];
+      }
       const sign = direction === "asc" ? 1 : -1;
       const sorted = ids.toSorted(
-        (first, second) => sign * compareCards(key, cardById(first), cardById(second)),
+        (first, second) => sign * compareDates(key, cardById(first), cardById(second)),
       );
       return [columnId, sorted];
     }),
   );
 }
 
-function compareCards(key: Exclude<LaneSortKey, "manual">, first: Card, second: Card): number {
+function isRatingKey(key: LaneSortKey): key is RatingKey {
+  return RATING_KEYS.some((ratingKey) => ratingKey === key);
+}
+
+function compareDates(key: "created" | "modified", first: Card, second: Card): number {
   switch (key) {
     case "created":
       return Date.parse(first.createdAt) - Date.parse(second.createdAt);

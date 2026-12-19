@@ -160,6 +160,19 @@ describe("KanbanView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Sort column To do: Custom order" }));
     const menu = await screen.findByRole("menu");
+    const choices = within(menu)
+      .getAllByRole("menuitemradio")
+      .map((item) => item.textContent);
+    expect(choices).toEqual([
+      "Creation date",
+      "Modification date",
+      "Priority",
+      "Complexity",
+      "Priority and complexity",
+      "Custom order",
+      "Ascending",
+      "Descending",
+    ]);
     fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Creation date" }));
 
     expect(cardTitles("To do")).toEqual(["Write the docs", "Launch", "Set up the repository"]);
