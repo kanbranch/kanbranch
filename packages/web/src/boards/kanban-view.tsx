@@ -28,6 +28,7 @@ import { badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useReturnFocus } from "@/components/use-return-focus";
+import { useRightDragPan } from "@/components/use-right-drag-pan";
 import { useStoredValue } from "@/components/use-stored-value";
 import { cn } from "@/lib/utils";
 import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
@@ -124,6 +125,7 @@ export function KanbanView({ board }: { board: BoardDetail }) {
     storedLaneWidths,
   );
   const view = useRef<HTMLDivElement>(null);
+  const pan = useRightDragPan();
   const showCard = useCallback((cardId: string) => {
     const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
     if (card !== undefined) {
@@ -142,7 +144,9 @@ export function KanbanView({ board }: { board: BoardDetail }) {
         <div
           ref={view}
           {...BOARD_VIEW_MARK}
-          className="flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto p-(--ws-bar-top)"
+          {...pan.handlers}
+          data-panning={pan.panning ? "" : undefined}
+          className="flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto p-(--ws-bar-top) data-panning:cursor-grabbing data-panning:*:pointer-events-none"
         >
           {boardLanes(board, order).map((lane) => (
             <LaneView

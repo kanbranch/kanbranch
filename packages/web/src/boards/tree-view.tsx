@@ -52,6 +52,8 @@ import { useAddDependency, useRemoveDependency } from "./use-dependency-edits";
 const NODE_TYPES = { card: CardNodeView };
 const EDGE_TYPES = { dependency: DependencyEdgeView };
 const DELETE_KEYS = ["Backspace", "Delete"];
+/** The mouse buttons that pan the tree: the left one, and the right one, as on the kanban. */
+const PAN_BUTTONS = [0, 2];
 /** Fitting a small tree never zooms past full size, so a lone card doesn't fill the screen. */
 const FIT_VIEW_OPTIONS = { maxZoom: 1 };
 const HANDLE_CLASS = "size-3 border-2 border-muted-foreground bg-background";
@@ -175,6 +177,7 @@ function DependencyTree({
         }}
         deleteKeyCode={DELETE_KEYS}
         nodesDraggable={false}
+        panOnDrag={PAN_BUTTONS}
         zoomOnDoubleClick={false}
         onNodeDoubleClick={(_event, { id }) => {
           if (!isPendingCard(id)) {
