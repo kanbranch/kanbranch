@@ -60,6 +60,16 @@ export function treeNodes(board: BoardDetail, layout: TreeLayout): CardNode[] {
   });
 }
 
+/** The nodes' ids in the order people read the tree: from the left, each layer from the top. */
+export function readingOrder(nodes: readonly CardNode[]): string[] {
+  return nodes
+    .toSorted(
+      (first, second) =>
+        first.position.x - second.position.x || first.position.y - second.position.y,
+    )
+    .map(({ id }) => id);
+}
+
 /**
  * The board's dependencies as React Flow edges from prerequisite to dependent, skipping those
  * whose cards `layout` has not placed.

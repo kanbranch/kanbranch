@@ -165,24 +165,44 @@ function HomeRoute(): JSX.Element {
 const boardRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/boards/$boardId",
+  validateSearch: validateQuerySearch,
   staticData: { dots: false },
   component: BoardRoute,
 });
 
 function BoardRoute(): JSX.Element {
   const { boardId } = boardRoute.useParams();
-  return <BoardPage boardId={boardId} view="kanban" />;
+  const { q } = boardRoute.useSearch();
+  const navigate = boardRoute.useNavigate();
+  return (
+    <BoardPage
+      boardId={boardId}
+      view="kanban"
+      query={q ?? ""}
+      onQueryChange={(query) => void navigate({ search: querySearch(query), replace: true })}
+    />
+  );
 }
 
 const boardTreeRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/boards/$boardId/tree",
+  validateSearch: validateQuerySearch,
   component: BoardTreeRoute,
 });
 
 function BoardTreeRoute(): JSX.Element {
   const { boardId } = boardTreeRoute.useParams();
-  return <BoardPage boardId={boardId} view="tree" />;
+  const { q } = boardTreeRoute.useSearch();
+  const navigate = boardTreeRoute.useNavigate();
+  return (
+    <BoardPage
+      boardId={boardId}
+      view="tree"
+      query={q ?? ""}
+      onQueryChange={(query) => void navigate({ search: querySearch(query), replace: true })}
+    />
+  );
 }
 
 const workspaceBoardsRoute = createRoute({

@@ -116,6 +116,22 @@ describe("editing cards in the tree", () => {
   });
 });
 
+describe("searching the tree", () => {
+  it("goes through the matches as the tree reads, fading the other cards", async () => {
+    stubReactFlowApis();
+    renderApp("/boards/board/tree?q=write", apiFor(fixtureBoard()));
+
+    const searchMarkOf = (title: string) =>
+      screen.getByText(title).closest("[data-card-id]")?.getAttribute("data-search");
+    await waitFor(() => expect(searchMarkOf("Write the spec")).toBe("current"));
+    expect(searchMarkOf("Write the docs")).toBe("match");
+    expect(searchMarkOf("Launch")).toBe("other");
+
+    fireEvent.keyDown(screen.getByRole("searchbox", { name: "Search cards" }), { key: "Enter" });
+    expect(searchMarkOf("Write the docs")).toBe("current");
+  });
+});
+
 describe("adding cards in the tree", () => {
   it("adds to the first not-started column unless another is chosen", async () => {
     stubReactFlowApis();

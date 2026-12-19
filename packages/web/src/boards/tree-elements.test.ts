@@ -5,6 +5,7 @@ import {
   dependencyOfDrag,
   dragHint,
   edgeIdOf,
+  readingOrder,
   treeEdges,
   treeNodes,
   withSelections,
@@ -33,6 +34,20 @@ describe("treeNodes", () => {
       deletable: false,
     });
     expect(nodes[0]?.data.column.name).toBe("Done");
+  });
+});
+
+describe("readingOrder", () => {
+  it("reads the tree from the left, each layer from the top", () => {
+    const nodes = treeNodes(fixtureBoard(), {
+      launch: { x: 600, y: 0 },
+      api: { x: 300, y: 100 },
+      docs: { x: 300, y: 0 },
+      repo: { x: 0, y: 100 },
+      spec: { x: 0, y: 0 },
+    });
+
+    expect(readingOrder(nodes)).toEqual(["spec", "repo", "docs", "api", "launch"]);
   });
 });
 

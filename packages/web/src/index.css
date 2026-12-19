@@ -483,6 +483,18 @@
   background: var(--muted);
 }
 
+/* While a board page searches its cards (`useSearchMark`), those it doesn't find fade, and the
+   match it is on is outlined like a card just shown. */
+[data-search="other"] {
+  opacity: 0.4;
+}
+
+[data-search="current"] {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  scroll-margin: 8px;
+}
+
 /* A card just shown from elsewhere, such as a lock's list, or just added (`outlineCard`), until
    it fades. */
 [data-shown] {

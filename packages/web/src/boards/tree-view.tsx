@@ -34,6 +34,7 @@ import { CategoryDot } from "./category-dot";
 import { graphOf, judgeLink, linkErrorMessage } from "./dependency-edits";
 import { LevelChips } from "./level-chips";
 import { LockMark } from "./lock-mark";
+import { useRevealMatch, useSearchMark, useShownOrder } from "./search-marks";
 import { motionAllowed, outlineCard, pointOutCard } from "./show-card";
 import { TreeAddCard } from "./tree-add-card";
 import {
@@ -43,6 +44,7 @@ import {
   type DragHint,
   dependencyOf,
   dragHint,
+  readingOrder,
   treeEdges,
   treeNodes,
   withSelections,
@@ -69,7 +71,8 @@ const HELP =
  * Dragging from one card to another adds a dependency; selecting a link and pressing Delete,
  * or its Remove button, drops it. A link that would close a loop is refused while dragging,
  * with the check the API runs. New cards are added from a panel in the corner, and a double
- * click on a card edits it, so it doesn't zoom.
+ * click on a card edits it, so it doesn't zoom. While the page searches, the cards it doesn't
+ * find fade, and the tree pans to the match it is on, which is outlined.
  */
 export function TreeView({ board }: { board: BoardDetail }) {
   const layout = useTreeLayout(board);
@@ -115,20 +118,32 @@ function DependencyTree({
   view: RefObject<HTMLElement | null>;
 }) {
   const { editCard } = useCardActions();
-  const showInTree = useShowCardInTree(view);
+  const centerOn = useCenterOnCard(view);
   const showCard = useCallback(
-    (cardId: string) => showInTree(cardId, { focus: true }),
-    [showInTree],
+    (cardId: string) => {
+      const card = centerOn(cardId);
+      if (card !== undefined) {
+        pointOutCard(card, card.closest<HTMLElement>(".react-flow__node") ?? card);
+      }
+    },
+    [centerOn],
   );
   const showNewCard = useCallback(
-    (cardId: string) => showInTree(cardId, { focus: false }),
-    [showInTree],
+    (cardId: string) => {
+      const card = centerOn(cardId);
+      if (card !== undefined) {
+        outlineCard(card);
+      }
+    },
+    [centerOn],
   );
+  useRevealMatch(centerOn);
   const addDependency = useAddDependency(board.id);
   const removeDependency = useRemoveDependency(board.id);
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<ReadonlySet<string>>(() => new Set());
   const graph = useMemo(() => graphOf(board), [board]);
   const nodes = useMemo(() => treeNodes(board, layout), [board, layout]);
+  useShownOrder(useMemo(() => readingOrder(nodes), [nodes]));
   const edges = useMemo(
     () => treeEdges(board, layout, selectedEdgeIds),
     [board, layout, selectedEdgeIds],
@@ -209,30 +224,26 @@ function DependencyTree({
 }
 
 /**
- * Centers the tree in `view` on a laid out card, keeping the zoom, and outlines the card. With
- * `focus`, as from a lock's list, it focuses the card too; a new card leaves it in its field.
+ * Centers the tree in `view` on a laid out card, keeping the zoom. Returns the card's element, or
+ * undefined when the tree doesn't show the card (yet).
  */
-function useShowCardInTree(
+function useCenterOnCard(
   view: RefObject<HTMLElement | null>,
-): (cardId: string, options: { focus: boolean }) => void {
+): (cardId: string) => HTMLElement | undefined {
   const { getInternalNode, getZoom, setCenter } = useReactFlow();
   return useCallback(
-    (cardId: string, { focus }: { focus: boolean }) => {
+    (cardId: string) => {
       const node = getInternalNode(cardId);
       const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
       if (node === undefined || card === undefined) {
-        return;
-      }
-      if (focus) {
-        pointOutCard(card, card.closest<HTMLElement>(".react-flow__node") ?? card);
-      } else {
-        outlineCard(card);
+        return undefined;
       }
       const { x, y } = node.internals.positionAbsolute;
       void setCenter(x + CARD_NODE_SIZE.width / 2, y + CARD_NODE_SIZE.height / 2, {
         zoom: getZoom(),
         duration: motionAllowed() ? PAN_DURATION_MS : 0,
       });
+      return card;
     },
     [getInternalNode, getZoom, setCenter, view],
   );
@@ -276,9 +287,11 @@ function TreeHint({ board, graph }: { board: BoardDetail; graph: DependencyGraph
 }
 
 function CardNodeView({ data: { card, column, blockers, levels } }: NodeProps<CardNode>) {
+  const searchMark = useSearchMark(card.id);
   return (
     <div
       {...cardMark(card.id)}
+      {...searchMark}
       className={cn(
         // React Flow turns pointer events off on nodes that can't be selected or dragged.
         "pointer-events-auto flex size-full flex-col justify-between gap-1 rounded-lg border px-3 py-2 shadow-xs",

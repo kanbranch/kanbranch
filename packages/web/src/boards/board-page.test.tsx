@@ -1,5 +1,5 @@
-import { fireEvent, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { fakeApi, fixtureWorkspace, json, renderApp } from "@/testing";
 import { fixtureBoard, fixtureBoardSummary } from "./board-fixture";
 
@@ -23,5 +23,89 @@ describe("BoardPage", () => {
     fireEvent.click(workspace);
     expect(await screen.findByRole("heading", { name: "Boards", level: 2 })).toBeDefined();
     expect(router.state.location.pathname).toBe("/workspaces/workspace");
+  });
+
+  describe("search", () => {
+    function boardApi() {
+      return fakeApi()
+        .on("GET /api/v1/workspaces", () => json({ items: [fixtureWorkspace()] }))
+        .on("GET /api/v1/boards/board", () => json(fixtureBoard()));
+    }
+
+    /** What the search field says about its matches. */
+    function statusBeside(field: HTMLElement): string | null {
+      return within(field.parentElement as HTMLElement).getByRole("status").textContent;
+    }
+
+    function searchMarkOf(title: string): string | null {
+      const card = screen.getByText(title).closest("[data-card-id]");
+      return card?.getAttribute("data-search") ?? null;
+    }
+
+    it("opens on Ctrl+F, fades the cards it doesn't find and goes from match to match", async () => {
+      const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+      onTestFinished(() => scrollIntoView.mockRestore());
+      const router = renderApp("/boards/board", boardApi());
+      await screen.findByText("Write the docs");
+
+      fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
+      const field = await screen.findByRole("searchbox", { name: "Search cards" });
+      expect(document.activeElement).toBe(field);
+
+      fireEvent.change(field, { target: { value: "WRITE" } });
+      await waitFor(() => expect(router.state.location.search).toEqual({ q: "WRITE" }));
+      // The kanban shows "Write the docs" in To do before "Write the spec" in Done.
+      expect(statusBeside(field)).toBe("1 of 2");
+      expect(searchMarkOf("Write the docs")).toBe("current");
+      expect(searchMarkOf("Write the spec")).toBe("match");
+      expect(searchMarkOf("Set up the repository")).toBe("other");
+      const docs = screen.getByText("Write the docs").closest("[data-card-id]");
+      expect(scrollIntoView.mock.contexts.at(-1)).toBe(docs);
+
+      fireEvent.keyDown(field, { key: "Enter" });
+      expect(statusBeside(field)).toBe("2 of 2");
+      expect(searchMarkOf("Write the spec")).toBe("current");
+      const spec = screen.getByText("Write the spec").closest("[data-card-id]");
+      expect(scrollIntoView.mock.contexts.at(-1)).toBe(spec);
+
+      fireEvent.keyDown(field, { key: "Enter", shiftKey: true });
+      expect(searchMarkOf("Write the docs")).toBe("current");
+      fireEvent.click(screen.getByRole("button", { name: "Previous match" }));
+      expect(searchMarkOf("Write the spec")).toBe("current");
+
+      fireEvent.change(field, { target: { value: "nothing like it" } });
+      await waitFor(() => expect(statusBeside(field)).toBe("No cards"));
+      expect(screen.getByRole("button", { name: "Next match" })).toHaveProperty("disabled", true);
+
+      fireEvent.keyDown(field, { key: "Escape" });
+      await waitFor(() => expect(router.state.location.search).toEqual({}));
+      expect(searchMarkOf("Write the docs")).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Search cards" }));
+    });
+
+    it("leaves Ctrl+F to the browser in its field and in dialogs", async () => {
+      renderApp("/boards/board?q=docs", boardApi());
+      const field = await screen.findByRole("searchbox", { name: "Search cards" });
+      expect(field).toHaveProperty("value", "docs");
+
+      expect(fireEvent.keyDown(field, { key: "f", ctrlKey: true })).toBe(true);
+      fireEvent.doubleClick(screen.getByText("Write the docs"));
+      const window = await screen.findByRole("dialog");
+      expect(fireEvent.keyDown(window, { key: "f", ctrlKey: true })).toBe(true);
+      expect(fireEvent.keyDown(document.body, { key: "f", ctrlKey: true })).toBe(false);
+    });
+
+    it("keeps the search when switching views", async () => {
+      const router = renderApp("/boards/board?q=docs", boardApi());
+      await screen.findByRole("searchbox", { name: "Search cards" });
+
+      fireEvent.click(screen.getByRole("link", { name: "Tree" }));
+      await waitFor(() => expect(router.state.location.pathname).toBe("/boards/board/tree"));
+      expect(router.state.location.search).toEqual({ q: "docs" });
+      expect(screen.getByRole("searchbox", { name: "Search cards" })).toHaveProperty(
+        "value",
+        "docs",
+      );
+    });
   });
 });

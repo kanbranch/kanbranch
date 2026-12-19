@@ -63,6 +63,7 @@ import {
 } from "./lane-widths";
 import { LevelChips } from "./level-chips";
 import { LockMark } from "./lock-mark";
+import { useRevealMatch, useSearchMark, useShownOrder } from "./search-marks";
 import { motionAllowed, outlineCard, pointOutCard } from "./show-card";
 import { useCardDrag } from "./use-card-drag";
 import { useCreateCard } from "./use-card-edits";
@@ -110,7 +111,9 @@ interface ArrangeQuestion extends ArrangeDrop {
  * outlined. Columns are added and changed from a side panel, and resized from the gap after them.
  * Each column's cards can be sorted for the viewer, by date or level, instead of their custom
  * order; this browser remembers the sorts and the widths, per board. Rearranging a sorted column's
- * cards asks first, then makes the order shown its custom order and stops sorting it.
+ * cards asks first, then makes the order shown its custom order and stops sorting it. While the
+ * page searches, the cards it doesn't find fade, and the match it is on is outlined and scrolled
+ * into sight.
  */
 export function KanbanView({ board }: { board: BoardDetail }) {
   const moveCard = useMoveCard(board.id);
@@ -192,6 +195,14 @@ export function KanbanView({ board }: { board: BoardDetail }) {
     }
   }, []);
   const pointOutWhenShown = usePointOutWhenShown(view, board);
+  const lanes = boardLanes(board, order);
+  useShownOrder(lanes.flatMap(({ tiles }) => tiles.map(({ card }) => card.id)));
+  useRevealMatch((cardId) => {
+    const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
+    if (card !== undefined) {
+      scrollIntoSight(card);
+    }
+  });
 
   return (
     <DragDropProvider {...handlers} sensors={CARD_SENSORS} plugins={plugins}>
@@ -203,7 +214,7 @@ export function KanbanView({ board }: { board: BoardDetail }) {
           data-panning={pan.panning ? "" : undefined}
           className="flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto p-(--ws-bar-top) data-panning:cursor-grabbing data-panning:*:pointer-events-none"
         >
-          {boardLanes(board, order).map((lane) => (
+          {lanes.map((lane) => (
             <LaneView
               key={lane.column.id}
               lane={lane}
@@ -627,6 +638,7 @@ function CardTileView({
     },
   });
   const edit = useEditCard(card);
+  const searchMark = useSearchMark(card.id);
   const hasContent = card.description !== "" || waitingOn !== undefined || levels.length > 0;
 
   // The list item is what dnd-kit lifts while dragging, as it is what React moves when the
@@ -636,6 +648,7 @@ function CardTileView({
       <Card
         ref={handleRef}
         {...cardMark(card.id)}
+        {...searchMark}
         size="sm"
         className={cn(
           "cursor-grab select-none",
