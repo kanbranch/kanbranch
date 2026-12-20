@@ -1,5 +1,6 @@
 import type { BoardDetail, Dependency } from "@kanbranch/api-client";
 import type { ELK, ElkNode } from "elkjs/lib/elk-api";
+import elkWorkerUrl from "elkjs/lib/elk-worker.min.js?url";
 
 /** Size of every card in the tree. Fixed, so ELK can lay the tree out before anything renders. */
 export const CARD_NODE_SIZE = { width: 240, height: 76 } as const;
@@ -70,8 +71,9 @@ export function treeShape(board: BoardDetail): TreeShape {
 
 /**
  * Places every card of `shape` with ELK's layered algorithm, prerequisites left of their
- * dependents, and routes the links between them around the cards. ELK loads on first use, so
- * pages without a tree don't download it.
+ * dependents, and routes the links between them around the cards. ELK runs in a web worker,
+ * so big boards don't hold the page up, which starts on first use, so pages without a tree
+ * don't download it.
  *
  * @throws Error if ELK fails to load, or rejects the graph (a dependency names a card
  *   that is not in `shape`).
@@ -124,8 +126,8 @@ function port(dependency: Dependency, side: "EAST" | "WEST") {
 let elkInstance: Promise<ELK> | undefined;
 
 function loadElk(): Promise<ELK> {
-  elkInstance ??= import("elkjs/lib/elk.bundled.js").then(
-    ({ default: Elk }) => new Elk(),
+  elkInstance ??= import("elkjs/lib/elk-api.js").then(
+    ({ default: Elk }) => new Elk({ workerUrl: elkWorkerUrl }),
     (error: unknown) => {
       // Let the next layout try again, for example after a network hiccup.
       elkInstance = undefined;
