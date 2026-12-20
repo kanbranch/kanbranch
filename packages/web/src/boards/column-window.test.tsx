@@ -49,17 +49,17 @@ async function openColumn(name: string): Promise<HTMLElement> {
   return screen.findByRole("dialog", { name: "Column settings" });
 }
 
-describe("ColumnSheet", () => {
+describe("ColumnWindow", () => {
   it("adds a column ahead of the later categories", async () => {
     const api = apiFor(fixtureBoard());
     renderApp("/boards/board", api);
 
     fireEvent.click(await screen.findByRole("button", { name: "Add column" }));
-    const sheet = await screen.findByRole("dialog", { name: "New column" });
-    fireEvent.change(within(sheet).getByRole("textbox", { name: "Name" }), {
+    const window = await screen.findByRole("dialog", { name: "New column" });
+    fireEvent.change(within(window).getByRole("textbox", { name: "Name" }), {
       target: { value: "Review " },
     });
-    fireEvent.click(within(sheet).getByRole("button", { name: "Add column" }));
+    fireEvent.click(within(window).getByRole("button", { name: "Add column" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(laneNames()).toEqual(["To do", "In progress", "Review", "Done", "Archive"]);
@@ -77,12 +77,12 @@ describe("ColumnSheet", () => {
     renderApp("/boards/board", api);
 
     // "Launch" waits on "Write the docs", which becomes done with it: nothing stays locked.
-    const sheet = await openColumn("To do");
-    fireEvent.change(within(sheet).getByRole("textbox", { name: "Name" }), {
+    const window = await openColumn("To do");
+    fireEvent.change(within(window).getByRole("textbox", { name: "Name" }), {
       target: { value: "Finished" },
     });
-    fireEvent.click(within(sheet).getByRole("radio", { name: /^Done/ }));
-    fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+    fireEvent.click(within(window).getByRole("radio", { name: /^Done/ }));
+    fireEvent.click(within(window).getByRole("button", { name: "Save" }));
 
     expect(await screen.findByRole("heading", { name: "Finished", level: 2 })).toBeDefined();
     expect(api.sent("PATCH")).toEqual([
@@ -98,19 +98,19 @@ describe("ColumnSheet", () => {
     const api = apiFor(fixtureBoard());
     renderApp("/boards/board", api);
 
-    const sheet = await openColumn("To do");
-    fireEvent.click(within(sheet).getByRole("radio", { name: /^In progress/ }));
+    const window = await openColumn("To do");
+    fireEvent.click(within(window).getByRole("radio", { name: /^In progress/ }));
 
     expect(
-      within(sheet).getByText(
+      within(window).getByText(
         '"Launch" would still be locked, and this board keeps locked cards from moving forward. Finish what it waits on, or move it to another column first.',
       ),
     ).toBeDefined();
-    expect(within(sheet).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true);
+    expect(within(window).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true);
 
-    fireEvent.click(within(sheet).getByRole("radio", { name: /^Done/ }));
-    expect(within(sheet).queryByText(/would still be locked/)).toBeNull();
-    expect(within(sheet).getByRole("button", { name: "Save" })).toHaveProperty("disabled", false);
+    fireEvent.click(within(window).getByRole("radio", { name: /^Done/ }));
+    expect(within(window).queryByText(/would still be locked/)).toBeNull();
+    expect(within(window).getByRole("button", { name: "Save" })).toHaveProperty("disabled", false);
     expect(api.sent("PATCH")).toEqual([]);
   });
 
@@ -121,11 +121,11 @@ describe("ColumnSheet", () => {
     );
     renderApp("/boards/board", api);
 
-    const sheet = await openColumn("To do");
-    fireEvent.click(within(sheet).getByRole("radio", { name: /^Done/ }));
-    fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+    const window = await openColumn("To do");
+    fireEvent.click(within(window).getByRole("radio", { name: /^Done/ }));
+    fireEvent.click(within(window).getByRole("button", { name: "Save" }));
 
-    expect((await within(sheet).findByRole("alert")).textContent).toBe(
+    expect((await within(window).findByRole("alert")).textContent).toBe(
       'Could not save the column. "Launch" would still be locked, and this board keeps locked cards from moving forward. Finish what it waits on, or move it to another column first.',
     );
   });
@@ -144,14 +144,14 @@ describe("ColumnSheet", () => {
     );
     renderApp("/boards/board", api);
 
-    const sheet = await openColumn("To do");
-    fireEvent.click(within(sheet).getByRole("radio", { name: /^In progress/ }));
+    const window = await openColumn("To do");
+    fireEvent.click(within(window).getByRole("radio", { name: /^In progress/ }));
     expect(
-      within(sheet).getByText(
+      within(window).getByText(
         '"Launch" would still be locked. This board lets locked cards move forward anyway.',
       ),
     ).toBeDefined();
-    fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+    fireEvent.click(within(window).getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(warning).toHaveBeenCalledWith('"Launch" is still locked.', {
@@ -164,12 +164,12 @@ describe("ColumnSheet", () => {
     const api = apiFor(fixtureBoard());
     renderApp("/boards/board", api);
 
-    const sheet = await openColumn("To do");
-    expect(within(sheet).getByRole("button", { name: "Move left" })).toHaveProperty(
+    const window = await openColumn("To do");
+    expect(within(window).getByRole("button", { name: "Move left" })).toHaveProperty(
       "disabled",
       true,
     );
-    fireEvent.click(within(sheet).getByRole("button", { name: "Move right" }));
+    fireEvent.click(within(window).getByRole("button", { name: "Move right" }));
 
     await waitFor(() => expect(laneNames()).toEqual(["In progress", "To do", "Done", "Archive"]));
     expect(api.sent("POST")).toEqual([
@@ -181,8 +181,8 @@ describe("ColumnSheet", () => {
     const api = apiFor(fixtureBoard());
     renderApp("/boards/board", api);
 
-    const sheet = await openColumn("Archive");
-    fireEvent.click(within(sheet).getByRole("button", { name: "Delete column" }));
+    const window = await openColumn("Archive");
+    fireEvent.click(within(window).getByRole("button", { name: "Delete column" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Delete Archive?" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete column" }));
 
@@ -195,9 +195,9 @@ describe("ColumnSheet", () => {
   it("explains why a column with cards can't be deleted", async () => {
     renderApp("/boards/board", apiFor(fixtureBoard()));
 
-    const sheet = await openColumn("To do");
+    const window = await openColumn("To do");
 
-    expect(within(sheet).getByText("It holds 3 cards. Move or delete them first.")).toBeDefined();
-    expect(within(sheet).queryByRole("button", { name: "Delete column" })).toBeNull();
+    expect(within(window).getByText("It holds 3 cards. Move or delete them first.")).toBeDefined();
+    expect(within(window).queryByRole("button", { name: "Delete column" })).toBeNull();
   });
 });

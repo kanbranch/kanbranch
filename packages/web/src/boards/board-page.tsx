@@ -133,7 +133,11 @@ export function BoardPage({
       <CardActionsProvider actions={cardActions}>
         <SearchMarksProvider marks={search.marks}>
           {view === "kanban" ? (
-            <KanbanView board={board.data} tagFilter={filter} />
+            <KanbanView
+              board={board.data}
+              tagFilter={filter}
+              onEditColumn={(columnId) => show({ kind: "column", boardId, columnId })}
+            />
           ) : (
             <Suspense fallback={<p className="p-6 text-muted-foreground">Loading the tree...</p>}>
               <TreeView board={board.data} tagFilter={filter} />

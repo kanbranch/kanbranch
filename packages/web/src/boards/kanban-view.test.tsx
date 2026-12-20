@@ -11,7 +11,7 @@ function renderBoard(board = fixtureBoard(), tagFilter: TagFilter = NO_TAG_FILTE
   render(
     <QueryClientProvider client={new QueryClient()}>
       <CardActionsProvider actions={{ editCard: () => {} }}>
-        <KanbanView board={board} tagFilter={tagFilter} />
+        <KanbanView board={board} tagFilter={tagFilter} onEditColumn={() => {}} />
       </CardActionsProvider>
     </QueryClientProvider>,
   );

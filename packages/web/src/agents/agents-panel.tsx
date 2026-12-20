@@ -22,6 +22,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useReturnFocus } from "@/components/use-return-focus";
+import { useAppWindows } from "@/layout/app-windows";
 import { choiceOf } from "@/lib/choice";
 import { timeAgo } from "@/lib/relative-time";
 import { ROLE_LABELS } from "@/members/member-rows";
@@ -36,7 +37,7 @@ import {
   tokenExpiryText,
   tokenUseText,
 } from "./agent-text";
-import { type IssuedToken, IssuedTokenDialog } from "./issued-token-dialog";
+import type { IssuedToken } from "./agent-token-window";
 import { mcpUrl } from "./mcp-connection";
 import {
   useCreateAgent,
@@ -48,14 +49,14 @@ import {
 
 /**
  * A workspace's agents and their tokens, with adding, changing and deleting both for the roles
- * allowed to. A new token's secret shows once, in a dialog over the panel.
+ * allowed to. A new token's secret shows once, in a window of its own (`AgentTokenWindow`), which
+ * comes back here when closed.
  */
 export function AgentsPanel({ workspace }: { workspace: Workspace }) {
   const agents = useQuery(workspaceAgentsQuery(workspace.id));
   const [adding, setAdding] = useState(false);
   const addButton = useReturnFocus<HTMLButtonElement>(adding);
-  const [issued, setIssued] = useState<IssuedToken | undefined>(undefined);
-  const [showingIssued, setShowingIssued] = useState(false);
+  const windows = useAppWindows();
 
   if (agents.isError) {
     return <ErrorMessage title="Could not load the agents." error={agents.error} />;
@@ -65,10 +66,8 @@ export function AgentsPanel({ workspace }: { workspace: Workspace }) {
   }
   const items = agents.data.items;
   const canAdd = roleAllows(workspace.role, "manageMembers");
-  const showIssued = (token: IssuedToken) => {
-    setIssued(token);
-    setShowingIssued(true);
-  };
+  const showIssued = (token: IssuedToken) =>
+    windows.show({ kind: "agent-token", workspaceId: workspace.id, ...token });
   const add = canAdd && !adding && <AddButton ref={addButton} onClick={() => setAdding(true)} />;
 
   return (
@@ -109,11 +108,6 @@ export function AgentsPanel({ workspace }: { workspace: Workspace }) {
           onCancel={() => setAdding(false)}
         />
       )}
-      <IssuedTokenDialog
-        issued={issued}
-        open={showingIssued}
-        onClose={() => setShowingIssued(false)}
-      />
     </div>
   );
 }

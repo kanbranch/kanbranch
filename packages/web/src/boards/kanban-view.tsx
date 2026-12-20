@@ -44,7 +44,6 @@ import { type CardPlacement, hasCard, mayDropInto } from "./card-moves";
 import { CardNumber } from "./card-number";
 import { CategoryDot } from "./category-dot";
 import { PENDING_COLUMN_ID } from "./column-edits";
-import { ColumnSheet, type ColumnTarget } from "./column-sheet";
 import { LaneSortMenu, laneSortText } from "./lane-sort-menu";
 import {
   type CardDrop,
@@ -111,7 +110,7 @@ interface ArrangeQuestion extends ArrangeDrop {
  * Kanban view of a board. Cards move by drag and drop, with the mouse, touch or keyboard;
  * a lane that the board's lock policy closes to a locked card refuses it while dragging.
  * A double click on a card edits it, and a card added at a lane's foot is scrolled into sight and
- * outlined. Columns are added and changed from a side panel, and resized from the gap after them.
+ * outlined. Columns are added and changed in a window, and resized from the gap after them.
  * Each column's cards can be sorted for the viewer, by date or level, instead of their custom
  * order; this browser remembers the sorts and the widths, per board. Rearranging a sorted column's
  * cards asks first, then makes the order shown its custom order and stops sorting it. While the
@@ -119,12 +118,20 @@ interface ArrangeQuestion extends ArrangeDrop {
  * into sight. Cards `tagFilter` doesn't show are left out: cards dropped among those shown go
  * before the next one shown, and new cards get the tags it keeps.
  */
-export function KanbanView({ board, tagFilter }: { board: BoardDetail; tagFilter: TagFilter }) {
+export function KanbanView({
+  board,
+  tagFilter,
+  onEditColumn,
+}: {
+  board: BoardDetail;
+  tagFilter: TagFilter;
+  /** Opens the window that changes the column `columnId`, or adds one when it is undefined. */
+  onEditColumn: (columnId: string | undefined) => void;
+}) {
   const shownBoard = useMemo(() => withTagFilter(board, tagFilter), [board, tagFilter]);
   const moveCard = useMoveCard(board.id);
   const arrangeCards = useArrangeCards(board.id);
   const [arranging, setArranging] = useState<ArrangeQuestion | undefined>(undefined);
-  const [columnTarget, setColumnTarget] = useState<ColumnTarget | undefined>(undefined);
 
   async function place(placement: CardPlacement): Promise<void> {
     const title = titleOf(board, placement.cardId);
@@ -231,7 +238,7 @@ export function KanbanView({ board, tagFilter }: { board: BoardDetail; tagFilter
               }
               pointOutWhenShown={pointOutWhenShown}
               newCardTags={tagFilter.kept}
-              onEdit={() => setColumnTarget({ kind: "column", id: lane.column.id })}
+              onEdit={() => onEditColumn(lane.column.id)}
               width={laneWidths[lane.column.id]}
               onWidthChange={(width) =>
                 setLaneWidths(withLaneWidth(laneWidths, columnIds, lane.column.id, width))
@@ -241,14 +248,13 @@ export function KanbanView({ board, tagFilter }: { board: BoardDetail; tagFilter
           <Button
             variant="ghost"
             className="w-(--lane-width) shrink-0 justify-start text-muted-foreground"
-            onClick={() => setColumnTarget({ kind: "new" })}
+            onClick={() => onEditColumn(undefined)}
           >
             <PlusIcon data-icon="inline-start" aria-hidden />
             Add column
           </Button>
         </div>
       </ShowCardProvider>
-      <ColumnSheet board={board} target={columnTarget} onClose={() => setColumnTarget(undefined)} />
       {arranging !== undefined && (
         <ConfirmDialog
           open={arranging.open}

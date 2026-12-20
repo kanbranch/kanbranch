@@ -8,6 +8,17 @@ export interface WorkspaceWindowState {
   readonly panel: WorkspacePanel;
 }
 
+/**
+ * The window with a token the API just made for an agent of a workspace, whose secret it never
+ * shows again.
+ */
+export interface AgentTokenWindowState {
+  readonly kind: "agent-token";
+  readonly workspaceId: string;
+  readonly agentName: string;
+  readonly secret: string;
+}
+
 /** The window that makes a board in a workspace. */
 export interface NewBoardWindowState {
   readonly kind: "new-board";
@@ -18,6 +29,14 @@ export interface NewBoardWindowState {
 export interface BoardSettingsWindowState {
   readonly kind: "board-settings";
   readonly boardId: string;
+}
+
+/** The window that adds a column to a board, or changes one of its columns. */
+export interface ColumnWindowState {
+  readonly kind: "column";
+  readonly boardId: string;
+  /** Undefined for a new column. */
+  readonly columnId: string | undefined;
 }
 
 /** The window that edits a card on a board. */
@@ -32,8 +51,10 @@ export type AppWindow =
   | "settings"
   | "new-workspace"
   | WorkspaceWindowState
+  | AgentTokenWindowState
   | NewBoardWindowState
   | BoardSettingsWindowState
+  | ColumnWindowState
   | CardWindowState;
 
 export interface AppWindows {
@@ -74,17 +95,36 @@ export function useShownWindow<Shown extends AppWindow>(
   return open ?? shown;
 }
 
+/**
+ * A number that changes each time `open` becomes another window, for a window to key its form
+ * by, so that it starts afresh each time it opens.
+ */
+export function useOpeningCount(open: AppWindow | undefined): number {
+  const [last, setLast] = useState({ open, count: 0 });
+  if (open === last.open) {
+    return last.count;
+  }
+  const count = open === undefined ? last.count : last.count + 1;
+  setLast({ open, count });
+  return count;
+}
+
 /** The id of the workspace or board `open` belongs to, if it is one of theirs. */
 export function ownerIdOf(open: AppWindow | undefined): string | undefined {
   if (typeof open !== "object") {
     return undefined;
   }
-  return open.kind === "board-settings" || open.kind === "card" ? open.boardId : open.workspaceId;
+  return "boardId" in open ? open.boardId : open.workspaceId;
 }
 
 /** The workspace window `open` is, if it is one. */
 export function workspaceWindowOf(open: AppWindow | undefined): WorkspaceWindowState | undefined {
   return typeof open === "object" && open.kind === "workspace" ? open : undefined;
+}
+
+/** The agent token window `open` is, if it is one. */
+export function agentTokenWindowOf(open: AppWindow | undefined): AgentTokenWindowState | undefined {
+  return typeof open === "object" && open.kind === "agent-token" ? open : undefined;
 }
 
 /** The new board window `open` is, if it is one. */
@@ -97,6 +137,11 @@ export function boardSettingsWindowOf(
   open: AppWindow | undefined,
 ): BoardSettingsWindowState | undefined {
   return typeof open === "object" && open.kind === "board-settings" ? open : undefined;
+}
+
+/** The column window `open` is, if it is one. */
+export function columnWindowOf(open: AppWindow | undefined): ColumnWindowState | undefined {
+  return typeof open === "object" && open.kind === "column" ? open : undefined;
 }
 
 /** The card window `open` is, if it is one. */

@@ -1,16 +1,15 @@
+import { KeyRoundIcon } from "lucide-react";
 import { useId } from "react";
+import type { WindowTokens } from "@/components/content-area";
 import { CopyButton } from "@/components/copy-button";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { FloatingWindow } from "@/components/floating-window";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { agentTokenWindowOf, useAppWindows, useShownWindow } from "@/layout/app-windows";
 import { type McpConnection, mcpConnection } from "./mcp-connection";
+
+/** Wide enough for the command to connect an agent in a few lines. */
+const WINDOW_TOKENS: WindowTokens = { "--win-width": "560px" };
 
 /** A token the API just made, whose secret it never shows again. */
 export interface IssuedToken {
@@ -19,48 +18,52 @@ export interface IssuedToken {
 }
 
 /**
- * Shows a new token's secret with a way to copy it, and how to connect an agent with it. It
- * only closes through Done, so the secret can't vanish by a stray click before it was saved.
+ * Shows a new token's secret with a way to copy it, and how to connect an agent with it. Closing
+ * it goes back to the workspace's agents, and Done says the secret was saved; a press outside
+ * doesn't close it, so the secret can't vanish by a stray click.
  */
-export function IssuedTokenDialog({
-  issued,
-  open,
-  onClose,
-}: {
-  /** Kept while the dialog closes, so its text doesn't blank out mid-animation. */
-  issued: IssuedToken | undefined;
-  open: boolean;
-  onClose: () => void;
-}) {
-  const connection =
-    issued === undefined ? undefined : mcpConnection(window.location.origin, issued.secret);
+export function AgentTokenWindow() {
+  const windows = useAppWindows();
+  const open = agentTokenWindowOf(windows.open);
+  const shown = useShownWindow(open);
+  if (shown === undefined) {
+    return null;
+  }
+  const connection = mcpConnection(window.location.origin, shown.secret);
+  const backToAgents = () =>
+    windows.show({ kind: "workspace", workspaceId: shown.workspaceId, panel: "agents" });
 
   return (
-    <AlertDialog open={open && issued !== undefined}>
-      <AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto data-[size=default]:sm:max-w-lg">
-        <AlertDialogHeader>
-          <AlertDialogTitle>Token for {issued?.agentName}</AlertDialogTitle>
-          <AlertDialogDescription>
-            Copy it now: it won't be shown again. The agent sends it in every request as{" "}
-            <code className="font-mono text-xs">Authorization: Bearer &lt;token&gt;</code>.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
+    <FloatingWindow
+      title={`Token for ${shown.agentName}`}
+      icon={<KeyRoundIcon aria-hidden />}
+      tokens={WINDOW_TOKENS}
+      open={open !== undefined}
+      onOpenChange={(isOpen) => {
+        if (!isOpen) {
+          backToAgents();
+        }
+      }}
+      footer={<Button onClick={backToAgents}>Done</Button>}
+    >
+      <div className="flex flex-col gap-4">
+        <p className="text-muted-foreground">
+          Copy it now: it won't be shown again. The agent sends it in every request as{" "}
+          <code className="font-mono text-xs">Authorization: Bearer &lt;token&gt;</code>.
+        </p>
         <div className="flex gap-2">
           <Input
             readOnly
             aria-label="Token"
             className="font-mono text-xs"
-            value={issued?.secret ?? ""}
+            value={shown.secret}
             onFocus={(event) => event.target.select()}
           />
-          <CopyButton variant="outline" text={issued?.secret ?? ""} what="token" />
+          <CopyButton variant="outline" text={shown.secret} what="token" />
         </div>
-        {connection !== undefined && <ConnectAgent connection={connection} />}
-        <AlertDialogFooter>
-          <AlertDialogAction onClick={onClose}>Done</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+        <ConnectAgent connection={connection} />
+      </div>
+    </FloatingWindow>
   );
 }
 

@@ -1,7 +1,9 @@
 import { useMatches, useParams } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { AgentTokenWindow } from "@/agents/agent-token-window";
 import { BoardSettingsWindow } from "@/boards/board-settings-window";
 import { CardWindow } from "@/boards/card-window";
+import { ColumnWindow } from "@/boards/column-window";
 import { ContentArea } from "@/components/content-area";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -64,8 +66,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
               onOpenChange={toggle("new-workspace")}
             />
             <WorkspaceWindow />
+            <AgentTokenWindow />
             <NewBoardWindow />
             <BoardSettingsWindow />
+            <ColumnWindow />
             <CardWindow />
           </ContentArea>
         </div>

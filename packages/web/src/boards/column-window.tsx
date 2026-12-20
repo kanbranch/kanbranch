@@ -1,24 +1,26 @@
 import { ApiError, type BoardDetail, type Card, type Column } from "@kanbranch/api-client";
 import { COLUMN_CATEGORIES } from "@kanbranch/core";
-import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeftIcon, ArrowRightIcon, PlusIcon, Settings2Icon } from "lucide-react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
+import { boardQuery } from "@/api/queries";
 import { ChoiceRadios } from "@/components/choice-radios";
 import { ConfirmButton } from "@/components/confirm-button";
+import type { WindowTokens } from "@/components/content-area";
+import { FloatingWindow } from "@/components/floating-window";
 import { MAX_NAME_LENGTH } from "@/components/name-form";
 import { Button } from "@/components/ui/button";
+import { DialogClose } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  columnWindowOf,
+  useAppWindows,
+  useOpeningCount,
+  useShownWindow,
+} from "@/layout/app-windows";
 import { cn } from "@/lib/utils";
 import { titleOf } from "./board-lanes";
 import {
@@ -39,59 +41,77 @@ import {
   useUpdateColumn,
 } from "./use-column-edits";
 
-/** Which column the column panel shows: a new one to add, or one on the board. */
-export type ColumnTarget =
-  | { readonly kind: "new" }
-  | { readonly kind: "column"; readonly id: string };
+/** Wide enough for the categories' explanations. */
+const WINDOW_TOKENS: WindowTokens = { "--win-width": "480px" };
 
 /**
- * Side panel to add a column, or to rename, recategorize, move or delete one. A new category
- * that moves locked cards forward follows the board's lock policy, as the API does. The panel
- * closes by itself if its column disappears, e.g. deleted by someone else.
+ * The window that adds a column to a board, or renames, recategorizes, moves or deletes one. A
+ * new category that moves locked cards forward follows the board's lock policy, as the API does.
+ * Its form starts afresh each time it opens, and it closes by itself if its column disappears,
+ * e.g. deleted by someone else.
  */
-export function ColumnSheet({
-  board,
-  target,
-  onClose,
-}: {
-  board: BoardDetail;
-  target: ColumnTarget | undefined;
-  onClose: () => void;
-}) {
-  const column =
-    target?.kind === "column"
-      ? board.columns.find((candidate) => candidate.id === target.id)
-      : undefined;
-  const open = target?.kind === "new" || column !== undefined;
+export function ColumnWindow() {
+  const windows = useAppWindows();
+  const open = columnWindowOf(windows.open);
+  const shown = useShownWindow(open);
+  const opening = useOpeningCount(open);
+  if (shown === undefined) {
+    return null;
+  }
 
   return (
-    <Sheet
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          onClose();
-        }
-      }}
-    >
-      <SheetContent className="w-full sm:max-w-md">
-        {open && (
-          <ColumnForm key={column?.id ?? "new"} board={board} column={column} onDone={onClose} />
-        )}
-      </SheetContent>
-    </Sheet>
+    <BoardColumnWindow
+      key={opening}
+      boardId={shown.boardId}
+      columnId={shown.columnId}
+      open={open !== undefined}
+      onClose={windows.close}
+    />
+  );
+}
+
+function BoardColumnWindow({
+  boardId,
+  columnId,
+  open,
+  onClose,
+}: {
+  boardId: string;
+  columnId: string | undefined;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const board = useQuery(boardQuery(boardId)).data;
+  const column = board?.columns.find((candidate) => candidate.id === columnId);
+  const exists = board !== undefined && (columnId === undefined || column !== undefined);
+  // Keeps the form in the window while it fades out, when its column is gone, on the board as
+  // it was then: the form looks its column up there.
+  const [shown, setShown] = useState(exists ? { board, column } : undefined);
+  if (exists && (board !== shown?.board || column !== shown.column)) {
+    setShown({ board, column });
+  }
+  if (shown === undefined) {
+    return null;
+  }
+
+  return (
+    <ColumnForm board={shown.board} column={shown.column} open={open && exists} onDone={onClose} />
   );
 }
 
 function ColumnForm({
   board,
   column,
+  open,
   onDone,
 }: {
   board: BoardDetail;
   /** Undefined for a new column. */
   column: Column | undefined;
+  open: boolean;
   onDone: () => void;
 }) {
+  const formId = useId();
   const [draft, setDraft] = useState<ColumnSettings>({
     name: column?.name ?? "",
     category: column?.category ?? "active",
@@ -136,22 +156,41 @@ function ColumnForm({
   }
 
   return (
-    <form
-      className="flex min-h-0 flex-1 flex-col"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
+    <FloatingWindow
+      title={column === undefined ? "New column" : "Column settings"}
+      icon={column === undefined ? <PlusIcon aria-hidden /> : <Settings2Icon aria-hidden />}
+      tokens={WINDOW_TOKENS}
+      open={open}
+      onOpenChange={(isOpen) => {
+        if (!isOpen) {
+          onDone();
+        }
       }}
+      footer={
+        <>
+          <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
+          <Button
+            type="submit"
+            form={formId}
+            disabled={draft.name.trim() === "" || pending || blocked}
+          >
+            {saveLabel(column === undefined, pending)}
+          </Button>
+        </>
+      }
     >
-      <SheetHeader>
-        <SheetTitle>{column === undefined ? "New column" : "Column settings"}</SheetTitle>
-        <SheetDescription>{column === undefined ? board.name : column.name}</SheetDescription>
-      </SheetHeader>
-      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4">
+      <form
+        id={formId}
+        className="flex flex-col gap-6"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="column-name">Name</Label>
+          <Label htmlFor={`${formId}-name`}>Name</Label>
           <Input
-            id="column-name"
+            id={`${formId}-name`}
             required
             maxLength={MAX_NAME_LENGTH}
             placeholder="e.g. Review"
@@ -181,20 +220,14 @@ function ColumnForm({
             Could not save the column. {saveError}
           </p>
         )}
-        {column !== undefined && (
-          <>
-            <MoveColumn board={board} column={column} />
-            <DeleteColumn board={board} column={column} onDeleting={onDone} />
-          </>
-        )}
-      </div>
-      <SheetFooter className="flex-row justify-end">
-        <SheetClose render={<Button type="button" variant="outline" />}>Cancel</SheetClose>
-        <Button type="submit" disabled={draft.name.trim() === "" || pending || blocked}>
-          {saveLabel(column === undefined, pending)}
-        </Button>
-      </SheetFooter>
-    </form>
+      </form>
+      {column !== undefined && (
+        <div className="mt-6 flex flex-col gap-6">
+          <MoveColumn board={board} column={column} />
+          <DeleteColumn board={board} column={column} onDeleting={onDone} />
+        </div>
+      )}
+    </FloatingWindow>
   );
 }
 

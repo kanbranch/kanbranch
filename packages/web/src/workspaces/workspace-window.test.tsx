@@ -163,7 +163,7 @@ describe("WorkspaceWindow", () => {
     });
     fireEvent.click(window.getByRole("button", { name: "Add" }));
 
-    const issued = await screen.findByRole("alertdialog");
+    const issued = await screen.findByRole("dialog", { name: "Token for Planner" });
     expect(within(issued).getByDisplayValue("kb_secret")).toBeDefined();
     expect(api.sent("POST")).toEqual([
       {
@@ -214,7 +214,7 @@ describe("WorkspaceWindow", () => {
     const menu = await screen.findByRole("menu");
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Expires in 30 days" }));
 
-    expect(await screen.findByRole("alertdialog")).toBeDefined();
+    expect(await screen.findByRole("dialog", { name: "Token for Planner" })).toBeDefined();
     const [issued] = api.sent("POST");
     expect(issued?.path).toBe("/api/v1/agents/planner/tokens");
     const body = issued?.body as { expiresAt: string } | undefined;

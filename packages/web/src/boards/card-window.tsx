@@ -13,12 +13,7 @@ import { FloatingWindow } from "@/components/floating-window";
 import { Button } from "@/components/ui/button";
 import { DialogClose } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  type CardWindowState,
-  cardWindowOf,
-  useAppWindows,
-  useShownWindow,
-} from "@/layout/app-windows";
+import { cardWindowOf, useAppWindows, useOpeningCount, useShownWindow } from "@/layout/app-windows";
 import { tagIdsWith, withTagAdded, withTagRemoved } from "@/tags/tags";
 import { authorshipText } from "./card-authors";
 import {
@@ -70,17 +65,6 @@ export function CardWindow() {
       onClose={windows.close}
     />
   );
-}
-
-/** A number that changes each time `open` becomes another window. */
-function useOpeningCount(open: CardWindowState | undefined): number {
-  const [last, setLast] = useState({ open, count: 0 });
-  if (open === last.open) {
-    return last.count;
-  }
-  const count = open === undefined ? last.count : last.count + 1;
-  setLast({ open, count });
-  return count;
 }
 
 function BoardCardWindow({

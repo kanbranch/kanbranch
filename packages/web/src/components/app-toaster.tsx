@@ -1,20 +1,20 @@
 import { Toaster } from "@/components/ui/sonner";
 import { useColorScheme } from "@/settings/theme";
 
-/** Side panels end in a 64px row of buttons; toasts float clear above it. */
-const PANEL_FOOTER_CLEARANCE = { bottom: 80 };
+/** Windows made as tall as the screen end in a row of buttons; toasts float clear above it. */
+const WINDOW_FOOTER_CLEARANCE = { bottom: 80 };
 
 /**
  * The app's toasts, at the bottom center and raised above the Save and Cancel buttons at the
- * foot of side panels, which take the right of wide screens and most of narrow ones.
+ * foot of windows that reach the bottom of the screen.
  */
 export function AppToaster() {
   return (
     <Toaster
       theme={useColorScheme()}
       position="bottom-center"
-      offset={PANEL_FOOTER_CLEARANCE}
-      mobileOffset={PANEL_FOOTER_CLEARANCE}
+      offset={WINDOW_FOOTER_CLEARANCE}
+      mobileOffset={WINDOW_FOOTER_CLEARANCE}
     />
   );
 }
