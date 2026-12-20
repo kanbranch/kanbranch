@@ -2,11 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { DRAG_INSTRUCTIONS } from "@/components/drag-announcements";
+import { NO_TAG_FILTER, type TagFilter } from "@/tags/tags";
 import { fixtureBoard } from "./board-fixture";
 import { CardActionsProvider } from "./card-actions";
 import { KanbanView } from "./kanban-view";
 
-function renderBoard(board = fixtureBoard(), tagFilter: ReadonlySet<string> = new Set()): void {
+function renderBoard(board = fixtureBoard(), tagFilter: TagFilter = NO_TAG_FILTER): void {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <CardActionsProvider actions={{ editCard: () => {} }}>

@@ -70,51 +70,109 @@ export function withTag(board: BoardDetail, tag: Tag): BoardDetail {
 }
 
 /**
- * The ids of the tags a board's filter keeps, from the names in the URL, e.g. "bug,UI", whatever
- * their case. Names no tag has are left out.
+ * Which cards a board shows by their tags, as tag ids: those with any of `kept`, or every card
+ * while it keeps none, leaving out those with any of `hidden`.
  */
-export function tagFilterOf(tags: readonly Tag[], param: string): ReadonlySet<string> {
-  const names = new Set(
-    param
+export interface TagFilter {
+  readonly kept: ReadonlySet<string>;
+  readonly hidden: ReadonlySet<string>;
+}
+
+export const NO_TAG_FILTER: TagFilter = { kept: new Set(), hidden: new Set() };
+
+/** The URL's form of a filter: the names of the tags it keeps and hides, between commas. */
+export interface TagFilterParams {
+  readonly tags: string;
+  readonly withoutTags: string;
+}
+
+/** What a filter does with one tag's cards: keep them, hide them, or neither. */
+export type TagFilterState = "kept" | "hidden" | "none";
+
+/**
+ * The filter the URL's names give, e.g. "bug,UI", whatever their case. Names no tag has are left
+ * out, and a tag both kept and hidden is hidden.
+ */
+export function tagFilterOf(tags: readonly Tag[], params: TagFilterParams): TagFilter {
+  const hidden = tagIdsNamed(tags, params.withoutTags);
+  const kept = new Set([...tagIdsNamed(tags, params.tags)].filter((id) => !hidden.has(id)));
+  return { kept, hidden };
+}
+
+function tagIdsNamed(tags: readonly Tag[], names: string): Set<string> {
+  const lowerNames = new Set(
+    names
       .split(",")
       .map((name) => name.trim().toLowerCase())
       .filter((name) => name !== ""),
   );
-  return new Set(tags.filter((tag) => names.has(tag.name.toLowerCase())).map((tag) => tag.id));
+  return new Set(tags.filter((tag) => lowerNames.has(tag.name.toLowerCase())).map((tag) => tag.id));
 }
 
-/** The URL's form of a filter keeping `tagIds`: their names, by name, between commas. */
-export function tagFilterParam(tags: readonly Tag[], tagIds: ReadonlySet<string>): string {
-  return tags
-    .filter((tag) => tagIds.has(tag.id))
-    .map((tag) => tag.name)
-    .join(",");
+/** The URL's form of `filter`, its tags by name as the board lists them. */
+export function tagFilterParams(tags: readonly Tag[], filter: TagFilter): TagFilterParams {
+  const namesOf = (ids: ReadonlySet<string>) =>
+    tags
+      .filter((tag) => ids.has(tag.id))
+      .map((tag) => tag.name)
+      .join(",");
+  return { tags: namesOf(filter.kept), withoutTags: namesOf(filter.hidden) };
 }
 
-/** The filter keeping `tagIds`, with `tagId` among them when `kept`, else without it. */
-export function withTagToggled(
-  tagIds: ReadonlySet<string>,
-  tagId: string,
-  kept: boolean,
-): ReadonlySet<string> {
-  const toggled = new Set(tagIds);
-  if (kept) {
-    toggled.add(tagId);
-  } else {
-    toggled.delete(tagId);
+/** Whether `filter` leaves any card out. */
+export function isTagFiltering(filter: TagFilter): boolean {
+  return filter.kept.size > 0 || filter.hidden.size > 0;
+}
+
+export function tagFilterStateOf(filter: TagFilter, tagId: string): TagFilterState {
+  if (filter.kept.has(tagId)) {
+    return "kept";
   }
-  return toggled;
+  return filter.hidden.has(tagId) ? "hidden" : "none";
 }
 
-/** Whether `card` passes a filter keeping `tagIds`: it has one of them, or there are none. */
-export function passesTagFilter(card: Card, tagIds: ReadonlySet<string>): boolean {
-  return tagIds.size === 0 || card.tagIds.some((id) => tagIds.has(id));
+/** `filter` doing `state` with the cards of `tagId`. */
+export function withTagFilterState(
+  filter: TagFilter,
+  tagId: string,
+  state: TagFilterState,
+): TagFilter {
+  const kept = new Set(filter.kept);
+  const hidden = new Set(filter.hidden);
+  kept.delete(tagId);
+  hidden.delete(tagId);
+  if (state === "kept") {
+    kept.add(tagId);
+  } else if (state === "hidden") {
+    hidden.add(tagId);
+  }
+  return { kept, hidden };
 }
 
-/** The board with only the cards that pass a filter keeping `tagIds`. */
-export function withTagFilter(board: BoardDetail, tagIds: ReadonlySet<string>): BoardDetail {
-  if (tagIds.size === 0) {
+/** What a filter does, for its button, e.g. "Filter by tag: bug, UI, not docs". */
+export function tagFilterLabel(tags: readonly Tag[], filter: TagFilter): string {
+  const kept = tags.filter((tag) => filter.kept.has(tag.id)).map((tag) => tag.name);
+  const hidden = tags.filter((tag) => filter.hidden.has(tag.id)).map((tag) => `not ${tag.name}`);
+  const named = [...kept, ...hidden];
+  return named.length > 0 ? `Filter by tag: ${named.join(", ")}` : "Filter by tag";
+}
+
+/** Whether `filter` shows `card`. */
+export function passesTagFilter(card: Card, filter: TagFilter): boolean {
+  const kept = filter.kept.size === 0 || card.tagIds.some((id) => filter.kept.has(id));
+  return kept && !card.tagIds.some((id) => filter.hidden.has(id));
+}
+
+/** The board with only the cards `filter` shows. */
+export function withTagFilter(board: BoardDetail, filter: TagFilter): BoardDetail {
+  if (!isTagFiltering(filter)) {
     return board;
   }
-  return { ...board, cards: board.cards.filter((card) => passesTagFilter(card, tagIds)) };
+  return { ...board, cards: board.cards.filter((card) => passesTagFilter(card, filter)) };
+}
+
+/** The tags whose name has `typed` in it, whatever its case, in their order. */
+export function tagsMatching(tags: readonly Tag[], typed: string): Tag[] {
+  const lower = typed.trim().toLowerCase();
+  return tags.filter((tag) => tag.name.toLowerCase().includes(lower));
 }

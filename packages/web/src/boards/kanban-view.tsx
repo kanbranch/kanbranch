@@ -35,7 +35,7 @@ import { useRightDragPan } from "@/components/use-right-drag-pan";
 import { useStoredValue } from "@/components/use-stored-value";
 import { cn } from "@/lib/utils";
 import { TagChips } from "@/tags/tag-chips";
-import { withTagFilter } from "@/tags/tags";
+import { type TagFilter, withTagFilter } from "@/tags/tags";
 import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
 import { boardLanes, type CardTile, type Lane, placedCard, titleOf } from "./board-lanes";
 import { EditCardButton, ShowCardProvider, useEditCard } from "./card-actions";
@@ -116,17 +116,10 @@ interface ArrangeQuestion extends ArrangeDrop {
  * order; this browser remembers the sorts and the widths, per board. Rearranging a sorted column's
  * cards asks first, then makes the order shown its custom order and stops sorting it. While the
  * page searches, the cards it doesn't find fade, and the match it is on is outlined and scrolled
- * into sight. While its filter keeps only cards with any of the tags in `tagFilter`, the others
- * are left out: cards dropped among those shown go before the next one shown, and new cards get
- * the filter's tags.
+ * into sight. Cards `tagFilter` doesn't show are left out: cards dropped among those shown go
+ * before the next one shown, and new cards get the tags it keeps.
  */
-export function KanbanView({
-  board,
-  tagFilter,
-}: {
-  board: BoardDetail;
-  tagFilter: ReadonlySet<string>;
-}) {
+export function KanbanView({ board, tagFilter }: { board: BoardDetail; tagFilter: TagFilter }) {
   const shownBoard = useMemo(() => withTagFilter(board, tagFilter), [board, tagFilter]);
   const moveCard = useMoveCard(board.id);
   const arrangeCards = useArrangeCards(board.id);
@@ -237,7 +230,7 @@ export function KanbanView({
                 setLaneSorts(withLaneSort(laneSorts, columnIds, lane.column.id, sort))
               }
               pointOutWhenShown={pointOutWhenShown}
-              newCardTags={tagFilter}
+              newCardTags={tagFilter.kept}
               onEdit={() => setColumnTarget({ kind: "column", id: lane.column.id })}
               width={laneWidths[lane.column.id]}
               onWidthChange={(width) =>

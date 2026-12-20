@@ -2,19 +2,25 @@ import type { BoardDetail } from "@kanbranch/api-client";
 import { describe, expect, it } from "vitest";
 import { fixtureBoard } from "@/boards/board-fixture";
 import {
+  isTagFiltering,
   NO_TAG_CHANGES,
+  NO_TAG_FILTER,
   newTagName,
   passesTagFilter,
   sameTags,
+  type TagFilter,
+  tagFilterLabel,
   tagFilterOf,
-  tagFilterParam,
+  tagFilterParams,
+  tagFilterStateOf,
   tagIdsWith,
+  tagsMatching,
   tagsOf,
   withTag,
   withTagAdded,
   withTagFilter,
+  withTagFilterState,
   withTagRemoved,
-  withTagToggled,
 } from "./tags";
 
 function boardWithTags(tagIdsByCard: Record<string, string[]>): BoardDetail {
@@ -97,39 +103,81 @@ describe("withTag", () => {
 describe("tag filter", () => {
   const { tags } = fixtureBoard();
 
+  function filterOf(kept: string[], hidden: string[] = []): TagFilter {
+    return { kept: new Set(kept), hidden: new Set(hidden) };
+  }
+
   it("reads tag names from the URL whatever their case", () => {
-    expect([...tagFilterOf(tags, "BUG, ui,unknown,")]).toEqual(["bug", "ui"]);
-    expect(tagFilterOf(tags, "").size).toBe(0);
+    const filter = tagFilterOf(tags, { tags: "BUG, ui,unknown,", withoutTags: "" });
+
+    expect([...filter.kept]).toEqual(["bug", "ui"]);
+    expect(filter.hidden.size).toBe(0);
+    expect(isTagFiltering(tagFilterOf(tags, { tags: "", withoutTags: "" }))).toBe(false);
   });
 
-  it("writes the names of the tags it keeps", () => {
-    expect(tagFilterParam(tags, new Set(["ui", "bug"]))).toBe("bug,UI");
-    expect(tagFilterParam(tags, new Set())).toBe("");
+  it("hides a tag the URL both keeps and hides", () => {
+    const filter = tagFilterOf(tags, { tags: "bug,ui", withoutTags: "Ui" });
+
+    expect([...filter.kept]).toEqual(["bug"]);
+    expect([...filter.hidden]).toEqual(["ui"]);
   });
 
-  it("keeps cards with any of its tags, or every card without tags", () => {
+  it("writes the names of the tags it keeps and hides", () => {
+    expect(tagFilterParams(tags, filterOf(["ui", "bug"]))).toEqual({
+      tags: "bug,UI",
+      withoutTags: "",
+    });
+    expect(tagFilterParams(tags, filterOf([], ["ui"]))).toEqual({ tags: "", withoutTags: "UI" });
+  });
+
+  it("keeps cards with any of its kept tags, or every card while it keeps none", () => {
     const board = boardWithTags({ docs: ["ui"], api: ["bug"] });
-    const filter = new Set(["ui"]);
 
-    expect(passesTagFilter(cardOf(board, "docs"), filter)).toBe(true);
-    expect(passesTagFilter(cardOf(board, "api"), filter)).toBe(false);
-    expect(passesTagFilter(cardOf(board, "api"), new Set())).toBe(true);
+    expect(passesTagFilter(cardOf(board, "docs"), filterOf(["ui"]))).toBe(true);
+    expect(passesTagFilter(cardOf(board, "api"), filterOf(["ui"]))).toBe(false);
+    expect(passesTagFilter(cardOf(board, "api"), NO_TAG_FILTER)).toBe(true);
   });
 
-  it("gives the board with only the cards it keeps", () => {
+  it("leaves out cards with any of its hidden tags", () => {
     const board = boardWithTags({ docs: ["ui"], api: ["bug", "ui"] });
 
-    expect(withTagFilter(board, new Set(["ui"])).cards.map(({ id }) => id)).toEqual([
+    expect(passesTagFilter(cardOf(board, "docs"), filterOf([], ["bug"]))).toBe(true);
+    expect(passesTagFilter(cardOf(board, "api"), filterOf([], ["bug"]))).toBe(false);
+    expect(passesTagFilter(cardOf(board, "api"), filterOf(["ui"], ["bug"]))).toBe(false);
+  });
+
+  it("gives the board with only the cards it shows", () => {
+    const board = boardWithTags({ docs: ["ui"], api: ["bug", "ui"] });
+
+    expect(withTagFilter(board, filterOf(["ui"])).cards.map(({ id }) => id)).toEqual([
       "api",
       "docs",
     ]);
-    expect(withTagFilter(board, new Set())).toBe(board);
+    expect(withTagFilter(board, filterOf([], ["ui"])).cards).toHaveLength(3);
+    expect(withTagFilter(board, NO_TAG_FILTER)).toBe(board);
   });
 
-  it("adds and takes out tags", () => {
-    const filter = withTagToggled(new Set(["bug"]), "ui", true);
+  it("keeps, hides and lets go of a tag", () => {
+    const kept = withTagFilterState(filterOf(["bug"]), "ui", "kept");
+    expect(tagFilterStateOf(kept, "ui")).toBe("kept");
 
-    expect([...filter]).toEqual(["bug", "ui"]);
-    expect([...withTagToggled(filter, "bug", false)]).toEqual(["ui"]);
+    const hidden = withTagFilterState(kept, "bug", "hidden");
+    expect([...hidden.kept]).toEqual(["ui"]);
+    expect(tagFilterStateOf(hidden, "bug")).toBe("hidden");
+
+    expect(
+      isTagFiltering(withTagFilterState(withTagFilterState(hidden, "bug", "none"), "ui", "none")),
+    ).toBe(false);
+  });
+
+  it("says what it does, kept tags first", () => {
+    expect(tagFilterLabel(tags, filterOf(["ui"], ["bug"]))).toBe("Filter by tag: UI, not bug");
+    expect(tagFilterLabel(tags, NO_TAG_FILTER)).toBe("Filter by tag");
+  });
+
+  it("finds tags by part of their name, whatever its case", () => {
+    expect(tagsMatching(tags, " u ").map(({ name }) => name)).toEqual(["bug", "UI"]);
+    expect(tagsMatching(tags, "BU").map(({ name }) => name)).toEqual(["bug"]);
+    expect(tagsMatching(tags, "")).toHaveLength(2);
   });
 });

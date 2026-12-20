@@ -143,22 +143,38 @@ function querySearch(query: string): QuerySearch {
   return query === "" ? {} : { q: query };
 }
 
-/** Search params of a board's views: what its search field searches for and which tags it keeps. */
+/**
+ * Search params of a board's views: what its search field searches for, and which tags' cards
+ * its filter keeps and hides.
+ */
 interface BoardSearch extends QuerySearch {
   /** The names of the tags whose cards it shows, between commas, e.g. "bug,UI". */
   tags?: string;
+  /** The names of the tags whose cards it leaves out. */
+  withoutTags?: string;
 }
 
 function validateBoardSearch(search: Record<string, unknown>): BoardSearch {
-  const tags = typeof search.tags === "string" && search.tags !== "" ? search.tags : undefined;
-  return { ...validateQuerySearch(search), ...(tags !== undefined && { tags }) };
+  const textOf = (value: unknown) => (typeof value === "string" && value !== "" ? value : "");
+  return boardSearch(textOf(search.q), textOf(search.tags), textOf(search.withoutTags));
+}
+
+/** The search params with these values, leaving out empty ones. */
+function boardSearch(query: string, tags: string, withoutTags: string): BoardSearch {
+  return {
+    ...querySearch(query),
+    ...(tags !== "" && { tags }),
+    ...(withoutTags !== "" && { withoutTags }),
+  };
 }
 
 /** `search` with `changes`, leaving out what they empty. */
 function changedBoardSearch(search: BoardSearch, changes: BoardSearchChanges): BoardSearch {
-  const query = changes.query ?? search.q ?? "";
-  const tags = changes.tags ?? search.tags ?? "";
-  return { ...querySearch(query), ...(tags !== "" && { tags }) };
+  return boardSearch(
+    changes.query ?? search.q ?? "",
+    changes.tags ?? search.tags ?? "",
+    changes.withoutTags ?? search.withoutTags ?? "",
+  );
 }
 
 const homeRoute = createRoute({
@@ -190,14 +206,14 @@ const boardRoute = createRoute({
 
 function BoardRoute(): JSX.Element {
   const { boardId } = boardRoute.useParams();
-  const { q, tags } = boardRoute.useSearch();
+  const { q, tags, withoutTags } = boardRoute.useSearch();
   const navigate = boardRoute.useNavigate();
   return (
     <BoardPage
       boardId={boardId}
       view="kanban"
       query={q ?? ""}
-      tagFilter={tags ?? ""}
+      tagFilter={{ tags: tags ?? "", withoutTags: withoutTags ?? "" }}
       onSearchChange={(changes) =>
         void navigate({ search: (search) => changedBoardSearch(search, changes), replace: true })
       }
@@ -214,14 +230,14 @@ const boardTreeRoute = createRoute({
 
 function BoardTreeRoute(): JSX.Element {
   const { boardId } = boardTreeRoute.useParams();
-  const { q, tags } = boardTreeRoute.useSearch();
+  const { q, tags, withoutTags } = boardTreeRoute.useSearch();
   const navigate = boardTreeRoute.useNavigate();
   return (
     <BoardPage
       boardId={boardId}
       view="tree"
       query={q ?? ""}
-      tagFilter={tags ?? ""}
+      tagFilter={{ tags: tags ?? "", withoutTags: withoutTags ?? "" }}
       onSearchChange={(changes) =>
         void navigate({ search: (search) => changedBoardSearch(search, changes), replace: true })
       }

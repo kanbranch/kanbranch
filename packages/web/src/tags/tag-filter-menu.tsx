@@ -1,24 +1,29 @@
 import type { Tag } from "@kanbranch/api-client";
-import { TagIcon } from "lucide-react";
+import { CheckIcon, EyeOffIcon, TagIcon } from "lucide-react";
+import { useRef, useState } from "react";
 import { ColorDot } from "@/boards/level-colors";
+import { IconButton } from "@/components/icon-button";
 import { PAGE_BAR_BUTTON } from "@/components/page-bar";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { withTagToggled } from "./tags";
+import {
+  isTagFiltering,
+  NO_TAG_FILTER,
+  type TagFilter,
+  type TagFilterState,
+  tagFilterLabel,
+  tagFilterStateOf,
+  tagsMatching,
+  withTagFilterState,
+} from "./tags";
 
 /**
- * The button in a board's bar that keeps only the cards with any of the chosen tags, by tag id.
- * While it keeps some, it is pressed and shows how many tags it keeps.
+ * The button in a board's bar that filters its cards by their tags: pressing a tag keeps only
+ * the cards with it, or with any of the tags pressed, and its eye hides the cards with it. A
+ * field above them finds a tag by name, and Enter keeps the first one found. While it filters,
+ * the button is pressed and shows how many tags the filter names.
  */
 export function TagFilterMenu({
   tags,
@@ -26,16 +31,26 @@ export function TagFilterMenu({
   onFilterChange,
 }: {
   tags: readonly Tag[];
-  filter: ReadonlySet<string>;
-  onFilterChange: (filter: ReadonlySet<string>) => void;
+  filter: TagFilter;
+  onFilterChange: (filter: TagFilter) => void;
 }) {
-  const kept = tags.filter((tag) => filter.has(tag.id)).map((tag) => tag.name);
-  const filtering = kept.length > 0;
-  const label = filtering ? `Filter by tag: ${kept.join(", ")}` : "Filter by tag";
+  const [typed, setTyped] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  const filtering = isTagFiltering(filter);
+  const label = tagFilterLabel(tags, filter);
+  const found = tagsMatching(tags, typed);
+  const choose = (tag: Tag, state: TagFilterState) =>
+    onFilterChange(withTagFilterState(filter, tag.id, state));
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
+    <Popover
+      onOpenChange={(open) => {
+        if (!open) {
+          setTyped("");
+        }
+      }}
+    >
+      <PopoverTrigger
         aria-label={label}
         title={label}
         render={
@@ -49,36 +64,99 @@ export function TagFilterMenu({
         }
       >
         <TagIcon aria-hidden />
-        {filtering && kept.length}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto max-w-72 min-w-44">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Show cards tagged</DropdownMenuLabel>
-          {tags.length === 0 && (
-            <p className="px-1.5 py-1 text-muted-foreground text-sm">
-              No tags yet. Tag cards in their window.
-            </p>
-          )}
-          {tags.map((tag) => (
-            <DropdownMenuCheckboxItem
-              key={tag.id}
-              checked={filter.has(tag.id)}
-              onCheckedChange={(checked) => onFilterChange(withTagToggled(filter, tag.id, checked))}
-            >
-              <ColorDot color={tag.color} className="size-2" />
-              <span className="truncate">{tag.name}</span>
-            </DropdownMenuCheckboxItem>
-          ))}
-        </DropdownMenuGroup>
-        {filtering && (
+        {filtering && filter.kept.size + filter.hidden.size}
+      </PopoverTrigger>
+      <PopoverContent align="end" initialFocus={field} className="w-64 gap-1.5 p-1.5">
+        {tags.length === 0 ? (
+          <p className="px-1.5 py-1 text-muted-foreground">
+            No tags yet. Tag cards in their window.
+          </p>
+        ) : (
           <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => onFilterChange(new Set())}>
-              Show all cards
-            </DropdownMenuItem>
+            <Input
+              ref={field}
+              aria-label="Find a tag"
+              placeholder="Find a tag..."
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              onKeyDown={(event) => {
+                const [first] = found;
+                if (event.key === "Enter" && first !== undefined) {
+                  event.preventDefault();
+                  const state = tagFilterStateOf(filter, first.id);
+                  choose(first, state === "kept" ? "none" : "kept");
+                }
+              }}
+              className="h-8"
+            />
+            {found.length === 0 ? (
+              <p className="px-1.5 py-1 text-muted-foreground">No such tag.</p>
+            ) : (
+              <ul
+                aria-label="Tags to filter by"
+                className="scroll-fade-y flex max-h-64 flex-col overflow-y-auto"
+              >
+                {found.map((tag) => (
+                  <TagFilterRow
+                    key={tag.id}
+                    tag={tag}
+                    state={tagFilterStateOf(filter, tag.id)}
+                    onChoose={(state) => choose(tag, state)}
+                  />
+                ))}
+              </ul>
+            )}
           </>
         )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        {filtering && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="justify-start"
+            onClick={() => onFilterChange(NO_TAG_FILTER)}
+          >
+            Show all cards
+          </Button>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function TagFilterRow({
+  tag,
+  state,
+  onChoose,
+}: {
+  tag: Tag;
+  state: TagFilterState;
+  onChoose: (state: TagFilterState) => void;
+}) {
+  const kept = state === "kept";
+  const hidden = state === "hidden";
+  return (
+    <li className="flex items-center gap-0.5">
+      <button
+        type="button"
+        aria-pressed={kept}
+        onClick={() => onChoose(kept ? "none" : "kept")}
+        className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 aria-pressed:bg-active"
+      >
+        <ColorDot color={tag.color} className="size-2" />
+        <span className={cn("truncate", hidden && "text-muted-foreground line-through")}>
+          {tag.name}
+        </span>
+        {kept && <CheckIcon aria-hidden className="ml-auto size-4 shrink-0" />}
+      </button>
+      <IconButton
+        variant="ghost"
+        label={`Hide cards tagged ${tag.name}`}
+        aria-pressed={hidden}
+        onClick={() => onChoose(hidden ? "none" : "hidden")}
+        className="size-8 text-muted-foreground aria-pressed:bg-active aria-pressed:text-foreground"
+      >
+        <EyeOffIcon aria-hidden />
+      </IconButton>
+    </li>
   );
 }

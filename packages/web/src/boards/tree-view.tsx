@@ -26,6 +26,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { TagChips } from "@/tags/tag-chips";
+import type { TagFilter } from "@/tags/tags";
 import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
 import { titleOf } from "./board-lanes";
 import { EditCardButton, ShowCardProvider, useCardActions } from "./card-actions";
@@ -73,16 +74,10 @@ const HELP =
  * or its Remove button, drops it. A link that would close a loop is refused while dragging,
  * with the check the API runs. New cards are added from a panel in the corner, and a double
  * click on a card edits it, so it doesn't zoom. While the page searches, the cards it doesn't
- * find fade, and the tree pans to the match it is on, which is outlined. While its filter keeps
- * only cards with any of the tags in `tagFilter`, the others fade too, and new cards get its tags.
+ * find fade, and the tree pans to the match it is on, which is outlined. Cards `tagFilter`
+ * doesn't show fade too, and new cards get the tags it keeps.
  */
-export function TreeView({
-  board,
-  tagFilter,
-}: {
-  board: BoardDetail;
-  tagFilter: ReadonlySet<string>;
-}) {
+export function TreeView({ board, tagFilter }: { board: BoardDetail; tagFilter: TagFilter }) {
   const layout = useTreeLayout(board);
   const view = useRef<HTMLDivElement>(null);
 
@@ -95,7 +90,12 @@ export function TreeView({
   return (
     <div ref={view} {...BOARD_VIEW_MARK} className="min-h-0 flex-1">
       <ReactFlowProvider>
-        <DependencyTree board={board} layout={layout.data} view={view} newCardTags={tagFilter} />
+        <DependencyTree
+          board={board}
+          layout={layout.data}
+          view={view}
+          newCardTags={tagFilter.kept}
+        />
       </ReactFlowProvider>
     </div>
   );

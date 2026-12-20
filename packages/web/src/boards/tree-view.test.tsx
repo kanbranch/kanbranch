@@ -2,6 +2,7 @@ import type { BoardDetail, Card } from "@kanbranch/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { NO_TAG_FILTER } from "@/tags/tags";
 import { type FakeApi, fakeApi, json, renderApp, stubReactFlowApis } from "@/testing";
 import { fixtureBoard } from "./board-fixture";
 import { CardActionsProvider } from "./card-actions";
@@ -12,7 +13,7 @@ function renderTree(board = fixtureBoard()): HTMLElement {
   const { container } = render(
     <QueryClientProvider client={new QueryClient()}>
       <CardActionsProvider actions={{ editCard: () => {} }}>
-        <TreeView board={board} tagFilter={new Set()} />
+        <TreeView board={board} tagFilter={NO_TAG_FILTER} />
       </CardActionsProvider>
     </QueryClientProvider>,
   );

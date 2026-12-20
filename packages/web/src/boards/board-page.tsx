@@ -10,7 +10,7 @@ import { SearchToggle } from "@/components/search-toggle";
 import { boardSettingsWindowOf, useAppWindows } from "@/layout/app-windows";
 import { cn } from "@/lib/utils";
 import { TagFilterMenu } from "@/tags/tag-filter-menu";
-import { tagFilterOf, tagFilterParam } from "@/tags/tags";
+import { type TagFilterParams, tagFilterOf, tagFilterParams } from "@/tags/tags";
 import { WorkspacePath } from "@/workspaces/workspace-path";
 import { BoardViewSwitch } from "./board-view-switch";
 import { type CardActions, CardActionsProvider } from "./card-actions";
@@ -24,10 +24,9 @@ const TreeView = lazy(() => import("./tree-view").then(({ TreeView }) => ({ defa
 /** The ways a board can be shown. */
 export type BoardViewName = "kanban" | "tree";
 
-/** A change to what a board's page searches for, or to the names of the tags it keeps. */
-export interface BoardSearchChanges {
+/** A change to what a board's page searches for, or to the names of the tags it keeps or hides. */
+export interface BoardSearchChanges extends Partial<TagFilterParams> {
   readonly query?: string;
-  readonly tags?: string;
 }
 
 const NO_CARDS: readonly Card[] = [];
@@ -36,7 +35,7 @@ const NO_TAGS: readonly Tag[] = [];
 /**
  * A board in one of its views, under a bar with its path, a search of its cards, a filter by
  * tags, its views and its settings. The search's `query` and the names of the tags the filter
- * keeps, `tagFilter` (e.g. "bug,UI"), live in the URL, which `onSearchChange` updates.
+ * keeps and hides, `tagFilter` (e.g. "bug,UI"), live in the URL, which `onSearchChange` updates.
  */
 export function BoardPage({
   boardId,
@@ -48,12 +47,16 @@ export function BoardPage({
   boardId: string;
   view: BoardViewName;
   query: string;
-  tagFilter: string;
+  tagFilter: TagFilterParams;
   onSearchChange: (changes: BoardSearchChanges) => void;
 }) {
   const board = useQuery(boardQuery(boardId));
   const tags = board.data?.tags ?? NO_TAGS;
-  const filter = useMemo(() => tagFilterOf(tags, tagFilter), [tags, tagFilter]);
+  const { tags: keptNames, withoutTags: hiddenNames } = tagFilter;
+  const filter = useMemo(
+    () => tagFilterOf(tags, { tags: keptNames, withoutTags: hiddenNames }),
+    [tags, keptNames, hiddenNames],
+  );
   const search = useBoardSearch(board.data?.cards ?? NO_CARDS, query, filter);
   const workspaces = useQuery(workspacesQuery());
   useBoardEvents(boardId);
@@ -114,7 +117,7 @@ export function BoardPage({
           <TagFilterMenu
             tags={tags}
             filter={filter}
-            onFilterChange={(kept) => onSearchChange({ tags: tagFilterParam(tags, kept) })}
+            onFilterChange={(changed) => onSearchChange(tagFilterParams(tags, changed))}
           />
           <BoardViewSwitch boardId={boardId} />
           <PageBarDivider />
