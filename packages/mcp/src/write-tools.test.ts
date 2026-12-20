@@ -275,6 +275,36 @@ describe("write tools", () => {
     });
   });
 
+  it("names the cards a rejected field's message gives ids of", async () => {
+    const api = fakeApi().on(`PATCH /api/v1/cards/${IDS.launch}`, () =>
+      problem({
+        status: 400,
+        detail: "Invalid request body.",
+        issues: [
+          {
+            path: "unlockCondition",
+            message: `Only this card's prerequisites can be used; these are not: ${IDS.docs}.`,
+          },
+        ],
+      }),
+    );
+    const client = await connect(api.send);
+
+    const result = await client.callTool({
+      name: "update_card",
+      arguments: { cardId: IDS.launch, unlockCondition: { type: "cardDone", card: IDS.docs } },
+    });
+
+    expect(result).toMatchObject({
+      isError: true,
+      content: [
+        {
+          text: "Invalid request body. unlockCondition: Only this card's prerequisites can be used; these are not: #3 Write the docs.",
+        },
+      ],
+    });
+  });
+
   it("move_card explains, by title, why a block board refused a locked card", async () => {
     const api = fakeApi().on(`POST /api/v1/cards/${IDS.launch}/move`, () =>
       problem({

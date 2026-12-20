@@ -219,8 +219,10 @@ describe.skipIf(!hasTestDatabase)("dependency, rule and lock routes", () => {
       const [theirs] = await seedCards(client, away.boardId, away.columnIds[0], ["Theirs"]);
 
       const response = await client.put(requirePath(mine ?? "", theirs ?? ""));
-      expect(response.status).toBe(400);
-      expect(response.body).toMatchObject({ issues: [{ path: "prerequisiteId" }] });
+      expect(response).toMatchObject({
+        status: 400,
+        body: { detail: "Invalid request path.", issues: [{ path: "prerequisiteId" }] },
+      });
     });
   });
 

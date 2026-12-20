@@ -56,7 +56,7 @@ describe("InlineRename", () => {
       type: "about:blank",
       title: "Bad Request",
       status: 400,
-      detail: "Invalid request json.",
+      detail: "Invalid request body.",
       issues: [{ path: "name", message: "Too big: expected string to have <=200 characters" }],
     });
     renderRename(() => Promise.reject(refusal));

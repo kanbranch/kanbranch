@@ -12,7 +12,7 @@ export interface FailedWrite {
 /**
  * An API failure reworded for agents, who reason by card titles while the API names ids:
  * loops, locked cards and cards changed since they were read are explained by title, and
- * validation failures list their fields.
+ * validation failures list their fields, naming the cards and tags their messages give ids of.
  * Anything else comes back unchanged.
  */
 export async function explainFailure(error: unknown, write: FailedWrite): Promise<unknown> {
@@ -46,12 +46,27 @@ export async function explainFailure(error: unknown, write: FailedWrite): Promis
     );
   }
   if (problem.issues !== undefined && problem.issues.length > 0) {
+    const named = problem.issues.some(({ message }) => ID.test(message))
+      ? withNames(await write.board())
+      : (message: string) => message;
     const issues = problem.issues.map(({ path, message }) =>
-      path === "" ? message : `${path}: ${message}`,
+      path === "" ? named(message) : `${path}: ${named(message)}`,
     );
     return new Error(`${error.message} ${issues.join("; ")}`, { cause: error });
   }
   return error;
+}
+
+const ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+/** Rewrites a message's ids of the board's cards as `#12 Title`, and of its tags by name. */
+function withNames(board: BoardDetail): (message: string) => string {
+  const names = new Map<string, string>([
+    ...board.cards.map(({ id, number, title }): [string, string] => [id, `#${number} ${title}`]),
+    ...board.tags.map(({ id, name }): [string, string] => [id, `tag "${name}"`]),
+  ]);
+  return (message) =>
+    message.replace(new RegExp(ID.source, "gi"), (id) => names.get(id.toLowerCase()) ?? id);
 }
 
 function titleOf(board: BoardDetail, cardId: string): string {

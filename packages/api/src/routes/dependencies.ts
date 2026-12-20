@@ -2,7 +2,7 @@ import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Database } from "@kanbranch/db";
 import { graphOf, stripCardFromRules } from "../locks";
 import { type AppEnv, principalOf } from "../principal";
-import { createRouter, notFound, ProblemError, problemContent } from "../problem";
+import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
 import { dependencySchema, jsonResponse, toDependency } from "../schemas";
 import { loadBoardContents, lockBoard } from "../store/boards";
 import { findCard } from "../store/cards";
@@ -60,9 +60,7 @@ export function dependencyRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> 
 
         const prerequisite = await findCard(tx, prerequisiteId, userId);
         if (prerequisite === undefined || prerequisite.boardId !== card.boardId) {
-          throw new ProblemError(400, "Invalid request param.", {
-            issues: [{ path: "prerequisiteId", message: "Must be a card on the same board." }],
-          });
+          throw invalidField("prerequisiteId", "Must be a card on the same board.", "path");
         }
 
         const cycle = graphOf(await loadBoardContents(tx, card.boardId)).cycleCreatedBy(dependency);

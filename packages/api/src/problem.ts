@@ -1,6 +1,6 @@
 import { STATUS_CODES } from "node:http";
 import { type Hook, OpenAPIHono, z } from "@hono/zod-openapi";
-import type { Context } from "hono";
+import type { Context, ValidationTargets } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { AppEnv } from "./principal";
 
@@ -17,6 +17,19 @@ const PROBLEM_TYPES = {
 } as const;
 
 export type ProblemKind = keyof typeof PROBLEM_TYPES;
+
+/** A part of a request that holds fields, as problems name it. */
+export type RequestPart = "body" | "path" | "query" | "headers" | "cookies";
+
+/** The request part each of Hono's validation targets reads. */
+const REQUEST_PARTS: Record<keyof ValidationTargets, RequestPart> = {
+  json: "body",
+  form: "body",
+  param: "path",
+  query: "query",
+  header: "headers",
+  cookie: "cookies",
+};
 
 const issueSchema = z.object({ path: z.string(), message: z.string() });
 
@@ -79,14 +92,18 @@ export function notFound(resource: string, id: string): ProblemError {
 /**
  * 400 for a field that is well-formed but points at something unusable.
  *
- * @param target Where the field is: the body, or the query string.
+ * @param part Where the field is: the body unless told otherwise.
  */
 export function invalidField(
   path: string,
   message: string,
-  target: "body" | "query" = "body",
+  part: RequestPart = "body",
 ): ProblemError {
-  return new ProblemError(400, `Invalid request ${target}.`, { issues: [{ path, message }] });
+  return new ProblemError(400, invalidPartMessage(part), { issues: [{ path, message }] });
+}
+
+function invalidPartMessage(part: RequestPart): string {
+  return `Invalid request ${part}.`;
 }
 
 /** OpenAPI response entry for a problem, for `createRoute({ responses })`. */
@@ -120,7 +137,7 @@ const validationHook: Hook<unknown, AppEnv, string, unknown> = (result, c) => {
     path: issue.path.join("."),
     message: issue.message,
   }));
-  return problemResponse(c, 400, `Invalid request ${result.target}.`, { issues });
+  return problemResponse(c, 400, invalidPartMessage(REQUEST_PARTS[result.target]), { issues });
 };
 
 /** Router whose request validation failures answer with a 400 problem. Use for every route group. */

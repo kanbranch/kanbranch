@@ -194,6 +194,26 @@ describe.skipIf(!hasTestDatabase)("card routes", () => {
     });
   });
 
+  it("names the part of the request whose fields are invalid", async () => {
+    await withClient(async (client) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(client);
+      const [cardId] = await seedCards(client, boardId, columnIds[0], ["Card"]);
+
+      expect(await client.patch("/cards/not-an-id", { title: "Title" })).toMatchObject({
+        status: 400,
+        body: { detail: "Invalid request path.", issues: [{ path: "cardId" }] },
+      });
+      expect(await client.patch(`/cards/${cardId}`, { title: 5 })).toMatchObject({
+        status: 400,
+        body: { detail: "Invalid request body.", issues: [{ path: "title" }] },
+      });
+      expect(await client.get(`/workspaces/${workspaceId}/cards?limit=many`)).toMatchObject({
+        status: 400,
+        body: { detail: "Invalid request query.", issues: [{ path: "limit" }] },
+      });
+    });
+  });
+
   it("rejects a column from another board", async () => {
     await withClient(async (client) => {
       const home = await seedBoard(client, "Home");
