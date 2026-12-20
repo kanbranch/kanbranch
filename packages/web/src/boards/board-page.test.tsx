@@ -148,12 +148,52 @@ describe("BoardPage", () => {
       fireEvent.click(screen.getByRole("button", { name: "bug" }));
       await waitFor(() => expect(router.state.location.search).toEqual({ tags: "bug,UI" }));
       expect(shownTitles()).toEqual(["Write the docs", "Build the API"]);
-      expect(screen.getByRole("button", { name: "Filter by tag: bug, UI" })).toBeDefined();
       expect(screen.getByRole("button", { name: "UI", pressed: true })).toBeDefined();
 
       fireEvent.click(screen.getByRole("button", { name: "Show all cards" }));
       await waitFor(() => expect(router.state.location.search).toEqual({}));
       expect(shownTitles()).toHaveLength(5);
+    });
+
+    it("turns into a field in the bar, which Escape turns back into the button", async () => {
+      renderApp("/boards/board?tags=bug,UI", taggedApi());
+      await screen.findByText("Write the docs");
+
+      fireEvent.click(screen.getByRole("button", { name: "Filter by tag: bug, UI" }));
+      const field = await screen.findByRole("textbox", { name: "Find a tag" });
+      await waitFor(() => expect(document.activeElement).toBe(field));
+      expect(screen.queryByRole("button", { name: "Filter by tag: bug, UI" })).toBeNull();
+
+      fireEvent.keyDown(field, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "bug" }));
+      fireEvent.keyDown(document.activeElement as Element, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "UI" }));
+      fireEvent.keyDown(document.activeElement as Element, { key: "ArrowUp" });
+      fireEvent.keyDown(document.activeElement as Element, { key: "ArrowUp" });
+      expect(document.activeElement).toBe(field);
+
+      fireEvent.keyDown(field, { key: "Escape" });
+      const button = await screen.findByRole("button", { name: "Filter by tag: bug, UI" });
+      await waitFor(() => expect(document.activeElement).toBe(button));
+      expect(screen.queryByRole("list", { name: "Tags to filter by" })).toBeNull();
+    });
+
+    it("goes back to the field before the first tag, and closes past the last", async () => {
+      renderApp("/boards/board?tags=bug,UI", taggedApi());
+      await screen.findByText("Write the docs");
+
+      fireEvent.click(screen.getByRole("button", { name: "Filter by tag: bug, UI" }));
+      const field = await screen.findByRole("textbox", { name: "Find a tag" });
+      const first = screen.getByRole("button", { name: "bug" });
+      first.focus();
+      fireEvent.keyDown(first, { key: "Tab", shiftKey: true });
+      expect(document.activeElement).toBe(field);
+
+      const last = screen.getByRole("button", { name: "Show all cards" });
+      last.focus();
+      fireEvent.keyDown(last, { key: "Tab" });
+      const button = await screen.findByRole("button", { name: "Filter by tag: bug, UI" });
+      await waitFor(() => expect(document.activeElement).toBe(button));
     });
 
     it("hides the cards with a tag", async () => {
@@ -173,7 +213,8 @@ describe("BoardPage", () => {
       fireEvent.click(screen.getByRole("button", { name: "bug", pressed: true }));
       await waitFor(() => expect(router.state.location.search).toEqual({ withoutTags: "UI" }));
       expect(shownTitles()).toHaveLength(4);
-      expect(screen.getByRole("button", { name: "Filter by tag: not UI" })).toBeDefined();
+      fireEvent.keyDown(screen.getByRole("textbox", { name: "Find a tag" }), { key: "Escape" });
+      expect(await screen.findByRole("button", { name: "Filter by tag: not UI" })).toBeDefined();
     });
 
     it("finds tags by name, and keeps the first one found on Enter", async () => {

@@ -1,7 +1,7 @@
 import { ChevronDownIcon, ChevronUpIcon, SearchIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { CONTROL_SURFACE } from "./control-surface";
+import { FIELD_SURFACE, GROWING_INPUT } from "./control-surface";
 import { IconButton } from "./icon-button";
 import { PAGE_BAR_BUTTON } from "./page-bar";
 import { useReturnFocus } from "./use-return-focus";
@@ -20,9 +20,9 @@ const FIELD_BUTTON =
   "size-5 rounded-sm text-muted-foreground [&_svg:not([class*='size-'])]:size-3.5";
 
 /**
- * A button that opens into a search field, both named `label`, e.g. "Search boards". The field
- * shows what the URL holds, and writes each change there through `onQueryChange`; Escape or its
- * X empties and closes it.
+ * A button that opens into a search field, both named `label`, e.g. "Search boards", which grows
+ * into place. The field shows what the URL holds, and writes each change there through
+ * `onQueryChange`; Escape or its X empties and closes it.
  *
  * With `steps`, it shows where the search is and goes from match to match with Enter, Shift+Enter
  * or its arrows. With `shortcut`, Ctrl+F (Cmd+F) opens and focuses it, in place of the browser's
@@ -111,12 +111,7 @@ export function SearchToggle({
     );
   }
   return (
-    <div
-      className={cn(
-        CONTROL_SURFACE,
-        "flex min-w-0 items-center gap-1.5 pr-1 pl-2 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
-      )}
-    >
+    <div className={FIELD_SURFACE}>
       <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <input
         ref={inputRef}
@@ -134,7 +129,7 @@ export function SearchToggle({
             steps.onStep(event.shiftKey ? -1 : 1);
           }
         }}
-        className="w-[170px] min-w-0 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
+        className={cn(GROWING_INPUT, "w-[170px] [&::-webkit-search-cancel-button]:appearance-none")}
       />
       {steps !== undefined && (
         <>
