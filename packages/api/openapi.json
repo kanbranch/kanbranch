@@ -2861,8 +2861,8 @@
         "tags": [
           "Cards"
         ],
-        "summary": "Edit a card's title, description, unlock rule, levels or tags",
-        "description": "An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done. `tagIds` replaces the card's tags. With `If-Match`, the edit is only made if the card's title, description and rule are still as they were when it was read.",
+        "summary": "Edit a card's title, description, unlock rule, levels, tags or prerequisites",
+        "description": "An unlock rule may only reference the card's prerequisites, those `prerequisiteIds` gives it included. Set it to null to go back to the default: every prerequisite done. `tagIds` replaces the card's tags, and `prerequisiteIds` the cards it requires, which leave its rule when it no longer requires them, unless the request sets the rule too. With `If-Match`, the edit is only made if the card's title, description and rule are still as they were when it was read.",
         "parameters": [
           {
             "schema": {
@@ -2938,6 +2938,15 @@
                     },
                     "maxItems": 50,
                     "description": "Tags of the card's workspace, replacing those it has; [] for none."
+                  },
+                  "prerequisiteIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 500,
+                    "description": "Cards of its board the card is to require, replacing those it requires; [] for none."
                   }
                 },
                 "additionalProperties": false
@@ -2968,6 +2977,16 @@
           },
           "404": {
             "description": "No such card.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The prerequisites would close a cycle; `cycle` lists it.",
             "content": {
               "application/problem+json": {
                 "schema": {

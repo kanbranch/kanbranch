@@ -94,11 +94,10 @@ describe("cardEdit", () => {
   const board = fixtureBoard();
   const launch = cardDraftOf(board, cardOf(board, "launch"));
 
-  it("leaves the rule to the API when a prerequisite only goes", () => {
+  it("sends every prerequisite the card keeps, leaving the rule to the API when one only goes", () => {
     expect(cardEdit(board, "launch", launch, withPrerequisiteRemoved(launch, "docs"))).toEqual({
       cardId: "launch",
-      prerequisites: { added: [], removed: ["docs"] },
-      changes: undefined,
+      changes: { prerequisiteIds: ["api"] },
     });
   });
 
@@ -108,8 +107,10 @@ describe("cardEdit", () => {
 
     expect(cardEdit(board, "launch", launch, { ...draft, rule: ruleDraftOf(rule, []) })).toEqual({
       cardId: "launch",
-      prerequisites: { added: ["repo"], removed: ["docs"] },
-      changes: { unlockCondition: { type: "all", conditions: [rule] } },
+      changes: {
+        unlockCondition: { type: "all", conditions: [rule] },
+        prerequisiteIds: ["api", "repo"],
+      },
     });
   });
 
@@ -118,7 +119,6 @@ describe("cardEdit", () => {
 
     expect(cardEdit(board, "launch", launch, draft)).toEqual({
       cardId: "launch",
-      prerequisites: { added: [], removed: [] },
       changes: {
         unlockCondition: { type: "any", conditions: [{ type: "cardDone", card: "api" }] },
       },
@@ -144,7 +144,6 @@ describe("cardEdit", () => {
 
     expect(cardEdit(board, "launch", launch, tagged, "seen")).toEqual({
       cardId: "launch",
-      prerequisites: { added: [], removed: [] },
       changes: { tagIds: ["ui"] },
     });
   });
@@ -188,8 +187,7 @@ describe("withCardEdited", () => {
   it("links, unlinks and changes the card, then recomputes its lock", () => {
     const board = withCardEdited(fixtureBoard(), {
       cardId: "launch",
-      prerequisites: { added: ["spec"], removed: ["docs", "api"] },
-      changes: { title: "Go live", unlockCondition: null },
+      changes: { title: "Go live", unlockCondition: null, prerequisiteIds: ["spec"] },
     });
 
     expect(board.dependencies.filter(({ dependentId }) => dependentId === "launch")).toEqual([

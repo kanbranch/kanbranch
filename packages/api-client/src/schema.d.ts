@@ -1695,8 +1695,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Edit a card's title, description, unlock rule, levels or tags
-         * @description An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done. `tagIds` replaces the card's tags. With `If-Match`, the edit is only made if the card's title, description and rule are still as they were when it was read.
+         * Edit a card's title, description, unlock rule, levels, tags or prerequisites
+         * @description An unlock rule may only reference the card's prerequisites, those `prerequisiteIds` gives it included. Set it to null to go back to the default: every prerequisite done. `tagIds` replaces the card's tags, and `prerequisiteIds` the cards it requires, which leave its rule when it no longer requires them, unless the request sets the rule too. With `If-Match`, the edit is only made if the card's title, description and rule are still as they were when it was read.
          */
         patch: {
             parameters: {
@@ -1728,6 +1728,8 @@ export interface paths {
                         complexityId?: string | null;
                         /** @description Tags of the card's workspace, replacing those it has; [] for none. */
                         tagIds?: string[];
+                        /** @description Cards of its board the card is to require, replacing those it requires; [] for none. */
+                        prerequisiteIds?: string[];
                     };
                 };
             };
@@ -1752,6 +1754,15 @@ export interface paths {
                 };
                 /** @description No such card. */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description The prerequisites would close a cycle; `cycle` lists it. */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };

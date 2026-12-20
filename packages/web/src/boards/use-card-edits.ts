@@ -8,7 +8,6 @@ import {
   withoutCard,
 } from "./card-edits";
 import { useBoardMutation } from "./use-board-mutation";
-import { deleteDependency, putDependency } from "./use-dependency-edits";
 
 /** Adds a card last in its column on `boardId`, showing it at once. */
 export function useCreateCard(boardId: string) {
@@ -25,34 +24,21 @@ export function useCreateCard(boardId: string) {
 }
 
 /**
- * Saves a card's form on `boardId`, showing the card and the new locks at once.
- *
- * Links go one by one: new ones before the card, whose rule may only name its prerequisites, and
- * removed ones after it, since the API takes them out of the rule, which would change the
- * revision the card is saved with. If a request fails, the ones before it stay saved, and saving
- * again does the rest.
+ * Saves a card's form on `boardId` in one request, its links included, so it is saved whole or
+ * not at all, showing the card and the new locks at once.
  */
 export function useUpdateCard(boardId: string) {
   return useBoardMutation(boardId, {
-    mutationFn: async ({ cardId, prerequisites, changes, revision }: CardEdit) => {
-      for (const prerequisiteId of prerequisites.added) {
-        await putDependency({ prerequisiteId, dependentId: cardId });
-      }
-      if (changes !== undefined) {
-        await unwrap(
-          api.PATCH("/api/v1/cards/{cardId}", {
-            params: {
-              path: { cardId },
-              header: revision === undefined ? {} : { "if-match": `"${revision}"` },
-            },
-            body: changes,
-          }),
-        );
-      }
-      for (const prerequisiteId of prerequisites.removed) {
-        await deleteDependency({ prerequisiteId, dependentId: cardId });
-      }
-    },
+    mutationFn: ({ cardId, changes, revision }: CardEdit) =>
+      unwrap(
+        api.PATCH("/api/v1/cards/{cardId}", {
+          params: {
+            path: { cardId },
+            header: revision === undefined ? {} : { "if-match": `"${revision}"` },
+          },
+          body: changes,
+        }),
+      ),
     expected: withCardEdited,
   });
 }

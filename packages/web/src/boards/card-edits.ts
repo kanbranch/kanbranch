@@ -14,6 +14,7 @@ import { withDependency, withoutDependency } from "./dependency-edits";
 import {
   NO_PREREQUISITE_CHANGES,
   type PrerequisiteChanges,
+  prerequisiteIdsWith,
   unsavedPrerequisites,
   withAdded,
   withRemoved,
@@ -57,14 +58,17 @@ export interface CardChanges {
   readonly complexityId?: string | null;
   /** Every tag the card is to have, replacing those it has. */
   readonly tagIds?: string[];
+  /**
+   * Every card it is to require, replacing those it requires. Those it no longer requires leave
+   * its rule, unless `unlockCondition` sets it.
+   */
+  readonly prerequisiteIds?: string[];
 }
 
-/** What saving a card's form does: links added and removed, and an update of the card itself. */
+/** What saving a card's form does: one update of the card, its prerequisites included. */
 export interface CardEdit {
   readonly cardId: string;
-  readonly prerequisites: PrerequisiteChanges;
-  /** Undefined when only its prerequisites change. */
-  readonly changes: CardChanges | undefined;
+  readonly changes: CardChanges;
   /**
    * The card's revision the changes were made on, when they replace its title, description or
    * rule: the API saves nothing if they changed since. Undefined saves over them.
@@ -189,18 +193,20 @@ export function cardEdit(
   draft: CardDraft,
   revision?: string,
 ): CardEdit | undefined {
-  const prerequisites = unsavedPrerequisites(board, cardId, draft.prerequisites);
-  const changes = withTagChanges(cardChanges(opened, draft), board, cardId, draft.tags);
-  const linkCount = prerequisites.added.length + prerequisites.removed.length;
-  if (linkCount === 0 && changes === undefined) {
+  const links = unsavedPrerequisites(board, cardId, draft.prerequisites);
+  const linksChange = links.added.length + links.removed.length > 0;
+  const tagged = withTagChanges(cardChanges(opened, draft), board, cardId, draft.tags);
+  const changes = linksChange
+    ? { ...tagged, prerequisiteIds: prerequisiteIdsWith(board, cardId, draft.prerequisites) }
+    : tagged;
+  if (changes === undefined) {
     return undefined;
   }
   const replacesText =
-    changes !== undefined &&
-    (changes.title !== undefined ||
-      changes.description !== undefined ||
-      changes.unlockCondition !== undefined);
-  return { cardId, prerequisites, changes, ...(replacesText && { revision }) };
+    changes.title !== undefined ||
+    changes.description !== undefined ||
+    changes.unlockCondition !== undefined;
+  return { cardId, changes, ...(replacesText && { revision }) };
 }
 
 /**
@@ -297,20 +303,24 @@ export function withCardChanged(
 }
 
 /**
- * The board after everything in `edit`, in the order the API is asked for it.
+ * The board after `edit`, the way the API makes it: the card's links first, the ones it drops
+ * leaving its rule, then the rest, a rule it sets included.
  *
  * @throws Error if the card is not on the board.
  */
-export function withCardEdited(board: BoardDetail, edit: CardEdit): BoardDetail {
-  const { cardId, prerequisites, changes } = edit;
+export function withCardEdited(board: BoardDetail, { cardId, changes }: CardEdit): BoardDetail {
+  const { prerequisiteIds, ...cardFields } = changes;
   let edited = board;
-  for (const prerequisiteId of prerequisites.added) {
-    edited = withDependency(edited, { prerequisiteId, dependentId: cardId });
+  if (prerequisiteIds !== undefined) {
+    const current = prerequisiteIdsOf(board, cardId);
+    for (const prerequisiteId of prerequisiteIds.filter((id) => !current.includes(id))) {
+      edited = withDependency(edited, { prerequisiteId, dependentId: cardId });
+    }
+    for (const prerequisiteId of current.filter((id) => !prerequisiteIds.includes(id))) {
+      edited = withoutDependency(edited, { prerequisiteId, dependentId: cardId });
+    }
   }
-  for (const prerequisiteId of prerequisites.removed) {
-    edited = withoutDependency(edited, { prerequisiteId, dependentId: cardId });
-  }
-  return changes === undefined ? edited : withCardChanged(edited, cardId, changes);
+  return withCardChanged(edited, cardId, cardFields);
 }
 
 /**

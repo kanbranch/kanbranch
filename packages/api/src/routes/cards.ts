@@ -1,5 +1,5 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
-import { CARD_SCALES, invalidReferences, judgeMove } from "@kanbranch/core";
+import { CARD_SCALES, type Dependency, invalidReferences, judgeMove } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import { cardRevision, matchesRevision } from "../card-revision";
 import { graphOf, lockedCardsOf, stripCardFromRules } from "../locks";
@@ -18,6 +18,7 @@ import {
   LEVEL_FIELDS,
   listOf,
   movedCardSchema,
+  prerequisiteIdsField,
   tagIdsField,
   titleSchema,
   toCard,
@@ -26,7 +27,7 @@ import {
   type Warning,
   workspaceCardSchema,
 } from "../schemas";
-import { findBoard, loadBoardContents, lockBoard } from "../store/boards";
+import { type BoardContents, findBoard, loadBoardContents, lockBoard } from "../store/boards";
 import {
   type CardRow,
   deleteCard,
@@ -41,7 +42,7 @@ import {
   updateCard,
 } from "../store/cards";
 import { type ColumnRow, findColumn } from "../store/columns";
-import { listDependentIds } from "../store/dependencies";
+import { deleteDependency, insertDependency, listDependentIds } from "../store/dependencies";
 import { listBoardScales } from "../store/scales";
 import { setCardTags, strangerTagIds } from "../store/tags";
 import { findWorkspace } from "../store/workspaces";
@@ -152,9 +153,9 @@ const updateCardRoute = createRoute({
   method: "patch",
   path: "/cards/{cardId}",
   tags,
-  summary: "Edit a card's title, description, unlock rule, levels or tags",
+  summary: "Edit a card's title, description, unlock rule, levels, tags or prerequisites",
   description:
-    "An unlock rule may only reference the card's prerequisites. Set it to null to go back to the default: every prerequisite done. `tagIds` replaces the card's tags. With `If-Match`, the edit is only made if the card's title, description and rule are still as they were when it was read.",
+    "An unlock rule may only reference the card's prerequisites, those `prerequisiteIds` gives it included. Set it to null to go back to the default: every prerequisite done. `tagIds` replaces the card's tags, and `prerequisiteIds` the cards it requires, which leave its rule when it no longer requires them, unless the request sets the rule too. With `If-Match`, the edit is only made if the card's title, description and rule are still as they were when it was read.",
   request: {
     params: cardParams,
     headers: z.object({
@@ -171,6 +172,7 @@ const updateCardRoute = createRoute({
           unlockCondition: unlockConditionField.optional(),
           ...cardLevelsSchema,
           tagIds: tagIdsField,
+          prerequisiteIds: prerequisiteIdsField,
         })
         .refine(hasAnyField, EMPTY_PATCH_MESSAGE),
     ),
@@ -179,6 +181,7 @@ const updateCardRoute = createRoute({
     200: jsonResponse("The updated card.", cardSchema),
     400: problemContent("The body is invalid."),
     404: problemContent("No such card."),
+    409: problemContent("The prerequisites would close a cycle; `cycle` lists it."),
     412: problemContent(
       "The card's title, description or rule changed since `If-Match`'s revision (type `/problems/card-changed`, with the card's `revision` now).",
     ),
@@ -324,6 +327,68 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     }
   }
 
+  /**
+   * Makes `card` require exactly `prerequisiteIds`, cards of its board, whose `contents` were
+   * read under its lock. With `stripRule`, the cards it no longer requires leave its rule, as when
+   * a link is removed alone; without it, the request sets the rule itself.
+   *
+   * @returns The board's dependencies afterwards.
+   * @throws ProblemError 400 naming the cards not on its board, or 409 with the cycle they close.
+   */
+  async function replacePrerequisites(
+    tx: Database,
+    card: CardRow,
+    contents: BoardContents,
+    prerequisiteIds: readonly string[],
+    { stripRule, changedBy }: { stripRule: boolean; changedBy: string },
+  ): Promise<Dependency[]> {
+    const onBoard = new Set(contents.cards.map(({ id }) => id));
+    const strangers = prerequisiteIds.filter((id) => !onBoard.has(id));
+    if (strangers.length > 0) {
+      throw invalidField(
+        "prerequisiteIds",
+        `Must be cards on the same board; these are not: ${strangers.join(", ")}.`,
+      );
+    }
+    const wanted = new Set(prerequisiteIds);
+    const current = contents.dependencies
+      .filter(({ dependent }) => dependent === card.id)
+      .map(({ prerequisite }) => prerequisite);
+    const removed = current.filter((id) => !wanted.has(id));
+    const added = prerequisiteIds.filter((id) => !current.includes(id));
+    const dependencies = [
+      ...contents.dependencies.filter(
+        ({ prerequisite, dependent }) => dependent !== card.id || wanted.has(prerequisite),
+      ),
+      ...added.map((prerequisite) => ({ prerequisite, dependent: card.id })),
+    ];
+    const cycle = graphOf({ ...contents, dependencies }).findCycle();
+    if (cycle !== undefined) {
+      throw new ProblemError(
+        409,
+        `These prerequisites would close a cycle: ${cycle.join(" -> ")}.`,
+        { kind: "dependencyCycle", cycle },
+      );
+    }
+    for (const prerequisite of removed) {
+      await deleteDependency(tx, { prerequisite, dependent: card.id });
+    }
+    for (const prerequisiteId of added) {
+      await insertDependency(tx, {
+        workspaceId: card.workspaceId,
+        boardId: card.boardId,
+        prerequisiteId,
+        dependentId: card.id,
+      });
+    }
+    if (stripRule) {
+      for (const prerequisite of removed) {
+        await stripCardFromRules(tx, prerequisite, [card.id], changedBy);
+      }
+    }
+    return dependencies;
+  }
+
   /** The card as the API returns it, with its lock state and tags from the whole board. */
   async function cardResponse(card: CardRow) {
     const contents = await loadBoardContents(db, card.boardId);
@@ -401,10 +466,11 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     })
     .openapi(updateCardRoute, async (c) => {
       const { cardId } = c.req.valid("param");
-      const { tagIds, ...changes } = c.req.valid("json");
+      const { tagIds, prerequisiteIds, ...changes } = c.req.valid("json");
       const { "if-match": ifMatch } = c.req.valid("header");
+      const { userId } = principalOf(c);
       const updated = await db.transaction(async (tx) => {
-        const card = await findCard(tx, cardId, principalOf(c).userId);
+        const card = await findCard(tx, cardId, userId);
         if (card === undefined) {
           throw notFound("Card", cardId);
         }
@@ -413,10 +479,20 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         }
         await checkLevels(tx, { id: card.boardId, workspaceId: card.workspaceId }, changes);
         const rule = changes.unlockCondition;
-        if (rule !== undefined && rule !== null) {
+        if (prerequisiteIds !== undefined || (rule !== undefined && rule !== null)) {
           await lockBoard(tx, card.boardId);
-          const graph = graphOf(await loadBoardContents(tx, card.boardId));
-          const outsiders = invalidReferences(cardId, rule, graph);
+          const contents = await loadBoardContents(tx, card.boardId);
+          const dependencies =
+            prerequisiteIds === undefined
+              ? contents.dependencies
+              : await replacePrerequisites(tx, card, contents, prerequisiteIds, {
+                  stripRule: rule === undefined,
+                  changedBy: userId,
+                });
+          const outsiders =
+            rule === undefined || rule === null
+              ? []
+              : invalidReferences(cardId, rule, graphOf({ ...contents, dependencies }));
           if (outsiders.length > 0) {
             throw invalidField(
               "unlockCondition",
@@ -428,7 +504,6 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
           await checkTags(tx, card.workspaceId, tagIds);
           await setCardTags(tx, card, tagIds);
         }
-        const { userId } = principalOf(c);
         return hasAnyField(changes)
           ? updateCard(tx, cardId, userId, changes)
           : touchCard(tx, cardId, userId);

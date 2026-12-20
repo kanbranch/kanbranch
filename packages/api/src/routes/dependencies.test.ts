@@ -282,6 +282,79 @@ describe.skipIf(!hasTestDatabase)("dependency, rule and lock routes", () => {
     });
   });
 
+  it("replaces a card's prerequisites in its edit, whose rule may name the new ones", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds, a, c } = await seedTree(client);
+      const [d = ""] = await seedCards(client, boardId, columnIds[0], ["D"]);
+      const either: UnlockCondition = { type: "any", conditions: [done(a), done(d)] };
+
+      const updated = await client.patch(`/cards/${c}`, {
+        title: "C, again",
+        prerequisiteIds: [a, d],
+        unlockCondition: either,
+      });
+      expect(updated).toMatchObject({
+        status: 200,
+        body: { title: "C, again", unlockCondition: either },
+      });
+      const { dependencies } = await boardState(client, boardId);
+      expect(dependencies).toHaveLength(2);
+      expect(dependencies).toEqual(
+        expect.arrayContaining([
+          { prerequisiteId: a, dependentId: c },
+          { prerequisiteId: d, dependentId: c },
+        ]),
+      );
+    });
+  });
+
+  it("takes the prerequisites a card's edit removes out of its rule", async () => {
+    await withClient(async (client) => {
+      const { boardId, a, b, c } = await seedTree(client);
+      await client.patch(`/cards/${c}`, {
+        unlockCondition: { type: "any", conditions: [done(a), done(b)] },
+      });
+
+      const updated = await client.patch(`/cards/${c}`, { prerequisiteIds: [b] });
+      expect(updated).toMatchObject({
+        status: 200,
+        body: { unlockCondition: { type: "any", conditions: [done(b)] } },
+      });
+      const { dependencies } = await boardState(client, boardId);
+      expect(dependencies).toEqual([{ prerequisiteId: b, dependentId: c }]);
+    });
+  });
+
+  it("refuses prerequisites in a card's edit that close a cycle or are elsewhere, saving none of it", async () => {
+    await withClient(async (client) => {
+      const { boardId, a, b, c } = await seedTree(client);
+      const away = await seedBoard(client, "Away");
+      const [theirs = ""] = await seedCards(client, away.boardId, away.columnIds[0], ["Theirs"]);
+      const before = await boardState(client, boardId);
+
+      const cycle = await client.patch(`/cards/${a}`, { title: "Loop", prerequisiteIds: [c] });
+      expect(cycle).toMatchObject({ status: 409, body: { type: "/problems/dependency-cycle" } });
+      expect((cycle.body as { cycle: string[] }).cycle).toEqual(expect.arrayContaining([a, c]));
+      const elsewhere = await client.patch(`/cards/${c}`, { prerequisiteIds: [a, theirs] });
+      expect(elsewhere).toMatchObject({
+        status: 400,
+        body: { issues: [{ path: "prerequisiteIds" }] },
+      });
+      const twice = await client.patch(`/cards/${c}`, { prerequisiteIds: [a, a] });
+      expect(twice.status).toBe(400);
+      const ruleOnRemoved = await client.patch(`/cards/${c}`, {
+        prerequisiteIds: [a],
+        unlockCondition: done(b),
+      });
+      expect(ruleOnRemoved).toMatchObject({
+        status: 400,
+        body: { issues: [{ path: "unlockCondition" }] },
+      });
+
+      expect(await boardState(client, boardId)).toEqual(before);
+    });
+  });
+
   it("removes a deleted card from its dependents' rules", async () => {
     await withClient(async (client) => {
       const { boardId, a, b, c } = await seedTree(client);

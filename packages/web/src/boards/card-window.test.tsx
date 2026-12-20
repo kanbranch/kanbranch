@@ -4,8 +4,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { boardQuery } from "@/api/queries";
 import { type FakeApi, fakeApi, json, problem, renderApp } from "@/testing";
 import { fixtureBoard } from "./board-fixture";
-import { pendingCardId, withoutCard } from "./card-edits";
-import { withDependency, withoutDependency } from "./dependency-edits";
+import { type CardChanges, pendingCardId, withCardEdited, withoutCard } from "./card-edits";
 
 function cardOf(board: BoardDetail, cardId: string): Card {
   const card = board.cards.find((candidate) => candidate.id === cardId);
@@ -491,23 +490,13 @@ describe("CardWindow", () => {
 });
 
 describe("prerequisites in the card's window", () => {
-  /** A fake API that also links cards to "launch" and unlinks them, as the real one does. */
+  /** A fake API whose edits of "launch" also link and unlink cards, as the real one does. */
   function linkingApiFor(board: BoardDetail): FakeApi {
-    const api = apiFor(board);
-    for (const prerequisiteId of ["spec", "repo", "docs", "api"]) {
-      const route = `/api/v1/cards/launch/prerequisites/${prerequisiteId}`;
-      const dependency = { prerequisiteId, dependentId: "launch" };
-      api
-        .on(`PUT ${route}`, () => {
-          Object.assign(board, withDependency(board, dependency));
-          return json(dependency, 201);
-        })
-        .on(`DELETE ${route}`, () => {
-          Object.assign(board, withoutDependency(board, dependency));
-          return new Response(null, { status: 204 });
-        });
-    }
-    return api;
+    return apiFor(board).on("PATCH /api/v1/cards/launch", (body) => {
+      const changes = body as CardChanges;
+      Object.assign(board, withCardEdited(board, { cardId: "launch", changes }));
+      return json(cardOf(board, "launch"));
+    });
   }
 
   function prerequisitesIn(dialog: HTMLElement): (string | null)[] {
@@ -570,15 +559,18 @@ describe("prerequisites in the card's window", () => {
     expect(within(dialog).getByText(/waits on/).textContent).toBe(
       'With this rule, "Launch" waits on Build the API, Set up the repository and Write the docs.',
     );
-    expect(api.sent("PUT")).toEqual([]);
+    expect(api.sent("PATCH")).toEqual([]);
 
     save(dialog);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(api.requests.slice(-3).map(({ method, path }) => `${method} ${path}`)).toEqual([
-      "PUT /api/v1/cards/launch/prerequisites/repo",
+    expect(api.requests.slice(-2).map(({ method, path }) => `${method} ${path}`)).toEqual([
       "PATCH /api/v1/cards/launch",
       "GET /api/v1/boards/board",
     ]);
+    expect(api.sent("PATCH")[0]?.body).toEqual({
+      unlockCondition: null,
+      prerequisiteIds: ["api", "repo", "docs"],
+    });
   });
 
   it("finds cards by their number too", async () => {
@@ -635,13 +627,11 @@ describe("prerequisites in the card's window", () => {
     save(dialog);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByText("Waiting on Write the docs")).toBeDefined();
-    expect(api.sent("DELETE").map(({ path }) => path)).toEqual([
-      "/api/v1/cards/launch/prerequisites/api",
-    ]);
-    expect(api.sent("PATCH")).toEqual([]);
+    // The API takes the card it no longer requires out of its rule.
+    expect(api.sent("PATCH").map(({ body }) => body)).toEqual([{ prerequisiteIds: ["docs"] }]);
   });
 
-  it("saves the card before removing links, which change its rule and so its revision", async () => {
+  it("saves the card and its links in one request, with the revision it read", async () => {
     const api = linkingApiFor(fixtureBoard());
     renderApp("/boards/board", api);
     const dialog = await editCard("Launch");
@@ -655,10 +645,8 @@ describe("prerequisites in the card's window", () => {
       api.requests
         .filter(({ method }) => method !== "GET")
         .map(({ method, path, ifMatch }) => [method, path, ifMatch]),
-    ).toEqual([
-      ["PATCH", "/api/v1/cards/launch", '"revision-launch"'],
-      ["DELETE", "/api/v1/cards/launch/prerequisites/api", undefined],
-    ]);
+    ).toEqual([["PATCH", "/api/v1/cards/launch", '"revision-launch"']]);
+    expect(api.sent("PATCH")[0]?.body).toEqual({ title: "Go live", prerequisiteIds: ["docs"] });
   });
 
   it("moves focus to the field once the last prerequisite goes", async () => {
@@ -684,15 +672,13 @@ describe("prerequisites in the card's window", () => {
     expect(prerequisitesIn(dialog)).toContain("#3Set up the repositoryTo do");
   });
 
-  it("keeps the form open when a link is refused, and does the rest when saved again", async () => {
+  it("keeps the form open when its links are refused, and saves them when saved again", async () => {
     const board = fixtureBoard();
-    const api = linkingApiFor(board);
-    const route = "PUT /api/v1/cards/launch/prerequisites/repo";
-    api.on(route, () =>
+    const api = apiFor(board).on("PATCH /api/v1/cards/launch", () =>
       problem({
         type: "/problems/dependency-cycle",
         status: 409,
-        detail: "This dependency would close a cycle: repo -> launch -> repo.",
+        detail: "These prerequisites would close a cycle: repo -> launch -> repo.",
         cycle: ["repo", "launch", "repo"],
       }),
     );
@@ -706,14 +692,16 @@ describe("prerequisites in the card's window", () => {
       'Could not save the card. That would close a loop: "Set up the repository" → "Launch" → "Set up the repository".',
     );
     expect(prerequisitesIn(dialog)).toHaveLength(4);
+    expect(board.dependencies.filter(({ dependentId }) => dependentId === "launch")).toHaveLength(
+      2,
+    );
 
-    api.on(route, () => json({ prerequisiteId: "repo", dependentId: "launch" }, 201));
+    api.on("PATCH /api/v1/cards/launch", () => json(cardOf(board, "launch")));
     save(dialog);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(api.sent("PUT").map(({ path }) => path.split("/").at(-1))).toEqual([
-      "spec",
-      "repo",
-      "repo",
-    ]);
+    const sent = api.sent("PATCH").map(({ body }) => body);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual(sent[0]);
+    expect(sent[0]).toMatchObject({ prerequisiteIds: ["spec", "api", "repo", "docs"] });
   });
 });

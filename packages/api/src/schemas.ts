@@ -263,6 +263,17 @@ export const tagIdsField = z
     description: "Tags of the card's workspace, replacing those it has; [] for none.",
   });
 
+/** A card's prerequisites in a request: cards of its board, replacing those it requires. */
+export const prerequisiteIdsField = z
+  .array(z.uuid())
+  .max(500)
+  .refine((ids) => new Set(ids).size === ids.length, "Name each card once.")
+  .optional()
+  .openapi({
+    description:
+      "Cards of its board the card is to require, replacing those it requires; [] for none.",
+  });
+
 /** The card fields holding a level of each scale. */
 export const LEVEL_FIELDS = {
   priority: "priorityId",
