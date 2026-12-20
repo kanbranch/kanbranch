@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useReturnFocus } from "@/components/use-return-focus";
 import { choiceOf } from "@/lib/choice";
+import { timeAgo } from "@/lib/relative-time";
 import { ROLE_LABELS } from "@/members/member-rows";
 import { RoleMenu } from "@/members/role-menu";
 import {
@@ -32,7 +33,6 @@ import {
   TOKEN_LIFETIME_LABELS,
   TOKEN_LIFETIMES,
   type TokenLifetime,
-  timeAgo,
   tokenExpiryText,
   tokenUseText,
 } from "./agent-text";

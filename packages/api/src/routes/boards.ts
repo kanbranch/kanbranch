@@ -26,6 +26,7 @@ import {
   loadBoardContents,
   updateBoard,
 } from "../store/boards";
+import { listCardContributors } from "../store/cards";
 import { listBoardScales } from "../store/scales";
 import { listTags } from "../store/tags";
 import { requireWorkspace } from "../workspace-access";
@@ -122,11 +123,14 @@ export function boardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       await requireWorkspace(db, workspaceId, principalOf(c).userId);
       const { board, columns } = await insertBoard(db, { workspaceId, name, lockPolicy });
       const contents = { columns, cards: [], dependencies: [], tagIdsByCard: new Map() };
-      const [scales, workspaceTags] = await Promise.all([
+      const [scales, tags] = await Promise.all([
         listBoardScales(db, board),
         listTags(db, workspaceId),
       ]);
-      return c.json(toBoardDetail(board, contents, new Set(), scales, workspaceTags), 201);
+      return c.json(
+        toBoardDetail(board, { contents, locked: new Set(), scales, tags, contributors: [] }),
+        201,
+      );
     })
     .openapi(listBoardsRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
@@ -140,15 +144,14 @@ export function boardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       if (board === undefined) {
         throw notFound("Board", boardId);
       }
-      const [contents, scales, workspaceTags] = await Promise.all([
+      const [contents, scales, tags, contributors] = await Promise.all([
         loadBoardContents(db, boardId),
         listBoardScales(db, board),
         listTags(db, board.workspaceId),
+        listCardContributors(db, boardId),
       ]);
-      return c.json(
-        toBoardDetail(board, contents, lockedCardsOf(contents), scales, workspaceTags),
-        200,
-      );
+      const locked = lockedCardsOf(contents);
+      return c.json(toBoardDetail(board, { contents, locked, scales, tags, contributors }), 200);
     })
     .openapi(updateBoardRoute, async (c) => {
       const { boardId } = c.req.valid("param");

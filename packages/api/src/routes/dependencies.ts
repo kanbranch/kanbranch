@@ -88,7 +88,8 @@ export function dependencyRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> 
       const { cardId, prerequisiteId } = c.req.valid("param");
 
       await db.transaction(async (tx) => {
-        const card = await findCard(tx, cardId, principalOf(c).userId);
+        const { userId } = principalOf(c);
+        const card = await findCard(tx, cardId, userId);
         if (card === undefined) {
           throw notFound("Card", cardId);
         }
@@ -96,7 +97,7 @@ export function dependencyRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> 
         if (!(await deleteDependency(tx, { prerequisite: prerequisiteId, dependent: cardId }))) {
           throw new ProblemError(404, `Card ${cardId} does not require card ${prerequisiteId}.`);
         }
-        await stripCardFromRules(tx, prerequisiteId, [cardId]);
+        await stripCardFromRules(tx, prerequisiteId, [cardId], userId);
       });
 
       return c.body(null, 204);

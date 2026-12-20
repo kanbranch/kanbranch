@@ -17,7 +17,7 @@ import { cardRevision } from "./card-revision";
 import type { AgentRow } from "./store/agents";
 import type { ApiTokenRow } from "./store/api-tokens";
 import type { BoardContents, BoardRow, BoardSummaryRow } from "./store/boards";
-import type { CardRow, WorkspaceCardRow } from "./store/cards";
+import type { CardRow, ContributorRow, WorkspaceCardRow } from "./store/cards";
 import type { ColumnRow } from "./store/columns";
 import type { MemberRow } from "./store/members";
 import type { BoardScales, LevelRow, ScaleWithLevels } from "./store/scales";
@@ -314,6 +314,14 @@ export const cardSchema = z
     tagIds: z.array(z.uuid()).openapi({
       description: "Its tags, of its workspace's, by name. Its board lists them in `tags`.",
     }),
+    createdBy: z.uuid().nullable().openapi({
+      description:
+        "The person or agent who added it, whom its board lists in `contributors`. Null when unknown, such as for cards added before this was kept, or when they were deleted.",
+    }),
+    updatedBy: z.uuid().nullable().openapi({
+      description:
+        "Who made the change `updatedAt` tells of, whom its board lists in `contributors`. Null when unknown.",
+    }),
     ...timestamps,
   })
   .openapi("Card");
@@ -354,6 +362,14 @@ export const dependencySchema = z
   })
   .openapi("Dependency");
 
+export const contributorSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    kind: z.enum(["person", "agent"]),
+  })
+  .openapi("Contributor", { description: "A person or agent who added or changed cards." });
+
 export const boardDetailSchema = boardSchema
   .extend({
     columns: z.array(columnSchema).openapi({ description: "In display order." }),
@@ -365,6 +381,10 @@ export const boardDetailSchema = boardSchema
     }),
     tags: z.array(tagSchema).openapi({
       description: "Its workspace's tags, which its cards may have, by name.",
+    }),
+    contributors: z.array(contributorSchema).openapi({
+      description:
+        "Everyone its cards' `createdBy` and `updatedBy` name, by name, members of its workspace or not.",
     }),
   })
   .openapi("BoardDetail");
@@ -485,6 +505,8 @@ export function toCard(row: CardRow, locked: boolean, tagIds: readonly string[])
     priorityId: row.priorityId,
     complexityId: row.complexityId,
     tagIds: [...tagIds],
+    createdBy: row.createdBy,
+    updatedBy: row.updatedBy,
     ...timestampsOf(row),
   };
 }
@@ -525,12 +547,20 @@ export function toDependency(dependency: Dependency): DependencyResponse {
   return { prerequisiteId: dependency.prerequisite, dependentId: dependency.dependent };
 }
 
+/** What a board's details hold beside the board itself. */
+export interface BoardDetailParts {
+  readonly contents: BoardContents;
+  /** The ids of its locked cards. */
+  readonly locked: ReadonlySet<string>;
+  readonly scales: BoardScales;
+  /** Its workspace's tags. */
+  readonly tags: readonly TagRow[];
+  readonly contributors: readonly ContributorRow[];
+}
+
 export function toBoardDetail(
   board: BoardRow,
-  contents: BoardContents,
-  locked: ReadonlySet<string>,
-  scales: BoardScales,
-  tags: readonly TagRow[],
+  { contents, locked, scales, tags, contributors }: BoardDetailParts,
 ): BoardDetailResponse {
   return {
     ...toBoard(board),
@@ -541,5 +571,10 @@ export function toBoardDetail(
     dependencies: contents.dependencies.map(toDependency),
     scales: { priority: toScale(scales.priority), complexity: toScale(scales.complexity) },
     tags: tags.map(toTag),
+    contributors: contributors.map(({ id, name, isAgent }) => ({
+      id,
+      name,
+      kind: isAgent ? "agent" : "person",
+    })),
   };
 }

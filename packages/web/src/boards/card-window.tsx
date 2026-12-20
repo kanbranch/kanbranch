@@ -20,6 +20,7 @@ import {
   useShownWindow,
 } from "@/layout/app-windows";
 import { tagIdsWith, withTagAdded, withTagRemoved } from "@/tags/tags";
+import { authorshipText } from "./card-authors";
 import {
   cardDraftOf,
   cardEdit,
@@ -282,6 +283,7 @@ function CardEditor({
           problems={ruleProblems}
           onChange={(rule) => setDraft({ ...draft, rule })}
         />
+        <p className="text-muted-foreground text-xs">{authorshipText(board, card, new Date())}</p>
         {saveError !== undefined && (
           <p ref={showAlert} role="alert" className="text-destructive">
             Could not save the card. {saveError}

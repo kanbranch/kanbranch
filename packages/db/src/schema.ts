@@ -369,6 +369,10 @@ export const cards = pgTable(
     priorityId: uuid("priority_id"),
     /** A level of the complexity scale the card's board uses, or null for none. */
     complexityId: uuid("complexity_id"),
+    /** The person or agent who added the card; null once they are deleted. */
+    createdBy: uuid("created_by"),
+    /** Who made the change that last set `updatedAt`; null once they are deleted. */
+    updatedBy: uuid("updated_by"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -396,6 +400,16 @@ export const cards = pgTable(
       columns: [table.complexityId, table.workspaceId],
       foreignColumns: [scaleLevels.id, scaleLevels.workspaceId],
     }),
+    foreignKey({
+      name: "cards_created_by_fk",
+      columns: [table.createdBy],
+      foreignColumns: [users.id],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "cards_updated_by_fk",
+      columns: [table.updatedBy],
+      foreignColumns: [users.id],
+    }).onDelete("set null"),
     unique("cards_id_board_unique").on(table.id, table.boardId),
     // Also serves lookups by number.
     unique("cards_workspace_number_unique").on(table.workspaceId, table.number),
@@ -404,6 +418,9 @@ export const cards = pgTable(
     index("cards_board_idx").on(table.boardId),
     index("cards_priority_idx").on(table.priorityId),
     index("cards_complexity_idx").on(table.complexityId),
+    // For deleting users, whose cards forget them.
+    index("cards_created_by_idx").on(table.createdBy),
+    index("cards_updated_by_idx").on(table.updatedBy),
   ],
 );
 

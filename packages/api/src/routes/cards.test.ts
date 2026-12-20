@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { InProcessClient } from "../in-process-client";
 import { insertCard, listCardPositions } from "../store/cards";
-import { hasTestDatabase, seedBoard, seedCards, useRollbackClient } from "../testing";
+import {
+  addAgent,
+  addMember,
+  hasTestDatabase,
+  seedBoard,
+  seedCards,
+  useRollbackClient,
+} from "../testing";
 
 interface Scale {
   readonly kind: string;
@@ -175,6 +182,7 @@ describe.skipIf(!hasTestDatabase)("card routes", () => {
         columnId: todo,
         title: "Raced",
         position: taken?.position ?? "",
+        createdBy: client.userId,
       });
       await expect(raced).rejects.toThrow();
 
@@ -213,6 +221,39 @@ describe.skipIf(!hasTestDatabase)("card routes", () => {
         body: { title: "Final", description: "Details" },
       });
       expect((await client.get(`/cards/${cardId}`)).body).toEqual(updated.body);
+    });
+  });
+
+  it("tells who added a card and who last changed it, people or agents", async () => {
+    await withClient(async (ada, { signUp, withToken }) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(ada);
+      const [todo, doing] = columnIds;
+      const [cardId] = await seedCards(ada, boardId, todo, ["Shared"]);
+      const bob = await signUp("Bob");
+      await addMember(ada, workspaceId, bob, "member");
+      const robot = await addAgent(ada, workspaceId, "member", "Robot");
+      const card = `/cards/${cardId}`;
+
+      expect((await ada.get(card)).body).toMatchObject({
+        createdBy: ada.userId,
+        updatedBy: ada.userId,
+      });
+      const edited = await withToken(robot.secret).patch(card, { title: "Edited" });
+      expect(edited.body).toMatchObject({ createdBy: ada.userId, updatedBy: robot.agentId });
+      const moved = await bob.post(`${card}/move`, { columnId: doing });
+      expect(moved.body).toMatchObject({ updatedBy: bob.userId });
+      await withToken(robot.secret).patch(card, { tagIds: [] });
+
+      const board = await ada.get<{ contributors: unknown[] }>(`/boards/${boardId}`);
+      expect(board.body.contributors).toEqual([
+        { id: ada.userId, name: "Ada", kind: "person" },
+        { id: robot.agentId, name: "Robot", kind: "agent" },
+      ]);
+
+      expect((await ada.delete(`/agents/${robot.agentId}`)).status).toBe(204);
+      expect((await ada.get(card)).body).toMatchObject({ createdBy: ada.userId, updatedBy: null });
+      const after = await ada.get<{ contributors: unknown[] }>(`/boards/${boardId}`);
+      expect(after.body.contributors).toEqual([{ id: ada.userId, name: "Ada", kind: "person" }]);
     });
   });
 

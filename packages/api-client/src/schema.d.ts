@@ -3007,6 +3007,8 @@ export interface components {
             };
             /** @description Its workspace's tags, which its cards may have, by name. */
             tags: components["schemas"]["Tag"][];
+            /** @description Everyone its cards' `createdBy` and `updatedBy` name, by name, members of its workspace or not. */
+            contributors: components["schemas"]["Contributor"][];
         };
         Column: {
             /** Format: uuid */
@@ -3054,6 +3056,16 @@ export interface components {
             complexityId: string | null;
             /** @description Its tags, of its workspace's, by name. Its board lists them in `tags`. */
             tagIds: string[];
+            /**
+             * Format: uuid
+             * @description The person or agent who added it, whom its board lists in `contributors`. Null when unknown, such as for cards added before this was kept, or when they were deleted.
+             */
+            createdBy: string | null;
+            /**
+             * Format: uuid
+             * @description Who made the change `updatedAt` tells of, whom its board lists in `contributors`. Null when unknown.
+             */
+            updatedBy: string | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -3105,6 +3117,14 @@ export interface components {
             id: string;
             name: string;
             color: components["schemas"]["LevelColor"];
+        };
+        /** @description A person or agent who added or changed cards. */
+        Contributor: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "person" | "agent";
         };
         Board: {
             /** Format: uuid */

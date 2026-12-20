@@ -53,17 +53,20 @@ export function lockedAfterRecategorizing(
 
 /**
  * Takes `removedCardId` out of the unlock rules of `dependentIds`, for when that card or its
- * dependency is being deleted. Run it in the same transaction as the delete.
+ * dependency is being deleted by `changedBy`. Run it in the same transaction as the delete.
  */
 export async function stripCardFromRules(
   db: Database,
   removedCardId: string,
   dependentIds: readonly string[],
+  changedBy: string,
 ): Promise<void> {
   for (const dependent of await listCardsById(db, dependentIds)) {
     const rule = dependent.unlockCondition ?? undefined;
     if (rule !== undefined && referencedCards(rule).has(removedCardId)) {
-      await updateCard(db, dependent.id, { unlockCondition: removeCard(rule, removedCardId) });
+      await updateCard(db, dependent.id, changedBy, {
+        unlockCondition: removeCard(rule, removedCardId),
+      });
     }
   }
 }

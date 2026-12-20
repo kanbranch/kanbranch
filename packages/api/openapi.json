@@ -483,6 +483,13 @@
                   "$ref": "#/components/schemas/Tag"
                 },
                 "description": "Its workspace's tags, which its cards may have, by name."
+              },
+              "contributors": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Contributor"
+                },
+                "description": "Everyone its cards' `createdBy` and `updatedBy` name, by name, members of its workspace or not."
               }
             },
             "required": [
@@ -490,7 +497,8 @@
               "cards",
               "dependencies",
               "scales",
-              "tags"
+              "tags",
+              "contributors"
             ]
           }
         ]
@@ -617,6 +625,22 @@
             },
             "description": "Its tags, of its workspace's, by name. Its board lists them in `tags`."
           },
+          "createdBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The person or agent who added it, whom its board lists in `contributors`. Null when unknown, such as for cards added before this was kept, or when they were deleted."
+          },
+          "updatedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Who made the change `updatedAt` tells of, whom its board lists in `contributors`. Null when unknown."
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -640,6 +664,8 @@
           "priorityId",
           "complexityId",
           "tagIds",
+          "createdBy",
+          "updatedBy",
           "createdAt",
           "updatedAt"
         ]
@@ -764,6 +790,31 @@
           "color"
         ],
         "description": "A free label for cards, shared by a workspace's boards."
+      },
+      "Contributor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "person",
+              "agent"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "description": "A person or agent who added or changed cards."
       },
       "Board": {
         "type": "object",

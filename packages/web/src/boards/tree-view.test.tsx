@@ -42,6 +42,8 @@ function apiFor(board: BoardDetail): FakeApi {
         priorityId: null,
         complexityId: null,
         tagIds: [],
+        createdBy: null,
+        updatedBy: null,
         createdAt: board.createdAt,
         updatedAt: board.createdAt,
       };

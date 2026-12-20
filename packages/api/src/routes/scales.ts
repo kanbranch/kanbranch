@@ -283,28 +283,30 @@ export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     })
     .openapi(ownScaleRoute, async (c) => {
       const { boardId, kind } = c.req.valid("param");
+      const { userId } = principalOf(c);
       const { scale, created } = await db.transaction(async (tx) => {
-        const { board, scales } = await boardToRescale(tx, boardId, principalOf(c).userId);
+        const { board, scales } = await boardToRescale(tx, boardId, userId);
         const used = scales[kind];
         if (used.boardId !== null) {
           return { scale: used, created: false };
         }
         const { scale: own, copies } = await insertBoardScale(tx, board, kind, used.levels);
-        await remapLevels(tx, boardId, kind, copies);
+        await remapLevels(tx, boardId, kind, copies, userId);
         return { scale: own, created: true };
       });
       return created ? c.json(toScale(scale), 201) : c.json(toScale(scale), 200);
     })
     .openapi(sharedScaleRoute, async (c) => {
       const { boardId, kind } = c.req.valid("param");
+      const { userId } = principalOf(c);
       await db.transaction(async (tx) => {
-        const { board, scales } = await boardToRescale(tx, boardId, principalOf(c).userId);
+        const { board, scales } = await boardToRescale(tx, boardId, userId);
         const own = scales[kind];
         if (own.boardId === null) {
           throw new ProblemError(404, `Board ${boardId} has no ${kind} levels of its own.`);
         }
         const shared = await workspaceScale(tx, board.workspaceId, kind);
-        await remapLevels(tx, boardId, kind, levelsByName(own, shared));
+        await remapLevels(tx, boardId, kind, levelsByName(own, shared), userId);
         await deleteScale(tx, own.id);
       });
       return c.body(null, 204);
@@ -312,15 +314,16 @@ export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     .openapi(deleteLevelRoute, async (c) => {
       const { levelId } = c.req.valid("param");
       const { moveCardsTo } = c.req.valid("query");
+      const { userId } = principalOf(c);
       await db.transaction(async (tx) => {
-        const level = await levelToChange(tx, levelId, principalOf(c).userId);
+        const level = await levelToChange(tx, levelId, userId);
         if (moveCardsTo !== undefined) {
           const siblings = await listLevelPositions(tx, level.scaleId);
           if (moveCardsTo === levelId || !siblings.some(({ id }) => id === moveCardsTo)) {
             throw invalidField("moveCardsTo", BEFORE_ID_MESSAGE, "query");
           }
         }
-        await replaceLevel(tx, level.kind, levelId, moveCardsTo ?? null);
+        await replaceLevel(tx, level.kind, levelId, moveCardsTo ?? null, userId);
         await deleteLevel(tx, levelId);
       });
       return c.body(null, 204);

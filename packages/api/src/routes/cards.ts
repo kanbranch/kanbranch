@@ -357,6 +357,7 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
           boardId,
           columnId: column.id,
           position,
+          createdBy: userId,
         });
         if (tagIds !== undefined) {
           await setCardTags(tx, inserted, tagIds);
@@ -427,7 +428,10 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
           await checkTags(tx, card.workspaceId, tagIds);
           await setCardTags(tx, card, tagIds);
         }
-        return hasAnyField(changes) ? updateCard(tx, cardId, changes) : touchCard(tx, cardId);
+        const { userId } = principalOf(c);
+        return hasAnyField(changes)
+          ? updateCard(tx, cardId, userId, changes)
+          : touchCard(tx, cardId, userId);
       });
       if (updated === undefined) {
         throw notFound("Card", cardId);
@@ -479,7 +483,10 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         if (position === undefined) {
           throw invalidField("beforeId", BEFORE_ID_MESSAGE);
         }
-        const moved = await updateCard(tx, cardId, { columnId: to.id, position });
+        const moved = await updateCard(tx, cardId, principalOf(c).userId, {
+          columnId: to.id,
+          position,
+        });
         if (moved === undefined) {
           throw notFound("Card", cardId);
         }
@@ -535,12 +542,13 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     .openapi(deleteCardRoute, async (c) => {
       const { cardId } = c.req.valid("param");
       await db.transaction(async (tx) => {
-        const card = await findCard(tx, cardId, principalOf(c).userId);
+        const { userId } = principalOf(c);
+        const card = await findCard(tx, cardId, userId);
         if (card === undefined) {
           throw notFound("Card", cardId);
         }
         await lockBoard(tx, card.boardId);
-        await stripCardFromRules(tx, cardId, await listDependentIds(tx, cardId));
+        await stripCardFromRules(tx, cardId, await listDependentIds(tx, cardId), userId);
         await deleteCard(tx, cardId);
       });
       return c.body(null, 204);

@@ -1,5 +1,13 @@
 import type { CardScale, UnlockCondition } from "@kanbranch/core";
-import { boardColumns, boards, cards, type Database, workspaces } from "@kanbranch/db";
+import {
+  agents,
+  boardColumns,
+  boards,
+  cards,
+  type Database,
+  users,
+  workspaces,
+} from "@kanbranch/db";
 import { and, asc, desc, eq, ilike, inArray, or, type SQL, sql } from "drizzle-orm";
 import type { Positioned } from "../positions";
 import { singleRow } from "./rows";
@@ -8,8 +16,9 @@ import { inWorkspacesOf } from "./workspaces";
 export type CardRow = typeof cards.$inferSelect;
 
 /**
- * Creates a card with the next number of its workspace. The workspace's counter and the card
- * change together, so a refused insert, such as a position race, uses up no number.
+ * Creates a card with the next number of its workspace, added and last changed by `createdBy`.
+ * The workspace's counter and the card change together, so a refused insert, such as a
+ * position race, uses up no number.
  *
  * @throws Error if the workspace does not exist.
  */
@@ -24,6 +33,7 @@ export async function insertCard(
     position: string;
     priorityId?: string | null | undefined;
     complexityId?: string | null | undefined;
+    createdBy: string;
   },
 ): Promise<CardRow> {
   return db.transaction(async (tx) => {
@@ -42,7 +52,7 @@ export async function insertCard(
     return singleRow(
       await tx
         .insert(cards)
-        .values({ ...values, number })
+        .values({ ...values, updatedBy: values.createdBy, number })
         .returning(),
       "Card insert",
     );
@@ -183,9 +193,11 @@ export async function setCardPositions(
   );
 }
 
+/** Changes the card as `changedBy`, the person or agent it then names as its last editor. */
 export async function updateCard(
   db: Database,
   id: string,
+  changedBy: string,
   changes: {
     title?: string | undefined;
     description?: string | undefined;
@@ -197,52 +209,97 @@ export async function updateCard(
     complexityId?: string | null | undefined;
   },
 ): Promise<CardRow | undefined> {
-  const [row] = await db.update(cards).set(changes).where(eq(cards.id, id)).returning();
-  return row;
-}
-
-/** Marks the card changed now, for changes kept in other tables, such as its tags. */
-export async function touchCard(db: Database, id: string): Promise<CardRow | undefined> {
   const [row] = await db
     .update(cards)
-    .set({ updatedAt: new Date() })
+    .set({ ...changes, updatedBy: changedBy })
     .where(eq(cards.id, id))
     .returning();
   return row;
 }
 
-/** Rates every card rated `levelId` on the `kind` scale with `replacementId`, or none. */
+/**
+ * Marks the card changed now by `changedBy`, for changes kept in other tables, such as its
+ * tags.
+ */
+export async function touchCard(
+  db: Database,
+  id: string,
+  changedBy: string,
+): Promise<CardRow | undefined> {
+  const [row] = await db
+    .update(cards)
+    .set({ updatedAt: new Date(), updatedBy: changedBy })
+    .where(eq(cards.id, id))
+    .returning();
+  return row;
+}
+
+/**
+ * Rates every card rated `levelId` on the `kind` scale with `replacementId`, or none, as
+ * `changedBy`.
+ */
 export async function replaceLevel(
   db: Database,
   kind: CardScale,
   levelId: string,
   replacementId: string | null,
+  changedBy: string,
 ): Promise<void> {
   const [changes, column] =
     kind === "priority"
       ? [{ priorityId: replacementId }, cards.priorityId]
       : [{ complexityId: replacementId }, cards.complexityId];
-  await db.update(cards).set(changes).where(eq(column, levelId));
+  await db
+    .update(cards)
+    .set({ ...changes, updatedBy: changedBy })
+    .where(eq(column, levelId));
 }
 
 /**
  * Rates the board's cards rated with a level of `kind` with the level `levels` maps it to, or
- * none for null. Cards rated with a level it doesn't name keep it.
+ * none for null, as `changedBy`. Cards rated with a level it doesn't name keep it.
  */
 export async function remapLevels(
   db: Database,
   boardId: string,
   kind: CardScale,
   levels: ReadonlyMap<string, string | null>,
+  changedBy: string,
 ): Promise<void> {
   const column = kind === "priority" ? cards.priorityId : cards.complexityId;
   for (const [from, to] of levels) {
     const changes = kind === "priority" ? { priorityId: to } : { complexityId: to };
     await db
       .update(cards)
-      .set(changes)
+      .set({ ...changes, updatedBy: changedBy })
       .where(and(eq(cards.boardId, boardId), eq(column, from)));
   }
+}
+
+/** Someone who added or last changed one of a board's cards. */
+export interface ContributorRow {
+  readonly id: string;
+  readonly name: string;
+  readonly isAgent: boolean;
+}
+
+/**
+ * The people and agents who added or last changed the board's cards, by name, whether or not
+ * they are still members of its workspace.
+ */
+export async function listCardContributors(
+  db: Database,
+  boardId: string,
+): Promise<ContributorRow[]> {
+  const rows = await db
+    .select({ id: users.id, name: users.name, agentId: agents.userId })
+    .from(users)
+    .leftJoin(agents, eq(agents.userId, users.id))
+    .where(
+      sql`${users.id} in (select ${cards.createdBy} from ${cards} where ${cards.boardId} = ${boardId} union select ${cards.updatedBy} from ${cards} where ${cards.boardId} = ${boardId})`,
+    )
+    .orderBy(asc(users.name), asc(users.id));
+  return rows.map(({ id, name, agentId }) => ({ id, name, isAgent: agentId !== null }));
 }
 
 /** Deletes the card and its dependencies. False if it did not exist. */

@@ -50,6 +50,8 @@ function card(
     priorityId: null,
     complexityId: null,
     tagIds: [],
+    createdBy: null,
+    updatedBy: null,
     ...TIMESTAMPS,
   };
 }
@@ -133,5 +135,6 @@ export function fixtureBoard(): BoardDetail {
       { id: IDS.bug, name: "bug", color: "red" },
       { id: IDS.ui, name: "UI", color: "blue" },
     ],
+    contributors: [],
   };
 }
