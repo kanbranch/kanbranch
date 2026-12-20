@@ -397,8 +397,10 @@ function LaneView({
       {closed && (
         <p className="px-1 text-muted-foreground text-xs">Locked cards can't move here.</p>
       )}
-      {/* Padded by the width of the cards' outline, which its scrolling would cut off. */}
-      <ol className="scroll-fade-y -m-px flex min-h-12 flex-col gap-2 overflow-y-auto p-px">
+      {/* Padded by the width of the cards' outline, which its scrolling would cut off. Positioned,
+          so what its cards position, such as labels for screen readers, scrolls inside it instead
+          of making the board taller. */}
+      <ol className="scroll-fade-y relative -m-px flex min-h-12 flex-col gap-2 overflow-y-auto p-px">
         {tiles.map((tile, index) => (
           <CardTileView
             key={tile.card.id}
