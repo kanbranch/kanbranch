@@ -13,7 +13,8 @@ import { workspaceQuery } from "@/api/queries";
 import { ErrorMessage } from "@/components/error-message";
 import { FloatingWindow } from "@/components/floating-window";
 import { PAGE_BAR_WINDOW_TOKENS, PageBarDivider } from "@/components/page-bar";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { WindowTab, WindowTabs } from "@/components/window-tabs";
 import { useAppWindows, useShownWindow, workspaceWindowOf } from "@/layout/app-windows";
 import { LevelsPanel } from "@/levels/levels-panel";
 import { choiceOf } from "@/lib/choice";
@@ -97,19 +98,14 @@ export function WorkspaceWindow({ tabs = true }: { tabs?: boolean }) {
 
 function PanelTabs() {
   return (
-    <TabsList aria-label="Workspace" className="h-auto gap-1 bg-transparent p-0">
+    <WindowTabs label="Workspace">
       {WORKSPACE_PANELS.map((panel) => (
         <Fragment key={panel}>
           {panel === FIRST_SETTINGS_PANEL && <PageBarDivider />}
-          <TabsTrigger
-            value={panel}
-            className="h-7 flex-none rounded-[7px] px-2.5 text-[13px] group-data-[variant=default]/tabs-list:data-active:shadow-none data-active:bg-active dark:data-active:border-transparent dark:data-active:bg-active"
-          >
-            {PANEL_TABS[panel]}
-          </TabsTrigger>
+          <WindowTab value={panel}>{PANEL_TABS[panel]}</WindowTab>
         </Fragment>
       ))}
-    </TabsList>
+    </WindowTabs>
   );
 }
 

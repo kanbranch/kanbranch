@@ -1,5 +1,5 @@
 import { SlidersHorizontalIcon } from "lucide-react";
-import { type ReactNode, useId } from "react";
+import { useState } from "react";
 import { FloatingWindow } from "@/components/floating-window";
 import { SettingRow } from "@/components/setting-row";
 import { SourceLinks } from "@/components/source-links";
@@ -13,6 +13,9 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { WindowTab, WindowTabs } from "@/components/window-tabs";
+import { choiceOf } from "@/lib/choice";
 import { AccountNameSetting, PasswordSetting } from "./account-settings";
 import { ColorChoice } from "./color-choice";
 import { DEFAULT_THEME_COLOR, THEME_COLORS } from "./custom-theme";
@@ -38,6 +41,15 @@ import {
   useThemeColor,
 } from "./theme";
 
+const SETTINGS_TABS = ["account", "appearance", "about"] as const;
+type SettingsTab = (typeof SETTINGS_TABS)[number];
+
+const TAB_LABELS: Readonly<Record<SettingsTab, string>> = {
+  account: "Account",
+  appearance: "Appearance",
+  about: "About",
+};
+
 const THEME_LABELS: Readonly<Record<Theme, string>> = {
   light: "Light",
   dark: "Dark",
@@ -45,7 +57,10 @@ const THEME_LABELS: Readonly<Record<Theme, string>> = {
   custom: "Custom",
 };
 
-/** The viewer's own settings, in a window over whatever page they are on. */
+/**
+ * The viewer's own settings, in a window over whatever page they are on, in tabs: their account,
+ * how this browser shows the app, and where its source code is. It shows the tab it last showed.
+ */
 export function SettingsWindow({
   open,
   onOpenChange,
@@ -54,45 +69,49 @@ export function SettingsWindow({
   onOpenChange: (open: boolean) => void;
 }) {
   const theme = useTheme();
+  const [tab, setTab] = useState<SettingsTab>("account");
 
   return (
-    <FloatingWindow
-      title="Settings"
-      icon={<SlidersHorizontalIcon aria-hidden />}
-      resizable
-      open={open}
-      onOpenChange={onOpenChange}
+    // Rendered in place but empty: the window goes into a portal.
+    <Tabs
+      className="contents"
+      value={tab}
+      onValueChange={(value) => setTab(choiceOf(String(value), SETTINGS_TABS))}
     >
-      <div className="flex flex-col gap-8">
-        <SettingsSection title="Account">
+      <FloatingWindow
+        title="Settings"
+        icon={<SlidersHorizontalIcon aria-hidden />}
+        resizable
+        open={open}
+        onOpenChange={onOpenChange}
+        toolbar={
+          <WindowTabs label="Settings">
+            {SETTINGS_TABS.map((choice) => (
+              <WindowTab key={choice} value={choice}>
+                {TAB_LABELS[choice]}
+              </WindowTab>
+            ))}
+          </WindowTabs>
+        }
+      >
+        <TabsContent value="account" className="flex flex-col gap-6">
           <AccountNameSetting />
           <EmailSetting />
           <PasswordSetting />
-        </SettingsSection>
-        <SettingsSection title="Appearance">
+        </TabsContent>
+        <TabsContent value="appearance" className="flex flex-col gap-6">
           <ThemeSetting />
           {theme === "custom" && <ThemeColorSetting />}
           <GlassSetting />
           <GlassBlurSetting />
-        </SettingsSection>
-        <SettingRow label="About KanBranch" detail="Free software under the GNU AGPL, version 3.">
-          <SourceLinks />
-        </SettingRow>
-      </div>
-    </FloatingWindow>
-  );
-}
-
-/** Settings under a heading. */
-function SettingsSection({ title, children }: { title: string; children: ReactNode }) {
-  const headingId = useId();
-  return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-6">
-      <h3 id={headingId} className="border-b pb-2 font-semibold text-base">
-        {title}
-      </h3>
-      {children}
-    </section>
+        </TabsContent>
+        <TabsContent value="about">
+          <SettingRow label="KanBranch" detail="Free software under the GNU AGPL, version 3.">
+            <SourceLinks />
+          </SettingRow>
+        </TabsContent>
+      </FloatingWindow>
+    </Tabs>
   );
 }
 

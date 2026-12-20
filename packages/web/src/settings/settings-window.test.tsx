@@ -50,12 +50,19 @@ function apiWithWorkspace(): FakeApi {
     .on("GET /api/v1/workspaces/workspace/boards", () => json({ items: [] }));
 }
 
-/** Opens the window from the account menu, and finds its theme dropdown. */
-async function openSettings(): Promise<HTMLElement> {
+/** Opens the window from the account menu on `tab`, and returns the window. */
+async function openWindow(tab: string): Promise<HTMLElement> {
   fireEvent.click(await screen.findByRole("button", { name: "Ada" }));
   fireEvent.click(screen.getByRole("button", { name: "Settings" }));
   const settings = await screen.findByRole("dialog", { name: "Settings" });
-  return within(settings).getByRole("combobox", { name: "Theme" });
+  fireEvent.click(within(settings).getByRole("tab", { name: tab }));
+  return settings;
+}
+
+/** Opens the window on its Appearance tab, and finds its theme dropdown. */
+async function openSettings(): Promise<HTMLElement> {
+  const settings = await openWindow("Appearance");
+  return within(settings).findByRole("combobox", { name: "Theme" });
 }
 
 /** The slider, whose thumb stays hidden in jsdom, which can't measure where it goes. */
@@ -287,7 +294,7 @@ describe("SettingsWindow", () => {
       "/",
       fakeApi().on("GET /api/v1/about", () => json({ sourceUrl })),
     );
-    await openSettings();
+    await openWindow("About");
 
     const source = await screen.findByRole("link", { name: "Source code" });
     expect(source.getAttribute("href")).toBe(sourceUrl);
@@ -298,7 +305,7 @@ describe("SettingsWindow", () => {
   it("links to no source code when the server has no address for it", async () => {
     const api = fakeApi();
     renderApp("/", api);
-    await openSettings();
+    await openWindow("About");
 
     await waitFor(() => expect(api.requests.map(({ path }) => path)).toContain("/api/v1/about"));
     expect(screen.queryByRole("link", { name: "Source code" })).toBeNull();
@@ -306,12 +313,29 @@ describe("SettingsWindow", () => {
 
   it("focuses its first field, the name, not an input hidden in one of its controls", async () => {
     renderApp("/", fakeApi());
-    await openSettings();
+    await openWindow("Account");
 
     const settings = within(screen.getByRole("dialog", { name: "Settings" }));
     await waitFor(() =>
       expect(document.activeElement).toBe(settings.getByRole("textbox", { name: "Name" })),
     );
+  });
+
+  it("shows one tab at a time, and the one it showed last when it opens again", async () => {
+    renderApp("/", fakeApi());
+    const settings = await openWindow("Account");
+    expect(within(settings).getByRole("textbox", { name: "Name" })).toBeDefined();
+    expect(within(settings).queryByRole("combobox", { name: "Theme" })).toBeNull();
+
+    fireEvent.click(within(settings).getByRole("tab", { name: "Appearance" }));
+    expect(await within(settings).findByRole("combobox", { name: "Theme" })).toBeDefined();
+    fireEvent.click(within(settings).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull());
+    // The account menu stays open behind the window.
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const reopened = await screen.findByRole("dialog", { name: "Settings" });
+    expect(within(reopened).getByRole("tab", { name: "Appearance", selected: true })).toBeDefined();
+    expect(within(reopened).queryByRole("textbox", { name: "Name" })).toBeNull();
   });
 
   it("stays open while the page behind it changes", async () => {
