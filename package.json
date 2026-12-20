@@ -16,6 +16,7 @@
     "lint:fix": "biome check --write .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "pnpm --filter @kanbranch/e2e test",
     "generate:api": "pnpm --filter @kanbranch/api openapi && pnpm --filter @kanbranch/api-client generate",
     "db:up": "docker compose up --detach --wait",
     "db:down": "docker compose down",

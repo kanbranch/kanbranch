@@ -76,7 +76,7 @@ pnpm dev:web      # web app on http://127.0.0.1:5173
 
 If another program holds port 5432, 3000, 1025 or 8025, set `POSTGRES_PORT`, `PORT`, `MAILPIT_SMTP_PORT` or `MAILPIT_WEB_PORT` in `.env` (see `.env.example`).
 
-Before a pull request, `pnpm typecheck`, `pnpm lint` and `pnpm test` must pass. The code is TypeScript throughout, in pnpm workspaces:
+Before a pull request, `pnpm typecheck`, `pnpm lint` and `pnpm test` must pass. `pnpm test:e2e` runs the end-to-end tests in a real browser, against the development servers, which it starts unless they run; the first time, `pnpm --filter @kanbranch/e2e install-browser` downloads the browser. Each test signs up an `e2e-...@example.com` account in the development database. The code is TypeScript throughout, in pnpm workspaces:
 
 | Package      | What it holds                                                                        |
 | ------------ | ------------------------------------------------------------------------------------ |
@@ -87,6 +87,7 @@ Before a pull request, `pnpm typecheck`, `pnpm lint` and `pnpm test` must pass. 
 | `web`        | The React app                                                                        |
 | `mcp`        | The MCP server, a client of the API                                                  |
 | `notices`    | Build-time notices of the licenses of the packages bundled into the app              |
+| `e2e`        | End-to-end tests in a real browser, through Playwright                               |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to send a change.
 

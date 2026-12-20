@@ -1,0 +1,17 @@
+{
+  "name": "@kanbranch/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "install-browser": "playwright install chromium",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@kanbranch/api-client": "workspace:*",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.4"
+  }
+}

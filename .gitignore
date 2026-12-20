@@ -4,6 +4,9 @@
 # Claude Code personal settings
 .claude/settings.local.json
 CLAUDE.local.md
+# Playwright's results and reports
+packages/e2e/test-results/
+packages/e2e/playwright-report/
 
 # ---- Node ----
 # Logs

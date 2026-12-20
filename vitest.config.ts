@@ -9,6 +9,7 @@ if (existsSync(rootEnvFile)) {
 
 export default defineConfig({
   test: {
-    projects: ["packages/*"],
+    // End-to-end tests run in a real browser, through Playwright.
+    projects: ["packages/*", "!packages/e2e"],
   },
 });
