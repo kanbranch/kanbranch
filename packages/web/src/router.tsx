@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import type { JSX } from "react";
 import { sessionQuery } from "@/api/queries";
+import { ProblemTypePage } from "@/api-docs/problem-type-page";
 import type { AuthMode } from "@/auth/auth-form";
 import { CONFIRM_EMAIL_PATH, ConfirmEmailPage } from "@/auth/confirm-email-page";
 import { RESET_PASSWORD_PATH } from "@/auth/password-reset-forms";
@@ -117,6 +118,18 @@ interface ConfirmEmailSearch {
 function ConfirmEmailRoute(): JSX.Element {
   const { error, change } = confirmEmailRoute.useSearch();
   return <ConfirmEmailPage error={error} change={change} />;
+}
+
+/** What a problem's `type` means: the API's answers lead here. */
+const problemTypeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/problems/$problemType",
+  component: ProblemTypeRoute,
+});
+
+function ProblemTypeRoute(): JSX.Element {
+  const { problemType } = problemTypeRoute.useParams();
+  return <ProblemTypePage slug={problemType} />;
 }
 
 /** Every page below needs a session; without one, it sends people to sign in first. */
@@ -278,6 +291,7 @@ const routeTree = rootRoute.addChildren([
   forgotPasswordRoute,
   resetPasswordRoute,
   confirmEmailRoute,
+  problemTypeRoute,
   signedInRoute.addChildren([homeRoute, boardRoute, boardTreeRoute, workspaceBoardsRoute]),
 ]);
 

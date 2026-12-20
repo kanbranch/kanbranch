@@ -1,22 +1,11 @@
 import { STATUS_CODES } from "node:http";
 import { type Hook, OpenAPIHono, z } from "@hono/zod-openapi";
+import { PROBLEM_TYPES, type ProblemKind } from "@kanbranch/core";
 import type { Context, ValidationTargets } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { AppEnv } from "./principal";
 
 const PROBLEM_CONTENT_TYPE = "application/problem+json";
-
-/**
- * Problems a client must tell apart from others with the same status, each with its own
- * `type`. Every other problem is `about:blank` and identified by its status alone.
- */
-const PROBLEM_TYPES = {
-  dependencyCycle: { type: "/problems/dependency-cycle", title: "Dependency cycle" },
-  cardLocked: { type: "/problems/card-locked", title: "Card locked" },
-  cardChanged: { type: "/problems/card-changed", title: "Card changed" },
-} as const;
-
-export type ProblemKind = keyof typeof PROBLEM_TYPES;
 
 /** A part of a request that holds fields, as problems name it. */
 export type RequestPart = "body" | "path" | "query" | "headers" | "cookies";
@@ -37,9 +26,11 @@ const issueSchema = z.object({ path: z.string(), message: z.string() });
 export const problemSchema = z
   .object({
     type: z.string().openapi({
-      description: `\`about:blank\`, or one of these problem types: ${Object.values(PROBLEM_TYPES)
-        .map(({ type }) => `\`${type}\``)
-        .join(", ")}.`,
+      description: `\`about:blank\`, or one of these problem types, whose path on the server describes them:\n\n${Object.values(
+        PROBLEM_TYPES,
+      )
+        .map(({ type, title, status }) => `- \`${type}\`: ${title} (${status})`)
+        .join("\n")}`,
     }),
     title: z.string(),
     status: z.int(),
@@ -121,7 +112,7 @@ export function problemResponse(
   const problem: Problem = {
     ...(kind === undefined
       ? { type: "about:blank", title: STATUS_CODES[status] ?? "Error" }
-      : PROBLEM_TYPES[kind]),
+      : { type: PROBLEM_TYPES[kind].type, title: PROBLEM_TYPES[kind].title }),
     status,
     ...(detail === undefined ? {} : { detail }),
     ...extensions,

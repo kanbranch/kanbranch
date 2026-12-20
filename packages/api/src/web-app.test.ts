@@ -12,6 +12,7 @@ describe("webApp", () => {
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), "kanbranch-web-"));
     writeFileSync(join(root, "index.html"), "<!doctype html><title>KanBranch</title>");
+    writeFileSync(join(root, "api-docs.html"), "<!doctype html><title>KanBranch API</title>");
     writeFileSync(join(root, "favicon.svg"), "<svg/>");
     mkdirSync(join(root, "assets"));
     writeFileSync(join(root, "assets", "index-abc123.js"), "console.log('app');");
@@ -41,6 +42,14 @@ describe("webApp", () => {
 
     expect(response.status).toBe(200);
     expect(await response.text()).toContain("<title>KanBranch</title>");
+  });
+
+  it("serves pages of their own without their .html", async () => {
+    const response = await app.request("/api-docs");
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-cache");
+    expect(await response.text()).toContain("<title>KanBranch API</title>");
   });
 
   it("serves built assets for a year, and other files to be checked", async () => {

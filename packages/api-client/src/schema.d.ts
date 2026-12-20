@@ -3202,7 +3202,13 @@ export interface components {
             category: "not_started" | "active" | "done";
         };
         Problem: {
-            /** @description `about:blank`, or one of these problem types: `/problems/dependency-cycle`, `/problems/card-locked`, `/problems/card-changed`. */
+            /**
+             * @description `about:blank`, or one of these problem types, whose path on the server describes them:
+             *
+             *     - `/problems/dependency-cycle`: Dependency cycle (409)
+             *     - `/problems/card-locked`: Card locked (409)
+             *     - `/problems/card-changed`: Card changed (412)
+             */
             type: string;
             title: string;
             status: number;

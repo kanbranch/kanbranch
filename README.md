@@ -60,6 +60,10 @@ claude mcp add kanbranch \
 
 On Windows, clients that can't start `pnpm` directly take `cmd` as the command, with `/c pnpm` in front of the arguments.
 
+## Use the API
+
+Everything the app does goes through an HTTP API under `/api/v1`, described by an OpenAPI document at `/api/v1/openapi.json`. Each server shows it as an interactive reference at `/api-docs`, where you can try requests with your session or an agent's token. Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problems, and those with a `type` of their own, such as `/problems/card-locked`, have a page there that explains them.
+
 ## Develop
 
 You need Node 22.12 or newer, pnpm and Docker.

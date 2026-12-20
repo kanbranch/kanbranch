@@ -249,7 +249,7 @@
         "properties": {
           "type": {
             "type": "string",
-            "description": "`about:blank`, or one of these problem types: `/problems/dependency-cycle`, `/problems/card-locked`, `/problems/card-changed`."
+            "description": "`about:blank`, or one of these problem types, whose path on the server describes them:\n\n- `/problems/dependency-cycle`: Dependency cycle (409)\n- `/problems/card-locked`: Card locked (409)\n- `/problems/card-changed`: Card changed (412)"
           },
           "title": {
             "type": "string"

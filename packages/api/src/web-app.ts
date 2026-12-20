@@ -13,9 +13,10 @@ const nothing = async (): Promise<void> => {};
 /**
  * Serves the web app's build from `root`, so one server answers both the app and its API.
  *
- * Files are served as they are. Other paths outside `/api`, except those that look like files
- * and `/.well-known/` ones, get `index.html`, where the app's router takes over. Everything else falls through, so the
- * API's own 404s stay problems.
+ * Files are served as they are, and pages of their own without `.html`, such as `/api-docs`
+ * from `api-docs.html`. Other paths outside `/api`, except those that look like files and
+ * `/.well-known/` ones, get `index.html`, where the app's router takes over. Everything else
+ * falls through, so the API's own 404s stay problems.
  *
  * @param root The folder `vite build` wrote, holding `index.html`.
  * @throws Error if `root` has no `index.html`, so a wrong path fails at startup.
@@ -25,6 +26,7 @@ export function webApp(root: string): MiddlewareHandler {
     throw new Error(`The web app's build has no index.html in ${root}.`);
   }
   const files = serveStatic({ root });
+  const ownPages = serveStatic({ root, rewriteRequestPath: (path) => `${path}.html` });
   const page = serveStatic({ root, path: "index.html" });
 
   return async (c, next) => {
@@ -38,7 +40,10 @@ export function webApp(root: string): MiddlewareHandler {
       return file;
     }
     const looksLikeFile = path.slice(path.lastIndexOf("/") + 1).includes(".");
-    const app = looksLikeFile || isWellKnown(path) ? undefined : await page(c, nothing);
+    if (looksLikeFile || isWellKnown(path)) {
+      return next();
+    }
+    const app = (await ownPages(c, nothing)) ?? (await page(c, nothing));
     if (app === undefined) {
       return next();
     }

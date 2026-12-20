@@ -19,6 +19,8 @@ export type { CardMove, LockPolicy, MoveVerdict } from "./lock-policy";
 export { DEFAULT_LOCK_POLICY, judgeMove, LOCK_POLICIES } from "./lock-policy";
 export type { BoardState, CardState } from "./locks";
 export { defaultUnlockCondition, findLockedCards, invalidReferences } from "./locks";
+export type { ProblemKind, ProblemType } from "./problem-types";
+export { PROBLEM_TYPES, problemTypeOf } from "./problem-types";
 export type { RuleTextContext } from "./rule-text";
 export { waitingOnText } from "./rule-text";
 export { nextTagColor, TAG_NAME_MAX_LENGTH, tagNameProblem } from "./tags";

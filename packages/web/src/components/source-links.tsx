@@ -3,10 +3,13 @@ import { aboutQuery } from "@/api/queries";
 
 /** Written beside the app by its build, so the dev server has none. */
 const NOTICES_PATH = "/third-party-notices.txt";
+/** The API's reference, a page of its own beside the app's (`api-docs.html`). */
+export const API_DOCS_PATH = "/api-docs";
 
 /**
- * Links to this server's source code, when its operator set where it is, and to the licenses of
- * the packages in the app. The AGPL asks for the first wherever people use a changed version.
+ * Links to this server's source code, when its operator set where it is, to the licenses of the
+ * packages in the app, and to its API's reference. The AGPL asks for the first wherever people
+ * use a changed version.
  */
 export function SourceLinks() {
   const about = useQuery(aboutQuery());
@@ -21,6 +24,9 @@ export function SourceLinks() {
       )}
       <li>
         <NewTabLink href={NOTICES_PATH}>Third-party licenses</NewTabLink>
+      </li>
+      <li>
+        <NewTabLink href={API_DOCS_PATH}>API reference</NewTabLink>
       </li>
     </ul>
   );
