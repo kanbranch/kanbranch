@@ -1,6 +1,7 @@
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useLayoutEffect,
   useMemo,
@@ -30,11 +31,21 @@ interface ContentAreaHandle {
    */
   readonly dimWith: (tokens: WindowTokens) => () => void;
   /**
-   * Calls `listener` whenever the area changes size, as when the sidebar collapses, until the
-   * function it returns is called.
+   * Calls `listener` whenever the area or its bar changes size, as when the sidebar collapses,
+   * until the function it returns is called.
    */
   readonly onResize: (listener: () => void) => () => void;
+  /** Where the sidebar and the bar end on the screen, leaving the rest to the page. */
+  readonly coveredEdges: () => CoveredEdges;
 }
+
+/** Where the sidebar and a page's bar end on the screen: the left and top of what they leave. */
+export interface CoveredEdges {
+  readonly left: number;
+  readonly top: number;
+}
+
+const NOTHING_COVERED: CoveredEdges = { left: 0, top: 0 };
 
 const ContentAreaContext = createContext<ContentAreaHandle | null>(null);
 
@@ -49,6 +60,11 @@ const BarSlotContext = createContext<HTMLElement | null>(null);
 export function ContentArea({ children }: { children: ReactNode }) {
   const areaRef = useRef<HTMLDivElement>(null);
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
+  const barSlotRef = useRef<HTMLElement | null>(null);
+  const placeBarSlot = useCallback((element: HTMLElement | null) => {
+    barSlotRef.current = element;
+    setBarSlot(element);
+  }, []);
   const barHeight = useHeight(barSlot);
   const barTokens: Readonly<Record<`--content-${string}`, string>> = {
     "--content-bar-height": `${barHeight}px`,
@@ -73,11 +89,17 @@ export function ContentArea({ children }: { children: ReactNode }) {
       },
       onResize: (listener) => {
         const observer = new ResizeObserver(() => listener());
-        if (areaRef.current !== null) {
-          observer.observe(areaRef.current);
+        for (const element of [areaRef.current, barSlotRef.current]) {
+          if (element !== null) {
+            observer.observe(element);
+          }
         }
         return () => observer.disconnect();
       },
+      coveredEdges: () => ({
+        left: areaRef.current?.getBoundingClientRect().left ?? 0,
+        top: barSlotRef.current?.getBoundingClientRect().bottom ?? 0,
+      }),
     }),
     [],
   );
@@ -93,7 +115,7 @@ export function ContentArea({ children }: { children: ReactNode }) {
         >
           {/* Clicks go through it to the page, except on what a page puts there. */}
           <div
-            ref={setBarSlot}
+            ref={placeBarSlot}
             data-slot="content-bar"
             className="pointer-events-none sticky top-0 z-50 flow-root"
           />
@@ -184,4 +206,26 @@ export function useContentArea(
   }
   useLayoutEffect(() => (covered ? area.cover() : undefined), [area, covered]);
   return area;
+}
+
+/**
+ * For what spans the screen behind the sidebar and the page's bar, such as the tree: where they
+ * end, kept current as they change size. Outside a ContentArea nothing covers the screen.
+ */
+export function useCoveredEdges(): CoveredEdges {
+  const area = useContext(ContentAreaContext);
+  const [edges, setEdges] = useState(NOTHING_COVERED);
+  useLayoutEffect(() => {
+    if (area === null) {
+      return;
+    }
+    const measure = () =>
+      setEdges((current) => {
+        const next = area.coveredEdges();
+        return next.left === current.left && next.top === current.top ? current : next;
+      });
+    measure();
+    return area.onResize(measure);
+  }, [area]);
+  return edges;
 }

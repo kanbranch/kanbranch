@@ -7,6 +7,7 @@ import {
   Controls,
   type EdgeProps,
   EdgeToolbar,
+  type FitViewOptions,
   getBezierPath,
   Handle,
   type HandleType,
@@ -22,6 +23,7 @@ import { XIcon } from "lucide-react";
 import { type RefObject, useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
+import { type CoveredEdges, useCoveredEdges } from "@/components/content-area";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -61,8 +63,8 @@ const DELETE_KEYS = ["Backspace", "Delete"];
 const PAN_BUTTONS = [0, 2];
 /** How long the tree takes to pan to a card. */
 const PAN_DURATION_MS = 300;
-/** Fitting a small tree never zooms past full size, so a lone card doesn't fill the screen. */
-const FIT_VIEW_OPTIONS = { maxZoom: 1 };
+/** How far fitting the view keeps the cards from the edges of what the bars leave. */
+const FIT_MARGIN_PX = 32;
 const HANDLE_CLASS = "size-3 border-2 border-muted-foreground bg-background";
 const HELP =
   "Drag from a card's right edge to the card that should require it. Select a link and press Delete to remove it.";
@@ -76,10 +78,18 @@ const HELP =
  * click on a card edits it, so it doesn't zoom. While the page searches, the cards it doesn't
  * find fade, and the tree pans to the match it is on, which is outlined. Cards `tagFilter`
  * doesn't show fade too, and new cards get the tags it keeps.
+ *
+ * It spans the screen behind the sidebar and the page's bar, so cards pass under their glass,
+ * while its panels, fitting the view and panning to a card keep to the part they leave.
  */
 export function TreeView({ board, tagFilter }: { board: BoardDetail; tagFilter: TagFilter }) {
   const layout = useTreeLayout(board);
   const view = useRef<HTMLDivElement>(null);
+  const covered = useCoveredEdges();
+  const coveredTokens: Readonly<Record<`--tree-covered-${string}`, string>> = {
+    "--tree-covered-left": `${covered.left}px`,
+    "--tree-covered-top": `${covered.top}px`,
+  };
 
   if (layout.isPending) {
     return <p className="p-6 text-muted-foreground">Laying out the tree...</p>;
@@ -88,12 +98,18 @@ export function TreeView({ board, tagFilter }: { board: BoardDetail; tagFilter: 
     return <ErrorMessage title="Could not lay out the tree." error={layout.error} />;
   }
   return (
-    <div ref={view} {...BOARD_VIEW_MARK} className="min-h-0 flex-1">
+    <div
+      ref={view}
+      {...BOARD_VIEW_MARK}
+      className="tree-view fixed inset-0"
+      style={{ ...coveredTokens }}
+    >
       <ReactFlowProvider>
         <DependencyTree
           board={board}
           layout={layout.data}
           view={view}
+          covered={covered}
           newCardTags={tagFilter.kept}
         />
       </ReactFlowProvider>
@@ -120,15 +136,18 @@ function DependencyTree({
   board,
   layout,
   view,
+  covered,
   newCardTags,
 }: {
   board: BoardDetail;
   layout: TreeLayout;
   view: RefObject<HTMLElement | null>;
+  covered: CoveredEdges;
   newCardTags: ReadonlySet<string>;
 }) {
   const { editCard } = useCardActions();
-  const centerOn = useCenterOnCard(view);
+  const centerOn = useCenterOnCard(view, covered);
+  const fitViewOptions = useMemo(() => fitViewOptionsFor(covered), [covered]);
   const showCard = useCallback(
     (cardId: string) => {
       const card = centerOn(cardId);
@@ -221,11 +240,11 @@ function DependencyTree({
           }
         }}
         fitView
-        fitViewOptions={FIT_VIEW_OPTIONS}
+        fitViewOptions={fitViewOptions}
         minZoom={0.2}
       >
         <Background />
-        <Controls showInteractive={false} fitViewOptions={FIT_VIEW_OPTIONS} />
+        <Controls showInteractive={false} fitViewOptions={fitViewOptions} />
         <TreeAddCard board={board} tagIds={newCardTags} showNewCard={showNewCard} />
         <TreeHint board={board} graph={graph} />
       </ReactFlow>
@@ -234,11 +253,29 @@ function DependencyTree({
 }
 
 /**
- * Centers the tree in `view` on a laid out card, keeping the zoom. Returns the card's element, or
- * undefined when the tree doesn't show the card (yet).
+ * Fits the tree into what the sidebar and the bar leave of the screen, never zooming past full
+ * size, so a lone card doesn't fill it.
+ */
+function fitViewOptionsFor(covered: CoveredEdges): FitViewOptions {
+  return {
+    maxZoom: 1,
+    padding: {
+      top: `${covered.top + FIT_MARGIN_PX}px`,
+      left: `${covered.left + FIT_MARGIN_PX}px`,
+      right: `${FIT_MARGIN_PX}px`,
+      bottom: `${FIT_MARGIN_PX}px`,
+    },
+  };
+}
+
+/**
+ * Centers the tree in `view` on a laid out card, keeping the zoom, in the part of it the sidebar
+ * and the bar leave (`covered`). Returns the card's element, or undefined when the tree doesn't
+ * show the card (yet).
  */
 function useCenterOnCard(
   view: RefObject<HTMLElement | null>,
+  covered: CoveredEdges,
 ): (cardId: string) => HTMLElement | undefined {
   const { getInternalNode, getZoom, setCenter } = useReactFlow();
   return useCallback(
@@ -249,13 +286,16 @@ function useCenterOnCard(
         return undefined;
       }
       const { x, y } = node.internals.positionAbsolute;
-      void setCenter(x + CARD_NODE_SIZE.width / 2, y + CARD_NODE_SIZE.height / 2, {
-        zoom: getZoom(),
-        duration: motionAllowed() ? PAN_DURATION_MS : 0,
-      });
+      const zoom = getZoom();
+      // React Flow centers on the middle of the whole view, half the covered edges from theirs.
+      void setCenter(
+        x + CARD_NODE_SIZE.width / 2 - covered.left / 2 / zoom,
+        y + CARD_NODE_SIZE.height / 2 - covered.top / 2 / zoom,
+        { zoom, duration: motionAllowed() ? PAN_DURATION_MS : 0 },
+      );
       return card;
     },
-    [getInternalNode, getZoom, setCenter, view],
+    [getInternalNode, getZoom, setCenter, view, covered],
   );
 }
 

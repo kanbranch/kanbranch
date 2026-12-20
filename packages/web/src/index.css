@@ -814,6 +814,17 @@
   --xy-attribution-background-color: transparent;
 }
 
+/* The tree spans the screen behind the sidebar and the page's bar: its panels keep clear of them. */
+.tree-view .react-flow__panel.top {
+  top: var(--tree-covered-top);
+}
+.tree-view .react-flow__panel.left {
+  left: var(--tree-covered-left);
+}
+.tree-view .react-flow__panel.center {
+  left: calc((100% + var(--tree-covered-left)) / 2);
+}
+
 /* Cards glide to their new place when the layout changes. */
 .react-flow__node {
   transition: transform 300ms ease;
