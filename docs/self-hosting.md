@@ -52,11 +52,13 @@ kanbranch.example.com {
 }
 ```
 
+KanBranch allows each client 3 sign-in attempts in 10 seconds, and reads who the client is from the `X-Forwarded-For` header the proxy sets. Caddy sets it as it is. With nginx, add `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`: without it, every client looks like the proxy, and a few attempts lock everyone out for a while (KanBranch's log says so). If requests pass through another proxy or a CDN first, such as Cloudflare, set `PROXY_HOPS=2` in `.env`, and have your proxy keep the address the CDN adds (Caddy's `trusted_proxies`).
+
 Any proxy works. Boards update live over server-sent events: KanBranch sends `X-Accel-Buffering: no`, which stops nginx from holding them back, and a ping every 15 seconds, so the default read timeouts are fine. Set HSTS in the proxy if the whole site is HTTPS.
 
 KanBranch's Content-Security-Policy only lets pages run its own scripts and load its own files, so a proxy or CDN that injects scripts or styles from elsewhere, such as analytics, is blocked.
 
-To serve plain HTTP on your network instead, change the address in `deploy/compose.yaml` from `127.0.0.1:` to the one to listen on, and set `PUBLIC_URL` to match.
+To serve plain HTTP on your network instead, change the address in `deploy/compose.yaml` from `127.0.0.1:` to the one to listen on, set `PUBLIC_URL` to match, and set `PROXY_HOPS=0` in `.env`, as clients could otherwise pick the address they sign in from.
 
 ## Upgrade
 

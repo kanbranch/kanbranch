@@ -1,6 +1,7 @@
 import { users, verifications } from "@kanbranch/db";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { createApp } from "./app";
 import { AUTH_PREFIX } from "./auth";
 import { type RequestHandler, SignInError, signIn } from "./in-process-client";
 import type { Mail } from "./mail";
@@ -11,6 +12,7 @@ import {
   TEST_AUTH,
   TEST_PASSWORD,
   type TestSession,
+  testEmail,
   useRollbackClient,
 } from "./testing";
 
@@ -183,6 +185,74 @@ describe.skipIf(!hasTestDatabase)("email confirmation", () => {
 
       expect(response.status).toBe(200);
       expect(mailsAbout(session, CONFIRM_SUBJECT)).toHaveLength(sentBefore + 1);
+    });
+  });
+});
+
+describe.skipIf(!hasTestDatabase)("sign-in limits", () => {
+  const withClient = useRollbackClient();
+
+  /** An address no other test signs in from, as the limits' counts outlive each app. */
+  function freshAddress(): string {
+    const part = () => Math.floor(Math.random() * 254) + 1;
+    return `10.${part()}.${part()}.${part()}`;
+  }
+
+  /** Signs in with a wrong password, over a connection from `peer`, as Node's server would. */
+  function signInFrom(
+    app: ReturnType<typeof createApp>,
+    peer: string,
+    forwardedFor?: string,
+  ): Promise<Response> {
+    const headers = new Headers({ "Content-Type": "application/json" });
+    if (forwardedFor !== undefined) {
+      headers.set("X-Forwarded-For", forwardedFor);
+    }
+    const body = JSON.stringify({ email: testEmail("nobody"), password: "a wrong password" });
+    return Promise.resolve(
+      app.request(
+        `${TEST_AUTH.publicUrl}${AUTH_PREFIX}/sign-in/email`,
+        { method: "POST", headers, body },
+        { incoming: { socket: { remoteAddress: peer } } },
+      ),
+    );
+  }
+
+  async function statuses(attempts: Promise<Response>[]): Promise<number[]> {
+    return (await Promise.all(attempts)).map(({ status }) => status);
+  }
+
+  it("counts clients by their connection, whatever X-Forwarded-For they send", async () => {
+    await withClient(async (_ada, session) => {
+      const app = createApp({ db: session.db, auth: { ...TEST_AUTH, rateLimit: true } });
+      const [client, other] = [freshAddress(), freshAddress()];
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        expect((await signInFrom(app, client)).status).toBe(401);
+      }
+      expect(
+        await statuses([signInFrom(app, client), signInFrom(app, client, freshAddress())]),
+      ).toEqual([429, 429]);
+      expect((await signInFrom(app, other)).status).toBe(401);
+    });
+  });
+
+  it("counts clients behind a proxy by the address it adds", async () => {
+    await withClient(async (_ada, session) => {
+      const app = createApp({
+        db: session.db,
+        auth: { ...TEST_AUTH, rateLimit: true },
+        proxyHops: 1,
+      });
+      const [proxy, client, other] = [freshAddress(), freshAddress(), freshAddress()];
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        expect((await signInFrom(app, proxy, client)).status).toBe(401);
+      }
+      expect(await statuses([signInFrom(app, proxy, `${freshAddress()}, ${client}`)])).toEqual([
+        429,
+      ]);
+      expect((await signInFrom(app, proxy, other)).status).toBe(401);
     });
   });
 });

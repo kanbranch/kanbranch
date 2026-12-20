@@ -7,6 +7,7 @@ import {
   passwordResetMail,
   RESET_LINK_MINUTES,
 } from "./auth-mails";
+import { CLIENT_ADDRESS_HEADER } from "./client-address";
 import type { Mail, Mailer } from "./mail";
 import { isAgentUser } from "./store/agents";
 
@@ -29,6 +30,11 @@ export interface AuthSettings {
    * links with it. Behind a proxy in development, that is the web dev server.
    */
   readonly publicUrl: string;
+  /**
+   * Whether to limit requests per client address: 3 sign-ins, sign-ups or password changes in 10
+   * seconds, 3 emailed links in a minute. Defaults to on in production only.
+   */
+  readonly rateLimit?: boolean;
 }
 
 /**
@@ -36,11 +42,16 @@ export interface AuthSettings {
  * a session cookie that `/api/v1` accepts. `mailer` sends each new account a link to confirm
  * its email, which it needs before others can add it to their workspaces, and links to reset a
  * forgotten password, which sign the account out everywhere once used. Agents get no reset
- * link, so they never get a password.
+ * link, so they never get a password. It takes each request's client address, which its limits
+ * count by, from `CLIENT_ADDRESS_HEADER` alone, which the app sets.
  *
  * Ids come from Postgres (`uuidv7()`), like every other row.
  */
-export function createAuth(db: Database, { secret, publicUrl }: AuthSettings, mailer: Mailer) {
+export function createAuth(
+  db: Database,
+  { secret, publicUrl, rateLimit }: AuthSettings,
+  mailer: Mailer,
+) {
   return betterAuth({
     appName: "KanBranch",
     baseURL: publicUrl,
@@ -74,8 +85,11 @@ export function createAuth(db: Database, { secret, publicUrl }: AuthSettings, ma
         },
       },
     },
+    // Kept in memory, which holds as long as one server process answers for KanBranch.
+    rateLimit: { enabled: rateLimit },
     advanced: {
       cookiePrefix: COOKIE_PREFIX,
+      ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] },
       database: { generateId: "uuid" },
     },
     telemetry: { enabled: false },

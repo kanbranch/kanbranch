@@ -23,7 +23,13 @@ describe("loadConfig", () => {
       host: "127.0.0.1",
       port: 3000,
       auth: { secret: REQUIRED.AUTH_SECRET, publicUrl: REQUIRED.PUBLIC_URL },
+      proxyHops: 0,
     });
+  });
+
+  it("reads how many proxies requests pass through", () => {
+    expect(loadConfig({ ...REQUIRED, PROXY_HOPS: "2" }).proxyHops).toBe(2);
+    expect(String(configError({ ...REQUIRED, PROXY_HOPS: "-1" }))).toContain("PROXY_HOPS");
   });
 
   it("reads HOST and PORT", () => {

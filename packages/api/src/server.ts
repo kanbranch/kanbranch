@@ -26,6 +26,7 @@ const app = createApp({
   mailer: config.smtp === undefined ? logMailer : smtpMailer(config.smtp),
   logRequests: true,
   signal: shutdown.signal,
+  proxyHops: config.proxyHops,
 });
 
 const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {

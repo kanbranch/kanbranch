@@ -10,6 +10,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { bearerToken } from "./api-tokens";
 import { AUTH_PREFIX, type AuthSettings, createAuth, SESSION_COOKIE } from "./auth";
 import { BoardEvents } from "./board-events";
+import { clientAddresses, peerAddress, withClientAddress } from "./client-address";
 import { logMailer, type Mailer } from "./mail";
 import { type AppEnv, authenticate, authenticateAgent, principalOf } from "./principal";
 import { createRouter, ProblemError, problemResponse } from "./problem";
@@ -92,6 +93,12 @@ export interface AppOptions {
   readonly logRequests?: boolean;
   /** Aborted when the server shuts down: open MCP streams end then, so it can close. */
   readonly signal?: AbortSignal;
+  /**
+   * How many proxies requests pass through, each adding to `X-Forwarded-For`, so Better Auth
+   * limits sign-ins per client address (`clientAddresses`). Defaults to 0: clients connect
+   * directly.
+   */
+  readonly proxyHops?: number;
 }
 
 /**
@@ -112,6 +119,7 @@ export function createApp({
   mailer = logMailer,
   logRequests = false,
   signal,
+  proxyHops = 0,
 }: AppOptions): OpenAPIHono<AppEnv> {
   const app = createRouter();
   const auth = createAuth(db, authSettings, mailer);
@@ -137,7 +145,11 @@ export function createApp({
         problemResponse(c, 413, `Request bodies are limited to ${MAX_BODY_BYTES} bytes.`),
     }),
   );
-  app.on(["GET", "POST"], `${AUTH_PREFIX}/*`, (c) => auth.handler(c.req.raw));
+  const clientAddressOf = clientAddresses(proxyHops);
+  app.on(["GET", "POST"], `${AUTH_PREFIX}/*`, (c) => {
+    const address = clientAddressOf(c.req.header("X-Forwarded-For"), peerAddress(c));
+    return auth.handler(withClientAddress(c.req.raw, address));
+  });
   app.use(`${API_PREFIX}/*`, (c, next) =>
     PUBLIC_PATHS.has(c.req.path) ? next() : requirePrincipal(c, next),
   );
