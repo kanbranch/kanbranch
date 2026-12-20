@@ -1,6 +1,7 @@
 import { type ApiClient, unwrap } from "@kanbranch/api-client";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { waitForChange } from "./board-changes";
 import { type CardRefs, cardRefInput } from "./card-refs";
 import { fetchBoard, fetchCardView, jsonResult } from "./results";
 import {
@@ -19,6 +20,9 @@ import {
 const READ_ONLY = { readOnlyHint: true, idempotentHint: true, openWorldHint: false } as const;
 
 const boardInput = z.object({ boardId: z.uuid().describe("A board id, from list_boards.") });
+
+/** Some clients give up on a tool call after a minute. */
+const DEFAULT_WAIT_SECONDS = 50;
 
 /** Tools that look at workspaces, boards and cards without changing them. */
 export function registerReadTools(server: McpServer, api: ApiClient, cards: CardRefs): void {
@@ -105,6 +109,33 @@ export function registerReadTools(server: McpServer, api: ApiClient, cards: Card
         }),
       );
       return jsonResult(foundCards(items, words, limit));
+    },
+  );
+
+  server.registerTool(
+    "wait_for_change",
+    {
+      title: "Wait for a board change",
+      description: `Wait until someone changes a board, then get_board shows what changed: cheaper than reading it again and again. Give since to count changes made after your last get_board too. Answers changed: false when the wait runs out, after ${DEFAULT_WAIT_SECONDS} seconds unless told otherwise.`,
+      inputSchema: boardInput.extend({
+        // A refinement, not z.iso.datetime(), whose pattern would make the tool list 700 bytes longer.
+        since: z
+          .string()
+          .refine((time) => !Number.isNaN(Date.parse(time)), "Give get_board's lastActivityAt.")
+          .optional()
+          .describe("The board's lastActivityAt, from get_board."),
+        seconds: z.int().min(1).max(240).optional().describe("How long to wait at most."),
+      }),
+      outputSchema: z.object({ changed: z.boolean() }),
+      annotations: READ_ONLY,
+    },
+    async ({ boardId, since, seconds = DEFAULT_WAIT_SECONDS }, context) => {
+      const changed = await waitForChange(api, boardId, {
+        since,
+        timeoutMs: seconds * 1_000,
+        signal: context.mcpReq.signal,
+      });
+      return jsonResult({ changed });
     },
   );
 

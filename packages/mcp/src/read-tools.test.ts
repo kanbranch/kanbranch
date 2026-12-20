@@ -14,6 +14,31 @@ function firstCardOf(result: {
   return card;
 }
 
+/** An event stream the test writes to, which tells when its reader leaves. */
+function eventStream() {
+  const encoder = new TextEncoder();
+  const opened = Promise.withResolvers<void>();
+  const cancelled = Promise.withResolvers<void>();
+  let writer: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const body = new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      writer = controller;
+    },
+    cancel: () => cancelled.resolve(),
+  });
+  return {
+    answer: () => {
+      opened.resolve();
+      return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+    },
+    write: (text: string) => writer?.enqueue(encoder.encode(text)),
+    opened: opened.promise,
+    cancelled: cancelled.promise,
+  };
+}
+
+const EVENTS = `GET /api/v1/boards/${IDS.board}/events`;
+
 describe("read tools", () => {
   const connect = useMcpClients();
 
@@ -124,6 +149,50 @@ describe("read tools", () => {
     });
     const query = new URLSearchParams(api.requests.at(-1)?.query);
     expect([query.get("q"), query.get("limit")]).toEqual(["sign in", "6"]);
+  });
+
+  it("wait_for_change answers once someone changes the board, and leaves its stream", async () => {
+    const events = eventStream();
+    const client = await connect(fakeApi().on(EVENTS, events.answer).send);
+
+    const call = client.callTool({ name: "wait_for_change", arguments: { boardId: IDS.board } });
+    await events.opened;
+    events.write("retry: 2000\n\nevent: ping\ndata: \n\n");
+    events.write(`event: change\ndata: {"boardId":"${IDS.board}"}\n\n`);
+
+    expect((await call).structuredContent).toEqual({ changed: true });
+    await events.cancelled;
+  });
+
+  it("wait_for_change answers no change when the wait runs out", async () => {
+    const events = eventStream();
+    const client = await connect(fakeApi().on(EVENTS, events.answer).send);
+
+    const result = await client.callTool({
+      name: "wait_for_change",
+      arguments: { boardId: IDS.board, seconds: 1 },
+    });
+
+    expect(result.structuredContent).toEqual({ changed: false });
+    await events.cancelled;
+  });
+
+  it("wait_for_change counts changes made since the board was read", async () => {
+    const events = eventStream();
+    const api = fakeApi().on(EVENTS, events.answer);
+    const client = await connect(api.send);
+
+    const result = await client.callTool({
+      name: "wait_for_change",
+      arguments: { boardId: IDS.board, since: "2026-12-05T00:00:00.000Z" },
+    });
+
+    expect(result.structuredContent).toEqual({ changed: true });
+    expect(api.requests.map(({ path }) => path)).toEqual([
+      `/api/v1/boards/${IDS.board}/events`,
+      `/api/v1/boards/${IDS.board}`,
+    ]);
+    await events.cancelled;
   });
 
   it("get_card takes a card's number", async () => {

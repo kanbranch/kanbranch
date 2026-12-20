@@ -21,9 +21,12 @@ import { z } from "zod";
 // What the tools answer: the API's data reshaped for agents, which read boards column by
 // column and need "why is this locked" in words. Each schema is also a tool's output schema.
 
-const categorySchema = z
-  .enum(COLUMN_CATEGORIES)
-  .describe("not_started, active or done. Unlock rules check this, never column names.");
+/** Explained once per answer, in the board's columns; the server's instructions explain it too. */
+const categoryEnum = z.enum(COLUMN_CATEGORIES);
+
+const categorySchema = categoryEnum.describe(
+  "not_started, active or done. Unlock rules check this, never column names.",
+);
 
 const cardNumberSchema = z
   .int()
@@ -91,6 +94,9 @@ export const boardViewSchema = z.object({
     .object({ priority: z.array(z.string()), complexity: z.array(z.string()) })
     .describe("The levels its cards can have on each scale, lowest first."),
   tags: z.array(z.string()).describe("The tags its cards can have: its workspace's, by name."),
+  lastActivityAt: z
+    .string()
+    .describe("When it or anything on it last changed. wait_for_change takes it as since."),
   columns: z
     .array(
       z.object({
@@ -122,7 +128,7 @@ export const cardViewSchema = z.object({
   priority: z.string().nullable().describe("Its priority level, or null for none."),
   complexity: z.string().nullable().describe("Its complexity level, or null for none."),
   tags: z.array(z.string()).describe("Its tags, by name."),
-  column: z.object({ id: z.string(), name: z.string(), category: categorySchema }),
+  column: z.object({ id: z.string(), name: z.string(), category: categoryEnum }),
   locked: z.boolean().describe("Whether its unlock rule is unmet."),
   waitingOn: z.string().optional().describe("For a locked card: what the rule still waits on."),
   // Described rather than spelled out: the rule's full shape, which set_unlock_rule's input
@@ -134,7 +140,7 @@ export const cardViewSchema = z.object({
       "The custom unlock rule over its prerequisites, as set_unlock_rule takes it, or null: then every prerequisite must be done.",
     ),
   prerequisites: z
-    .array(linkedCardSchema.extend({ category: categorySchema }))
+    .array(linkedCardSchema.extend({ category: categoryEnum }))
     .describe("The cards it requires."),
   dependents: z
     .array(linkedCardSchema.extend({ locked: z.boolean() }))
@@ -213,6 +219,7 @@ export function boardView(board: BoardDetail, fullDescriptions = false): BoardVi
       complexity: levelNamesOf(board, "complexity"),
     },
     tags: board.tags.map((tag) => tag.name),
+    lastActivityAt: board.lastActivityAt,
     columns: board.columns.map((column) => ({
       id: column.id,
       name: column.name,

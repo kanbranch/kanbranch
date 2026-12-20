@@ -1,5 +1,5 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MCP_PATH } from "./app";
 import {
   addAgent,
@@ -72,6 +72,23 @@ describe.skipIf(!hasTestDatabase)("MCP endpoint", () => {
         expect(created.isError).toBeFalsy();
         const board = await ada.get<{ cards: { title: string }[] }>(`/boards/${boardId}`);
         expect(board.body.cards.map((card) => card.title)).toEqual(["Written by the agent"]);
+      } finally {
+        await client.close();
+      }
+    }));
+
+  it("lets an agent wait for a change to a board, then leaves its stream", () =>
+    withClient(async (ada, session) => {
+      const { workspaceId, boardId } = await seedBoard(ada, "Launch");
+      const agent = await addAgent(ada, workspaceId, "member");
+      const client = await connectAgent(session, agent.secret);
+      try {
+        const waiting = client.callTool({ name: "wait_for_change", arguments: { boardId } });
+        await vi.waitFor(() => expect(session.events.watcherCount(boardId)).toBe(1));
+        session.events.publish(boardId);
+
+        expect((await waiting).structuredContent).toEqual({ changed: true });
+        await vi.waitFor(() => expect(session.events.watcherCount(boardId)).toBe(0));
       } finally {
         await client.close();
       }
