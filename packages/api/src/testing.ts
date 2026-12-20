@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { AgentRole, WorkspaceRole } from "@kanbranch/core";
 import { createDatabase, type Database, type DatabaseConnection, users } from "@kanbranch/db";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, vi } from "vitest";
+import { afterAll, beforeAll, type Mock, vi } from "vitest";
 import { createApp } from "./app";
 import type { AuthSettings } from "./auth";
 import {
@@ -12,6 +12,7 @@ import {
   signUp,
 } from "./in-process-client";
 import { LiveEvents } from "./live-events";
+import type { LogFields, LogLevel } from "./log";
 import type { Mail } from "./mail";
 import type { StreamLimits } from "./routes/events";
 
@@ -24,6 +25,15 @@ export const TEST_AUTH: AuthSettings = {
   secret: "test-only-secret-".repeat(2),
   publicUrl: "http://127.0.0.1:5173",
 };
+
+/** A logger that keeps what it is told, for tests to check. */
+export type FakeLog = {
+  readonly [Level in LogLevel]: Mock<(message: string, fields?: LogFields) => void>;
+};
+
+export function fakeLog(): FakeLog {
+  return { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+}
 
 /** The password of every user `useRollbackClient` signs up. */
 export const TEST_PASSWORD = "correct horse battery staple";

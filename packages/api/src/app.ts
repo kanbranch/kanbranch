@@ -5,15 +5,17 @@ import { type Agent, createKanbranchHttpHandler } from "@kanbranch/mcp";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
-import { logger } from "hono/logger";
+import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
 import { bearerToken } from "./api-tokens";
 import { AUTH_PREFIX, type AuthSettings, createAuth, SESSION_COOKIE } from "./auth";
 import { clientAddresses, peerAddress, withClientAddress } from "./client-address";
 import { LiveEvents } from "./live-events";
+import { type Logger, stdoutLogger } from "./log";
 import { logMailer, type Mailer } from "./mail";
 import { type AppEnv, authenticate, authenticateAgent, principalOf } from "./principal";
 import { createRouter, ProblemError, problemResponse } from "./problem";
+import { loggedPath, requestLog } from "./request-log";
 import { ABOUT_PATH, aboutRoutes } from "./routes/about";
 import { agentRoutes } from "./routes/agents";
 import { boardRoutes } from "./routes/boards";
@@ -38,6 +40,9 @@ const OPENAPI_PATH = `${API_PREFIX}/openapi.json`;
 
 /** The paths under `API_PREFIX` that answer without a session or a token. */
 const PUBLIC_PATHS: ReadonlySet<string> = new Set([OPENAPI_PATH, `${API_PREFIX}${ABOUT_PATH}`]);
+
+/** Container health checks, which would fill the log. */
+const UNLOGGED_PATHS: ReadonlySet<string> = new Set(["/health"]);
 
 /** Far above any real board edit; stops oversized bodies before they are parsed. */
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -76,6 +81,8 @@ const RACE_CONSTRAINTS: ReadonlySet<string> = new Set([
 export interface AppOptions {
   readonly db: Database;
   readonly auth: AuthSettings;
+  /** Where the server logs to. Defaults to standard output, in JSON lines (`stdoutLogger`). */
+  readonly log?: Logger;
   /**
    * Changes for event streams to pass on. The server feeds them from Postgres; without them,
    * streams only send heartbeats.
@@ -87,9 +94,9 @@ export interface AppOptions {
   readonly webRoot?: string | undefined;
   /** Where this server's source code is. Without it, the app links to none. */
   readonly sourceUrl?: string | undefined;
-  /** Sends account emails, such as password reset links. Defaults to `logMailer`. */
+  /** Sends account emails, such as password reset links. Defaults to `logMailer` on `log`. */
   readonly mailer?: Mailer;
-  /** Log one line per request. Off in tests to keep their output readable. */
+  /** Log one line per request but health checks. Off in tests to keep their output readable. */
   readonly logRequests?: boolean;
   /** Aborted when the server shuts down: open MCP streams end then, so it can close. */
   readonly signal?: AbortSignal;
@@ -107,28 +114,29 @@ export interface AppOptions {
  * Better Auth answers under `/api/auth`. Everything under `/api/v1` but `PUBLIC_PATHS` needs its
  * session, or an agent's API token. Agents also reach the MCP server at `/api/mcp` with their
  * token; its tools call the API in-process with it. Every error leaves as an RFC 9457 problem;
- * unexpected ones are logged and reported as a 500 without internal details.
+ * unexpected ones are logged and reported as a 500 without internal details. Every response
+ * carries its request's id in `X-Request-Id`, which its log lines share.
  */
 export function createApp({
   db,
   auth: authSettings,
-  events = new LiveEvents(),
+  log = stdoutLogger,
+  events = new LiveEvents(log),
   streamLimits = DEFAULT_STREAM_LIMITS,
   webRoot,
   sourceUrl,
-  mailer = logMailer,
+  mailer = logMailer(log),
   logRequests = false,
   signal,
   proxyHops = 0,
 }: AppOptions): OpenAPIHono<AppEnv> {
   const app = createRouter();
-  const auth = createAuth(db, authSettings, mailer);
+  const auth = createAuth(db, authSettings, mailer, log);
   const requirePrincipal = authenticate({ auth, db });
 
+  app.use(requestId());
   if (logRequests) {
-    const logRequest = logger();
-    // Container health checks would fill the log.
-    app.use((c, next) => (c.req.path === "/health" ? next() : logRequest(c, next)));
+    app.use(requestLog(log, UNLOGGED_PATHS));
   }
   // HSTS is left to the TLS proxy in front, which knows whether the site is all HTTPS.
   app.use(
@@ -145,7 +153,7 @@ export function createApp({
         problemResponse(c, 413, `Request bodies are limited to ${MAX_BODY_BYTES} bytes.`),
     }),
   );
-  const clientAddressOf = clientAddresses(proxyHops);
+  const clientAddressOf = clientAddresses(proxyHops, (message) => log.warn(message));
   app.on(["GET", "POST"], `${AUTH_PREFIX}/*`, (c) => {
     const address = clientAddressOf(c.req.header("X-Forwarded-For"), peerAddress(c));
     return auth.handler(withClientAddress(c.req.raw, address));
@@ -156,18 +164,18 @@ export function createApp({
 
   const mcp = createKanbranchHttpHandler(
     async (request) => app.request(request),
-    (error) => console.error("MCP error:", error),
+    (error) => log.error("MCP error", { error }),
   );
   signal?.addEventListener(
     "abort",
     () => {
-      mcp.close().catch((error: unknown) => console.error("MCP did not close cleanly:", error));
+      mcp.close().catch((error: unknown) => log.error("MCP did not close cleanly", { error }));
     },
     { once: true },
   );
   app.all(MCP_PATH, authenticateAgent({ db }), (c) => mcp.fetch(c.req.raw, mcpAgent(c)));
 
-  app.route("/", healthRoutes({ db }));
+  app.route("/", healthRoutes({ db, log }));
   app.route(API_PREFIX, aboutRoutes({ sourceUrl }));
   app.route(API_PREFIX, workspaceRoutes({ db }));
   app.route(API_PREFIX, memberRoutes({ db }));
@@ -229,7 +237,10 @@ export function createApp({
         "Another change touched the same data at the same moment. Reload and retry.",
       );
     }
-    console.error(`Unhandled error on ${c.req.method} ${c.req.path}:`, error);
+    log.error(`Unhandled error on ${c.req.method} ${loggedPath(c.req.path)}`, {
+      requestId: c.get("requestId"),
+      error,
+    });
     return problemResponse(c, 500, "Unexpected server error.");
   });
 

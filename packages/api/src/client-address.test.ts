@@ -3,15 +3,17 @@ import { CLIENT_ADDRESS_HEADER, clientAddresses, withClientAddress } from "./cli
 
 describe("clientAddresses", () => {
   it("takes the connection's peer without proxies, ignoring X-Forwarded-For", () => {
-    const addressOf = clientAddresses(0);
+    const addressOf = clientAddresses(0, vi.fn());
 
     expect(addressOf("203.0.113.9", "198.51.100.1")).toBe("198.51.100.1");
     expect(addressOf(undefined, undefined)).toBeUndefined();
   });
 
   it("takes the address the nearest proxy saw, whatever the client wrote before it", () => {
-    expect(clientAddresses(1)("203.0.113.9, 198.51.100.7", "172.18.0.1")).toBe("198.51.100.7");
-    expect(clientAddresses(2)("1.1.1.1, 198.51.100.7,192.0.2.4", "172.18.0.1")).toBe(
+    expect(clientAddresses(1, vi.fn())("203.0.113.9, 198.51.100.7", "172.18.0.1")).toBe(
+      "198.51.100.7",
+    );
+    expect(clientAddresses(2, vi.fn())("1.1.1.1, 198.51.100.7,192.0.2.4", "172.18.0.1")).toBe(
       "198.51.100.7",
     );
   });

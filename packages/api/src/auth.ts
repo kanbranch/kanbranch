@@ -11,6 +11,7 @@ import {
   withoutCallbackQuery,
 } from "./auth-mails";
 import { CLIENT_ADDRESS_HEADER } from "./client-address";
+import type { Logger } from "./log";
 import type { Mail, Mailer } from "./mail";
 import { isAgentUser } from "./store/agents";
 
@@ -55,12 +56,14 @@ export interface AuthSettings {
  * It takes each request's client address, which its limits count by, from
  * `CLIENT_ADDRESS_HEADER` alone, which the app sets.
  *
- * Ids come from Postgres (`uuidv7()`), like every other row.
+ * Ids come from Postgres (`uuidv7()`), like every other row. Better Auth logs to `log`, as
+ * does a failure to send an email.
  */
 export function createAuth(
   db: Database,
   { secret, publicUrl, rateLimit }: AuthSettings,
   mailer: Mailer,
+  log: Logger,
 ) {
   return betterAuth({
     appName: "KanBranch",
@@ -76,7 +79,7 @@ export function createAuth(
       resetPasswordTokenExpiresIn: RESET_LINK_MINUTES * 60,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) => {
-        sendInBackground(mailer, passwordResetMail(user, url, publicUrl));
+        sendInBackground(mailer, log, passwordResetMail(user, url, publicUrl));
       },
     },
     emailVerification: {
@@ -87,7 +90,7 @@ export function createAuth(
         const mail = user.emailVerified
           ? confirmNewEmailMail(user, withoutCallbackQuery(url), publicUrl)
           : confirmEmailMail(user, url, publicUrl);
-        sendInBackground(mailer, mail);
+        sendInBackground(mailer, log, mail);
       },
     },
     user: {
@@ -96,7 +99,7 @@ export function createAuth(
         // An unconfirmed address vouches for nothing, so it is replaced at once.
         updateEmailWithoutVerification: true,
         sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
-          sendInBackground(mailer, approveEmailChangeMail(user, newEmail, url, publicUrl));
+          sendInBackground(mailer, log, approveEmailChangeMail(user, newEmail, url, publicUrl));
         },
       },
     },
@@ -117,6 +120,14 @@ export function createAuth(
       database: { generateId: "uuid" },
     },
     telemetry: { enabled: false },
+    logger: {
+      log: (level, message, ...details: unknown[]) => {
+        log[level === "debug" ? "info" : level](
+          `Better Auth: ${message}`,
+          details.length === 0 ? {} : { details },
+        );
+      },
+    },
   });
 }
 
@@ -124,9 +135,9 @@ export function createAuth(
  * Sends without waiting, as the time an answer takes would otherwise tell whether an email has
  * an account. Failures are logged.
  */
-function sendInBackground(mailer: Mailer, mail: Mail): void {
+function sendInBackground(mailer: Mailer, log: Logger, mail: Mail): void {
   mailer.send(mail).catch((error: unknown) => {
-    console.error(`Could not send "${mail.subject}" to ${mail.to}:`, error);
+    log.error(`Could not send "${mail.subject}"`, { to: mail.to, error });
   });
 }
 

@@ -1,5 +1,6 @@
 import type { Database } from "@kanbranch/db";
 import type { Context, MiddlewareHandler } from "hono";
+import type { RequestIdVariables } from "hono/request-id";
 import { bearerToken, hashApiToken } from "./api-tokens";
 import type { Auth } from "./auth";
 import { ProblemError } from "./problem";
@@ -14,9 +15,12 @@ export interface Principal {
   readonly kind: PrincipalKind;
 }
 
-/** Hono environment of every router: `authenticate` sets the principal under `/api/v1`. */
+/**
+ * Hono environment of every router: `authenticate` sets the principal under `/api/v1`, and the
+ * app gives every request an id, which its log lines share.
+ */
 export interface AppEnv {
-  Variables: { principal: Principal | undefined };
+  Variables: { principal: Principal | undefined } & RequestIdVariables;
 }
 
 /**

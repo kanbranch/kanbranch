@@ -2,10 +2,10 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDatabase, type DatabaseConnection } from "@kanbranch/db";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { API_PREFIX, createApp } from "./app";
 import { readOpenApiFile, servedOpenApiDocument } from "./openapi-file";
-import { TEST_AUTH } from "./testing";
+import { fakeLog, TEST_AUTH } from "./testing";
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -23,17 +23,39 @@ describe("app without a reachable database", () => {
     await connection.close();
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it("reports the database as unreachable with a 503", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const response = await createApp({ db: connection.db, auth: TEST_AUTH }).request("/health");
+    const log = fakeLog();
+    const response = await createApp({ db: connection.db, auth: TEST_AUTH, log }).request(
+      "/health",
+    );
 
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ status: "unavailable", database: "unreachable" });
-    expect(warn).toHaveBeenCalledOnce();
+    expect(log.warn).toHaveBeenCalledOnce();
+  });
+
+  it("logs a line per request but health checks, and unexpected errors with the request's id", async () => {
+    const log = fakeLog();
+    const app = createApp({ db: connection.db, auth: TEST_AUTH, log, logRequests: true });
+    const path = `${API_PREFIX}/workspaces`;
+
+    const failed = await app.request(path, { headers: { Authorization: "Bearer kb_unknown" } });
+    await app.request("/health");
+
+    expect(failed.status).toBe(500);
+    const requestId = failed.headers.get("X-Request-Id");
+    expect(requestId).toEqual(expect.any(String));
+    expect(log.error).toHaveBeenCalledExactlyOnceWith(`Unhandled error on GET ${path}`, {
+      requestId,
+      error: expect.any(Error),
+    });
+    expect(log.info).toHaveBeenCalledExactlyOnceWith(`GET ${path} 500`, {
+      requestId,
+      method: "GET",
+      path,
+      status: 500,
+      durationMs: expect.any(Number),
+    });
   });
 
   it("tells anyone where its source code is, when it knows", async () => {

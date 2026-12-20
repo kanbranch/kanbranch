@@ -20,7 +20,7 @@ export const CLIENT_ADDRESS_HEADER = "x-kanbranch-client-address";
  */
 export function clientAddresses(
   proxyHops: number,
-  warn: (message: string) => void = console.warn,
+  warn: (message: string) => void,
 ): (forwardedFor: string | undefined, peer: string | undefined) => string | undefined {
   let warned = false;
   return (forwardedFor, peer) => {

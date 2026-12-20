@@ -1,5 +1,6 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { type Database, pingDatabase } from "@kanbranch/db";
+import type { Logger } from "../log";
 import type { AppEnv } from "../principal";
 import { createRouter } from "../problem";
 
@@ -30,16 +31,17 @@ const healthRoute = createRoute({
   },
 });
 
-export function healthRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
+/** The health check, which logs to `log` why the database is unreachable when it is. */
+export function healthRoutes({ db, log }: { db: Database; log: Logger }): OpenAPIHono<AppEnv> {
   return createRouter().openapi(healthRoute, async (c) => {
-    if (await isDatabaseReachable(db)) {
+    if (await isDatabaseReachable(db, log)) {
       return c.json({ status: "ok", database: "ok" } as const, 200);
     }
     return c.json({ status: "unavailable", database: "unreachable" } as const, 503);
   });
 }
 
-async function isDatabaseReachable(db: Database): Promise<boolean> {
+async function isDatabaseReachable(db: Database, log: Logger): Promise<boolean> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(
@@ -52,7 +54,7 @@ async function isDatabaseReachable(db: Database): Promise<boolean> {
     await Promise.race([pingDatabase(db), timeout]);
     return true;
   } catch (error) {
-    console.warn("Health check: database unreachable.", error);
+    log.warn("Health check: database unreachable", { error });
     return false;
   } finally {
     clearTimeout(timer);

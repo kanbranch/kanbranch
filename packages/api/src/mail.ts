@@ -1,4 +1,5 @@
 import { createTransport } from "nodemailer";
+import type { Logger } from "./log";
 
 /** An email to one person, in plain text. */
 export interface Mail {
@@ -30,11 +31,14 @@ export function smtpMailer({ url, from }: SmtpSettings): Mailer {
 }
 
 /**
- * For servers without SMTP: each email goes to the log instead, where whoever runs the server
- * can read it and pass a link on, so people can still reset their passwords.
+ * For servers without SMTP: each email goes to `log` instead, with its `to`, `subject` and
+ * `text`, where whoever runs the server can read it and pass a link on, so people can still
+ * reset their passwords.
  */
-export const logMailer: Mailer = {
-  async send({ to, subject, text }) {
-    console.log(`Email to ${to}, not sent as SMTP_URL is not set: ${subject}\n\n${text}\n`);
-  },
-};
+export function logMailer(log: Logger): Mailer {
+  return {
+    async send({ to, subject, text }) {
+      log.info(`Email not sent, as SMTP_URL is not set: ${subject}`, { to, subject, text });
+    },
+  };
+}

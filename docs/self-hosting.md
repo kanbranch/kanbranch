@@ -34,10 +34,10 @@ KanBranch emails people a link to confirm their address when they sign up, anoth
 
 A mailbox you already have works, such as Gmail with an app password. Then restart with `docker compose up --detach`.
 
-Without a mail server, each email goes to KanBranch's log instead, so you can pass a link on yourself:
+Without a mail server, each email goes to KanBranch's log instead, in a line with its `to`, `subject` and `text`, so you can pass the link in it on yourself:
 
 ```sh
-docker compose logs kanbranch | grep -A 8 "Email to"
+docker compose logs kanbranch | grep "Email not sent"
 ```
 
 A confirmation link works for a day; people ask for a new one in their settings. A reset link works for an hour, once, and signs the account out everywhere.
@@ -59,6 +59,25 @@ Any proxy works. Boards update live over server-sent events: KanBranch sends `X-
 KanBranch's Content-Security-Policy only lets pages run its own scripts and load its own files, so a proxy or CDN that injects scripts or styles from elsewhere, such as analytics, is blocked.
 
 To serve plain HTTP on your network instead, change the address in `deploy/compose.yaml` from `127.0.0.1:` to the one to listen on, set `PUBLIC_URL` to match, and set `PROXY_HOPS=0` in `.env`, as clients could otherwise pick the address they sign in from.
+
+## Read the logs
+
+KanBranch logs one line of JSON per request, except health checks, and per error, to standard output:
+
+```json
+{
+  "time": "2026-12-20T10:00:00.000Z",
+  "level": "info",
+  "message": "GET /api/v1/workspaces 200",
+  "requestId": "0b6e...",
+  "method": "GET",
+  "path": "/api/v1/workspaces",
+  "status": 200,
+  "durationMs": 12
+}
+```
+
+Every line has `time`, `level` (`info`, `warn` or `error`) and `message`. Requests add their `method`, `path` (without the query, and without the token of password reset links), `status` and `durationMs`, until the answer started. An unexpected error logs a line with its `error` (name, message, stack and cause) and the `requestId` of the request it broke, which the request's own line and its `X-Request-Id` response header carry too, so a person can tell you which one failed. A proxy that sets `X-Request-Id` gives its id to KanBranch's lines. Any log collector that reads JSON, such as Loki, Vector or Datadog, takes them as they are; `docker compose logs kanbranch` shows them too.
 
 ## Upgrade
 

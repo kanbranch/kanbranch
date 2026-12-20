@@ -6,6 +6,7 @@ import {
 } from "@kanbranch/db";
 import { describe, expect, it, type Mock, vi } from "vitest";
 import { ChangeHub, type ChangeWatcher, feedFromDatabase, LiveEvents } from "./live-events";
+import { fakeLog } from "./testing";
 
 function watcher(): { changed: Mock<() => void>; closed: Mock<() => void> } {
   return { changed: vi.fn(), closed: vi.fn() };
@@ -52,7 +53,8 @@ describe("ChangeHub", () => {
   });
 
   it("keeps telling the others when one watcher throws", () => {
-    const events = new ChangeHub();
+    const log = fakeLog();
+    const events = new ChangeHub(log);
     const failing: ChangeWatcher = {
       changed: () => {
         throw new Error("stream gone");
@@ -62,17 +64,16 @@ describe("ChangeHub", () => {
     const healthy = watcher();
     events.watch("board", failing);
     events.watch("board", healthy);
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
     events.publish("board");
 
     expect(healthy.changed).toHaveBeenCalledOnce();
-    expect(logged).toHaveBeenCalledOnce();
-    logged.mockRestore();
+    expect(log.error).toHaveBeenCalledOnce();
   });
 
   it("is fed from the database, each channel retrying until it can listen", async () => {
-    const events = new LiveEvents();
+    const log = fakeLog();
+    const events = new LiveEvents(log);
     const watchers = [watcher(), watcher(), watcher()] as const;
     events.boards.watch("board", watchers[0]);
     events.workspaces.watch("workspace", watchers[1]);
@@ -92,9 +93,8 @@ describe("ChangeHub", () => {
         return { unlisten: async () => {} };
       },
     };
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    await feedFromDatabase(connection, events, 0);
+    await feedFromDatabase(connection, events, { retryMs: 0, log });
     notifiers.get(BOARD_CHANGES_CHANNEL)?.("board");
     notifiers.get(WORKSPACE_CHANGES_CHANNEL)?.("workspace");
     notifiers.get(MEMBERSHIP_CHANGES_CHANNEL)?.("user");
@@ -104,12 +104,11 @@ describe("ChangeHub", () => {
     }
 
     expect([...attempts.values()]).toEqual([2, 2, 2]);
-    expect(logged).toHaveBeenCalledTimes(3);
+    expect(log.error).toHaveBeenCalledTimes(3);
     for (const { changed } of watchers) {
       // Once after listening late, once for the notification, once after reconnecting.
       expect(changed).toHaveBeenCalledTimes(3);
     }
-    logged.mockRestore();
   });
 
   it("closes every watch on close, and new ones at once", () => {
