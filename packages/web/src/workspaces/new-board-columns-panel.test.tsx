@@ -128,6 +128,34 @@ describe("NewBoardColumnsPanel", () => {
     expect(JSON.parse((text as HTMLTextAreaElement).value)).toEqual(preset);
   });
 
+  it("copies the columns of another of the viewer's workspaces", async () => {
+    const { api, workspace } = apiFor("owner");
+    const other = fixtureWorkspace({
+      id: "other",
+      name: "Beta",
+      newBoardColumns: [
+        { name: "Inbox", category: "not_started" },
+        { name: "Done", category: "done" },
+      ],
+    });
+    const same = fixtureWorkspace({ id: "same", name: "Gamma" });
+    api.on("GET /api/v1/workspaces", () => json({ items: [workspace, other, same] }));
+    renderApp("/workspaces/workspace", api);
+    const window = await openColumns();
+
+    fireEvent.click(await within(window).findByRole("button", { name: "Copy from a workspace" }));
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "BetaInbox, Done",
+      "GammaTo do, In progress, Done",
+    ]);
+    expect(items[1]?.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(items[0] as HTMLElement);
+
+    expect(shownNames(window)).toEqual(["Inbox", "Done"]);
+    await waitFor(() => expect(sentColumns(api)).toEqual([other.newBoardColumns]));
+  });
+
   it("shows members the columns without changing them", async () => {
     const { api } = apiFor("member");
     renderApp("/workspaces/workspace", api);

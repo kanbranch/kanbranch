@@ -5,10 +5,12 @@ import {
   DEFAULT_BOARD_COLUMNS,
   roleAllows,
 } from "@kanbranch/core";
-import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, CopyIcon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
+import { workspacesQuery } from "@/api/queries";
 import { CATEGORY_TEXT } from "@/boards/column-edits";
 import { CopyButton } from "@/components/copy-button";
 import { IconButton } from "@/components/icon-button";
@@ -16,6 +18,14 @@ import { InlineRename } from "@/components/inline-rename";
 import { NameForm } from "@/components/name-form";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Select,
   SelectContent,
@@ -33,6 +43,7 @@ import {
   presetJson,
   presetOf,
   presetRows,
+  presetSummary,
   samePreset,
   withoutPresetColumn,
   withPresetChange,
@@ -85,9 +96,16 @@ export function NewBoardColumnsPanel({ workspace }: { workspace: Workspace }) {
             changes its own.
           </p>
           {canChange && (
-            <Button variant="outline" size="sm" disabled={isDefaultPreset(rows)} onClick={reset}>
-              Use the default columns
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <CopyFromWorkspace
+                workspaceId={workspace.id}
+                rows={rows}
+                onCopy={(columns) => change(presetRows(columns))}
+              />
+              <Button variant="outline" size="sm" disabled={isDefaultPreset(rows)} onClick={reset}>
+                Use the default columns
+              </Button>
+            </div>
           )}
         </div>
         <ol ref={containerRef} aria-labelledby={headingId} className="flex flex-col">
@@ -158,6 +176,52 @@ export function NewBoardColumnsPanel({ workspace }: { workspace: Workspace }) {
       </section>
       <PresetJson rows={rows} canChange={canChange} onApply={(columns) => change(columns)} />
     </div>
+  );
+}
+
+/** A menu of the viewer's other workspaces, which copies the columns of the one chosen. */
+function CopyFromWorkspace({
+  workspaceId,
+  rows,
+  onCopy,
+}: {
+  workspaceId: string;
+  rows: readonly PresetRow[];
+  onCopy: (columns: readonly ColumnPreset[]) => void;
+}) {
+  const workspaces = useQuery(workspacesQuery());
+  const others = (workspaces.data?.items ?? [])
+    .filter(({ id }) => id !== workspaceId)
+    .toSorted((first, second) => first.name.localeCompare(second.name));
+  if (others.length === 0) {
+    return null;
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
+        <CopyIcon data-icon="inline-start" aria-hidden />
+        Copy from a workspace
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-auto max-w-80 min-w-56">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Use the columns of</DropdownMenuLabel>
+          {others.map((other) => (
+            <DropdownMenuItem
+              key={other.id}
+              disabled={samePreset(other.newBoardColumns, rows)}
+              onClick={() => onCopy(other.newBoardColumns)}
+            >
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate">{other.name}</span>
+                <span className="truncate text-muted-foreground text-xs">
+                  {presetSummary(other.newBoardColumns)}
+                </span>
+              </span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

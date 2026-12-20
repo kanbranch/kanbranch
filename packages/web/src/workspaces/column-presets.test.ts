@@ -6,6 +6,7 @@ import {
   presetJson,
   presetOf,
   presetRows,
+  presetSummary,
   withoutPresetColumn,
   withPresetChange,
   withPresetColumn,
@@ -94,6 +95,10 @@ describe("preset rows", () => {
       category: "done",
     });
     expect(names(withoutPresetColumn(rows, todo))).toEqual(["In progress", "Done"]);
+  });
+
+  it("names the columns in a line", () => {
+    expect(presetSummary(DEFAULT_BOARD_COLUMNS)).toBe("To do, In progress, Done");
   });
 
   it("tells the default columns apart", () => {

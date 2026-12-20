@@ -42,6 +42,11 @@ export function isDefaultPreset(columns: readonly ColumnPreset[]): boolean {
   return samePreset(columns, DEFAULT_BOARD_COLUMNS);
 }
 
+/** The names of `columns`, in order, as a line of text. */
+export function presetSummary(columns: readonly ColumnPreset[]): string {
+  return columns.map(({ name }) => name).join(", ");
+}
+
 /** `columns` as the JSON the panel shows, edits and copies: a line for each. */
 export function presetJson(columns: readonly ColumnPreset[]): string {
   const lines = columns.map(

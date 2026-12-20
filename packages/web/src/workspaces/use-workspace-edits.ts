@@ -78,8 +78,11 @@ export function useSaveNewBoardColumns(workspaceId: string) {
           body: { newBoardColumns },
         }),
       ),
-    onSuccess: (workspace) =>
-      queryClient.setQueryData(workspaceQuery(workspaceId).queryKey, workspace),
+    onSuccess: (workspace) => {
+      queryClient.setQueryData(workspaceQuery(workspaceId).queryKey, workspace);
+      // Other workspaces copy them from the list, without holding up the next save.
+      void refreshWorkspaces(queryClient);
+    },
   });
 }
 
