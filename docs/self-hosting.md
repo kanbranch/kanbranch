@@ -27,7 +27,7 @@ The first build takes a few minutes. On every start, KanBranch applies any pendi
 
 ## Send email
 
-KanBranch emails people a link to confirm their address when they sign up, and another when they forget their password. A workspace's owners and admins can only add people whose address is confirmed. Give it a mail server in `.env`:
+KanBranch emails people a link to confirm their address when they sign up, another when they forget their password, and two when they change their address in their settings: one to the old address to approve the change, then one to the new address to confirm it. A workspace's owners and admins can only add people whose address is confirmed. Give it a mail server in `.env`:
 
 - `SMTP_URL`: the server and its login, such as `smtps://user:password@smtp.example.com` (port 465), or `smtp://...:587` for one that starts TLS itself. Encode special characters in the password, such as `@` as `%40`.
 - `MAIL_FROM`: who the emails come from, such as `KanBranch <kanbranch@example.com>`. Most providers only send from addresses or domains you verified with them.

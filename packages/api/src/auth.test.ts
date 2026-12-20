@@ -18,6 +18,9 @@ import {
 
 const RESET_SUBJECT = "Reset your KanBranch password";
 const CONFIRM_SUBJECT = "Confirm your email for KanBranch";
+const APPROVE_SUBJECT = "Approve your new email for KanBranch";
+const NEW_EMAIL_SUBJECT = "Confirm your new email for KanBranch";
+const CONFIRM_PAGE = `${TEST_AUTH.publicUrl}/confirm-email`;
 const RESET_PAGE = `${TEST_AUTH.publicUrl}/reset-password`;
 const NEW_PASSWORD = "a new password, long enough";
 
@@ -31,14 +34,34 @@ function mailsAbout({ mails }: TestSession, subject: string): Mail[] {
   return mails.filter((mail) => mail.subject === subject);
 }
 
-async function postAuth(session: TestSession, path: string, body: unknown): Promise<Response> {
+/** Posts to a Better Auth endpoint, signed in with `cookie` when given. */
+async function postAuth(
+  session: TestSession,
+  path: string,
+  body: unknown,
+  cookie?: string,
+): Promise<Response> {
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (cookie !== undefined) {
+    headers.set("Cookie", cookie);
+  }
   return session.fetch(
     new Request(`${TEST_AUTH.publicUrl}${AUTH_PREFIX}${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify(body),
     }),
   );
+}
+
+/** Signs in as `email` and returns the session's cookie, for Better Auth's own endpoints. */
+async function sessionCookie(session: TestSession, email: string): Promise<string> {
+  const response = await postAuth(session, "/sign-in/email", { email, password: TEST_PASSWORD });
+  expect(response.status).toBe(200);
+  return response.headers
+    .getSetCookie()
+    .map((cookie) => cookie.split(";", 1)[0])
+    .join("; ");
 }
 
 /** Opens the link in an email, as a browser would, and returns where it leads. */
@@ -185,6 +208,116 @@ describe.skipIf(!hasTestDatabase)("email confirmation", () => {
 
       expect(response.status).toBe(200);
       expect(mailsAbout(session, CONFIRM_SUBJECT)).toHaveLength(sentBefore + 1);
+    });
+  });
+});
+
+describe.skipIf(!hasTestDatabase)("account changes", () => {
+  const withClient = useRollbackClient();
+
+  async function userRow(session: TestSession, userId: string) {
+    const [user] = await session.db.select().from(users).where(eq(users.id, userId));
+    return { email: user?.email, emailVerified: user?.emailVerified, name: user?.name };
+  }
+
+  it("changes a confirmed email once the old address approves and the new one confirms", async () => {
+    await withClient(async (ada, session) => {
+      const cookie = await sessionCookie(session, ada.email);
+      const newEmail = testEmail("ada-new");
+      const approvedPage = `${CONFIRM_PAGE}?change=approved`;
+
+      const asked = await postAuth(
+        session,
+        "/change-email",
+        { newEmail, callbackURL: approvedPage },
+        cookie,
+      );
+      expect(asked.status).toBe(200);
+      const [approval, ...others] = mailsAbout(session, APPROVE_SUBJECT);
+      expect(others).toEqual([]);
+      expect(approval?.to).toBe(ada.email);
+      expect(approval?.text).toContain(newEmail);
+
+      expect((await openLink(session, approval)).href).toBe(approvedPage);
+      expect(await userRow(session, ada.userId)).toMatchObject({ email: ada.email });
+
+      const confirmation = mailsAbout(session, NEW_EMAIL_SUBJECT);
+      expect(confirmation.map(({ to }) => to)).toEqual([newEmail]);
+      expect((await openLink(session, confirmation[0])).href).toBe(CONFIRM_PAGE);
+      expect(await userRow(session, ada.userId)).toMatchObject({
+        email: newEmail,
+        emailVerified: true,
+      });
+      await signIn(appOf(session), { email: newEmail, password: TEST_PASSWORD });
+    });
+  });
+
+  it("replaces an unconfirmed email at once and asks to confirm the new one", async () => {
+    await withClient(async (_ada, session) => {
+      const grace = await session.signUp("Grace", { emailVerified: false });
+      const cookie = await sessionCookie(session, grace.email);
+      const newEmail = testEmail("grace-new");
+
+      const asked = await postAuth(
+        session,
+        "/change-email",
+        { newEmail, callbackURL: CONFIRM_PAGE },
+        cookie,
+      );
+      expect(asked.status).toBe(200);
+      expect(await userRow(session, grace.userId)).toMatchObject({
+        email: newEmail,
+        emailVerified: false,
+      });
+
+      const mail = mailsAbout(session, CONFIRM_SUBJECT).find(({ to }) => to === newEmail);
+      expect((await openLink(session, mail)).href).toBe(CONFIRM_PAGE);
+      expect(await userRow(session, grace.userId)).toMatchObject({ emailVerified: true });
+    });
+  });
+
+  it("answers the same for an address another account has, and sends nothing", async () => {
+    await withClient(async (ada, session) => {
+      const grace = await session.signUp("Grace");
+      const cookie = await sessionCookie(session, ada.email);
+
+      const asked = await postAuth(session, "/change-email", { newEmail: grace.email }, cookie);
+
+      expect(asked.status).toBe(200);
+      expect(mailsAbout(session, APPROVE_SUBJECT)).toEqual([]);
+      expect(await userRow(session, ada.userId)).toMatchObject({ email: ada.email });
+    });
+  });
+
+  it("changes the password with the current one, signing out other sessions", async () => {
+    await withClient(async (ada, session) => {
+      const cookie = await sessionCookie(session, ada.email);
+      const change = (currentPassword: string) =>
+        postAuth(
+          session,
+          "/change-password",
+          { currentPassword, newPassword: NEW_PASSWORD, revokeOtherSessions: true },
+          cookie,
+        );
+
+      expect((await change("not the password")).status).toBe(400);
+      expect((await ada.get("/workspaces")).status).toBe(200);
+
+      expect((await change(TEST_PASSWORD)).status).toBe(200);
+      expect((await ada.get("/workspaces")).status).toBe(401);
+      await signIn(appOf(session), { email: ada.email, password: NEW_PASSWORD });
+    });
+  });
+
+  it("renames the account", async () => {
+    await withClient(async (ada, session) => {
+      const cookie = await sessionCookie(session, ada.email);
+
+      expect((await postAuth(session, "/update-user", { name: "Ada L." }, cookie)).status).toBe(
+        200,
+      );
+
+      expect(await userRow(session, ada.userId)).toMatchObject({ name: "Ada L." });
     });
   });
 });

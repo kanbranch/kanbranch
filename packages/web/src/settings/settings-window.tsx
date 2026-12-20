@@ -1,4 +1,5 @@
 import { SlidersHorizontalIcon } from "lucide-react";
+import { type ReactNode, useId } from "react";
 import { FloatingWindow } from "@/components/floating-window";
 import { SettingRow } from "@/components/setting-row";
 import { SourceLinks } from "@/components/source-links";
@@ -12,6 +13,7 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { AccountNameSetting, PasswordSetting } from "./account-settings";
 import { ColorChoice } from "./color-choice";
 import { DEFAULT_THEME_COLOR, THEME_COLORS } from "./custom-theme";
 import { EmailSetting } from "./email-setting";
@@ -61,17 +63,36 @@ export function SettingsWindow({
       open={open}
       onOpenChange={onOpenChange}
     >
-      <div className="flex flex-col gap-6">
-        <EmailSetting />
-        <ThemeSetting />
-        {theme === "custom" && <ThemeColorSetting />}
-        <GlassSetting />
-        <GlassBlurSetting />
+      <div className="flex flex-col gap-8">
+        <SettingsSection title="Account">
+          <AccountNameSetting />
+          <EmailSetting />
+          <PasswordSetting />
+        </SettingsSection>
+        <SettingsSection title="Appearance">
+          <ThemeSetting />
+          {theme === "custom" && <ThemeColorSetting />}
+          <GlassSetting />
+          <GlassBlurSetting />
+        </SettingsSection>
         <SettingRow label="About KanBranch" detail="Free software under the GNU AGPL, version 3.">
           <SourceLinks />
         </SettingRow>
       </div>
     </FloatingWindow>
+  );
+}
+
+/** Settings under a heading. */
+function SettingsSection({ title, children }: { title: string; children: ReactNode }) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-6">
+      <h3 id={headingId} className="border-b pb-2 font-semibold text-base">
+        {title}
+      </h3>
+      {children}
+    </section>
   );
 }
 

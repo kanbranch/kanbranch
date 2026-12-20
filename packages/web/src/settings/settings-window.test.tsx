@@ -304,12 +304,14 @@ describe("SettingsWindow", () => {
     expect(screen.queryByRole("link", { name: "Source code" })).toBeNull();
   });
 
-  it("takes the focus itself, not an input hidden in one of its controls", async () => {
+  it("focuses its first field, the name, not an input hidden in one of its controls", async () => {
     renderApp("/", fakeApi());
     await openSettings();
 
-    const settings = screen.getByRole("dialog", { name: "Settings" });
-    await waitFor(() => expect(document.activeElement).toBe(settings));
+    const settings = within(screen.getByRole("dialog", { name: "Settings" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(settings.getByRole("textbox", { name: "Name" })),
+    );
   });
 
   it("stays open while the page behind it changes", async () => {

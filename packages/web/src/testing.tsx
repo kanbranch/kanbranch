@@ -71,6 +71,11 @@ const SESSION: Session = {
   },
 };
 
+/** Ada's session, with `user` fields changed, for components that read it. */
+export function fixtureSession(user: Partial<Session["user"]> = {}): Session {
+  return { ...SESSION, user: { ...SESSION.user, ...user } };
+}
+
 /**
  * An API that answers 404 to everything until a test adds it with `on`, except for what the app
  * asks on any page: the sidebar's list of workspaces, which starts empty, and the server's source

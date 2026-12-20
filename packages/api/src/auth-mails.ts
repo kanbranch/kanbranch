@@ -45,3 +45,57 @@ export function confirmEmailMail(user: Recipient, link: string, publicUrl: strin
     ].join("\n\n"),
   };
 }
+
+/**
+ * The email asking `user`, at the address their account has, to approve changing it to
+ * `newEmail`, so a stolen session alone can't move the account to another address.
+ */
+export function approveEmailChangeMail(
+  user: Recipient,
+  newEmail: string,
+  link: string,
+  publicUrl: string,
+): Mail {
+  return {
+    to: user.email,
+    subject: "Approve your new email for KanBranch",
+    text: [
+      `Hello ${user.name},`,
+      `Someone asked to change the email of your KanBranch account at ${publicUrl} from ${user.email} to ${newEmail}. To approve it, open this link within ${CONFIRM_LINK_HOURS} hours:`,
+      link,
+      `We'll then email ${newEmail} a link to confirm it, and your email changes once it is opened.`,
+      "If it wasn't you, ignore this email, and change your password: your email stays as it is.",
+    ].join("\n\n"),
+  };
+}
+
+/** The email with the link that makes `user.email`, a new address, their account's email. */
+export function confirmNewEmailMail(user: Recipient, link: string, publicUrl: string): Mail {
+  return {
+    to: user.email,
+    subject: "Confirm your new email for KanBranch",
+    text: [
+      `Hello ${user.name},`,
+      `Confirm that ${user.email} is yours to make it the email of your KanBranch account at ${publicUrl}. Open this link within ${CONFIRM_LINK_HOURS} hours:`,
+      link,
+      "If you didn't ask for this, ignore this email.",
+    ].join("\n\n"),
+  };
+}
+
+/**
+ * `link`, a Better Auth link that leads to a `callbackURL` once opened, leading to that page
+ * without its query. Approving an email change and confirming the new address lead to the same
+ * page; the query marks only the approval.
+ */
+export function withoutCallbackQuery(link: string): string {
+  const url = new URL(link);
+  const callback = url.searchParams.get("callbackURL");
+  if (callback === null) {
+    return link;
+  }
+  const page = new URL(callback, url);
+  page.search = "";
+  url.searchParams.set("callbackURL", callback.startsWith("/") ? page.pathname : page.href);
+  return url.href;
+}

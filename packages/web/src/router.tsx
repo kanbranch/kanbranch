@@ -102,15 +102,21 @@ function ResetPasswordRoute(): JSX.Element {
 const confirmEmailRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: CONFIRM_EMAIL_PATH,
-  validateSearch: (search: Record<string, unknown>): { readonly error?: string | undefined } => ({
+  validateSearch: (search: Record<string, unknown>): ConfirmEmailSearch => ({
     error: typeof search.error === "string" ? search.error : undefined,
+    change: typeof search.change === "string" ? search.change : undefined,
   }),
   component: ConfirmEmailRoute,
 });
 
+interface ConfirmEmailSearch {
+  readonly error?: string | undefined;
+  readonly change?: string | undefined;
+}
+
 function ConfirmEmailRoute(): JSX.Element {
-  const { error } = confirmEmailRoute.useSearch();
-  return <ConfirmEmailPage error={error} />;
+  const { error, change } = confirmEmailRoute.useSearch();
+  return <ConfirmEmailPage error={error} change={change} />;
 }
 
 /** Every page below needs a session; without one, it sends people to sign in first. */

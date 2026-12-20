@@ -19,4 +19,23 @@ describe("ConfirmEmailPage", () => {
       "Ask for a new one in Settings",
     );
   });
+
+  it("says an email change was approved, and what comes next", async () => {
+    renderApp("/confirm-email?change=approved", fakeApi(), { signedIn: false });
+
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "We emailed a link to your new address. Your email changes once you open it.",
+    );
+    expect(screen.getByText("Change approved")).toBeDefined();
+  });
+
+  it("says to change the email again when the approval link didn't work", async () => {
+    renderApp("/confirm-email?change=approved&error=TOKEN_EXPIRED", fakeApi(), {
+      signedIn: false,
+    });
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Change your email again in Settings",
+    );
+  });
 });

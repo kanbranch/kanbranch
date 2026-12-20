@@ -2,10 +2,13 @@ import { accounts, type Database, sessions, users, verifications } from "@kanbra
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import {
+  approveEmailChangeMail,
   CONFIRM_LINK_HOURS,
   confirmEmailMail,
+  confirmNewEmailMail,
   passwordResetMail,
   RESET_LINK_MINUTES,
+  withoutCallbackQuery,
 } from "./auth-mails";
 import { CLIENT_ADDRESS_HEADER } from "./client-address";
 import type { Mail, Mailer } from "./mail";
@@ -42,8 +45,15 @@ export interface AuthSettings {
  * a session cookie that `/api/v1` accepts. `mailer` sends each new account a link to confirm
  * its email, which it needs before others can add it to their workspaces, and links to reset a
  * forgotten password, which sign the account out everywhere once used. Agents get no reset
- * link, so they never get a password. It takes each request's client address, which its limits
- * count by, from `CLIENT_ADDRESS_HEADER` alone, which the app sets.
+ * link, so they never get a password.
+ *
+ * People change their name, password and email. A confirmed email changes once its owner approves
+ * the change from a link sent there, then confirms the new address from a link sent to it, which
+ * leads to the page the change named without its query, so that page can tell the two apart. An
+ * unconfirmed one changes at once, and the new address gets a link to confirm it.
+ *
+ * It takes each request's client address, which its limits count by, from
+ * `CLIENT_ADDRESS_HEADER` alone, which the app sets.
  *
  * Ids come from Postgres (`uuidv7()`), like every other row.
  */
@@ -73,7 +83,21 @@ export function createAuth(
       sendOnSignUp: true,
       expiresIn: CONFIRM_LINK_HOURS * 60 * 60,
       sendVerificationEmail: async ({ user, url }) => {
-        sendInBackground(mailer, confirmEmailMail(user, url, publicUrl));
+        // A confirmed account only gets this link for a new address, once it approved the change.
+        const mail = user.emailVerified
+          ? confirmNewEmailMail(user, withoutCallbackQuery(url), publicUrl)
+          : confirmEmailMail(user, url, publicUrl);
+        sendInBackground(mailer, mail);
+      },
+    },
+    user: {
+      changeEmail: {
+        enabled: true,
+        // An unconfirmed address vouches for nothing, so it is replaced at once.
+        updateEmailWithoutVerification: true,
+        sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
+          sendInBackground(mailer, approveEmailChangeMail(user, newEmail, url, publicUrl));
+        },
       },
     },
     databaseHooks: {
