@@ -9,6 +9,7 @@ export interface ApiTokenRow {
   readonly hint: string;
   readonly createdAt: Date;
   readonly lastUsedAt: Date | null;
+  readonly expiresAt: Date | null;
 }
 
 const tokenColumns = {
@@ -17,11 +18,18 @@ const tokenColumns = {
   hint: apiTokens.hint,
   createdAt: apiTokens.createdAt,
   lastUsedAt: apiTokens.lastUsedAt,
+  expiresAt: apiTokens.expiresAt,
 };
 
 export async function insertApiToken(
   db: Database,
-  values: { workspaceId: string; agentId: string; tokenHash: string; hint: string },
+  values: {
+    workspaceId: string;
+    agentId: string;
+    tokenHash: string;
+    hint: string;
+    expiresAt: Date | null;
+  },
 ): Promise<ApiTokenRow> {
   return singleRow(
     await db.insert(apiTokens).values(values).returning(tokenColumns),

@@ -146,6 +146,7 @@ describe("WorkspaceWindow", () => {
             hint: "kb_ab",
             createdAt: "",
             lastUsedAt: null,
+            expiresAt: null,
             secret: "kb_secret",
           },
         },
@@ -168,9 +169,57 @@ describe("WorkspaceWindow", () => {
       {
         method: "POST",
         path: "/api/v1/workspaces/workspace/agents",
-        body: { name: "Planner", role: "member" },
+        body: { name: "Planner", role: "member", tokenExpiresAt: null },
       },
     ]);
+  });
+
+  it("issues tokens that expire, and shows when tokens expire", async () => {
+    const agent: Agent = {
+      id: "planner",
+      workspaceId: "workspace",
+      name: "Planner",
+      role: "member",
+      createdAt: "2026-12-06T10:00:00.000Z",
+      tokens: [
+        {
+          id: "old",
+          hint: "kb_old",
+          createdAt: "2026-01-01T10:00:00.000Z",
+          lastUsedAt: null,
+          expiresAt: "2026-02-01T10:00:00.000Z",
+        },
+      ],
+    };
+    const api = apiFor()
+      .on("GET /api/v1/workspaces/workspace/agents", () => json({ items: [agent] }))
+      .on("POST /api/v1/agents/planner/tokens", () =>
+        json(
+          {
+            id: "new",
+            hint: "kb_new",
+            createdAt: "",
+            lastUsedAt: null,
+            expiresAt: null,
+            secret: "kb_secret",
+          },
+          201,
+        ),
+      );
+    renderApp(PAGE, api);
+
+    const window = within(await openPanel(/^Agents/));
+    expect((await window.findByText(/^Expired/)).className).toContain("text-destructive");
+    fireEvent.click(window.getByRole("button", { name: "New token for Planner" }));
+    const menu = await screen.findByRole("menu");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Expires in 30 days" }));
+
+    expect(await screen.findByRole("alertdialog")).toBeDefined();
+    const [issued] = api.sent("POST");
+    expect(issued?.path).toBe("/api/v1/agents/planner/tokens");
+    const body = issued?.body as { expiresAt: string } | undefined;
+    const days = (Date.parse(body?.expiresAt ?? "") - Date.now()) / (24 * 60 * 60 * 1000);
+    expect(days).toBeCloseTo(30, 2);
   });
 
   it("renames the workspace on Enter", async () => {

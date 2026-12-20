@@ -216,6 +216,8 @@ export const apiTokens = pgTable(
     hint: text("hint").notNull(),
     createdAt: createdAt(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    /** When the token stops working; null for never. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
   },
   (table) => [
     foreignKey({

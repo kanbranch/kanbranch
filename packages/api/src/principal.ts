@@ -98,6 +98,12 @@ async function agentOf(db: Database, authorization: string): Promise<Principal> 
   if (token === undefined) {
     throw new ProblemError(401, "The API token is invalid or was revoked.");
   }
+  if (token.expiresAt !== null && token.expiresAt.getTime() <= Date.now()) {
+    throw new ProblemError(
+      401,
+      `The API token expired at ${token.expiresAt.toISOString()}. Ask an owner or admin of its workspace for a new one.`,
+    );
+  }
   await touchApiToken(db, token.id);
   return { userId: token.agentId, kind: "agent" };
 }

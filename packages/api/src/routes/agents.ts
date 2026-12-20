@@ -3,7 +3,7 @@ import type { WorkspaceRole } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import { createApiToken } from "../api-tokens";
 import { type AppEnv, principalOf } from "../principal";
-import { createRouter, notFound, problemContent } from "../problem";
+import { createRouter, invalidField, notFound, problemContent } from "../problem";
 import {
   agentRoleSchema,
   agentSchema,
@@ -39,6 +39,9 @@ const tags = ["Agents"];
 const workspaceParams = z.object({ workspaceId: z.uuid() });
 const agentParams = z.object({ agentId: z.uuid() });
 const tokenParams = z.object({ agentId: z.uuid(), tokenId: z.uuid() });
+const tokenExpirySchema = z.iso.datetime().nullable().optional().openapi({
+  description: "When the token stops working, a time to come. Null or left out, it never does.",
+});
 
 const listAgentsRoute = createRoute({
   method: "get",
@@ -61,7 +64,13 @@ const createAgentRoute = createRoute({
     "Owners and admins only, and only with a role up to their own. The response is the only place the token appears.",
   request: {
     params: workspaceParams,
-    body: jsonBody(z.strictObject({ name: nameSchema, role: agentRoleSchema })),
+    body: jsonBody(
+      z.strictObject({
+        name: nameSchema,
+        role: agentRoleSchema,
+        tokenExpiresAt: tokenExpirySchema,
+      }),
+    ),
   },
   responses: {
     201: jsonResponse("The new agent and its token.", createdAgentSchema),
@@ -115,9 +124,13 @@ const issueTokenRoute = createRoute({
   summary: "Issue another token for an agent",
   description:
     "Owners and admins only. To replace a token without downtime, issue a new one, switch the agent to it, then revoke the old one.",
-  request: { params: agentParams },
+  request: {
+    params: agentParams,
+    body: jsonBody(z.strictObject({ expiresAt: tokenExpirySchema })),
+  },
   responses: {
     201: jsonResponse("The token. This is the only place it appears.", issuedApiTokenSchema),
+    400: problemContent("The body is invalid."),
     403: problemContent("Your role does not allow managing this agent."),
     404: problemContent("No such agent."),
   },
@@ -155,14 +168,15 @@ export function agentRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     })
     .openapi(createAgentRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
-      const { name, role } = c.req.valid("json");
+      const { name, role, tokenExpiresAt } = c.req.valid("json");
+      const expiresAt = tokenExpiry(tokenExpiresAt, "tokenExpiresAt");
       const actorId = principalOf(c).userId;
       const created = await db.transaction(async (tx) => {
         await lockWorkspace(tx, workspaceId);
         const workspace = await requireWorkspace(tx, workspaceId, actorId, "manageMembers");
         assertCanManageRole(workspace.role, role);
         const agent = await insertAgent(tx, { workspaceId, name, role, createdBy: actorId });
-        return { agent, ...(await issueToken(tx, agent)) };
+        return { agent, ...(await issueToken(tx, agent, expiresAt)) };
       });
       return c.json(
         {
@@ -205,8 +219,9 @@ export function agentRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     })
     .openapi(issueTokenRoute, async (c) => {
       const { agentId } = c.req.valid("param");
+      const expiresAt = tokenExpiry(c.req.valid("json").expiresAt, "expiresAt");
       const issued = await manageAgent(db, agentId, principalOf(c).userId, (tx, agent) =>
-        issueToken(tx, agent),
+        issueToken(tx, agent, expiresAt),
       );
       return c.json({ ...toApiToken(issued.token), secret: issued.secret }, 201);
     })
@@ -251,10 +266,30 @@ async function manageAgent<Result>(
   });
 }
 
-/** Makes a token for the agent. Its secret is in the result and nowhere else. */
+/**
+ * The expiry a request asked for, or null for none.
+ *
+ * @throws ProblemError 400 on `field` when the time has already passed.
+ */
+function tokenExpiry(requested: string | null | undefined, field: string): Date | null {
+  if (requested === undefined || requested === null) {
+    return null;
+  }
+  const expiresAt = new Date(requested);
+  if (expiresAt.getTime() <= Date.now()) {
+    throw invalidField(field, "Pick a time to come: this one has passed.");
+  }
+  return expiresAt;
+}
+
+/**
+ * Makes a token for the agent, which stops working at `expiresAt` unless that is null. Its
+ * secret is in the result and nowhere else.
+ */
 async function issueToken(
   db: Database,
   agent: AgentRow,
+  expiresAt: Date | null,
 ): Promise<{ token: ApiTokenRow; secret: string }> {
   const { secret, hash, hint } = createApiToken();
   const token = await insertApiToken(db, {
@@ -262,6 +297,7 @@ async function issueToken(
     agentId: agent.id,
     tokenHash: hash,
     hint,
+    expiresAt,
   });
   return { token, secret };
 }

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { agentRoleChoices, timeAgo, tokenUseText } from "./agent-text";
+import {
+  agentRoleChoices,
+  expiryOf,
+  hasExpired,
+  timeAgo,
+  timeUntil,
+  tokenExpiryText,
+  tokenUseText,
+} from "./agent-text";
 
 describe("agentRoleChoices", () => {
   it("offers managers the agent roles up to their own", () => {
@@ -22,6 +30,34 @@ describe("timeAgo", () => {
 
   it("treats clock skew into the future as now", () => {
     expect(timeAgo("2026-12-06T12:00:05.000Z", now)).toBe("just now");
+  });
+});
+
+describe("timeUntil", () => {
+  const now = new Date("2026-12-06T12:00:00.000Z");
+
+  it("counts in the nearest whole unit", () => {
+    expect(timeUntil("2026-12-06T12:00:30.000Z", now)).toBe("in less than a minute");
+    expect(timeUntil("2026-12-06T12:05:00.000Z", now)).toBe("in 5 minutes");
+    expect(timeUntil("2026-12-07T13:00:00.000Z", now)).toBe("tomorrow");
+    expect(timeUntil("2027-01-05T11:59:00.000Z", now)).toBe("in 30 days");
+  });
+});
+
+describe("token expiry", () => {
+  const now = new Date("2026-12-06T12:00:00.000Z");
+
+  it("says when a token stops working, or since when it has", () => {
+    expect(tokenExpiryText("2026-12-16T12:00:00.000Z", now)).toBe("Expires in 10 days");
+    expect(tokenExpiryText("2026-12-06T09:00:00.000Z", now)).toBe("Expired 3 hours ago");
+    expect(hasExpired("2026-12-06T12:00:00.000Z", now)).toBe(true);
+    expect(hasExpired(null, now)).toBe(false);
+  });
+
+  it("turns a lifetime into the time the API takes", () => {
+    expect(expiryOf("never", now)).toBeNull();
+    expect(expiryOf("30d", now)).toBe("2027-01-05T12:00:00.000Z");
+    expect(expiryOf("1y", now)).toBe("2027-12-06T12:00:00.000Z");
   });
 });
 

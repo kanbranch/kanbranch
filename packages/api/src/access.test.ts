@@ -136,6 +136,7 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         "PATCH /workspaces/{workspaceId}/members/{userId}": { role: "member" },
         "POST /workspaces/{workspaceId}/agents": { name: "Intruder", role: "member" },
         "PATCH /agents/{agentId}": { name: "Taken" },
+        "POST /agents/{agentId}/tokens": {},
         "PATCH /boards/{boardId}": { name: "Taken" },
         "POST /boards/{boardId}/columns": { name: "Intruder", category: "active" },
         "POST /boards/{boardId}/cards": { title: "Intruder", columnId: todo },

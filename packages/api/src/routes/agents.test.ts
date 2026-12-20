@@ -1,4 +1,4 @@
-import { users } from "@kanbranch/db";
+import { apiTokens, users } from "@kanbranch/db";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import {
@@ -15,6 +15,7 @@ interface TokenBody {
   readonly id: string;
   readonly hint: string;
   readonly lastUsedAt: string | null;
+  readonly expiresAt: string | null;
 }
 
 interface AgentBody {
@@ -118,7 +119,7 @@ describe.skipIf(!hasTestDatabase)("agent routes", () => {
 
       const { agentId, tokenId } = await addAgent(ada, workspaceId, "member");
       expect((await bob.patch(`/agents/${agentId}`, { name: "Renamed" })).status).toBe(403);
-      expect((await bob.post(`/agents/${agentId}/tokens`)).status).toBe(403);
+      expect((await bob.post(`/agents/${agentId}/tokens`, {})).status).toBe(403);
       expect((await bob.delete(`/agents/${agentId}/tokens/${tokenId}`)).status).toBe(403);
       expect((await bob.delete(`/agents/${agentId}`)).status).toBe(403);
       expect((await ada.patch(`/agents/${agentId}`, { role: "owner" })).status).toBe(400);
@@ -184,8 +185,9 @@ describe.skipIf(!hasTestDatabase)("agent routes", () => {
 
       const issued = await ada.post<{ id: string; secret: string }>(
         `/agents/${first.agentId}/tokens`,
+        {},
       );
-      expect(issued.status).toBe(201);
+      expect(issued).toMatchObject({ status: 201, body: { expiresAt: null } });
       expect(issued.body.secret).not.toBe(first.secret);
 
       const revoked = await ada.delete(`/agents/${first.agentId}/tokens/${first.tokenId}`);
@@ -195,6 +197,57 @@ describe.skipIf(!hasTestDatabase)("agent routes", () => {
       expect((await ada.delete(`/agents/${first.agentId}/tokens/${first.tokenId}`)).status).toBe(
         404,
       );
+    });
+  });
+
+  it("issues tokens that stop working once they expire", async () => {
+    await withClient(async (ada, { db, withToken }) => {
+      const workspaceId = await workspaceOf(ada);
+      const inAnHour = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+
+      const created = await ada.post<{ agent: AgentBody; token: TokenBody & { secret: string } }>(
+        `/workspaces/${workspaceId}/agents`,
+        { name: "Temp", role: "member", tokenExpiresAt: inAnHour },
+      );
+      expect(created).toMatchObject({
+        status: 201,
+        body: { agent: { tokens: [{ expiresAt: inAnHour }] }, token: { expiresAt: inAnHour } },
+      });
+      const { agent, token } = created.body;
+      const issued = await ada.post<TokenBody>(`/agents/${agent.id}/tokens`, {
+        expiresAt: inAnHour,
+      });
+      expect(issued).toMatchObject({ status: 201, body: { expiresAt: inAnHour } });
+      expect((await withToken(token.secret).get("/workspaces")).status).toBe(200);
+
+      await db
+        .update(apiTokens)
+        .set({ expiresAt: new Date(Date.now() - 1000) })
+        .where(eq(apiTokens.id, token.id));
+      const refused = await withToken(token.secret).get<{ detail: string }>("/workspaces");
+      expect(refused.status).toBe(401);
+      expect(refused.body.detail).toMatch(/expired/);
+    });
+  });
+
+  it("refuses token expiry times that have passed", async () => {
+    await withClient(async (ada) => {
+      const workspaceId = await workspaceOf(ada);
+      const { agentId } = await addAgent(ada, workspaceId, "member");
+      const anHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+
+      const issued = await ada.post(`/agents/${agentId}/tokens`, { expiresAt: anHourAgo });
+      const created = await ada.post(`/workspaces/${workspaceId}/agents`, {
+        name: "Late",
+        role: "member",
+        tokenExpiresAt: anHourAgo,
+      });
+
+      expect(issued).toMatchObject({ status: 400, body: { issues: [{ path: "expiresAt" }] } });
+      expect(created).toMatchObject({
+        status: 400,
+        body: { issues: [{ path: "tokenExpiresAt" }] },
+      });
     });
   });
 

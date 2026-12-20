@@ -130,6 +130,9 @@ export const apiTokenSchema = z
     lastUsedAt: z.iso.datetime().nullable().openapi({
       description: "Null until the token is first used. Updated at most once a minute.",
     }),
+    expiresAt: z.iso.datetime().nullable().openapi({
+      description: "When the token stops working, or null if it never does.",
+    }),
   })
   .openapi("ApiToken", { description: "An agent's API token, without the token itself." });
 
@@ -417,6 +420,7 @@ export function toApiToken(row: ApiTokenRow): ApiTokenResponse {
     hint: row.hint,
     createdAt: row.createdAt.toISOString(),
     lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
+    expiresAt: row.expiresAt?.toISOString() ?? null,
   };
 }
 

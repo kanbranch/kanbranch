@@ -633,6 +633,11 @@ export interface paths {
                     "application/json": {
                         name: string;
                         role: components["schemas"]["AgentRole"];
+                        /**
+                         * Format: date-time
+                         * @description When the token stops working, a time to come. Null or left out, it never does.
+                         */
+                        tokenExpiresAt?: string | null;
                     };
                 };
             };
@@ -819,7 +824,17 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: date-time
+                         * @description When the token stops working, a time to come. Null or left out, it never does.
+                         */
+                        expiresAt?: string | null;
+                    };
+                };
+            };
             responses: {
                 /** @description The token. This is the only place it appears. */
                 201: {
@@ -828,6 +843,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["IssuedApiToken"];
+                    };
+                };
+                /** @description The body is invalid. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
                 /** @description Your role does not allow managing this agent. */
@@ -2949,6 +2973,11 @@ export interface components {
              * @description Null until the token is first used. Updated at most once a minute.
              */
             lastUsedAt: string | null;
+            /**
+             * Format: date-time
+             * @description When the token stops working, or null if it never does.
+             */
+            expiresAt: string | null;
         };
         CreatedAgent: {
             agent: components["schemas"]["Agent"];

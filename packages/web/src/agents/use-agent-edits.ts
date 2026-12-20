@@ -18,7 +18,7 @@ function useRefreshAgents(workspaceId: string): () => Promise<void> {
 export function useCreateAgent(workspaceId: string) {
   const refresh = useRefreshAgents(workspaceId);
   return useMutation({
-    mutationFn: (body: { name: string; role: AgentRole }) =>
+    mutationFn: (body: { name: string; role: AgentRole; tokenExpiresAt: string | null }) =>
       unwrap(
         api.POST("/api/v1/workspaces/{workspaceId}/agents", {
           params: { path: { workspaceId } },
@@ -56,12 +56,20 @@ export function useDeleteAgent(workspaceId: string) {
   });
 }
 
-/** Issues another token for an agent. The answer is the only place its secret appears. */
+/**
+ * Issues another token for an agent, which stops working at `expiresAt` unless it is null.
+ * The answer is the only place its secret appears.
+ */
 export function useIssueToken(workspaceId: string) {
   const refresh = useRefreshAgents(workspaceId);
   return useMutation({
-    mutationFn: (agentId: string) =>
-      unwrap(api.POST("/api/v1/agents/{agentId}/tokens", { params: { path: { agentId } } })),
+    mutationFn: ({ agentId, expiresAt }: { agentId: string; expiresAt: string | null }) =>
+      unwrap(
+        api.POST("/api/v1/agents/{agentId}/tokens", {
+          params: { path: { agentId } },
+          body: { expiresAt },
+        }),
+      ),
     onSettled: refresh,
   });
 }

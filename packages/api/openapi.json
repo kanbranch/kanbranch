@@ -370,13 +370,22 @@
             ],
             "format": "date-time",
             "description": "Null until the token is first used. Updated at most once a minute."
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the token stops working, or null if it never does."
           }
         },
         "required": [
           "id",
           "hint",
           "createdAt",
-          "lastUsedAt"
+          "lastUsedAt",
+          "expiresAt"
         ],
         "description": "An agent's API token, without the token itself."
       },
@@ -1661,6 +1670,14 @@
                   },
                   "role": {
                     "$ref": "#/components/schemas/AgentRole"
+                  },
+                  "tokenExpiresAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time",
+                    "description": "When the token stops working, a time to come. Null or left out, it never does."
                   }
                 },
                 "required": [
@@ -1860,6 +1877,27 @@
             "in": "path"
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expiresAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time",
+                    "description": "When the token stops working, a time to come. Null or left out, it never does."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "The token. This is the only place it appears.",
@@ -1867,6 +1905,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IssuedApiToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }

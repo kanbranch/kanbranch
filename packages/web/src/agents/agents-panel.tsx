@@ -11,14 +11,31 @@ import { ErrorMessage } from "@/components/error-message";
 import { InlineRename } from "@/components/inline-rename";
 import { MAX_NAME_LENGTH } from "@/components/name-form";
 import { Button } from "@/components/ui/button";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useReturnFocus } from "@/components/use-return-focus";
 import { choiceOf } from "@/lib/choice";
 import { ROLE_LABELS } from "@/members/member-rows";
 import { RoleMenu } from "@/members/role-menu";
-import { agentRoleChoices, timeAgo, tokenUseText } from "./agent-text";
+import {
+  agentRoleChoices,
+  expiryOf,
+  hasExpired,
+  TOKEN_LIFETIME_LABELS,
+  TOKEN_LIFETIMES,
+  type TokenLifetime,
+  timeAgo,
+  tokenExpiryText,
+  tokenUseText,
+} from "./agent-text";
 import { type IssuedToken, IssuedTokenDialog } from "./issued-token-dialog";
 import { mcpUrl } from "./mcp-connection";
 import {
@@ -124,11 +141,16 @@ function AddAgentForm({
   const createAgent = useCreateAgent(workspaceId);
   const [name, setName] = useState("");
   const [role, setRole] = useState<AgentRole>("member");
+  const [lifetime, setLifetime] = useState<TokenLifetime>("never");
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     try {
-      const { agent, token } = await createAgent.mutateAsync({ name, role });
+      const { agent, token } = await createAgent.mutateAsync({
+        name,
+        role,
+        tokenExpiresAt: expiryOf(lifetime, new Date()),
+      });
       onIssued({ agentName: agent.name, secret: token.secret });
     } catch {
       // The form shows the reason below.
@@ -168,6 +190,17 @@ function AddAgentForm({
           {roles.map((choice) => (
             <NativeSelectOption key={choice} value={choice}>
               {ROLE_LABELS[choice]}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        <NativeSelect
+          aria-label="Token expiry"
+          value={lifetime}
+          onChange={(event) => setLifetime(choiceOf(event.target.value, TOKEN_LIFETIMES))}
+        >
+          {TOKEN_LIFETIMES.map((choice) => (
+            <NativeSelectOption key={choice} value={choice}>
+              {TOKEN_LIFETIME_LABELS[choice]}
             </NativeSelectOption>
           ))}
         </NativeSelect>
@@ -212,9 +245,12 @@ function AgentItem({
     }
   }
 
-  async function issue(): Promise<void> {
+  async function issue(lifetime: TokenLifetime): Promise<void> {
     try {
-      const token = await issueToken.mutateAsync(agent.id);
+      const token = await issueToken.mutateAsync({
+        agentId: agent.id,
+        expiresAt: expiryOf(lifetime, new Date()),
+      });
       onIssued({ agentName: agent.name, secret: token.secret });
     } catch (error) {
       toast.error(`Could not issue a token for ${agent.name}.`, {
@@ -257,15 +293,26 @@ function AgentItem({
           </span>
         </div>
         {canManage && (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={issueToken.isPending}
-            aria-label={`New token for ${agent.name}`}
-            onClick={() => void issue()}
-          >
-            New token
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              disabled={issueToken.isPending}
+              render={
+                <Button variant="ghost" size="sm" aria-label={`New token for ${agent.name}`} />
+              }
+            >
+              New token
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-auto min-w-44">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>New token</DropdownMenuLabel>
+                {TOKEN_LIFETIMES.map((lifetime) => (
+                  <DropdownMenuItem key={lifetime} onClick={() => void issue(lifetime)}>
+                    {TOKEN_LIFETIME_LABELS[lifetime]}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
         <RoleMenu
           role={agent.role}
@@ -354,6 +401,16 @@ function TokenItem({
       <code className="font-mono">{token.hint}...</code>
       <span className="text-muted-foreground">Created {timeAgo(token.createdAt, now)}</span>
       <span className="text-muted-foreground">{tokenUseText(token.lastUsedAt, now)}</span>
+      {token.expiresAt !== null && (
+        <span
+          title={new Date(token.expiresAt).toLocaleString()}
+          className={
+            hasExpired(token.expiresAt, now) ? "text-destructive" : "text-muted-foreground"
+          }
+        >
+          {tokenExpiryText(token.expiresAt, now)}
+        </span>
+      )}
       {canManage && (
         <div className="ml-auto">
           <ConfirmButton
