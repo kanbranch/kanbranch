@@ -25,6 +25,7 @@ import { newBoardWindowOf, useAppWindows } from "@/layout/app-windows";
 import { cn } from "@/lib/utils";
 import { boardContentsText, filterBoards } from "./board-list";
 import { WorkspaceBar } from "./workspace-bar";
+import { WorkspaceDescription } from "./workspace-description";
 
 /** The sort and view are the same in every workspace; the own order and pins are its own. */
 function storageKeys(workspaceId: string): ListStorageKeys {
@@ -38,9 +39,9 @@ function storageKeys(workspaceId: string): ListStorageKeys {
 
 /**
  * A workspace's page: its bar, which opens its members, agents and settings in a window, over its
- * boards. The boards can be searched by name, with `query` kept in the URL, sorted, pinned and
- * dragged into the viewer's own order, as on the home page, and new ones made in a window of
- * their own.
+ * description and its boards. The boards can be searched by name, with `query` kept in the URL,
+ * sorted, pinned and dragged into the viewer's own order, as on the home page, and new ones made
+ * in a window of their own.
  */
 export function WorkspaceBoardsPage({
   workspaceId,
@@ -78,6 +79,7 @@ export function WorkspaceBoardsPage({
       />
       <main className="px-4 pb-6">
         <div className="@container mx-auto mt-7 flex max-w-(--home-max-width) flex-col gap-4">
+          <WorkspaceDescription workspace={workspace.data} />
           <BoardsHeading
             workspaceId={workspaceId}
             controls={

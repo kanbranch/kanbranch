@@ -140,6 +140,8 @@ export const verifications = pgTable(
 export const workspaces = pgTable("workspaces", {
   id: id(),
   name: text("name").notNull(),
+  /** Markdown shown on the workspace's page, above its boards. */
+  description: text("description").notNull().default(""),
   /** The number its newest card got. Cards count from 1, and a deleted card's number stays used. */
   lastCardNumber: integer("last_card_number").notNull().default(0),
   createdAt: createdAt(),

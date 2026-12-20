@@ -46,14 +46,15 @@ export function useCreateWorkspace() {
   });
 }
 
-export function useRenameWorkspace(workspaceId: string) {
+/** Renames a workspace or changes its description, which owners and admins may. */
+export function useEditWorkspace(workspaceId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (name: string) =>
+    mutationFn: (changes: { name?: string; description?: string }) =>
       unwrap(
         api.PATCH("/api/v1/workspaces/{workspaceId}", {
           params: { path: { workspaceId } },
-          body: { name },
+          body: changes,
         }),
       ),
     onSuccess: (workspace) =>

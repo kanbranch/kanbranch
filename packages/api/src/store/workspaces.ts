@@ -76,7 +76,7 @@ export async function lockWorkspace(db: Database, id: string): Promise<void> {
 export async function updateWorkspace(
   db: Database,
   id: string,
-  changes: { name: string },
+  changes: { name?: string | undefined; description?: string | undefined },
 ): Promise<WorkspaceRow | undefined> {
   const [row] = await db.update(workspaces).set(changes).where(eq(workspaces.id, id)).returning();
   return row;

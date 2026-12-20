@@ -10,7 +10,8 @@ export type AgentRole = (typeof AGENT_ROLES)[number];
 
 /** Workspace actions not every member may take, with the roles that may. */
 const ALLOWED_ROLES = {
-  renameWorkspace: ["owner", "admin"],
+  /** Renaming it and changing its description. */
+  editWorkspace: ["owner", "admin"],
   deleteWorkspace: ["owner"],
   manageMembers: ["owner", "admin"],
   /** Adding, renaming, reordering and deleting the levels cards are rated with. */

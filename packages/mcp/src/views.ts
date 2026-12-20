@@ -71,6 +71,9 @@ export const boardListSchema = z.object({
     z.object({
       id: z.string(),
       name: z.string(),
+      description: z
+        .string()
+        .describe("Markdown about the workspace, such as its conventions. Empty when it has none."),
       role: z.enum(WORKSPACE_ROLES).describe("Your role in the workspace."),
       boards: z.array(z.object({ id: z.string(), name: z.string() })),
     }),
@@ -184,6 +187,7 @@ export function boardList(
     workspaces: workspaces.map(({ workspace, boards }) => ({
       id: workspace.id,
       name: workspace.name,
+      description: workspace.description,
       role: workspace.role,
       boards: boards.map(({ id, name }) => ({ id, name })),
     })),

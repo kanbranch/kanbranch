@@ -11,7 +11,7 @@ import { findWorkspace, type MemberWorkspaceRow } from "./store/workspaces";
 
 /** What a 403 says the role does not allow: "... does not allow you to <text>." */
 const ACTION_TEXT: Record<WorkspaceAction, string> = {
-  renameWorkspace: "rename it",
+  editWorkspace: "change it",
   deleteWorkspace: "delete it",
   manageMembers: "manage its members",
   manageScales: "change its levels",

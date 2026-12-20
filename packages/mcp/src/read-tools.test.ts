@@ -17,7 +17,7 @@ function firstCardOf(result: {
 describe("read tools", () => {
   const connect = useMcpClients();
 
-  it("list_boards lists boards by workspace, with the agent's role", async () => {
+  it("list_boards lists boards by workspace, with its description and the agent's role", async () => {
     const client = await connect(fakeApi().send);
 
     const result = await client.callTool({ name: "list_boards", arguments: {} });
@@ -27,6 +27,7 @@ describe("read tools", () => {
         {
           id: IDS.workspace,
           name: "Acme",
+          description: "Our **product** work. Tag bugs `bug`.",
           role: "member",
           boards: [{ id: IDS.board, name: "Launch plan" }],
         },

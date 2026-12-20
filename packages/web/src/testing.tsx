@@ -46,7 +46,14 @@ export function problem(fields: Omit<Problem, "type" | "title"> & { type?: strin
 const TIMESTAMPS = { createdAt: "2026-12-06T10:00:00.000Z", updatedAt: "2026-12-06T10:00:00.000Z" };
 
 export function fixtureWorkspace(fields: Partial<Workspace> = {}): Workspace {
-  return { id: "workspace", name: "Acme", role: "owner", ...TIMESTAMPS, ...fields };
+  return {
+    id: "workspace",
+    name: "Acme",
+    description: "",
+    role: "owner",
+    ...TIMESTAMPS,
+    ...fields,
+  };
 }
 
 const SESSION: Session = {

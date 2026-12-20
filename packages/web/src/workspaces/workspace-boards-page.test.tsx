@@ -55,6 +55,49 @@ describe("WorkspaceBoardsPage", () => {
     expect(nav.getByRole("button", { name: "Workspace settings" })).toBeDefined();
   });
 
+  it("shows the workspace's description above its boards, which members can't change", async () => {
+    const workspace = fixtureWorkspace({ role: "member", description: "Ship **by Friday**." });
+    renderApp(
+      BOARDS,
+      apiWith([fixtureBoardSummary()]).on("GET /api/v1/workspaces/workspace", () =>
+        json(workspace),
+      ),
+    );
+
+    const description = await screen.findByRole("region", { name: "Description" });
+    expect(within(description).getByText("by Friday").tagName).toBe("STRONG");
+    expect(screen.queryByRole("button", { name: "Edit description" })).toBeNull();
+  });
+
+  it("lets owners add a description in place, and Escape leave it as it was", async () => {
+    let workspace = fixtureWorkspace();
+    const api = apiWith([])
+      .on("GET /api/v1/workspaces/workspace", () => json(workspace))
+      .on("PATCH /api/v1/workspaces/workspace", (body) => {
+        workspace = { ...workspace, ...(body as { description: string }) };
+        return json(workspace);
+      });
+    renderApp(BOARDS, api);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add a description" }));
+    const field = screen.getByRole("textbox", { name: "Description" });
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    fireEvent.keyDown(field, { key: "Escape" });
+    const add = await screen.findByRole("button", { name: "Add a description" });
+    await waitFor(() => expect(document.activeElement).toBe(add));
+
+    fireEvent.click(add);
+    fireEvent.change(screen.getByRole("textbox", { name: "Description" }), {
+      target: { value: "Our *plans*." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const description = await screen.findByRole("region", { name: "Description" });
+    expect(within(description).getByText("plans").tagName).toBe("EM");
+    expect(api.sent("PATCH").map(({ body }) => body)).toEqual([{ description: "Our *plans*." }]);
+    expect(screen.getByRole("button", { name: "Edit description" })).toBeDefined();
+  });
+
   it("searches the boards by name and keeps the search in the URL", async () => {
     const other = { ...fixtureBoardSummary(), id: "other", name: "Hiring" };
     const router = renderApp(BOARDS, apiWith([fixtureBoardSummary(), other]));

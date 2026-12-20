@@ -232,6 +232,7 @@ function CardEditor({
         }}
       >
         <DescriptionField
+          id="card-description"
           value={draft.description}
           onChange={(description) => setDraft((current) => ({ ...current, description }))}
           cardNumber={(number, text) => (

@@ -3,6 +3,9 @@ import type { Database } from "@kanbranch/db";
 import { type AppEnv, principalOf } from "../principal";
 import { createRouter, notFound, ProblemError, problemContent } from "../problem";
 import {
+  descriptionSchema,
+  EMPTY_PATCH_MESSAGE,
+  hasAnyField,
   jsonBody,
   jsonResponse,
   listOf,
@@ -61,16 +64,20 @@ const updateWorkspaceRoute = createRoute({
   method: "patch",
   path: "/workspaces/{workspaceId}",
   tags,
-  summary: "Rename a workspace",
+  summary: "Rename a workspace or change its description",
   description: "Owners and admins only.",
   request: {
     params: workspaceParams,
-    body: jsonBody(z.strictObject({ name: nameSchema })),
+    body: jsonBody(
+      z
+        .strictObject({ name: nameSchema.optional(), description: descriptionSchema.optional() })
+        .refine(hasAnyField, EMPTY_PATCH_MESSAGE),
+    ),
   },
   responses: {
-    200: jsonResponse("The renamed workspace.", workspaceSchema),
+    200: jsonResponse("The changed workspace.", workspaceSchema),
     400: problemContent("The body is invalid."),
-    403: problemContent("Your role does not allow renaming the workspace."),
+    403: problemContent("Your role does not allow changing the workspace."),
     404: problemContent("No such workspace."),
   },
 });
@@ -118,13 +125,13 @@ export function workspaceRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         db,
         workspaceId,
         principalOf(c).userId,
-        "renameWorkspace",
+        "editWorkspace",
       );
-      const renamed = await updateWorkspace(db, workspaceId, c.req.valid("json"));
-      if (renamed === undefined) {
+      const changed = await updateWorkspace(db, workspaceId, c.req.valid("json"));
+      if (changed === undefined) {
         throw notFound("Workspace", workspaceId);
       }
-      return c.json(toWorkspace({ ...renamed, role }), 200);
+      return c.json(toWorkspace({ ...changed, role }), 200);
     })
     .openapi(deleteWorkspaceRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");

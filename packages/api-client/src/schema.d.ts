@@ -256,7 +256,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Rename a workspace
+         * Rename a workspace or change its description
          * @description Owners and admins only.
          */
         patch: {
@@ -271,12 +271,13 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        name: string;
+                        name?: string;
+                        description?: string;
                     };
                 };
             };
             responses: {
-                /** @description The renamed workspace. */
+                /** @description The changed workspace. */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -294,7 +295,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Your role does not allow renaming the workspace. */
+                /** @description Your role does not allow changing the workspace. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2813,6 +2814,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            /** @description Markdown about the workspace, shown above its boards. Empty when it has none. */
+            description: string;
             role: components["schemas"]["WorkspaceRole"];
             /** Format: date-time */
             createdAt: string;

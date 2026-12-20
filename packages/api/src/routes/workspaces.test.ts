@@ -92,6 +92,31 @@ describe.skipIf(!hasTestDatabase)("workspace routes", () => {
     });
   });
 
+  it("gives a workspace a Markdown description, which owners and admins change", async () => {
+    await withClient(async (ada, { signUp }) => {
+      const workspace = await ada.post<Ids>("/workspaces", { name: "Acme" });
+      expect(workspace.body).toMatchObject({ description: "" });
+      const path = `/workspaces/${workspace.body.id}`;
+      const member = await signUp("Bob");
+      await addMember(ada, workspace.body.id, member, "member");
+
+      const described = await ada.patch(path, { description: "**Ship** by Friday.\n" });
+      expect(described).toMatchObject({
+        status: 200,
+        body: { name: "Acme", description: "**Ship** by Friday.\n" },
+      });
+      expect((await member.get("/workspaces")).body).toMatchObject({
+        items: [{ description: "**Ship** by Friday.\n" }],
+      });
+
+      expect((await member.patch(path, { description: "" })).status).toBe(403);
+      expect((await ada.patch(path, { description: "x".repeat(20_001) })).status).toBe(400);
+      expect((await ada.patch(path, { description: "" })).body).toMatchObject({
+        description: "",
+      });
+    });
+  });
+
   it("lets only owners delete a workspace, with its boards", async () => {
     await withClient(async (ada, { signUp }) => {
       const { workspaceId, boardId } = await seedBoard(ada);

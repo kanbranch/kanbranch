@@ -41,6 +41,7 @@ export interface FakeApi {
 const workspace: Workspace = {
   id: IDS.workspace,
   name: "Acme",
+  description: "Our **product** work. Tag bugs `bug`.",
   role: "member",
   createdAt: "2026-12-06T00:00:00.000Z",
   updatedAt: "2026-12-06T00:00:00.000Z",

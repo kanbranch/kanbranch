@@ -94,6 +94,9 @@ export const workspaceSchema = z
   .object({
     id: z.uuid(),
     name: z.string(),
+    description: z.string().openapi({
+      description: "Markdown about the workspace, shown above its boards. Empty when it has none.",
+    }),
     role: workspaceRoleSchema,
     ...timestamps,
   })
@@ -380,7 +383,13 @@ function timestampsOf(row: { createdAt: Date; updatedAt: Date }) {
 }
 
 export function toWorkspace(row: MemberWorkspaceRow): WorkspaceResponse {
-  return { id: row.id, name: row.name, role: row.role, ...timestampsOf(row) };
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    role: row.role,
+    ...timestampsOf(row),
+  };
 }
 
 export function toMember(row: MemberRow): MemberResponse {

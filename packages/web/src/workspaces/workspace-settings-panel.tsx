@@ -3,16 +3,16 @@ import { roleAllows } from "@kanbranch/core";
 import { toast } from "sonner";
 import { DeleteSetting } from "@/components/delete-setting";
 import { NameSetting } from "@/components/name-setting";
-import { useDeleteWorkspace, useRenameWorkspace } from "./use-workspace-edits";
+import { useDeleteWorkspace, useEditWorkspace } from "./use-workspace-edits";
 
 /** A workspace's name, and deleting it, for the roles allowed to change them. */
 export function WorkspaceSettingsPanel({ workspace }: { workspace: Workspace }) {
-  const renameWorkspace = useRenameWorkspace(workspace.id);
+  const editWorkspace = useEditWorkspace(workspace.id);
   const deleteWorkspace = useDeleteWorkspace(workspace.id);
-  const canRename = roleAllows(workspace.role, "renameWorkspace");
+  const canRename = roleAllows(workspace.role, "editWorkspace");
 
   async function rename(name: string): Promise<void> {
-    await renameWorkspace.mutateAsync(name);
+    await editWorkspace.mutateAsync({ name });
     toast.success(`Renamed the workspace to ${name}.`);
   }
 
