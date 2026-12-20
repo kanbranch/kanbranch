@@ -72,6 +72,7 @@ export function fixtureBoard(): BoardDetail {
     name: "Launch plan",
     lockPolicy: "block",
     ...TIMESTAMPS,
+    lastActivityAt: TIMESTAMPS.updatedAt,
     columns: [
       column("todo", "To do", "not_started", "a0"),
       column("doing", "In progress", "active", "a1"),

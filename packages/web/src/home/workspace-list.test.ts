@@ -2,8 +2,16 @@ import type { Workspace } from "@kanbranch/api-client";
 import { describe, expect, it } from "vitest";
 import { filterWorkspaces } from "./workspace-list";
 
-function workspace(name: string, createdAt: string, updatedAt: string): Workspace {
-  return { id: name.toLowerCase(), name, description: "", role: "owner", createdAt, updatedAt };
+function workspace(name: string, createdAt: string, lastActivityAt: string): Workspace {
+  return {
+    id: name.toLowerCase(),
+    name,
+    description: "",
+    role: "owner",
+    createdAt,
+    updatedAt: createdAt,
+    lastActivityAt,
+  };
 }
 
 const ACME = workspace("Acme", "2026-01-01T00:00:00.000Z", "2026-03-01T00:00:00.000Z");

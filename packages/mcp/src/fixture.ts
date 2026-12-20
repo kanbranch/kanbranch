@@ -61,6 +61,7 @@ export function fixtureBoard(): BoardDetail {
     name: "Launch plan",
     lockPolicy: "block",
     ...TIMESTAMPS,
+    lastActivityAt: TIMESTAMPS.updatedAt,
     columns: [
       {
         id: IDS.todo,

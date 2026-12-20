@@ -10,6 +10,7 @@ function board(name: string, counts: Partial<BoardSummary> = {}): BoardSummary {
     lockPolicy: "block",
     createdAt: "2026-12-01T00:00:00.000Z",
     updatedAt: "2026-12-01T00:00:00.000Z",
+    lastActivityAt: "2026-12-01T00:00:00.000Z",
     columnCount: 3,
     cardCount: 0,
     doneCardCount: 0,

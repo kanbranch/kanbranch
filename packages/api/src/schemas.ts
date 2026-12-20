@@ -99,6 +99,10 @@ export const workspaceSchema = z
     }),
     role: workspaceRoleSchema,
     ...timestamps,
+    lastActivityAt: z.iso.datetime().openapi({
+      description:
+        "When it or anything in it last changed: its boards and what they hold, its tags, its levels and its members.",
+    }),
   })
   .openapi("Workspace", { description: "A workspace you are a member of, with your role in it." });
 
@@ -163,6 +167,10 @@ export const boardSchema = z
     name: z.string(),
     lockPolicy: lockPolicySchema,
     ...timestamps,
+    lastActivityAt: z.iso.datetime().openapi({
+      description:
+        "When it or anything on it last changed: its columns, its cards with their links and tags, and its levels.",
+    }),
   })
   .openapi("Board");
 
@@ -389,6 +397,7 @@ export function toWorkspace(row: MemberWorkspaceRow): WorkspaceResponse {
     description: row.description,
     role: row.role,
     ...timestampsOf(row),
+    lastActivityAt: row.lastActivityAt.toISOString(),
   };
 }
 
@@ -429,6 +438,7 @@ export function toBoard(row: BoardRow): BoardResponse {
     name: row.name,
     lockPolicy: row.lockPolicy,
     ...timestampsOf(row),
+    lastActivityAt: row.lastActivityAt.toISOString(),
   };
 }
 

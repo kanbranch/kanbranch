@@ -5,13 +5,13 @@ import { type FakeApi, fakeApi, fixtureWorkspace, json, problem, renderApp } fro
 
 const ACME = fixtureWorkspace({
   createdAt: "2026-01-01T00:00:00.000Z",
-  updatedAt: "2026-03-01T00:00:00.000Z",
+  lastActivityAt: "2026-03-01T00:00:00.000Z",
 });
 const LABS = fixtureWorkspace({
   id: "labs",
   name: "Labs",
   createdAt: "2026-02-01T00:00:00.000Z",
-  updatedAt: "2026-02-01T00:00:00.000Z",
+  lastActivityAt: "2026-02-01T00:00:00.000Z",
 });
 
 function apiWithTwoWorkspaces(): FakeApi {
@@ -61,7 +61,12 @@ describe("HomePage", () => {
       ["Old", "2026-01-01T00:00:00.000Z"],
       ["Newest", "2026-03-01T00:00:00.000Z"],
       ["Middle", "2026-02-01T00:00:00.000Z"],
-    ].map(([name = "", updatedAt = ""]) => ({ ...board, id: name.toLowerCase(), name, updatedAt }));
+    ].map(([name = "", lastActivityAt = ""]) => ({
+      ...board,
+      id: name.toLowerCase(),
+      name,
+      lastActivityAt,
+    }));
     renderApp(
       "/",
       apiWithTwoWorkspaces().on("GET /api/v1/workspaces/workspace/boards", () =>

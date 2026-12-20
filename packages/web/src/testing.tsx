@@ -52,6 +52,7 @@ export function fixtureWorkspace(fields: Partial<Workspace> = {}): Workspace {
     description: "",
     role: "owner",
     ...TIMESTAMPS,
+    lastActivityAt: TIMESTAMPS.updatedAt,
     ...fields,
   };
 }

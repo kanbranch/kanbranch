@@ -1,0 +1,2 @@
+ALTER TABLE "boards" ADD COLUMN "last_activity_at" timestamp with time zone DEFAULT now() NOT NULL;--> statement-breakpoint
+ALTER TABLE "workspaces" ADD COLUMN "last_activity_at" timestamp with time zone DEFAULT now() NOT NULL;

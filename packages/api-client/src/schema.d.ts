@@ -2821,6 +2821,11 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            /**
+             * Format: date-time
+             * @description When it or anything in it last changed: its boards and what they hold, its tags, its levels and its members.
+             */
+            lastActivityAt: string;
         };
         /**
          * @description A member's role in a workspace. `owner`: everything, including deleting the workspace. `admin`: everything else, including renaming it. `member`: works on its boards.
@@ -3028,6 +3033,11 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            /**
+             * Format: date-time
+             * @description When it or anything on it last changed: its columns, its cards with their links and tags, and its levels.
+             */
+            lastActivityAt: string;
         };
         BoardSummary: components["schemas"]["Board"] & {
             columnCount: number;

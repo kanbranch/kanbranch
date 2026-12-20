@@ -1,3 +1,5 @@
+import { boards, workspaces } from "@kanbranch/db";
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { hasTestDatabase, type Ids, seedBoard, seedCards, useRollbackClient } from "../testing";
 
@@ -63,6 +65,34 @@ describe.skipIf(!hasTestDatabase)("board routes", () => {
         { id: boardId, columnCount: 3, cardCount: 3, doneCardCount: 1 },
         { id: empty.body.id, columnCount: 3, cardCount: 0, doneCardCount: 0 },
       ]);
+    });
+  });
+
+  it("tells when a board and its workspace last changed, with what they hold", async () => {
+    await withClient(async (client, { db }) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(client);
+      const past = new Date("2026-01-01T00:00:00.000Z");
+      await db.update(boards).set({ lastActivityAt: past }).where(eq(boards.id, boardId));
+      await db
+        .update(workspaces)
+        .set({ lastActivityAt: past })
+        .where(eq(workspaces.id, workspaceId));
+      const board = await client.get<{ lastActivityAt: string }>(`/boards/${boardId}`);
+      expect(board.body.lastActivityAt).toBe(past.toISOString());
+
+      await seedCards(client, boardId, columnIds[0], ["New"]);
+
+      const after = await client.get<{ createdAt: string; lastActivityAt: string }>(
+        `/boards/${boardId}`,
+      );
+      // Everything in the test's transaction happens at its start.
+      expect(after.body.lastActivityAt).toBe(after.body.createdAt);
+      const listed = await client.get<{ items: { lastActivityAt: string }[] }>(
+        `/workspaces/${workspaceId}/boards`,
+      );
+      expect(listed.body.items[0]?.lastActivityAt).toBe(after.body.createdAt);
+      const workspace = await client.get<{ lastActivityAt: string }>(`/workspaces/${workspaceId}`);
+      expect(workspace.body.lastActivityAt).toBe(after.body.createdAt);
     });
   });
 

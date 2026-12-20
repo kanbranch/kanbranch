@@ -49,6 +49,13 @@ const updatedAt = () =>
     .defaultNow()
     .$onUpdate(() => new Date());
 
+/**
+ * When the row or anything in it last changed, for lists sorted by activity. Database triggers
+ * keep it (migration 0019), so writes from anywhere count, deletions included.
+ */
+const lastActivityAt = () =>
+  timestamp("last_activity_at", { withTimezone: true }).notNull().defaultNow();
+
 export const columnCategory = pgEnum("column_category", COLUMN_CATEGORIES);
 
 export const lockPolicy = pgEnum("lock_policy", LOCK_POLICIES);
@@ -146,6 +153,8 @@ export const workspaces = pgTable("workspaces", {
   lastCardNumber: integer("last_card_number").notNull().default(0),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
+  /** Its own changes, its boards', its tags', its levels' and its members'. */
+  lastActivityAt: lastActivityAt(),
 });
 
 /** Who may use a workspace, and with which role. */
@@ -230,6 +239,8 @@ export const boards = pgTable(
     lockPolicy: lockPolicy("lock_policy").notNull().default(DEFAULT_LOCK_POLICY),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    /** Its own changes, its columns', its cards' with their links and tags, and its levels'. */
+    lastActivityAt: lastActivityAt(),
   },
   (table) => [
     unique("boards_id_workspace_unique").on(table.id, table.workspaceId),

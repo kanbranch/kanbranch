@@ -20,12 +20,12 @@ export type ListSort = Sort<SortKey>;
 /** The latest change first. */
 export const DEFAULT_SORT: ListSort = { key: "modified", order: "desc" };
 
-/** What lists sort by: a name and when it was made and last changed. */
+/** What lists sort by: a name, when it was made, and when it or anything in it last changed. */
 export interface Listed {
   readonly id: string;
   readonly name: string;
   readonly createdAt: string;
-  readonly updatedAt: string;
+  readonly lastActivityAt: string;
 }
 
 /**
@@ -87,7 +87,7 @@ function compareBy(key: Exclude<SortKey, "manual">, first: Listed, second: Liste
     case "created":
       return Date.parse(first.createdAt) - Date.parse(second.createdAt);
     case "modified":
-      return Date.parse(first.updatedAt) - Date.parse(second.updatedAt);
+      return Date.parse(first.lastActivityAt) - Date.parse(second.lastActivityAt);
     case "name":
       return compareNames(first.name, second.name);
   }

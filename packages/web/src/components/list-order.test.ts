@@ -11,8 +11,8 @@ import {
   storedSort,
 } from "./list-order";
 
-function item(name: string, createdAt: string, updatedAt: string): Listed {
-  return { id: name.toLowerCase(), name, createdAt, updatedAt };
+function item(name: string, createdAt: string, lastActivityAt: string): Listed {
+  return { id: name.toLowerCase(), name, createdAt, lastActivityAt };
 }
 
 const ACME = item("Acme", "2026-01-01T00:00:00.000Z", "2026-03-01T00:00:00.000Z");

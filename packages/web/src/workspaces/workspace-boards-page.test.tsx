@@ -120,7 +120,7 @@ describe("WorkspaceBoardsPage", () => {
 
   it("pins a board to the top in this workspace, and remembers it", async () => {
     const older = { ...fixtureBoardSummary(), id: "older", name: "Hiring" };
-    older.updatedAt = "2026-01-01T00:00:00.000Z";
+    older.lastActivityAt = "2026-01-01T00:00:00.000Z";
     renderApp(BOARDS, apiWith([older, fixtureBoardSummary()]));
     const shownBoards = async () =>
       within(await screen.findByRole("list", { name: "Boards" }))

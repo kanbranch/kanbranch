@@ -13,9 +13,11 @@ import {
   boardColumns,
   boards,
   cards,
+  cardTags,
   dependencies,
   scaleLevels,
   scales,
+  tags,
   users,
   workspaceMembers,
   workspaces,
@@ -404,6 +406,109 @@ describe.skipIf(databaseUrl === undefined)("schema", () => {
     await tx.insert(workspaceMembers).values({ workspaceId, userId: user.id, role: "owner" });
     return user;
   }
+
+  it("notes when a board or anything on it changed, and its workspace with it", async () => {
+    await inRollback(async (tx) => {
+      const { workspace, board, scope, todo, first, second } = await seedBoard(tx);
+      const [tag] = await tx
+        .insert(tags)
+        .values({ workspaceId: workspace.id, name: "bug" })
+        .returning();
+      if (tag === undefined) throw new Error("Tag insert returned nothing.");
+      const [user] = await tx
+        .insert(users)
+        .values({ name: "Ada", email: "ada-activity@example.com" })
+        .returning();
+      if (user === undefined) throw new Error("User insert returned nothing.");
+      // Everything in a transaction happens at its start, when the board was made.
+      const now = board.createdAt.getTime();
+      let writes = 0;
+
+      /** Which of the two times `write` moves to now, after setting both back. */
+      async function moved(write: () => Promise<unknown>) {
+        // A new time each round, as an update that leaves the time as it was counts as a change.
+        writes += 1;
+        const past = new Date(Date.UTC(2026, 0, 1, 0, 0, writes));
+        await tx.update(boards).set({ lastActivityAt: past }).where(eq(boards.id, board.id));
+        await tx
+          .update(workspaces)
+          .set({ lastActivityAt: past })
+          .where(eq(workspaces.id, workspace.id));
+        await write();
+        const [boardRow] = await tx.select().from(boards).where(eq(boards.id, board.id));
+        const [workspaceRow] = await tx
+          .select()
+          .from(workspaces)
+          .where(eq(workspaces.id, workspace.id));
+        return {
+          board: boardRow?.lastActivityAt.getTime() === now,
+          workspace: workspaceRow?.lastActivityAt.getTime() === now,
+        };
+      }
+      const both = { board: true, workspace: true };
+      const workspaceOnly = { board: false, workspace: true };
+
+      expect(
+        await moved(() => tx.update(cards).set({ title: "New" }).where(eq(cards.id, first.id))),
+      ).toEqual(both);
+      expect(
+        await moved(() =>
+          tx
+            .insert(dependencies)
+            .values({ ...scope, prerequisiteId: first.id, dependentId: second.id }),
+        ),
+      ).toEqual(both);
+      expect(
+        await moved(() =>
+          tx.insert(cardTags).values({ ...scope, cardId: first.id, tagId: tag.id }),
+        ),
+      ).toEqual(both);
+      expect(await moved(() => tx.delete(cards).where(eq(cards.id, second.id)))).toEqual(both);
+      expect(
+        await moved(() =>
+          tx.update(boardColumns).set({ name: "Later" }).where(eq(boardColumns.id, todo.id)),
+        ),
+      ).toEqual(both);
+      expect(
+        await moved(() => tx.update(boards).set({ name: "New" }).where(eq(boards.id, board.id))),
+      ).toEqual(both);
+      expect(await moved(() => seedPriorities(tx, workspace.id, board.id))).toEqual(both);
+
+      expect(await moved(() => seedPriorities(tx, workspace.id))).toEqual(workspaceOnly);
+      expect(
+        await moved(() => tx.update(tags).set({ name: "defect" }).where(eq(tags.id, tag.id))),
+      ).toEqual(workspaceOnly);
+      expect(
+        await moved(() =>
+          tx
+            .insert(workspaceMembers)
+            .values({ workspaceId: workspace.id, userId: user.id, role: "member" }),
+        ),
+      ).toEqual(workspaceOnly);
+      expect(
+        await moved(() =>
+          tx.update(workspaces).set({ name: "New" }).where(eq(workspaces.id, workspace.id)),
+        ),
+      ).toEqual(workspaceOnly);
+      expect(await moved(() => tx.delete(boards).where(eq(boards.id, board.id)))).toEqual(
+        workspaceOnly,
+      );
+    });
+  });
+
+  it("never moves a board's last activity back", async () => {
+    await inRollback(async (tx) => {
+      const { board, first } = await seedBoard(tx);
+      const later = new Date(board.createdAt.getTime() + 60_000);
+      await tx.update(boards).set({ lastActivityAt: later }).where(eq(boards.id, board.id));
+
+      await tx.update(cards).set({ title: "New" }).where(eq(cards.id, first.id));
+      await tx.update(boards).set({ name: "New" }).where(eq(boards.id, board.id));
+
+      const [row] = await tx.select().from(boards).where(eq(boards.id, board.id));
+      expect(row?.lastActivityAt).toEqual(later);
+    });
+  });
 
   it("rejects a second membership of the same user in one workspace", async () => {
     await inRollback(async (tx) => {
