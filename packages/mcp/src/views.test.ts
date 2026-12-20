@@ -181,6 +181,21 @@ describe("readyCards", () => {
       canStart: [{ id: IDS.docs, number: 3, title: "Write the docs", column: "To do" }],
     });
   });
+
+  it("gives the best first: high priority for little complexity, then unrated in board order", () => {
+    const board = fixtureBoard();
+    const levels: Record<string, { priorityId: string; complexityId: string }> = {
+      [IDS.launch]: { priorityId: IDS.low, complexityId: IDS.large },
+      [IDS.beta]: { priorityId: IDS.high, complexityId: IDS.small },
+    };
+    board.cards = board.cards.map((card) => ({ ...card, locked: false, ...levels[card.id] }));
+
+    expect(readyCards(board).canStart.map(({ title }) => title)).toEqual([
+      "Beta",
+      "Launch",
+      "Write the docs",
+    ]);
+  });
 });
 
 describe("passageWith", () => {

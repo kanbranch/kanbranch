@@ -11,6 +11,8 @@ import {
   COLUMN_CATEGORIES,
   defaultUnlockCondition,
   LOCK_POLICIES,
+  rankByRating,
+  ratingOn,
   WORKSPACE_ROLES,
   waitingOnText,
 } from "@kanbranch/core";
@@ -319,25 +321,28 @@ export function cardView(board: BoardDetail, cardId: string): CardView {
   };
 }
 
-/** Unlocked cards that are not done, in board order: the work that can go on now. */
+/**
+ * Unlocked cards that are not done, the work that can go on now, best first: the highest priority
+ * for the least complexity, as the web's score sort ranks them, then the cards without both levels
+ * in board order.
+ */
 export function readyCards(board: BoardDetail): ReadyCards {
   const index = new BoardIndex(board);
-  const readyIn = (category: "active" | "not_started") =>
-    board.columns
+  const readyIn = (category: "active" | "not_started") => {
+    const ready = board.columns
       .filter((column) => column.category === category)
-      .flatMap((column) =>
-        index
-          .cardsIn(column.id)
-          .filter((card) => !card.locked)
-          .map((card) => ({
-            id: card.id,
-            number: card.number,
-            title: card.title,
-            ...index.levelsOf(card),
-            ...index.tagsOf(card),
-            column: column.name,
-          })),
-      );
+      .flatMap((column) => index.cardsIn(column.id).filter((card) => !card.locked));
+    return rankByRating(ready, "score", "desc", (card) =>
+      ratingOn(board.scales, { priority: card.priorityId, complexity: card.complexityId }),
+    ).map((card) => ({
+      id: card.id,
+      number: card.number,
+      title: card.title,
+      ...index.levelsOf(card),
+      ...index.tagsOf(card),
+      column: index.column(card.columnId).name,
+    }));
+  };
   return { inProgress: readyIn("active"), canStart: readyIn("not_started") };
 }
 

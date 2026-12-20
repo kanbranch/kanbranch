@@ -70,7 +70,7 @@ export function registerReadTools(server: McpServer, api: ApiClient, cards: Card
     {
       title: "List ready cards",
       description:
-        "List a board's cards that are unlocked and not done: those in progress and those that can start now.",
+        "List a board's cards that are unlocked and not done: those in progress and those that can start now, best first (highest priority for the least complexity), then unrated ones in board order.",
       inputSchema: boardInput,
       outputSchema: readyCardsSchema,
       annotations: READ_ONLY,

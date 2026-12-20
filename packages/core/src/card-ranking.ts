@@ -1,4 +1,4 @@
-import type { CardScale } from "./card-scales";
+import { CARD_SCALES, type CardScale } from "./card-scales";
 
 /** Where a card's level sits on its scale: its index, lowest first, among `count` levels. */
 export interface LevelPlace {
@@ -8,6 +8,28 @@ export interface LevelPlace {
 
 /** A card's level on each scale it is rated on. A scale it has no level of is left out. */
 export type CardRating = Readonly<Partial<Record<CardScale, LevelPlace>>>;
+
+/** Each scale's levels, lowest first, as far as rating a card needs them. */
+export type RatingScales = Readonly<
+  Record<CardScale, { readonly levels: readonly { readonly id: string }[] }>
+>;
+
+/**
+ * Where a card's levels, by id for each scale or null for none, sit on `scales`. A level the scale
+ * doesn't have is left out, like none.
+ */
+export function ratingOn(
+  scales: RatingScales,
+  levelIds: Readonly<Record<CardScale, string | null>>,
+): CardRating {
+  return Object.fromEntries(
+    CARD_SCALES.flatMap((kind) => {
+      const { levels } = scales[kind];
+      const index = levels.findIndex((level) => level.id === levelIds[kind]);
+      return index === -1 ? [] : [[kind, { index, count: levels.length }]];
+    }),
+  );
+}
 
 /**
  * What cards are ranked by: their priority, their complexity, or both as a score, their

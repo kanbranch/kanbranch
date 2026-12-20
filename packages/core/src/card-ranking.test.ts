@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type CardRating, rankByRating } from "./card-ranking";
+import { type CardRating, rankByRating, ratingOn } from "./card-ranking";
 
 const PRIORITIES = ["Low", "Medium", "High", "Urgent"];
 const COMPLEXITIES = ["XS", "S", "M", "L", "XL"];
@@ -97,5 +97,20 @@ describe("rankByRating", () => {
       "second",
       "third",
     ]);
+  });
+});
+
+describe("ratingOn", () => {
+  const scales = {
+    priority: { levels: PRIORITIES.map((id) => ({ id })) },
+    complexity: { levels: COMPLEXITIES.map((id) => ({ id })) },
+  };
+
+  it("places each level on its scale, leaving out none and levels the scale lacks", () => {
+    expect(ratingOn(scales, { priority: "High", complexity: "XS" })).toEqual({
+      priority: { index: 2, count: 4 },
+      complexity: { index: 0, count: 5 },
+    });
+    expect(ratingOn(scales, { priority: null, complexity: "gone" })).toEqual({});
   });
 });
