@@ -17,6 +17,7 @@ export type Board = Schemas["Board"];
 export type BoardSummary = Schemas["BoardSummary"];
 export type BoardDetail = Schemas["BoardDetail"];
 export type Column = Schemas["Column"];
+export type ColumnPreset = Schemas["ColumnPreset"];
 export type Card = Schemas["Card"];
 export type Contributor = Schemas["Contributor"];
 export type WorkspaceCard = Schemas["WorkspaceCard"];

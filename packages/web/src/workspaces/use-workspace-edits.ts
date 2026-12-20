@@ -1,4 +1,4 @@
-import { ensureOk, unwrap } from "@kanbranch/api-client";
+import { type ColumnPreset, ensureOk, unwrap } from "@kanbranch/api-client";
 import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "@/api/client";
@@ -60,6 +60,26 @@ export function useEditWorkspace(workspaceId: string) {
     onSuccess: (workspace) =>
       queryClient.setQueryData(workspaceQuery(workspaceId).queryKey, workspace),
     onSettled: () => refreshWorkspaces(queryClient),
+  });
+}
+
+/**
+ * Saves the columns a workspace's new boards start with, or null for the default ones, which
+ * owners and admins may. Saves go one at a time, so the last change made is the one kept.
+ */
+export function useSaveNewBoardColumns(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    scope: { id: `workspaces/${workspaceId}/new-board-columns` },
+    mutationFn: (newBoardColumns: ColumnPreset[] | null) =>
+      unwrap(
+        api.PATCH("/api/v1/workspaces/{workspaceId}", {
+          params: { path: { workspaceId } },
+          body: { newBoardColumns },
+        }),
+      ),
+    onSuccess: (workspace) =>
+      queryClient.setQueryData(workspaceQuery(workspaceId).queryKey, workspace),
   });
 }
 

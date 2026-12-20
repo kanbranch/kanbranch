@@ -46,6 +46,7 @@ const workspace: Workspace = {
   createdAt: "2026-12-06T00:00:00.000Z",
   updatedAt: "2026-12-06T00:00:00.000Z",
   lastActivityAt: "2026-12-06T00:00:00.000Z",
+  newBoardColumns: [],
 };
 
 export function json(body: unknown, status = 200): Response {

@@ -1,6 +1,7 @@
 import {
   CARD_SCALES,
   COLUMN_CATEGORIES,
+  type ColumnPreset,
   DEFAULT_LOCK_POLICY,
   LEVEL_COLORS,
   LOCK_POLICIES,
@@ -149,6 +150,8 @@ export const workspaces = pgTable("workspaces", {
   name: text("name").notNull(),
   /** Markdown shown on the workspace's page, above its boards. */
   description: text("description").notNull().default(""),
+  /** The columns its new boards start with, in order; null for core's `DEFAULT_BOARD_COLUMNS`. */
+  newBoardColumns: jsonb("new_board_columns").$type<readonly ColumnPreset[]>(),
   /** The number its newest card got. Cards count from 1, and a deleted card's number stays used. */
   lastCardNumber: integer("last_card_number").notNull().default(0),
   createdAt: createdAt(),

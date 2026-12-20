@@ -256,7 +256,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Rename a workspace or change its description
+         * Change a workspace's name, description or the columns its new boards start with
          * @description Owners and admins only.
          */
         patch: {
@@ -273,6 +273,12 @@ export interface paths {
                     "application/json": {
                         name?: string;
                         description?: string;
+                        /** @description The columns its new boards start with, in order, at most 20. Null brings back the default ones. */
+                        newBoardColumns?: {
+                            name: string;
+                            /** @enum {string} */
+                            category: "not_started" | "active" | "done";
+                        }[] | null;
                     };
                 };
             };
@@ -3181,12 +3187,20 @@ export interface components {
              * @description When it or anything in it last changed: its boards and what they hold, its tags, its levels and its members.
              */
             lastActivityAt: string;
+            /** @description The columns its new boards start with, in order: its own, or the default ones when it has none. */
+            newBoardColumns: components["schemas"]["ColumnPreset"][];
         };
         /**
          * @description A member's role in a workspace. `owner`: everything, including deleting the workspace. `admin`: everything else, including renaming it. `member`: works on its boards.
          * @enum {string}
          */
         WorkspaceRole: "owner" | "admin" | "member";
+        /** @description A column new boards start with. */
+        ColumnPreset: {
+            name: string;
+            /** @enum {string} */
+            category: "not_started" | "active" | "done";
+        };
         Problem: {
             /** @description `about:blank`, or one of these problem types: `/problems/dependency-cycle`, `/problems/card-locked`, `/problems/card-changed`. */
             type: string;

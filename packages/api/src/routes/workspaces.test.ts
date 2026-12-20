@@ -117,6 +117,49 @@ describe.skipIf(!hasTestDatabase)("workspace routes", () => {
     });
   });
 
+  it("starts new boards with the workspace's columns, which owners and admins choose", async () => {
+    await withClient(async (ada, { signUp }) => {
+      const workspace = await ada.post<Ids>("/workspaces", { name: "Acme" });
+      const path = `/workspaces/${workspace.body.id}`;
+      const defaults = [
+        { name: "To do", category: "not_started" },
+        { name: "In progress", category: "active" },
+        { name: "Done", category: "done" },
+      ];
+      expect(workspace.body).toMatchObject({ newBoardColumns: defaults });
+      const member = await signUp("Bob");
+      await addMember(ada, workspace.body.id, member, "member");
+
+      const preset = [
+        { name: "Ideas", category: "not_started" },
+        { name: "Doing", category: "active" },
+        { name: "Review", category: "active" },
+        { name: "Shipped", category: "done" },
+      ];
+      const set = await ada.patch(path, { newBoardColumns: preset });
+      expect(set).toMatchObject({ status: 200, body: { newBoardColumns: preset } });
+      const board = await member.post<{ columns: { name: string; category: string }[] }>(
+        `${path}/boards`,
+        { name: "Launch" },
+      );
+      expect(board.body.columns.map(({ name, category }) => ({ name, category }))).toEqual(preset);
+
+      expect((await member.patch(path, { newBoardColumns: null })).status).toBe(403);
+      for (const invalid of [
+        [],
+        [{ name: " ", category: "done" }],
+        [{ name: "Done", category: "finished" }],
+        [{ name: "Done", category: "done", color: "red" }],
+        Array.from({ length: 21 }, (_, index) => ({ name: `C${index}`, category: "active" })),
+      ]) {
+        expect((await ada.patch(path, { newBoardColumns: invalid })).status).toBe(400);
+      }
+
+      const reset = await ada.patch(path, { newBoardColumns: null });
+      expect(reset.body).toMatchObject({ newBoardColumns: defaults });
+    });
+  });
+
   it("lets only owners delete a workspace, with its boards", async () => {
     await withClient(async (ada, { signUp }) => {
       const { workspaceId, boardId } = await seedBoard(ada);

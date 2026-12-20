@@ -1,4 +1,5 @@
 import type { Preference, Problem, Workspace } from "@kanbranch/api-client";
+import { DEFAULT_BOARD_COLUMNS } from "@kanbranch/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
@@ -58,6 +59,7 @@ export function fixtureWorkspace(fields: Partial<Workspace> = {}): Workspace {
     role: "owner",
     ...TIMESTAMPS,
     lastActivityAt: TIMESTAMPS.updatedAt,
+    newBoardColumns: [...DEFAULT_BOARD_COLUMNS],
     ...fields,
   };
 }

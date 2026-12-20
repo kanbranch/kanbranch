@@ -1,4 +1,5 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import { DEFAULT_BOARD_COLUMNS } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import { lockedCardsOf } from "../locks";
 import { type AppEnv, principalOf } from "../principal";
@@ -120,8 +121,13 @@ export function boardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     .openapi(createBoardRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
       const { name, lockPolicy } = c.req.valid("json");
-      await requireWorkspace(db, workspaceId, principalOf(c).userId);
-      const { board, columns } = await insertBoard(db, { workspaceId, name, lockPolicy });
+      const workspace = await requireWorkspace(db, workspaceId, principalOf(c).userId);
+      const { board, columns } = await insertBoard(db, {
+        workspaceId,
+        name,
+        lockPolicy,
+        columns: workspace.newBoardColumns ?? DEFAULT_BOARD_COLUMNS,
+      });
       const contents = { columns, cards: [], dependencies: [], tagIdsByCard: new Map() };
       const [scales, tags] = await Promise.all([
         listBoardScales(db, board),

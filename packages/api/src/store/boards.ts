@@ -1,4 +1,4 @@
-import type { ColumnCategory, Dependency, LockPolicy } from "@kanbranch/core";
+import type { ColumnPreset, Dependency, LockPolicy } from "@kanbranch/core";
 import { boardColumns, boards, cards, type Database } from "@kanbranch/db";
 import { and, asc, eq, getTableColumns, inArray } from "drizzle-orm";
 import { withSequentialPositions } from "../positions";
@@ -11,13 +11,6 @@ import { inWorkspacesOf } from "./workspaces";
 
 export type BoardRow = typeof boards.$inferSelect;
 
-/** Columns every new board starts with. Users can rename, reorder or replace them. */
-export const DEFAULT_COLUMNS: readonly { name: string; category: ColumnCategory }[] = [
-  { name: "To do", category: "not_started" },
-  { name: "In progress", category: "active" },
-  { name: "Done", category: "done" },
-];
-
 export interface BoardContents {
   /** In display order. */
   readonly columns: ColumnRow[];
@@ -29,19 +22,30 @@ export interface BoardContents {
   readonly tagIdsByCard: ReadonlyMap<string, readonly string[]>;
 }
 
-/** Creates a board with the default columns, atomically. */
+/** Creates a board with `columns`, in their order, atomically. */
 export async function insertBoard(
   db: Database,
-  values: { workspaceId: string; name: string; lockPolicy?: LockPolicy | undefined },
+  values: {
+    workspaceId: string;
+    name: string;
+    lockPolicy?: LockPolicy | undefined;
+    columns: readonly ColumnPreset[];
+  },
 ): Promise<{ board: BoardRow; columns: ColumnRow[] }> {
+  const { columns: presets, ...boardValues } = values;
   const { workspaceId } = values;
   return db.transaction(async (tx) => {
-    const board = singleRow(await tx.insert(boards).values(values).returning(), "Board insert");
+    const board = singleRow(
+      await tx.insert(boards).values(boardValues).returning(),
+      "Board insert",
+    );
     const columns = await tx
       .insert(boardColumns)
       .values(
-        withSequentialPositions(DEFAULT_COLUMNS).map((column) => ({
-          ...column,
+        withSequentialPositions(presets).map(({ name, category, position }) => ({
+          name,
+          category,
+          position,
           workspaceId,
           boardId: board.id,
         })),

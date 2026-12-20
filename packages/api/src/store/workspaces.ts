@@ -1,4 +1,4 @@
-import type { WorkspaceRole } from "@kanbranch/core";
+import type { ColumnPreset, WorkspaceRole } from "@kanbranch/core";
 import { agents, type Database, users, workspaceMembers, workspaces } from "@kanbranch/db";
 import { and, asc, eq, getTableColumns, inArray, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
@@ -73,10 +73,15 @@ export async function lockWorkspace(db: Database, id: string): Promise<void> {
     .for("update");
 }
 
+/** Changes the workspace's own fields; `newBoardColumns` null brings back the default ones. */
 export async function updateWorkspace(
   db: Database,
   id: string,
-  changes: { name?: string | undefined; description?: string | undefined },
+  changes: {
+    name?: string | undefined;
+    description?: string | undefined;
+    newBoardColumns?: readonly ColumnPreset[] | null | undefined;
+  },
 ): Promise<WorkspaceRow | undefined> {
   const [row] = await db.update(workspaces).set(changes).where(eq(workspaces.id, id)).returning();
   return row;

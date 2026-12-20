@@ -4,6 +4,8 @@ export type { CardScale, DefaultLevel, LevelColor } from "./card-scales";
 export { CARD_SCALES, DEFAULT_LEVELS, LEVEL_COLORS } from "./card-scales";
 export type { ColumnCategory } from "./column-category";
 export { advancesCategory, COLUMN_CATEGORIES } from "./column-category";
+export type { ColumnPreset } from "./column-presets";
+export { DEFAULT_BOARD_COLUMNS, MAX_PRESET_COLUMNS } from "./column-presets";
 export type { Dependency, DependencyGraphInput } from "./graph";
 export {
   CycleError,

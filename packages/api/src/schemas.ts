@@ -4,9 +4,11 @@ import {
   CARD_SCALES,
   type CardScale,
   COLUMN_CATEGORIES,
+  DEFAULT_BOARD_COLUMNS,
   type Dependency,
   LEVEL_COLORS,
   LOCK_POLICIES,
+  MAX_PRESET_COLUMNS,
   TAG_NAME_MAX_LENGTH,
   tagNameProblem,
   type UnlockCondition,
@@ -91,6 +93,20 @@ export const workspaceRoleSchema = z.enum(WORKSPACE_ROLES).openapi("WorkspaceRol
     "A member's role in a workspace. `owner`: everything, including deleting the workspace. `admin`: everything else, including renaming it. `member`: works on its boards.",
 });
 
+const columnPresetSchema = z
+  .object({ name: z.string(), category: categorySchema })
+  .openapi("ColumnPreset", { description: "A column new boards start with." });
+
+/** The columns new boards of a workspace start with, as a request sets them. */
+export const newBoardColumnsSchema = z
+  .array(z.strictObject({ name: nameSchema, category: categorySchema }))
+  .min(1)
+  .max(MAX_PRESET_COLUMNS)
+  .nullable()
+  .openapi({
+    description: `The columns its new boards start with, in order, at most ${MAX_PRESET_COLUMNS}. Null brings back the default ones.`,
+  });
+
 export const workspaceSchema = z
   .object({
     id: z.uuid(),
@@ -103,6 +119,10 @@ export const workspaceSchema = z
     lastActivityAt: z.iso.datetime().openapi({
       description:
         "When it or anything in it last changed: its boards and what they hold, its tags, its levels and its members.",
+    }),
+    newBoardColumns: z.array(columnPresetSchema).openapi({
+      description:
+        "The columns its new boards start with, in order: its own, or the default ones when it has none.",
     }),
   })
   .openapi("Workspace", { description: "A workspace you are a member of, with your role in it." });
@@ -447,6 +467,10 @@ export function toWorkspace(row: MemberWorkspaceRow): WorkspaceResponse {
     role: row.role,
     ...timestampsOf(row),
     lastActivityAt: row.lastActivityAt.toISOString(),
+    newBoardColumns: (row.newBoardColumns ?? DEFAULT_BOARD_COLUMNS).map(({ name, category }) => ({
+      name,
+      category,
+    })),
   };
 }
 

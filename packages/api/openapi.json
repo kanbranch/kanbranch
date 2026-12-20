@@ -193,6 +193,13 @@
             "type": "string",
             "format": "date-time",
             "description": "When it or anything in it last changed: its boards and what they hold, its tags, its levels and its members."
+          },
+          "newBoardColumns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColumnPreset"
+            },
+            "description": "The columns its new boards start with, in order: its own, or the default ones when it has none."
           }
         },
         "required": [
@@ -202,7 +209,8 @@
           "role",
           "createdAt",
           "updatedAt",
-          "lastActivityAt"
+          "lastActivityAt",
+          "newBoardColumns"
         ],
         "description": "A workspace you are a member of, with your role in it."
       },
@@ -214,6 +222,27 @@
           "member"
         ],
         "description": "A member's role in a workspace. `owner`: everything, including deleting the workspace. `admin`: everything else, including renaming it. `member`: works on its boards."
+      },
+      "ColumnPreset": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "not_started",
+              "active",
+              "done"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "category"
+        ],
+        "description": "A column new boards start with."
       },
       "Problem": {
         "type": "object",
@@ -1245,7 +1274,7 @@
         "tags": [
           "Workspaces"
         ],
-        "summary": "Rename a workspace or change its description",
+        "summary": "Change a workspace's name, description or the columns its new boards start with",
         "description": "Owners and admins only.",
         "parameters": [
           {
@@ -1273,6 +1302,38 @@
                   "description": {
                     "type": "string",
                     "maxLength": 20000
+                  },
+                  "newBoardColumns": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "category": {
+                          "type": "string",
+                          "enum": [
+                            "not_started",
+                            "active",
+                            "done"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "category"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "description": "The columns its new boards start with, in order, at most 20. Null brings back the default ones."
                   }
                 },
                 "additionalProperties": false

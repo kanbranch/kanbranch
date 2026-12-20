@@ -1,0 +1,1 @@
+ALTER TABLE "workspaces" ADD COLUMN "new_board_columns" jsonb;

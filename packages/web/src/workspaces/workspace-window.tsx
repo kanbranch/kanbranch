@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   BotIcon,
   ChartNoAxesColumnIncreasingIcon,
+  Columns3Icon,
   SettingsIcon,
   TagIcon,
   UsersIcon,
@@ -20,6 +21,7 @@ import { LevelsPanel } from "@/levels/levels-panel";
 import { choiceOf } from "@/lib/choice";
 import { MembersPanel } from "@/members/members-panel";
 import { TagsPanel } from "@/tags/tags-panel";
+import { NewBoardColumnsPanel } from "./new-board-columns-panel";
 import {
   FIRST_SETTINGS_PANEL,
   PANEL_TABS,
@@ -33,13 +35,14 @@ const PANEL_ICONS: Readonly<Record<WorkspacePanel, ReactNode>> = {
   members: <UsersIcon aria-hidden />,
   agents: <BotIcon aria-hidden />,
   settings: <SettingsIcon aria-hidden />,
+  columns: <Columns3Icon aria-hidden />,
   levels: <ChartNoAxesColumnIncreasingIcon aria-hidden />,
   tags: <TagIcon aria-hidden />,
 };
 
 /**
- * The window a workspace's bar opens, showing its members, agents, settings, levels or tags, one
- * at a time.
+ * The window a workspace's bar opens, showing its members, agents, settings, columns for new
+ * boards, levels or tags, one at a time.
  * Tabs under its title switch between them too, unless `tabs` is off.
  */
 export function WorkspaceWindow({ tabs = true }: { tabs?: boolean }) {
@@ -133,5 +136,7 @@ function PanelOf({ workspace, panel }: { workspace: Workspace; panel: WorkspaceP
       return <TagsPanel workspace={workspace} />;
     case "settings":
       return <WorkspaceSettingsPanel workspace={workspace} />;
+    case "columns":
+      return <NewBoardColumnsPanel workspace={workspace} />;
   }
 }

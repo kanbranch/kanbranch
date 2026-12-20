@@ -10,6 +10,7 @@ import {
   jsonResponse,
   listOf,
   nameSchema,
+  newBoardColumnsSchema,
   toWorkspace,
   workspaceSchema,
 } from "../schemas";
@@ -64,13 +65,17 @@ const updateWorkspaceRoute = createRoute({
   method: "patch",
   path: "/workspaces/{workspaceId}",
   tags,
-  summary: "Rename a workspace or change its description",
+  summary: "Change a workspace's name, description or the columns its new boards start with",
   description: "Owners and admins only.",
   request: {
     params: workspaceParams,
     body: jsonBody(
       z
-        .strictObject({ name: nameSchema.optional(), description: descriptionSchema.optional() })
+        .strictObject({
+          name: nameSchema.optional(),
+          description: descriptionSchema.optional(),
+          newBoardColumns: newBoardColumnsSchema.optional(),
+        })
         .refine(hasAnyField, EMPTY_PATCH_MESSAGE),
     ),
   },

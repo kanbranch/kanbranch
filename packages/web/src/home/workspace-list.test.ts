@@ -11,6 +11,7 @@ function workspace(name: string, createdAt: string, lastActivityAt: string): Wor
     createdAt,
     updatedAt: createdAt,
     lastActivityAt,
+    newBoardColumns: [],
   };
 }
 

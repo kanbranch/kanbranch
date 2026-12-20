@@ -55,7 +55,7 @@ describe("WorkspaceWindow", () => {
       within(window)
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
-    ).toEqual(["Members", "Agents", "Settings", "Levels", "Tags"]);
+    ).toEqual(["Members", "Agents", "Settings", "Columns", "Levels", "Tags"]);
     fireEvent.click(within(window).getByRole("tab", { name: "Settings" }));
     expect(await screen.findByRole("dialog", { name: "Workspace settings" })).toBe(window);
     expect((await bar()).getByRole("button", { name: "Workspace settings" }).ariaPressed).toBe(
