@@ -3084,7 +3084,7 @@
           "Cards"
         ],
         "summary": "List or find a workspace's cards",
-        "description": "Across its boards, most recently changed first. With `q`, only the cards whose title or description contains each of its words, whatever their case, those whose title has them all first.",
+        "description": "Across its boards, most recently changed first. With `q`, only the cards whose title or description contains each of its words, whatever their case, those whose title has them all first. With `tagId`, only the cards with each of these tags.",
         "parameters": [
           {
             "schema": {
@@ -3105,6 +3105,29 @@
             "required": false,
             "description": "Words to look for, separated by spaces.",
             "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 20
+                }
+              ],
+              "description": "A tag the cards must have, given once per tag."
+            },
+            "required": false,
+            "description": "A tag the cards must have, given once per tag.",
+            "name": "tagId",
             "in": "query"
           },
           {

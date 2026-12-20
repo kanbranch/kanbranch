@@ -52,6 +52,8 @@ const boardParams = z.object({ boardId: z.uuid() });
 const cardParams = z.object({ cardId: z.uuid() });
 const COLUMN_ID_MESSAGE = "Must be a column on the card's board.";
 const BEFORE_ID_MESSAGE = "Must be another card in the target column.";
+/** The most tags a search of a workspace's cards may ask for, far more than people combine. */
+const MAX_TAG_FILTER = 20;
 
 /** The levels a request gives a card: level ids, null for none, or undefined to leave them. */
 interface CardLevels {
@@ -102,7 +104,7 @@ const listWorkspaceCardsRoute = createRoute({
   tags,
   summary: "List or find a workspace's cards",
   description:
-    "Across its boards, most recently changed first. With `q`, only the cards whose title or description contains each of its words, whatever their case, those whose title has them all first.",
+    "Across its boards, most recently changed first. With `q`, only the cards whose title or description contains each of its words, whatever their case, those whose title has them all first. With `tagId`, only the cards with each of these tags.",
   request: {
     params: z.object({ workspaceId: z.uuid() }),
     query: z.object({
@@ -110,6 +112,10 @@ const listWorkspaceCardsRoute = createRoute({
         description: "Words to look for, separated by spaces.",
         example: "login error",
       }),
+      tagId: z
+        .union([z.uuid(), z.array(z.uuid()).max(MAX_TAG_FILTER)])
+        .optional()
+        .openapi({ description: "A tag the cards must have, given once per tag." }),
       limit: z.coerce
         .number()
         .int()
@@ -441,7 +447,7 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     })
     .openapi(listWorkspaceCardsRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
-      const { q = "", limit } = c.req.valid("query");
+      const { q = "", tagId = [], limit } = c.req.valid("query");
       if ((await findWorkspace(db, workspaceId, principalOf(c).userId)) === undefined) {
         throw notFound("Workspace", workspaceId);
       }
@@ -453,7 +459,8 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
             .filter((word) => word !== ""),
         ),
       ];
-      const rows = await listWorkspaceCards(db, workspaceId, { words, limit });
+      const tagIds = typeof tagId === "string" ? [tagId] : [...new Set(tagId)];
+      const rows = await listWorkspaceCards(db, workspaceId, { words, tagIds, limit });
       return c.json({ items: rows.map(toWorkspaceCard) }, 200);
     })
     .openapi(getCardByNumberRoute, async (c) => {

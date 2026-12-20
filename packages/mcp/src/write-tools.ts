@@ -14,6 +14,7 @@ import { type CardRefs, cardRefInput } from "./card-refs";
 import { type DescriptionEdit, editedDescription } from "./description-edits";
 import { explainFailure, type FailedWrite } from "./errors";
 import { type LevelNames, levelIdsByName, levelNameInputs, namesAnyLevel } from "./level-names";
+import { listed } from "./listed-schema";
 import { fetchBoard, fetchBoardOfCard, fetchCardView, jsonResult } from "./results";
 import { tagIdsByName, tagNamesInput } from "./tag-names";
 import { cardViewSchema } from "./views";
@@ -55,16 +56,18 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
       title: "Create a card",
       description:
         "Add a card to a column. It starts with no prerequisites: link it with add_prerequisite.",
-      inputSchema: z.object({
-        boardId: z.uuid().describe("A board id, from list_boards."),
-        columnId: z.uuid().describe("A column id of that board, from get_board."),
-        title,
-        description: description.optional(),
-        ...levelNameInputs,
-        tags: tagNamesInput,
-        beforeCardId,
-      }),
-      outputSchema: cardViewSchema,
+      inputSchema: listed(
+        z.object({
+          boardId: z.uuid().describe("A board id, from list_boards."),
+          columnId: z.uuid().describe("A column id of that board, from get_board."),
+          title,
+          description: description.optional(),
+          ...levelNameInputs,
+          tags: tagNamesInput,
+          beforeCardId,
+        }),
+      ),
+      outputSchema: listed(cardViewSchema),
       annotations: { ...WRITES, destructiveHint: false, idempotentHint: false },
     },
     async ({ boardId, beforeCardId, priority, complexity, tags, ...fields }) => {
@@ -92,20 +95,22 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
       title: "Update a card",
       description:
         "Change a card's title, description, priority, complexity or tags. Give at least one. To change part of a long description, use edit_card.",
-      inputSchema: z.object({
-        cardId,
-        title: title.optional(),
-        description: description.optional(),
-        ...levelNameInputs,
-        tags: tagNamesInput,
-        revision: z
-          .string()
-          .optional()
-          .describe(
-            "The card's revision as get_card or a write gave it. With it, nothing is saved if its title, description or unlock rule changed since; leave it out to replace them anyway.",
-          ),
-      }),
-      outputSchema: cardViewSchema,
+      inputSchema: listed(
+        z.object({
+          cardId,
+          title: title.optional(),
+          description: description.optional(),
+          ...levelNameInputs,
+          tags: tagNamesInput,
+          revision: z
+            .string()
+            .optional()
+            .describe(
+              "The card's revision as get_card or a write gave it. With it, nothing is saved if its title, description or unlock rule changed since; leave it out to replace them anyway.",
+            ),
+        }),
+      ),
+      outputSchema: listed(cardViewSchema),
       annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
     },
     async ({ cardId: ref, priority, complexity, tags, revision, ...changes }) => {
@@ -133,25 +138,27 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
       title: "Edit a card's description",
       description:
         "Replace passages of a card's description and keep the rest as it is, instead of sending all of it again with update_card. Each old text must occur exactly once in the description as the edits before it leave it; if one doesn't, nothing is saved. Edits made by others meanwhile are kept: the passages are replaced in the description as it is when saved. Answers with the card, without the description.",
-      inputSchema: z.object({
-        cardId,
-        edits: z
-          .array(
-            z.object({
-              oldText: z
-                .string()
-                .min(1)
-                .describe(
-                  "Text of the description, exactly as get_card gives it, with enough around it to occur once.",
-                ),
-              newText: z.string().describe("What it becomes. Empty to delete it."),
-            }),
-          )
-          .min(1)
-          .max(100)
-          .describe("Applied in order."),
-      }),
-      outputSchema: editedCardSchema,
+      inputSchema: listed(
+        z.object({
+          cardId,
+          edits: z
+            .array(
+              z.object({
+                oldText: z
+                  .string()
+                  .min(1)
+                  .describe(
+                    "Text of the description, exactly as get_card gives it, with enough around it to occur once.",
+                  ),
+                newText: z.string().describe("What it becomes. Empty to delete it."),
+              }),
+            )
+            .min(1)
+            .max(100)
+            .describe("Applied in order."),
+        }),
+      ),
+      outputSchema: listed(editedCardSchema),
       annotations: { ...WRITES, destructiveHint: true, idempotentHint: false },
     },
     async ({ cardId: ref, edits }) => {
@@ -170,12 +177,14 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
       title: "Move a card",
       description:
         "Move a card to a column, or to another place in its own. Moving a locked card to a later category is refused on boards whose lock policy is block, and warned about on warn boards.",
-      inputSchema: z.object({
-        cardId,
-        columnId: z.uuid().describe("The column to move it to, from get_board."),
-        beforeCardId,
-      }),
-      outputSchema: movedCardSchema,
+      inputSchema: listed(
+        z.object({
+          cardId,
+          columnId: z.uuid().describe("The column to move it to, from get_board."),
+          beforeCardId,
+        }),
+      ),
+      outputSchema: listed(movedCardSchema),
       annotations: { ...WRITES, destructiveHint: false, idempotentHint: true },
     },
     async ({ cardId: ref, columnId, beforeCardId }) => {
@@ -204,8 +213,8 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
       title: "Delete a card",
       description:
         "Delete a card and its links. Cards that required it drop it from their unlock rules.",
-      inputSchema: z.object({ cardId }),
-      outputSchema: z.object({ deletedCardId: z.string() }),
+      inputSchema: listed(z.object({ cardId })),
+      outputSchema: listed(z.object({ deletedCardId: z.string() })),
       annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
     },
     async ({ cardId: ref }) => {
@@ -228,8 +237,8 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
       title: "Add a prerequisite",
       description:
         "Make a card require another card of its board. With the default rule the card waits for it right away; a custom rule only counts it once the rule mentions it. Refused if it would close a loop.",
-      inputSchema: link,
-      outputSchema: cardViewSchema,
+      inputSchema: listed(link),
+      outputSchema: listed(cardViewSchema),
       annotations: { ...WRITES, destructiveHint: false, idempotentHint: true },
     },
     async (refs) => {
@@ -254,8 +263,8 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
       title: "Remove a prerequisite",
       description:
         "Stop a card from requiring another. The prerequisite also leaves the card's unlock rule.",
-      inputSchema: link,
-      outputSchema: cardViewSchema,
+      inputSchema: listed(link),
+      outputSchema: listed(cardViewSchema),
       annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
     },
     async (refs) => {
@@ -280,11 +289,13 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
       title: "Set an unlock rule",
       description:
         "Set which of its prerequisites a card waits on, e.g. any one of them, or at least two.",
-      inputSchema: z.object({
-        cardId,
-        rule: createUnlockConditionShape().nullable().describe(RULE_DESCRIPTION),
-      }),
-      outputSchema: cardViewSchema,
+      inputSchema: listed(
+        z.object({
+          cardId,
+          rule: createUnlockConditionShape().nullable().describe(RULE_DESCRIPTION),
+        }),
+      ),
+      outputSchema: listed(cardViewSchema),
       annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
     },
     async ({ cardId: ref, rule }) => {

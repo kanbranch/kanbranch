@@ -3,7 +3,9 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { waitForChange } from "./board-changes";
 import { type CardRefs, cardRefInput } from "./card-refs";
+import { listed } from "./listed-schema";
 import { fetchBoard, fetchCardView, jsonResult } from "./results";
+import { tagNamed, workspaceTags } from "./tag-names";
 import {
   boardList,
   boardListSchema,
@@ -31,7 +33,7 @@ export function registerReadTools(server: McpServer, api: ApiClient, cards: Card
     {
       title: "List boards",
       description: "List the workspaces you can use, with your role and their boards.",
-      outputSchema: boardListSchema,
+      outputSchema: listed(boardListSchema),
       annotations: READ_ONLY,
     },
     async () => {
@@ -56,13 +58,15 @@ export function registerReadTools(server: McpServer, api: ApiClient, cards: Card
       title: "Get a board",
       description:
         "Get a board column by column: each card with whether it is locked, what it waits on, the cards it requires and the start of its description, or all of it with fullDescriptions.",
-      inputSchema: boardInput.extend({
-        fullDescriptions: z
-          .boolean()
-          .optional()
-          .describe("Give every card's whole description instead of its start. Off by default."),
-      }),
-      outputSchema: boardViewSchema,
+      inputSchema: listed(
+        boardInput.extend({
+          fullDescriptions: z
+            .boolean()
+            .optional()
+            .describe("Give every card's whole description instead of its start. Off by default."),
+        }),
+      ),
+      outputSchema: listed(boardViewSchema),
       annotations: READ_ONLY,
     },
     async ({ boardId, fullDescriptions }) =>
@@ -75,8 +79,8 @@ export function registerReadTools(server: McpServer, api: ApiClient, cards: Card
       title: "List ready cards",
       description:
         "List a board's cards that are unlocked and not done: those in progress and those that can start now, best first (highest priority for the least complexity), then unrated ones in board order.",
-      inputSchema: boardInput,
-      outputSchema: readyCardsSchema,
+      inputSchema: listed(boardInput),
+      outputSchema: listed(readyCardsSchema),
       annotations: READ_ONLY,
     },
     async ({ boardId }) => jsonResult(readyCards(await fetchBoard(api, boardId))),
@@ -87,25 +91,43 @@ export function registerReadTools(server: McpServer, api: ApiClient, cards: Card
     {
       title: "Find cards",
       description:
-        "Find cards across your workspace's boards by words in their title or description, whatever their case: each card found has every word. Gives each card's number, board and column, and the passage where the words show. Cheaper than reading whole boards to find a card.",
-      inputSchema: z.object({
-        words: z
-          .string()
-          .trim()
-          .min(1)
-          .max(200)
-          .describe('The words to look for, separated by spaces, e.g. "login error".'),
-        limit: z.int().min(1).max(50).optional().describe("The most cards to give. 20 by default."),
-      }),
-      outputSchema: foundCardsSchema,
+        "Find cards across your workspace's boards by words in their title or description, whatever their case, by tags, or both: each card found has every word and tag. Gives each card's number, board and column, and the passage where the words show. Cheaper than reading whole boards to find a card.",
+      inputSchema: listed(
+        z
+          .object({
+            words: z
+              .string()
+              .trim()
+              .max(200)
+              .optional()
+              .describe('The words to look for, separated by spaces, e.g. "login error".'),
+            tags: z.array(z.string()).max(20).optional().describe("Tags, by name."),
+            limit: z
+              .int()
+              .min(1)
+              .max(50)
+              .optional()
+              .describe("The most cards to give. 20 by default."),
+          })
+          .refine(
+            ({ words = "", tags = [] }) => words !== "" || tags.length > 0,
+            "Give words, tags or both.",
+          ),
+      ),
+      outputSchema: listed(foundCardsSchema),
       annotations: READ_ONLY,
     },
-    async ({ words, limit = 20 }) => {
+    async ({ words = "", tags = [], limit = 20 }) => {
       const workspaceId = await cards.workspaceId();
+      const known = tags.length === 0 ? [] : await workspaceTags(api, workspaceId);
+      const tagIds = tags.map((name) => tagNamed(known, name).id);
       // One more than shown, to tell whether there are more.
       const { items } = await unwrap(
         api.GET("/api/v1/workspaces/{workspaceId}/cards", {
-          params: { path: { workspaceId }, query: { q: words, limit: limit + 1 } },
+          params: {
+            path: { workspaceId },
+            query: { q: words, limit: limit + 1, ...(tagIds.length > 0 && { tagId: tagIds }) },
+          },
         }),
       );
       return jsonResult(foundCards(items, words, limit));
@@ -117,16 +139,18 @@ export function registerReadTools(server: McpServer, api: ApiClient, cards: Card
     {
       title: "Wait for a board change",
       description: `Wait until someone changes a board, then get_board shows what changed: cheaper than reading it again and again. Give since to count changes made after your last get_board too. Answers changed: false when the wait runs out, after ${DEFAULT_WAIT_SECONDS} seconds unless told otherwise.`,
-      inputSchema: boardInput.extend({
-        // A refinement, not z.iso.datetime(), whose pattern would make the tool list 700 bytes longer.
-        since: z
-          .string()
-          .refine((time) => !Number.isNaN(Date.parse(time)), "Give get_board's lastActivityAt.")
-          .optional()
-          .describe("The board's lastActivityAt, from get_board."),
-        seconds: z.int().min(1).max(240).optional().describe("How long to wait at most."),
-      }),
-      outputSchema: z.object({ changed: z.boolean() }),
+      inputSchema: listed(
+        boardInput.extend({
+          // A refinement, not z.iso.datetime(), whose pattern would make the tool list 700 bytes longer.
+          since: z
+            .string()
+            .refine((time) => !Number.isNaN(Date.parse(time)), "Give get_board's lastActivityAt.")
+            .optional()
+            .describe("The board's lastActivityAt, from get_board."),
+          seconds: z.int().min(1).max(240).optional().describe("How long to wait at most."),
+        }),
+      ),
+      outputSchema: listed(z.object({ changed: z.boolean() })),
       annotations: READ_ONLY,
     },
     async ({ boardId, since, seconds = DEFAULT_WAIT_SECONDS }, context) => {
@@ -145,8 +169,8 @@ export function registerReadTools(server: McpServer, api: ApiClient, cards: Card
       title: "Get a card",
       description:
         "Get one card in full: description, column, unlock rule, what it waits on, its prerequisites and the cards that require it.",
-      inputSchema: z.object({ cardId: cardRefInput("The card.") }),
-      outputSchema: cardViewSchema,
+      inputSchema: listed(z.object({ cardId: cardRefInput("The card.") })),
+      outputSchema: listed(cardViewSchema),
       annotations: READ_ONLY,
     },
     async ({ cardId }) => jsonResult(await fetchCardView(api, await cards.idOf(cardId))),

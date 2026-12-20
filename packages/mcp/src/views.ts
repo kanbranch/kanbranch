@@ -10,6 +10,7 @@ import {
   CARD_SCALES,
   COLUMN_CATEGORIES,
   defaultUnlockCondition,
+  LEVEL_COLORS,
   LOCK_POLICIES,
   rankByRating,
   ratingOn,
@@ -93,7 +94,9 @@ export const boardViewSchema = z.object({
   levels: z
     .object({ priority: z.array(z.string()), complexity: z.array(z.string()) })
     .describe("The levels its cards can have on each scale, lowest first."),
-  tags: z.array(z.string()).describe("The tags its cards can have: its workspace's, by name."),
+  tags: z
+    .array(z.object({ name: z.string(), color: z.enum(LEVEL_COLORS) }))
+    .describe("The tags its cards can have: its workspace's."),
   lastActivityAt: z
     .string()
     .describe("When it or anything on it last changed. wait_for_change takes it as since."),
@@ -218,7 +221,7 @@ export function boardView(board: BoardDetail, fullDescriptions = false): BoardVi
       priority: levelNamesOf(board, "priority"),
       complexity: levelNamesOf(board, "complexity"),
     },
-    tags: board.tags.map((tag) => tag.name),
+    tags: board.tags.map(({ name, color }) => ({ name, color })),
     lastActivityAt: board.lastActivityAt,
     columns: board.columns.map((column) => ({
       id: column.id,

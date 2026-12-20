@@ -1792,13 +1792,15 @@ export interface paths {
         };
         /**
          * List or find a workspace's cards
-         * @description Across its boards, most recently changed first. With `q`, only the cards whose title or description contains each of its words, whatever their case, those whose title has them all first.
+         * @description Across its boards, most recently changed first. With `q`, only the cards whose title or description contains each of its words, whatever their case, those whose title has them all first. With `tagId`, only the cards with each of these tags.
          */
         get: {
             parameters: {
                 query?: {
                     /** @description Words to look for, separated by spaces. */
                     q?: string;
+                    /** @description A tag the cards must have, given once per tag. */
+                    tagId?: string | string[];
                     limit?: number;
                 };
                 header?: never;

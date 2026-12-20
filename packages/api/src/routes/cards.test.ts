@@ -377,6 +377,32 @@ describe.skipIf(!hasTestDatabase)("card routes", () => {
     });
   });
 
+  it("finds a workspace's cards with each tag given", async () => {
+    await withClient(async (client) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(client);
+      const tag = async (name: string) =>
+        (await client.post<{ id: string }>(`/workspaces/${workspaceId}/tags`, { name })).body.id;
+      const [ui, bug] = [await tag("ui"), await tag("bug")];
+      const add = (title: string, tagIds: string[]) =>
+        client.post(`/boards/${boardId}/cards`, { title, columnId: columnIds[0], tagIds });
+      await add("Both", [ui, bug]);
+      await add("Only ui", [ui]);
+      await add("Bare login", []);
+      const titles = async (query: string) =>
+        (
+          await client.get<{ items: { title: string }[] }>(
+            `/workspaces/${workspaceId}/cards${query}`,
+          )
+        ).body.items.map(({ title }) => title);
+
+      expect(await titles(`?tagId=${ui}`)).toEqual(["Only ui", "Both"]);
+      expect(await titles(`?tagId=${ui}&tagId=${bug}`)).toEqual(["Both"]);
+      expect(await titles(`?tagId=${ui}&tagId=${ui}&q=only`)).toEqual(["Only ui"]);
+      const invalid = await client.get(`/workspaces/${workspaceId}/cards?tagId=ui`);
+      expect(invalid.status).toBe(400);
+    });
+  });
+
   it("puts a column's cards in a new order, leaving their modification dates alone", async () => {
     await withClient(async (client) => {
       const { boardId, columnIds } = await seedBoard(client);

@@ -103,10 +103,13 @@ describe("tags", () => {
     return board;
   }
 
-  it("lists the workspace's tags and names those cards have, leaving out none", () => {
+  it("lists the workspace's tags with their colors, and names those cards have", () => {
     const view = boardView(taggedBoard());
 
-    expect(view.tags).toEqual(["bug", "UI"]);
+    expect(view.tags).toEqual([
+      { name: "bug", color: "red" },
+      { name: "UI", color: "blue" },
+    ]);
     expect(view.columns[0]?.cards[0]).toMatchObject({
       title: "Write the docs",
       tags: ["bug", "UI"],

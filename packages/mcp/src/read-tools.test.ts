@@ -151,6 +151,31 @@ describe("read tools", () => {
     expect([query.get("q"), query.get("limit")]).toEqual(["sign in", "6"]);
   });
 
+  it("find_cards finds cards by tags, named whatever their case", async () => {
+    const api = fakeApi().on(`GET /api/v1/workspaces/${IDS.workspace}/cards`, () =>
+      json({ items: [] }),
+    );
+    const client = await connect(api.send);
+
+    const result = await client.callTool({
+      name: "find_cards",
+      arguments: { tags: ["ui", "BUG"] },
+    });
+
+    expect(result.structuredContent).toEqual({ cards: [], more: false });
+    const query = new URLSearchParams(api.requests.at(-1)?.query);
+    expect(query.getAll("tagId")).toEqual([IDS.ui, IDS.bug]);
+    expect(query.get("q")).toBe("");
+
+    const unknown = await client.callTool({ name: "find_cards", arguments: { tags: ["docs"] } });
+    expect(unknown.isError).toBe(true);
+    expect(unknown.content).toEqual([
+      { type: "text", text: `No tag is named "docs". The workspace's tags: bug, UI.` },
+    ]);
+    const nothing = await client.callTool({ name: "find_cards", arguments: { words: " " } });
+    expect(nothing.isError).toBe(true);
+  });
+
   it("wait_for_change answers once someone changes the board, and leaves its stream", async () => {
     const events = eventStream();
     const client = await connect(fakeApi().on(EVENTS, events.answer).send);

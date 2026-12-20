@@ -60,8 +60,8 @@ export function problem(fields: Omit<Problem, "type" | "title"> & { type?: strin
 }
 
 /**
- * A fake API answering reads of the fixture board: workspaces, boards, the board and each of
- * its cards. Other routes answer 404 until a test adds them with `on`.
+ * A fake API answering reads of the fixture board: workspaces, boards, the board, each of its
+ * cards and its workspace's tags. Other routes answer 404 until a test adds them with `on`.
  */
 export function fakeApi(): FakeApi {
   const board = fixtureBoard();
@@ -76,6 +76,7 @@ export function fakeApi(): FakeApi {
         }),
     ],
     [`GET /api/v1/boards/${IDS.board}`, () => json(board)],
+    [`GET /api/v1/workspaces/${IDS.workspace}/tags`, () => json({ items: board.tags })],
   ]);
   for (const card of board.cards) {
     routes.set(`GET /api/v1/cards/${card.id}`, () => json(cardOf(board, card.id)));

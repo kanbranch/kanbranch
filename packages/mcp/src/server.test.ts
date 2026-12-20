@@ -24,6 +24,8 @@ describe("KanBranch MCP server", () => {
       "add_prerequisite",
       "remove_prerequisite",
       "set_unlock_rule",
+      "update_tag",
+      "delete_tag",
     ]);
     const readOnly = tools.filter((tool) => tool.annotations?.readOnlyHint === true);
     expect(readOnly.map((tool) => tool.name)).toEqual(tools.slice(0, 6).map((tool) => tool.name));
@@ -34,6 +36,8 @@ describe("KanBranch MCP server", () => {
       "delete_card",
       "remove_prerequisite",
       "set_unlock_rule",
+      "update_tag",
+      "delete_tag",
     ]);
     for (const tool of tools) {
       expect(tool.outputSchema, tool.name).toBeDefined();

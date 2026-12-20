@@ -4,11 +4,12 @@ import {
   boardColumns,
   boards,
   cards,
+  cardTags,
   type Database,
   users,
   workspaces,
 } from "@kanbranch/db";
-import { and, asc, desc, eq, ilike, inArray, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, ilike, inArray, or, type SQL, sql } from "drizzle-orm";
 import type { Positioned } from "../positions";
 import { singleRow } from "./rows";
 import { inWorkspacesOf } from "./workspaces";
@@ -114,13 +115,22 @@ export type WorkspaceCardRow = Pick<
 /**
  * The workspace's cards, at most `limit`, most recently changed first. With `words`, only those
  * whose title or description contains each one, whatever its case, those whose title has them
- * all first. Trusts its caller to have checked the workspace is the user's.
+ * all first; with `tagIds`, only those with each of these tags. Trusts its caller to have
+ * checked the workspace is the user's.
  */
 export async function listWorkspaceCards(
   db: Database,
   workspaceId: string,
-  { words, limit }: { words: readonly string[]; limit: number },
+  { words, tagIds, limit }: { words: readonly string[]; tagIds: readonly string[]; limit: number },
 ): Promise<WorkspaceCardRow[]> {
+  const tagged = tagIds.map((tagId) =>
+    exists(
+      db
+        .select({ cardId: cardTags.cardId })
+        .from(cardTags)
+        .where(and(eq(cardTags.cardId, cards.id), eq(cardTags.tagId, tagId))),
+    ),
+  );
   const patterns = words.map(likePattern);
   const inTitle = patterns.map((pattern) => ilike(cards.title, pattern));
   const found = patterns.map((pattern, index) =>
@@ -144,7 +154,7 @@ export async function listWorkspaceCards(
     .from(cards)
     .innerJoin(boards, eq(boards.id, cards.boardId))
     .innerJoin(boardColumns, eq(boardColumns.id, cards.columnId))
-    .where(and(eq(cards.workspaceId, workspaceId), ...found))
+    .where(and(eq(cards.workspaceId, workspaceId), ...found, ...tagged))
     .orderBy(...titleFirst, desc(cards.updatedAt), desc(cards.number))
     .limit(limit);
 }
