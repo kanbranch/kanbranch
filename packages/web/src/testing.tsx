@@ -1,4 +1,4 @@
-import type { Problem, Workspace } from "@kanbranch/api-client";
+import type { Preference, Problem, Workspace } from "@kanbranch/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
@@ -30,6 +30,11 @@ export interface FakeApi {
   /** Requests with `method` (e.g. `PATCH`), in the order they were sent. */
   readonly sent: (method: string) => RecordedRequest[];
   readonly fetch: (request: Request) => Promise<Response>;
+  /**
+   * The viewer's preferences, which it lists and which a PUT of one changes, unless a test
+   * answers those routes itself.
+   */
+  readonly preferences: Preference[];
 }
 
 export function json(body: unknown, status = 200): Response {
@@ -84,20 +89,56 @@ export function fixtureSession(user: Partial<Session["user"]> = {}): Session {
   return { ...SESSION, user: { ...SESSION.user, ...user } };
 }
 
+/** A preference's path: the account's own, or about a workspace or a board. */
+const PREFERENCE_PATH = /^\/api\/v1\/(?:(workspaces|boards)\/([^/]+)\/)?preferences\/([^/]+)$/;
+
 /**
  * An API that answers 404 to everything until a test adds it with `on`, except for what the app
- * asks on any page: the sidebar's list of workspaces, which starts empty, and the server's source
- * code, which has no address.
+ * asks on any page: the sidebar's list of workspaces, which starts empty, the server's source
+ * code, which has no address, and the viewer's preferences, which it keeps.
  */
 export function fakeApi(): FakeApi {
   const requests: RecordedRequest[] = [];
+  const preferences: Preference[] = [];
   const routes = new Map<string, Answer>([
     ["GET /api/v1/workspaces", () => json({ items: [] })],
     ["GET /api/v1/about", () => json({ sourceUrl: null })],
+    ["GET /api/v1/preferences", () => json({ items: preferences })],
   ]);
+
+  /** Keeps the preference a PUT to `path` sets, if it sets one. */
+  function preferenceAnswer(method: string, path: string): Answer | undefined {
+    const match = method === "PUT" ? PREFERENCE_PATH.exec(path) : null;
+    if (match === null) {
+      return undefined;
+    }
+    const [, kind, ownerId = null, name = ""] = match;
+    const boardId = kind === "boards" ? ownerId : null;
+    const workspaceId = kind === "workspaces" ? ownerId : null;
+    return (body) => {
+      const kept = preferences.findIndex(
+        (preference) =>
+          preference.name === name &&
+          preference.boardId === boardId &&
+          (boardId !== null || preference.workspaceId === workspaceId),
+      );
+      const saved: Preference = {
+        name,
+        // The API names a board's workspace, which the fake knows only from what it keeps.
+        workspaceId: preferences[kept]?.workspaceId ?? workspaceId,
+        boardId,
+        value:
+          typeof body === "object" && body !== null && "value" in body ? String(body.value) : "",
+        updatedAt: TIMESTAMPS.updatedAt,
+      };
+      preferences.splice(kept === -1 ? preferences.length : kept, kept === -1 ? 0 : 1, saved);
+      return json(saved);
+    };
+  }
 
   const fake: FakeApi = {
     requests,
+    preferences,
     on(route, answer) {
       routes.set(route, answer);
       return fake;
@@ -114,7 +155,8 @@ export function fakeApi(): FakeApi {
         body,
         ...(ifMatch !== null && { ifMatch }),
       });
-      const answer = routes.get(`${request.method} ${path}`);
+      const answer =
+        routes.get(`${request.method} ${path}`) ?? preferenceAnswer(request.method, path);
       return answer === undefined
         ? problem({ status: 404, detail: `No fake route for ${request.method} ${path}.` })
         : answer(body);
@@ -196,6 +238,16 @@ export function stubReactFlowApis(): void {
   });
 }
 
+/** Answers `fetch` with `api` until the test ends. */
+export function stubFetch(api: FakeApi): void {
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    api.fetch(new Request(input, init)),
+  );
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+}
+
 /**
  * Renders the whole app at `path`, signed in as Ada, with `api` answering its calls.
  *
@@ -207,9 +259,7 @@ export function renderApp(
   api: FakeApi,
   { signedIn = true }: { signedIn?: boolean } = {},
 ): ReturnType<typeof createAppRouter> {
-  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
-    api.fetch(new Request(input, init)),
-  );
+  stubFetch(api);
   vi.stubGlobal("EventSource", SilentEventSource);
   // The router restores scroll positions on navigation, which jsdom doesn't do.
   const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});

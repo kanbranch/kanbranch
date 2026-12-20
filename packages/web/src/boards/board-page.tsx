@@ -9,6 +9,7 @@ import { PAGE_BAR_BUTTON, PageBar, PageBarBadge, PageBarDivider } from "@/compon
 import { SearchToggle } from "@/components/search-toggle";
 import { boardSettingsWindowOf, useAppWindows } from "@/layout/app-windows";
 import { cn } from "@/lib/utils";
+import { usePreferencesLoaded } from "@/preferences/use-preference";
 import { TagFilterMenu } from "@/tags/tag-filter-menu";
 import { type TagFilterParams, tagFilterOf, tagFilterParams } from "@/tags/tags";
 import { WorkspacePath } from "@/workspaces/workspace-path";
@@ -61,12 +62,14 @@ export function BoardPage({
   const windows = useAppWindows();
   const showingSettings = boardSettingsWindowOf(windows.open)?.boardId === boardId;
   const { show } = windows;
+  // The kanban's column widths come with them.
+  const preferencesLoaded = usePreferencesLoaded();
   const cardActions = useMemo<CardActions>(
     () => ({ editCard: (cardId) => show({ kind: "card", boardId, cardId }) }),
     [show, boardId],
   );
 
-  if (board.isPending) {
+  if (board.isPending || !preferencesLoaded) {
     return <p className="p-6 text-muted-foreground">Loading board...</p>;
   }
   if (board.isError) {

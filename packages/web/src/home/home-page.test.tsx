@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { fixtureBoardSummary } from "@/boards/board-fixture";
+import { ACCOUNT, preferenceValue } from "@/preferences/preferences";
 import { type FakeApi, fakeApi, fixtureWorkspace, json, problem, renderApp } from "@/testing";
 
 const ACME = fixtureWorkspace({
@@ -32,6 +33,11 @@ async function shownWorkspaces(): Promise<string[]> {
     .getAllByRole("link")
     .filter((link) => link.getAttribute("href")?.startsWith("/workspaces/"))
     .map((link) => link.textContent?.slice(1) ?? "");
+}
+
+/** What the account keeps under `name`, of its own. */
+function kept(api: FakeApi, name: string): string | undefined {
+  return preferenceValue(api.preferences, { owner: ACCOUNT, name });
 }
 
 afterEach(() => {
@@ -131,32 +137,55 @@ describe("HomePage", () => {
     expect(localStorage.getItem("kanbranch-home-sort")).toBe("created-asc");
   });
 
-  it("pins a workspace to the top, whatever the sort, and remembers it", async () => {
-    renderApp("/", apiWithTwoWorkspaces());
+  it("pins a workspace to the top, whatever the sort, and keeps it on the account", async () => {
+    const api = apiWithTwoWorkspaces();
+    renderApp("/", api);
     await (await page()).findByText("Launch plan");
 
     fireEvent.click(screen.getByRole("button", { name: "Pin Labs to the top" }));
     expect(await shownWorkspaces()).toEqual(["Labs", "Acme"]);
-    expect(localStorage.getItem("kanbranch-home-pinned")).toBe("labs");
+    await waitFor(() => expect(kept(api, "pinned-workspaces")).toBe("labs"));
     expect(screen.getByRole("button", { name: "Sort by Modified, descending" })).toBeDefined();
 
     fireEvent.click(screen.getByRole("button", { name: "Unpin Labs" }));
     expect(await shownWorkspaces()).toEqual(["Acme", "Labs"]);
-    expect(localStorage.getItem("kanbranch-home-pinned")).toBe("");
+    await waitFor(() => expect(kept(api, "pinned-workspaces")).toBe(""));
   });
 
-  it("shows the order the viewer dragged the workspaces into", async () => {
+  it("shows the order the viewer dragged the workspaces into, kept on their account", async () => {
+    localStorage.setItem("kanbranch-home-sort", "manual-desc");
+    const api = apiWithTwoWorkspaces();
+    api.preferences.push({
+      name: "workspace-order",
+      workspaceId: null,
+      boardId: null,
+      value: "labs,workspace",
+      updatedAt: "2026-12-06T10:00:00.000Z",
+    });
+    renderApp("/", api);
+
+    await waitFor(async () => expect(await shownWorkspaces()).toEqual(["Labs", "Acme"]));
+    expect(screen.getByRole("button", { name: "Move Labs" })).toBeDefined();
+    const sidebar = within(screen.getByRole("navigation", { name: "Workspaces" }));
+    expect(sidebar.getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "LLabs",
+      "AAcme",
+      "Launch plan",
+    ]);
+  });
+
+  it("shows the order this browser kept before, while the account has none", async () => {
     localStorage.setItem("kanbranch-home-sort", "manual-desc");
     localStorage.setItem("kanbranch-home-order", "labs,workspace");
     renderApp("/", apiWithTwoWorkspaces());
 
     await waitFor(async () => expect(await shownWorkspaces()).toEqual(["Labs", "Acme"]));
-    expect(screen.getByRole("button", { name: "Move Labs" })).toBeDefined();
   });
 
   it("starts the viewer's own order as what is on the page", async () => {
     localStorage.setItem("kanbranch-home-sort", "created-desc");
-    renderApp("/", apiWithTwoWorkspaces());
+    const api = apiWithTwoWorkspaces();
+    renderApp("/", api);
     await (await page()).findByText("Launch plan");
 
     fireEvent.click(screen.getByRole("button", { name: "Sort by Created, descending" }));
@@ -165,7 +194,7 @@ describe("HomePage", () => {
 
     await waitFor(() => expect(localStorage.getItem("kanbranch-home-sort")).toBe("manual-desc"));
     expect(await shownWorkspaces()).toEqual(["Labs", "Acme"]);
-    expect(localStorage.getItem("kanbranch-home-order")).toBe("labs,workspace");
+    await waitFor(() => expect(kept(api, "workspace-order")).toBe("labs,workspace"));
     expect(screen.getByRole("button", { name: "Sort by Custom" })).toBeDefined();
     const ascending = within(menu).getByRole("menuitemradio", { name: "Ascending" });
     expect(ascending.getAttribute("aria-disabled")).toBe("true");

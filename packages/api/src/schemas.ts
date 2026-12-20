@@ -20,6 +20,7 @@ import type { BoardContents, BoardRow, BoardSummaryRow } from "./store/boards";
 import type { CardRow, ContributorRow, WorkspaceCardRow } from "./store/cards";
 import type { ColumnRow } from "./store/columns";
 import type { MemberRow } from "./store/members";
+import type { PreferenceRow } from "./store/preferences";
 import type { BoardScales, LevelRow, ScaleWithLevels } from "./store/scales";
 import type { TagRow } from "./store/tags";
 import type { MemberWorkspaceRow } from "./store/workspaces";
@@ -263,6 +264,19 @@ export const tagIdsField = z
     description: "Tags of the card's workspace, replacing those it has; [] for none.",
   });
 
+export const preferenceSchema = z
+  .object({
+    name: z.string(),
+    workspaceId: z.uuid().nullable(),
+    boardId: z.uuid().nullable(),
+    value: z.string(),
+    updatedAt: z.iso.datetime(),
+  })
+  .openapi("Preference", {
+    description:
+      "Something the viewer chose for how they see things, kept on their account so it follows them between devices: the account's own (no `workspaceId`), or about a workspace or a board of it. Its `value` is text the client reads.",
+  });
+
 /** A card's prerequisites in a request: cards of its board, replacing those it requires. */
 export const prerequisiteIdsField = z
   .array(z.uuid())
@@ -416,6 +430,7 @@ export type WorkspaceCardResponse = z.infer<typeof workspaceCardSchema>;
 export type LevelResponse = z.infer<typeof levelSchema>;
 export type ScaleResponse = z.infer<typeof scaleSchema>;
 export type TagResponse = z.infer<typeof tagSchema>;
+export type PreferenceResponse = z.infer<typeof preferenceSchema>;
 export type Warning = z.infer<typeof warningSchema>;
 export type DependencyResponse = z.infer<typeof dependencySchema>;
 export type BoardDetailResponse = z.infer<typeof boardDetailSchema>;
@@ -547,6 +562,16 @@ export function toScale(scale: ScaleWithLevels): ScaleResponse {
     kind: scale.kind,
     boardId: scale.boardId,
     levels: scale.levels.map(toLevel),
+  };
+}
+
+export function toPreference(row: PreferenceRow): PreferenceResponse {
+  return {
+    name: row.name,
+    workspaceId: row.workspaceId,
+    boardId: row.boardId,
+    value: row.value,
+    updatedAt: row.updatedAt.toISOString(),
   };
 }
 

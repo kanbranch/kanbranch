@@ -8,23 +8,16 @@ import { SearchToggle } from "@/components/search-toggle";
 import { Button } from "@/components/ui/button";
 import { useAppWindows } from "@/layout/app-windows";
 import { WorkspaceCard } from "./workspace-card";
-import { filterWorkspaces } from "./workspace-list";
+import { filterWorkspaces, WORKSPACE_LIST_KEYS } from "./workspace-list";
 
 /** Whether the page sits on a panel of glass: `home-panel` in index.css. */
 const PANEL: "on" | "off" = "off";
 
-const STORAGE_KEYS = {
-  sort: "kanbranch-home-sort",
-  view: "kanbranch-home-view",
-  order: "kanbranch-home-order",
-  pinned: "kanbranch-home-pinned",
-};
-
 /**
  * Every workspace of the viewer, each with its boards, as a grid or a list. They can be searched
  * by their names or their boards', with `query` kept in the URL, and sorted. Pinned ones come
- * first, and dragging one switches to the viewer's own order. This browser remembers the order,
- * the pins and the view.
+ * first, and dragging one switches to the viewer's own order, which their account keeps with the
+ * pins. This browser remembers the sort and the view.
  */
 export function HomePage({
   query,
@@ -38,13 +31,13 @@ export function HomePage({
     queries: (workspaces.data?.items ?? []).map(({ id }) => workspaceBoardsQuery(id)),
   });
   const items = workspaces.data?.items ?? [];
-  const arrangement = useListArrangement(items, STORAGE_KEYS);
+  const arrangement = useListArrangement(items, WORKSPACE_LIST_KEYS);
   const windows = useAppWindows();
 
   if (workspaces.isError) {
     return <ErrorMessage title="Could not load your workspaces." error={workspaces.error} />;
   }
-  if (workspaces.isPending) {
+  if (workspaces.isPending || !arrangement.loaded) {
     return <p className="p-6 text-muted-foreground">Loading workspaces...</p>;
   }
   const boardsById = new Map(items.map(({ id }, index) => [id, boards[index]?.data?.items]));

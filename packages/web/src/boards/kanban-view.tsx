@@ -34,6 +34,7 @@ import { useReturnFocus } from "@/components/use-return-focus";
 import { useRightDragPan } from "@/components/use-right-drag-pan";
 import { useStoredValue } from "@/components/use-stored-value";
 import { cn } from "@/lib/utils";
+import { usePreference } from "@/preferences/use-preference";
 import { TagChips } from "@/tags/tag-chips";
 import { type TagFilter, withTagFilter } from "@/tags/tags";
 import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
@@ -112,11 +113,11 @@ interface ArrangeQuestion extends ArrangeDrop {
  * A double click on a card edits it, and a card added at a lane's foot is scrolled into sight and
  * outlined. Columns are added and changed in a window, and resized from the gap after them.
  * Each column's cards can be sorted for the viewer, by date or level, instead of their custom
- * order; this browser remembers the sorts and the widths, per board. Rearranging a sorted column's
- * cards asks first, then makes the order shown its custom order and stops sorting it. While the
- * page searches, the cards it doesn't find fade, and the match it is on is outlined and scrolled
- * into sight. Cards `tagFilter` doesn't show are left out: cards dropped among those shown go
- * before the next one shown, and new cards get the tags it keeps.
+ * order; this browser remembers the sorts, per board, and the viewer's account the widths.
+ * Rearranging a sorted column's cards asks first, then makes the order shown its custom order and
+ * stops sorting it. While the page searches, the cards it doesn't find fade, and the match it is
+ * on is outlined and scrolled into sight. Cards `tagFilter` doesn't show are left out: cards
+ * dropped among those shown go before the next one shown, and new cards get the tags it keeps.
  */
 export function KanbanView({
   board,
@@ -192,8 +193,12 @@ export function KanbanView({
       `column ${board.columns.find(({ id }) => id === columnId)?.name ?? "that was deleted"}`,
   });
   const columnIds = board.columns.map(({ id }) => id);
-  const [laneWidths, setLaneWidths] = useStoredValue(
-    `kanbranch-lane-widths-${board.id}`,
+  const [laneWidths, setLaneWidths] = usePreference(
+    {
+      owner: { kind: "board", boardId: board.id },
+      name: "column-widths",
+      browserKey: `kanbranch-lane-widths-${board.id}`,
+    },
     laneWidthsFromStorage,
     storedLaneWidths,
   );

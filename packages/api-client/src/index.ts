@@ -25,6 +25,7 @@ export type Scale = Schemas["Scale"];
 export type Level = Schemas["Level"];
 export type LevelColor = Schemas["LevelColor"];
 export type Tag = Schemas["Tag"];
+export type Preference = Schemas["Preference"];
 export type Dependency = Schemas["Dependency"];
 export type UnlockCondition = Schemas["UnlockCondition"];
 export type MovedCard = Schemas["MovedCard"];

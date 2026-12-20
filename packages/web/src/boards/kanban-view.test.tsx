@@ -1,15 +1,26 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { preferencesQuery } from "@/api/queries";
 import { DRAG_INSTRUCTIONS } from "@/components/drag-announcements";
+import { type AccountPreference, preferenceValue } from "@/preferences/preferences";
 import { NO_TAG_FILTER, type TagFilter } from "@/tags/tags";
+import { type FakeApi, fakeApi, stubFetch } from "@/testing";
 import { fixtureBoard } from "./board-fixture";
 import { CardActionsProvider } from "./card-actions";
 import { KanbanView } from "./kanban-view";
 
-function renderBoard(board = fixtureBoard(), tagFilter: TagFilter = NO_TAG_FILTER): void {
+/** Renders the kanban of `board`, with `api` keeping the viewer's preferences. */
+function renderBoard(
+  board = fixtureBoard(),
+  tagFilter: TagFilter = NO_TAG_FILTER,
+  api: FakeApi = fakeApi(),
+): void {
+  stubFetch(api);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  queryClient.setQueryData(preferencesQuery().queryKey, { items: [...api.preferences] });
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <CardActionsProvider actions={{ editCard: () => {} }}>
         <KanbanView board={board} tagFilter={tagFilter} onEditColumn={() => {}} />
       </CardActionsProvider>
@@ -27,7 +38,10 @@ function cardTitles(laneName: string): (string | null | undefined)[] {
     .map((item) => item.querySelector('[data-slot="card-title"]')?.textContent);
 }
 
-const WIDTHS_KEY = "kanbranch-lane-widths-board";
+const WIDTHS: AccountPreference = {
+  owner: { kind: "board", boardId: "board" },
+  name: "column-widths",
+};
 const SORTS_KEY = "kanbranch-lane-sorts-board";
 
 /** The fixture with its To do cards made on these days of December 2026: repo, launch, docs. */
@@ -107,8 +121,9 @@ describe("KanbanView", () => {
     expect(within(docs).getByText("User guide.")).toBeDefined();
   });
 
-  it("resizes a column with the keyboard and remembers it for the board", () => {
-    renderBoard();
+  it("resizes a column with the keyboard and keeps it on the account for the board", async () => {
+    const api = fakeApi();
+    renderBoard(fixtureBoard(), NO_TAG_FILTER, api);
     const todo = lane("To do");
     todo.getBoundingClientRect = () => ({ width: 288 }) as DOMRect;
     const edge = within(todo).getByRole("separator", { name: "Width of column To do" });
@@ -117,19 +132,33 @@ describe("KanbanView", () => {
 
     expect(todo.style.getPropertyValue("--lane-width")).toBe("304px");
     expect(edge.getAttribute("aria-valuenow")).toBe("304");
-    expect(JSON.parse(localStorage.getItem(WIDTHS_KEY) ?? "")).toEqual({ todo: 304 });
+    await waitFor(() => expect(preferenceValue(api.preferences, WIDTHS)).toBe('{"todo":304}'));
   });
 
-  it("opens with the widths kept for the board, and resets one on a double click", () => {
-    localStorage.setItem(WIDTHS_KEY, JSON.stringify({ todo: 400, done: 320 }));
-    renderBoard();
+  it("opens with the widths kept for the board, and resets one on a double click", async () => {
+    const api = fakeApi();
+    api.preferences.push({
+      name: "column-widths",
+      workspaceId: "workspace",
+      boardId: "board",
+      value: JSON.stringify({ todo: 400, done: 320 }),
+      updatedAt: "2026-12-06T10:00:00.000Z",
+    });
+    renderBoard(fixtureBoard(), NO_TAG_FILTER, api);
     expect(lane("To do").style.getPropertyValue("--lane-width")).toBe("400px");
 
     fireEvent.doubleClick(screen.getByRole("separator", { name: "Width of column To do" }));
 
     expect(lane("To do").style.getPropertyValue("--lane-width")).toBe("");
     expect(lane("Done").style.getPropertyValue("--lane-width")).toBe("320px");
-    expect(JSON.parse(localStorage.getItem(WIDTHS_KEY) ?? "")).toEqual({ done: 320 });
+    await waitFor(() => expect(preferenceValue(api.preferences, WIDTHS)).toBe('{"done":320}'));
+  });
+
+  it("opens with the widths this browser kept before, while the account has none", () => {
+    localStorage.setItem("kanbranch-lane-widths-board", JSON.stringify({ todo: 400 }));
+    renderBoard();
+
+    expect(lane("To do").style.getPropertyValue("--lane-width")).toBe("400px");
   });
 
   it("doesn't let a press on a column's edge drag selected text, which would end the resize", () => {

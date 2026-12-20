@@ -4,6 +4,8 @@ import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import { GripVerticalIcon, PinIcon } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 import { cn } from "@/lib/utils";
+import type { AccountPreference } from "@/preferences/preferences";
+import { usePreference, usePreferencesLoaded } from "@/preferences/use-preference";
 import { useDragAnnouncements } from "./drag-announcements";
 import { IconButton } from "./icon-button";
 import { VIEWS, type View } from "./list-controls";
@@ -40,13 +42,16 @@ const DRAG_SENSORS = [
   KeyboardSensor,
 ];
 
-/** Where a list keeps its viewer's choices in `localStorage`. */
+/**
+ * Where a list keeps its viewer's choices: the sort and the view in this browser, under these
+ * `localStorage` keys, and the order and the pins on their account.
+ */
 export interface ListStorageKeys {
   readonly sort: string;
   readonly view: string;
   /** The order the viewer dragged the items into. */
-  readonly order: string;
-  readonly pinned: string;
+  readonly order: AccountPreference;
+  readonly pinned: AccountPreference;
 }
 
 /** How a list's viewer chose to see it, and the ways to change that. */
@@ -60,6 +65,11 @@ export interface ListArrangement<Item extends Listed> {
   /** The items in the chosen order, pinned ones first. */
   readonly arranged: readonly Item[];
   /**
+   * Whether the account's order and pins have come, or failed to: until then, `arranged` may
+   * change when they do.
+   */
+  readonly loaded: boolean;
+  /**
    * Switches to the viewer's own order, with the item at `from` among those `shown` dropped at
    * `to`. Items a search leaves out keep their places.
    */
@@ -71,8 +81,8 @@ function viewFromStorage(stored: string | null): View {
 }
 
 /**
- * The sort, view, own order and pins of a list, such as the home page's workspaces, which this
- * browser remembers under `keys`.
+ * The sort, view, own order and pins of a list, such as the home page's workspaces, kept where
+ * `keys` say.
  */
 export function useListArrangement<Item extends Listed>(
   items: readonly Item[],
@@ -80,8 +90,9 @@ export function useListArrangement<Item extends Listed>(
 ): ListArrangement<Item> {
   const [sort, setSort] = useStoredValue(keys.sort, sortFromStorage, storedSort);
   const [view, changeView] = useStoredValue(keys.view, viewFromStorage, String);
-  const [manualOrder, setManualOrder] = useStoredValue(keys.order, idsFromStorage, storedIds);
-  const [pinned, setPinned] = useStoredValue(keys.pinned, idsFromStorage, storedIds);
+  const [manualOrder, setManualOrder] = usePreference(keys.order, idsFromStorage, storedIds);
+  const [pinned, setPinned] = usePreference(keys.pinned, idsFromStorage, storedIds);
+  const loaded = usePreferencesLoaded();
   const arranged = pinnedFirst(sortItems(items, sort, manualOrder), pinned);
   const arrangedIds = arranged.map(({ id }) => id);
 
@@ -112,6 +123,7 @@ export function useListArrangement<Item extends Listed>(
     isPinned: (id) => pinned.includes(id),
     changePinned,
     arranged,
+    loaded,
     move,
   };
 }

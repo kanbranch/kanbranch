@@ -13,7 +13,6 @@ import {
   ARRANGED_ITEM,
   ArrangedList,
   ItemActions,
-  type ListStorageKeys,
   useArrangedItem,
   useListArrangement,
 } from "@/components/arranged-list";
@@ -23,19 +22,9 @@ import { SearchToggle } from "@/components/search-toggle";
 import { Button } from "@/components/ui/button";
 import { newBoardWindowOf, useAppWindows } from "@/layout/app-windows";
 import { cn } from "@/lib/utils";
-import { boardContentsText, filterBoards } from "./board-list";
+import { boardContentsText, boardListKeys, filterBoards } from "./board-list";
 import { WorkspaceBar } from "./workspace-bar";
 import { WorkspaceDescription } from "./workspace-description";
-
-/** The sort and view are the same in every workspace; the own order and pins are its own. */
-function storageKeys(workspaceId: string): ListStorageKeys {
-  return {
-    sort: "kanbranch-boards-sort",
-    view: "kanbranch-boards-view",
-    order: `kanbranch-boards-order-${workspaceId}`,
-    pinned: `kanbranch-boards-pinned-${workspaceId}`,
-  };
-}
 
 /**
  * A workspace's page: its bar, which opens its members, agents and settings in a window, over its
@@ -56,7 +45,7 @@ export function WorkspaceBoardsPage({
   const boards = useQuery(workspaceBoardsQuery(workspaceId));
   const members = useQuery(workspaceMembersQuery(workspaceId));
   const agents = useQuery(workspaceAgentsQuery(workspaceId));
-  const arrangement = useListArrangement(boards.data?.items ?? [], storageKeys(workspaceId));
+  const arrangement = useListArrangement(boards.data?.items ?? [], boardListKeys(workspaceId));
 
   if (workspace.isError) {
     return <ErrorMessage title="Could not load the workspace." error={workspace.error} />;
@@ -64,7 +53,7 @@ export function WorkspaceBoardsPage({
   if (boards.isError) {
     return <ErrorMessage title="Could not load the boards." error={boards.error} />;
   }
-  if (workspace.isPending || boards.isPending) {
+  if (workspace.isPending || boards.isPending || !arrangement.loaded) {
     return <p className="p-6 text-muted-foreground">Loading boards...</p>;
   }
   const all = boards.data.items;

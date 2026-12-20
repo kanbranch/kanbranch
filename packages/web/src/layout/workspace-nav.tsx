@@ -3,17 +3,22 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { workspaceBoardsQuery, workspacesQuery } from "@/api/queries";
+import { useListArrangement } from "@/components/arranged-list";
 import { NameInitial } from "@/components/name-initial";
+import { WORKSPACE_LIST_KEYS } from "@/home/workspace-list";
+import { boardListKeys } from "@/workspaces/board-list";
 import { useAppWindows } from "./app-windows";
 import { SidebarItem } from "./sidebar-item";
 import { useSidebar } from "./sidebar-state";
 
 /**
- * The viewer's workspaces with their boards, and a way to make another workspace. In the rail,
- * each workspace is its initial, and its boards are left out.
+ * The viewer's workspaces with their boards, and a way to make another workspace, arranged as on
+ * the home page and the workspaces' pages. In the rail, each workspace is its initial, and its
+ * boards are left out.
  */
 export function WorkspaceNav() {
   const workspaces = useQuery(workspacesQuery());
+  const arrangement = useListArrangement(workspaces.data?.items ?? [], WORKSPACE_LIST_KEYS);
   const { collapsed } = useSidebar();
 
   return (
@@ -27,9 +32,10 @@ export function WorkspaceNav() {
         </p>
       )}
       {workspaces.isError && <LoadFailure>Could not load workspaces.</LoadFailure>}
-      {workspaces.data?.items.map((workspace) => (
-        <WorkspaceItem key={workspace.id} workspace={workspace} />
-      ))}
+      {arrangement.loaded &&
+        arrangement.arranged.map((workspace) => (
+          <WorkspaceItem key={workspace.id} workspace={workspace} />
+        ))}
       <NewWorkspaceItem />
     </nav>
   );
@@ -62,7 +68,7 @@ function WorkspaceItem({ workspace }: { workspace: Workspace }) {
   const boards = useQuery(workspaceBoardsQuery(workspace.id));
   const { collapsed } = useSidebar();
   const open = useParams({ strict: false });
-  const items = boards.data?.items ?? [];
+  const items = useListArrangement(boards.data?.items ?? [], boardListKeys(workspace.id)).arranged;
   const holdsOpenBoard = items.some((board) => board.id === open.boardId);
 
   return (

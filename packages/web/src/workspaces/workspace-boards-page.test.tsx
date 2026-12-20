@@ -2,6 +2,7 @@ import type { BoardSummary } from "@kanbranch/api-client";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { fixtureBoard, fixtureBoardSummary } from "@/boards/board-fixture";
+import { type AccountPreference, preferenceValue } from "@/preferences/preferences";
 import { type FakeApi, fakeApi, fixtureWorkspace, json, problem, renderApp } from "@/testing";
 
 const BOARDS = "/workspaces/workspace";
@@ -118,10 +119,11 @@ describe("WorkspaceBoardsPage", () => {
     expect(await page.findByText("No boards match “nothing”.")).toBeDefined();
   });
 
-  it("pins a board to the top in this workspace, and remembers it", async () => {
+  it("pins a board to the top in this workspace, and keeps it on the account", async () => {
     const older = { ...fixtureBoardSummary(), id: "older", name: "Hiring" };
     older.lastActivityAt = "2026-01-01T00:00:00.000Z";
-    renderApp(BOARDS, apiWith([older, fixtureBoardSummary()]));
+    const api = apiWith([older, fixtureBoardSummary()]);
+    renderApp(BOARDS, api);
     const shownBoards = async () =>
       within(await screen.findByRole("list", { name: "Boards" }))
         .getAllByRole("link")
@@ -131,7 +133,11 @@ describe("WorkspaceBoardsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pin Hiring to the top" }));
 
     expect(await shownBoards()).toEqual(["Hiring", "Launch plan"]);
-    expect(localStorage.getItem("kanbranch-boards-pinned-workspace")).toBe("older");
+    const pinned: AccountPreference = {
+      owner: { kind: "workspace", workspaceId: "workspace" },
+      name: "pinned-boards",
+    };
+    await waitFor(() => expect(preferenceValue(api.preferences, pinned)).toBe("older"));
   });
 
   it("shows the boards as a list, in every workspace", async () => {

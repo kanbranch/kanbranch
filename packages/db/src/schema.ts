@@ -29,7 +29,7 @@ import {
 // Every workspace table carries workspace_id, and composite foreign keys make the database
 // itself refuse rows that mix workspaces or boards, e.g. a dependency between cards of two
 // boards. Only Better Auth's tables (users, sessions, accounts, verifications) belong to no
-// workspace.
+// workspace, and the preferences of an account itself.
 
 /** Fractional-index sort key. "C" collation sorts byte-wise, the same as JavaScript does. */
 const sortKey = customType<{ data: string }>({
@@ -487,5 +487,49 @@ export const dependencies = pgTable(
     check("dependencies_not_self", sql`${table.prerequisiteId} <> ${table.dependentId}`),
     index("dependencies_board_idx").on(table.boardId),
     index("dependencies_dependent_idx").on(table.dependentId),
+  ],
+);
+
+/**
+ * What people choose for how they see things, kept on their account so it follows them between
+ * devices, such as the order of their workspaces or the widths of a board's columns: the
+ * account's own (no workspace), a workspace's or a board's, by name. Those of a workspace or its
+ * boards go when its member leaves it, or when it or the board is deleted. Values are text the
+ * client reads, often JSON.
+ */
+export const preferences = pgTable(
+  "preferences",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Null for the account's own. */
+    workspaceId: uuid("workspace_id"),
+    /** Null for the account's and a workspace's own. */
+    boardId: uuid("board_id"),
+    name: text("name").notNull(),
+    value: text("value").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    // Checked only for a workspace's and a board's: a null workspace_id skips the keys.
+    foreignKey({
+      name: "preferences_member_fk",
+      columns: [table.workspaceId, table.userId],
+      foreignColumns: [workspaceMembers.workspaceId, workspaceMembers.userId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "preferences_board_fk",
+      columns: [table.boardId, table.workspaceId],
+      foreignColumns: [boards.id, boards.workspaceId],
+    }).onDelete("cascade"),
+    check(
+      "preferences_board_in_workspace",
+      sql`${table.boardId} IS NULL OR ${table.workspaceId} IS NOT NULL`,
+    ),
+    unique("preferences_owner_name_unique")
+      .on(table.userId, table.workspaceId, table.boardId, table.name)
+      .nullsNotDistinct(),
   ],
 );

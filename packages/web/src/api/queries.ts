@@ -24,6 +24,14 @@ export function aboutQuery() {
   });
 }
 
+/** The viewer's preferences: their account's own, and those about their workspaces and boards. */
+export function preferencesQuery() {
+  return queryOptions({
+    queryKey: ["preferences"],
+    queryFn: ({ signal }) => unwrap(api.GET("/api/v1/preferences", { signal })),
+  });
+}
+
 export function workspacesQuery() {
   return queryOptions({
     queryKey: ["workspaces"],

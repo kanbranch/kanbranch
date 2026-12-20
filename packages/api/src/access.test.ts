@@ -73,6 +73,9 @@ function fillPath(path: string, params: Readonly<Record<string, string>>): strin
 
 const key = ({ method, path }: Operation) => `${method.toUpperCase()} ${path}`;
 
+/** Routes with a path parameter that name only something of the caller's own account. */
+const ACCOUNT_ROUTES = ["PUT /preferences/{name}"];
+
 describe.skipIf(!hasTestDatabase)("access", () => {
   const withClient = useRollbackClient();
   let operations: Operation[];
@@ -126,6 +129,7 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         levelId: scale?.levels[0]?.id ?? "",
         kind: "priority",
         tagId: tag.body.id,
+        name: "order",
       };
       const bob = await signUp("Bob");
       /** Valid bodies, so a 404 can't hide behind a 400. */
@@ -150,6 +154,8 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         "POST /levels/{levelId}/move": {},
         "POST /workspaces/{workspaceId}/tags": { name: "Intruder" },
         "PATCH /tags/{tagId}": { name: "Taken" },
+        "PUT /workspaces/{workspaceId}/preferences/{name}": { value: "Intruder" },
+        "PUT /boards/{boardId}/preferences/{name}": { value: "Intruder" },
       };
       const snapshot = async () => [
         await ada.get(`/workspaces/${workspaceId}`),
@@ -163,7 +169,9 @@ describe.skipIf(!hasTestDatabase)("access", () => {
 
       const bobWorkspace = (await bob.post<{ id: string }>("/workspaces", { name: "Bob's" })).body;
       const bobAgent = withToken((await addAgent(bob, bobWorkspace.id, "admin")).secret);
-      const scoped = operations.filter((operation) => operation.path.includes("{"));
+      const scoped = operations.filter(
+        (operation) => operation.path.includes("{") && !ACCOUNT_ROUTES.includes(key(operation)),
+      );
       for (const [name, outsider] of [
         ["Bob", bob],
         ["Bob's agent", bobAgent],
