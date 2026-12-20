@@ -5,7 +5,7 @@ import { tagsOf } from "@/tags/tags";
 import { type Blockers, blockersOf, titleOf } from "./board-lanes";
 import { type CardLevel, cardLevels } from "./card-levels";
 import { judgeLink, refusalOf } from "./dependency-edits";
-import { CARD_NODE_SIZE, type TreeLayout } from "./tree-layout";
+import { CARD_NODE_SIZE, edgeIdOf, type Point, type TreeLayout } from "./tree-layout";
 
 // React Flow wants node and edge data as object types, not interfaces.
 
@@ -26,6 +26,8 @@ export type DependencyEdgeData = {
   readonly gating: boolean;
   /** Whether the prerequisite is done. */
   readonly met: boolean;
+  /** Its path around the cards, unless the layout predates it. */
+  readonly route?: readonly Point[];
 };
 export type DependencyEdge = Edge<DependencyEdgeData, "dependency">;
 
@@ -38,7 +40,7 @@ export type DependencyEdge = Edge<DependencyEdgeData, "dependency">;
 export function treeNodes(board: BoardDetail, layout: TreeLayout): CardNode[] {
   const columnsById = new Map(board.columns.map((column) => [column.id, column]));
   return board.cards.flatMap((card) => {
-    const position = layout[card.id];
+    const position = layout.cards[card.id];
     if (position === undefined) {
       return [];
     }
@@ -80,8 +82,8 @@ export function readingOrder(nodes: readonly CardNode[]): string[] {
 }
 
 /**
- * The board's dependencies as React Flow edges from prerequisite to dependent, skipping those
- * whose cards `layout` has not placed.
+ * The board's dependencies as React Flow edges from prerequisite to dependent, along the routes
+ * `layout` gives them, skipping those whose cards it has not placed.
  *
  * @throws Error if a dependency or a card's column is not on the board.
  */
@@ -105,11 +107,12 @@ export function treeEdges(
 
   return board.dependencies.flatMap((dependency) => {
     const { prerequisiteId, dependentId } = dependency;
-    if (layout[prerequisiteId] === undefined || layout[dependentId] === undefined) {
+    if (layout.cards[prerequisiteId] === undefined || layout.cards[dependentId] === undefined) {
       return [];
     }
     const rule = cardById(dependentId).unlockCondition;
     const id = edgeIdOf(dependency);
+    const route = layout.routes[id];
     return [
       {
         id,
@@ -120,14 +123,11 @@ export function treeEdges(
         data: {
           gating: rule === null || referencedCards(rule).has(prerequisiteId),
           met: doneColumnIds.has(cardById(prerequisiteId).columnId),
+          ...(route === undefined ? {} : { route }),
         },
       },
     ];
   });
-}
-
-export function edgeIdOf({ prerequisiteId, dependentId }: Dependency): string {
-  return `${prerequisiteId}->${dependentId}`;
 }
 
 /** The dependency an edge, or a connection React Flow proposes, stands for. */

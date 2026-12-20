@@ -4,7 +4,6 @@ import { graphOf } from "./dependency-edits";
 import {
   dependencyOfDrag,
   dragHint,
-  edgeIdOf,
   readingOrder,
   treeEdges,
   treeNodes,
@@ -14,14 +13,17 @@ import type { TreeLayout } from "./tree-layout";
 
 /** Every fixture card placed, one per row. */
 function fullLayout(): TreeLayout {
-  return Object.fromEntries(
-    fixtureBoard().cards.map((card, index) => [card.id, { x: 0, y: index * 100 }]),
-  );
+  return {
+    cards: Object.fromEntries(
+      fixtureBoard().cards.map((card, index) => [card.id, { x: 0, y: index * 100 }]),
+    ),
+    routes: {},
+  };
 }
 
 describe("treeNodes", () => {
   it("makes a fixed-size node per placed card, carrying its column", () => {
-    const nodes = treeNodes(fixtureBoard(), { spec: { x: 10, y: 20 } });
+    const nodes = treeNodes(fixtureBoard(), { cards: { spec: { x: 10, y: 20 } }, routes: {} });
 
     expect(nodes).toHaveLength(1);
     expect(nodes[0]).toMatchObject({
@@ -40,11 +42,14 @@ describe("treeNodes", () => {
 describe("readingOrder", () => {
   it("reads the tree from the left, each layer from the top", () => {
     const nodes = treeNodes(fixtureBoard(), {
-      launch: { x: 600, y: 0 },
-      api: { x: 300, y: 100 },
-      docs: { x: 300, y: 0 },
-      repo: { x: 0, y: 100 },
-      spec: { x: 0, y: 0 },
+      cards: {
+        launch: { x: 600, y: 0 },
+        api: { x: 300, y: 100 },
+        docs: { x: 300, y: 0 },
+        repo: { x: 0, y: 100 },
+        spec: { x: 0, y: 0 },
+      },
+      routes: {},
     });
 
     expect(readingOrder(nodes)).toEqual(["spec", "repo", "docs", "api", "launch"]);
@@ -58,6 +63,21 @@ describe("treeEdges", () => {
     const specToApi = edges.find((edge) => edge.id === "spec->api");
     expect(specToApi).toMatchObject({ source: "spec", target: "api", selected: false });
     expect(specToApi?.data).toEqual({ gating: true, met: true });
+  });
+
+  it("gives each edge the route its layout found for it", () => {
+    const route = [
+      { x: 240, y: 38 },
+      { x: 300, y: 38 },
+    ];
+    const edges = treeEdges(
+      fixtureBoard(),
+      { ...fullLayout(), routes: { "spec->api": route } },
+      new Set(),
+    );
+
+    expect(edges.find((edge) => edge.id === "spec->api")?.data?.route).toEqual(route);
+    expect(edges.find((edge) => edge.id === "repo->api")?.data?.route).toBeUndefined();
     expect(edges.find((edge) => edge.id === "repo->api")?.data).toEqual({
       gating: true,
       met: false,
@@ -75,17 +95,11 @@ describe("treeEdges", () => {
   });
 
   it("keeps selection and skips edges whose cards are not placed yet", () => {
-    const { launch: _unplaced, ...layout } = fullLayout();
-    const edges = treeEdges(fixtureBoard(), layout, new Set(["spec->docs"]));
+    const { launch: _unplaced, ...cards } = fullLayout().cards;
+    const edges = treeEdges(fixtureBoard(), { cards, routes: {} }, new Set(["spec->docs"]));
 
     expect(edges.map((edge) => edge.id)).toEqual(["spec->api", "repo->api", "spec->docs"]);
     expect(edges.filter((edge) => edge.selected).map((edge) => edge.id)).toEqual(["spec->docs"]);
-  });
-});
-
-describe("edgeIdOf", () => {
-  it("matches the ids treeEdges gives", () => {
-    expect(edgeIdOf({ prerequisiteId: "spec", dependentId: "api" })).toBe("spec->api");
   });
 });
 

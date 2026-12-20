@@ -8,7 +8,7 @@ import {
   type EdgeProps,
   EdgeToolbar,
   type FitViewOptions,
-  getBezierPath,
+  getSmoothStepPath,
   Handle,
   type HandleType,
   type NodeProps,
@@ -36,6 +36,7 @@ import { isPendingCard } from "./card-edits";
 import { CardNumber } from "./card-number";
 import { CategoryDot } from "./category-dot";
 import { graphOf, judgeLink, linkErrorMessage } from "./dependency-edits";
+import { midpointOf, roundedPath } from "./edge-path";
 import { LevelChips } from "./level-chips";
 import { LockMark } from "./lock-mark";
 import { useRevealMatch, useSearchMark, useShownOrder } from "./search-marks";
@@ -53,7 +54,7 @@ import {
   treeNodes,
   withSelections,
 } from "./tree-elements";
-import { CARD_NODE_SIZE, layoutTree, type TreeLayout, treeShape } from "./tree-layout";
+import { CARD_NODE_SIZE, layoutTree, type Point, type TreeLayout, treeShape } from "./tree-layout";
 import { useAddDependency, useRemoveDependency } from "./use-dependency-edits";
 
 const NODE_TYPES = { card: CardNodeView };
@@ -389,14 +390,20 @@ function DependencyEdgeView({
   data,
 }: EdgeProps<DependencyEdge>) {
   const { deleteElements } = useReactFlow();
-  const [path, labelX, labelY] = getBezierPath({
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetX,
-    targetY,
-    targetPosition,
-  });
+  const route = data?.route;
+  const [path, labelX, labelY] =
+    route === undefined
+      ? // A link added since the layout, until the next one routes it.
+        getSmoothStepPath({
+          sourceX,
+          sourceY,
+          sourcePosition,
+          targetX,
+          targetY,
+          targetPosition,
+          borderRadius: EDGE_CORNER_RADIUS,
+        })
+      : routedPath(route);
 
   return (
     <>
@@ -420,6 +427,14 @@ function DependencyEdgeView({
       </EdgeToolbar>
     </>
   );
+}
+
+const EDGE_CORNER_RADIUS = 8;
+
+/** A routed link's path, with the middle where its toolbar goes, as React Flow's path helpers. */
+function routedPath(route: readonly Point[]): [path: string, labelX: number, labelY: number] {
+  const middle = midpointOf(route);
+  return [roundedPath(route, EDGE_CORNER_RADIUS), middle.x, middle.y];
 }
 
 /** Done prerequisites draw green; a selected link stands out over both. */
