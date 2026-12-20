@@ -31,35 +31,14 @@ test.describe("kanban", () => {
     const card = cardIn(page, board.card("Write"));
 
     await card.focus();
+    // At once, before React has shown the pick-up, which once broke the page on the drop.
     await page.keyboard.press("Space");
-    // As a person would, before moving it: see the next test.
-    await page.waitForTimeout(150);
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Space");
     await waitForDrop(card);
 
     await expect(lane(page, "In progress").locator(card)).toBeVisible();
     await expect.poll(async () => columnOf(await api.board(board.id), "Write")).toBe("In progress");
-  });
-
-  // Card #68: about one run in four, the page breaks after the drop.
-  test.fixme("moves a card at once after picking it up", async ({ page, makeBoard }) => {
-    const board = await makeBoard({
-      cards: [
-        { title: "Write", column: "To do" },
-        { title: "Review", column: "In progress" },
-      ],
-    });
-    await page.goto(`/boards/${board.id}`);
-    const card = cardIn(page, board.card("Write"));
-
-    await card.focus();
-    await page.keyboard.press("Space");
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("Space");
-    await waitForDrop(card);
-
-    await expect(lane(page, "In progress").locator(card)).toBeVisible();
   });
 
   test("keeps a locked card out of later columns", async ({ page, api, makeBoard }) => {

@@ -2,6 +2,7 @@ import { move } from "@dnd-kit/helpers";
 import type { DragDropProvider } from "@dnd-kit/react";
 import type { BoardDetail } from "@kanbranch/api-client";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { type CardOrder, cardOrder } from "./board-lanes";
 import { hasCard, withDragged } from "./card-moves";
 import { type CardDrop, droppedCard, type LaneSorts, shownOrder } from "./lane-sorts";
@@ -49,6 +50,15 @@ export function useCardDrag(
     setDraft(next);
   }
 
+  /**
+   * `show`, rendered before this returns. dnd-kit's optimistic sorting moves the card's element
+   * itself unless the order it finds rendered has changed already; moved by both, React then
+   * fails to remove it from the column it left.
+   */
+  function showNow(next: Draft): void {
+    flushSync(() => show(next));
+  }
+
   /** `order` with the columns sorted, but for the one `draft` was dragged from. */
   function sortedDuring(order: CardOrder, { from }: Draft): CardOrder {
     const others = Object.fromEntries(Object.entries(sorts).filter(([id]) => id !== from));
@@ -84,7 +94,7 @@ export function useCardDrag(
       const current = latest.current;
       // Without the card, `move` would move the one now in its place.
       if (current !== null && hasCard(board, current.cardId)) {
-        show({ ...current, order: sortedDuring(move(shown(current), event), current) });
+        showNow({ ...current, order: sortedDuring(move(shown(current), event), current) });
       }
     },
     onDragEnd: (event) => {

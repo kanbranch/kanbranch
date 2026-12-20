@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { BoardDetail, Card } from "@kanbranch/api-client";
-import { test as base, type Locator, type Page } from "@playwright/test";
+import { test as base, expect, type Locator, type Page } from "@playwright/test";
 
 /** A card to put on a test's board, in the column named `column`. */
 export interface CardSpec {
@@ -67,7 +67,27 @@ export function cardIn(page: Page, card: Card): Locator {
   return page.locator(`[data-card-id="${card.id}"]`);
 }
 
-export const test = base.extend<{ api: Api; makeBoard: (spec: BoardSpec) => Promise<TestBoard> }>({
+export const test = base.extend<{
+  api: Api;
+  makeBoard: (spec: BoardSpec) => Promise<TestBoard>;
+  pageErrors: undefined;
+}>({
+  // A test fails when the page logs an error or throws one nobody catches, even if it looks right.
+  pageErrors: [
+    async ({ page }, use) => {
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      page.on("console", (message) => {
+        if (message.type() === "error") {
+          errors.push(message.text());
+        }
+      });
+      await use(undefined);
+      expect(errors).toEqual([]);
+    },
+    { auto: true },
+  ],
+
   // Each test signs up a user of its own, so tests can run at once.
   api: async ({ page, baseURL }, use) => {
     if (baseURL === undefined) {
