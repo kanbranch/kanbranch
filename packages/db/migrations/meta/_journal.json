@@ -141,6 +141,13 @@
       "when": 1797778174033,
       "tag": "0019_activity_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797778927270,
+      "tag": "0020_workspace_changes",
+      "breakpoints": true
     }
   ]
 }

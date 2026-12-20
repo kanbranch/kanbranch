@@ -10,6 +10,16 @@ export type Database = PgDatabase<PostgresJsQueryResultHKT, typeof schema>;
 /** Channel the board triggers notify on commit, with the changed board's id as payload. */
 export const BOARD_CHANGES_CHANNEL = "board_changes";
 
+/**
+ * Channel the workspace triggers notify on commit, with the workspace's id as payload, when it
+ * or what its pages show changes: members, agents, boards with their columns and cards, tags
+ * and levels (migration 0020).
+ */
+export const WORKSPACE_CHANGES_CHANNEL = "workspace_changes";
+
+/** Channel notified with a user's id when they join or leave a workspace. */
+export const MEMBERSHIP_CHANGES_CHANNEL = "membership_changes";
+
 /** A channel being listened to. */
 export interface Listening {
   /** Stops listening. */

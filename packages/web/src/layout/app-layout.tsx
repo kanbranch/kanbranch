@@ -11,6 +11,7 @@ import { NewWorkspaceWindow } from "@/workspaces/new-workspace-window";
 import { WorkspaceWindow } from "@/workspaces/workspace-window";
 import { AppSidebar } from "./app-sidebar";
 import { type AppWindow, type AppWindows, AppWindowsContext, ownerIdOf } from "./app-windows";
+import { useLiveEvents } from "./use-live-events";
 
 /**
  * The frame around every signed-in page: the sidebar beside it, both over a grid of dots, unless
@@ -24,6 +25,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     strict: false,
     select: ({ workspaceId, boardId }) => workspaceId ?? boardId,
   });
+  useLiveEvents(useParams({ strict: false, select: ({ boardId }) => boardId }));
   useEffect(() => {
     if (pageOwnerId === undefined) {
       return undefined;

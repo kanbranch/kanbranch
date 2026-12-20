@@ -5,15 +5,15 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, vi } from "vitest";
 import { createApp } from "./app";
 import type { AuthSettings } from "./auth";
-import { BoardEvents } from "./board-events";
 import {
   type InProcessClient,
   inProcessClient,
   type SignedInClient,
   signUp,
 } from "./in-process-client";
+import { LiveEvents } from "./live-events";
 import type { Mail } from "./mail";
-import type { StreamLimits } from "./routes/board-events";
+import type { StreamLimits } from "./routes/events";
 
 // Test-only helpers. Integration tests need DATABASE_URL (see .env.example) and a migrated
 // database; wrap them in `describe.skipIf(!hasTestDatabase)`.
@@ -55,7 +55,7 @@ export interface TestSession {
    * What the app's event streams pass on. Nothing commits in a test, so Postgres never
    * notifies: publish to it to stand in for a change.
    */
-  readonly events: BoardEvents;
+  readonly events: LiveEvents;
   /** The emails the app sent, oldest first. */
   readonly mails: readonly Mail[];
   /** A client without a session. */
@@ -95,7 +95,7 @@ export function useRollbackClient(
   return async (work) => {
     try {
       await connection.db.transaction(async (tx) => {
-        const events = new BoardEvents();
+        const events = new LiveEvents();
         const mails: Mail[] = [];
         const mailer = { send: async (mail: Mail) => void mails.push(mail) };
         const app = createApp({ db: tx, auth: TEST_AUTH, events, streamLimits, mailer });

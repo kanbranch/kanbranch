@@ -67,6 +67,8 @@ export function useEditWorkspace(workspaceId: string) {
 export function useDeleteWorkspace(workspaceId: string) {
   const exitWorkspace = useExitWorkspace(workspaceId);
   return useMutation({
+    // Live updates leave the workspace alone while it goes, until its pages are left.
+    mutationKey: workspaceQuery(workspaceId).queryKey,
     mutationFn: () =>
       ensureOk(
         api.DELETE("/api/v1/workspaces/{workspaceId}", { params: { path: { workspaceId } } }),

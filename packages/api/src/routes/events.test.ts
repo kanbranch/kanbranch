@@ -49,14 +49,14 @@ describe.skipIf(!hasTestDatabase)("GET /boards/{boardId}/events", () => {
         expect(response.headers.get("Content-Type")).toBe("text/event-stream");
         expect(await messages.next()).toBe("retry: 2000");
 
-        events.publish(other.boardId);
-        events.publish(boardId);
+        events.boards.publish(other.boardId);
+        events.boards.publish(boardId);
         expect(await messages.next()).toBe(changeOf(boardId));
-        expect(events.watcherCount(boardId)).toBe(1);
+        expect(events.boards.watcherCount(boardId)).toBe(1);
       } finally {
         await messages.cancel();
       }
-      await vi.waitFor(() => expect(events.watcherCount(boardId)).toBe(0));
+      await vi.waitFor(() => expect(events.boards.watcherCount(boardId)).toBe(0));
     });
   });
 
@@ -70,7 +70,7 @@ describe.skipIf(!hasTestDatabase)("GET /boards/{boardId}/events", () => {
       );
       try {
         expect(await messages.next()).toBe("retry: 2000");
-        events.publish(boardId);
+        events.boards.publish(boardId);
         expect(await messages.next()).toBe(changeOf(boardId));
       } finally {
         await messages.cancel();
@@ -88,7 +88,7 @@ describe.skipIf(!hasTestDatabase)("GET /boards/{boardId}/events", () => {
       expect(response.status).toBe(404);
       expect(response.headers.get("Content-Type")).toBe("application/problem+json");
       await response.body?.cancel();
-      expect(events.watcherCount(boardId)).toBe(0);
+      expect(events.boards.watcherCount(boardId)).toBe(0);
     });
   });
 
@@ -122,7 +122,75 @@ describe.skipIf(!hasTestDatabase)("GET /boards/{boardId}/events with short limit
 
       expect(received[0]).toBe("retry: 2000");
       expect(received).toContain("event: ping\ndata: ");
-      expect(events.watcherCount(boardId)).toBe(0);
+      expect(events.boards.watcherCount(boardId)).toBe(0);
+    });
+  });
+});
+
+describe.skipIf(!hasTestDatabase)("GET /events", () => {
+  const withClient = useRollbackClient();
+
+  it("sends an event for each change to the viewer's workspaces, and only theirs", async () => {
+    await withClient(async (ada, { events, signUp }) => {
+      const { workspaceId } = await seedBoard(ada);
+      const bob = await signUp("Bob");
+      const elsewhere = await seedBoard(bob, "Bob's");
+
+      const messages = readMessages(await ada.stream("/events"));
+      try {
+        expect(await messages.next()).toBe("retry: 2000");
+        events.workspaces.publish(elsewhere.workspaceId);
+        events.workspaces.publish(workspaceId);
+        expect(await messages.next()).toBe(
+          `event: workspace\ndata: ${JSON.stringify({ workspaceId })}`,
+        );
+        expect(events.workspaces.watcherCount(elsewhere.workspaceId)).toBe(0);
+      } finally {
+        await messages.cancel();
+      }
+      await vi.waitFor(() => expect(events.workspaces.watcherCount(workspaceId)).toBe(0));
+    });
+  });
+
+  it("follows a board too when given one", async () => {
+    await withClient(async (ada, { events }) => {
+      const { boardId } = await seedBoard(ada);
+
+      const messages = readMessages(await ada.stream(`/events?boardId=${boardId}`));
+      try {
+        expect(await messages.next()).toBe("retry: 2000");
+        events.boards.publish(boardId);
+        expect(await messages.next()).toBe(`event: board\ndata: ${JSON.stringify({ boardId })}`);
+      } finally {
+        await messages.cancel();
+      }
+    });
+  });
+
+  it("ends once the viewer joins or leaves a workspace, after saying so", async () => {
+    await withClient(async (ada, { events }) => {
+      const { workspaceId } = await seedBoard(ada);
+      const messages = readMessages(await ada.stream("/events"));
+
+      expect(await messages.next()).toBe("retry: 2000");
+      events.members.publish(ada.userId);
+
+      expect(await messages.next()).toBe("event: workspaces\ndata: {}");
+      expect(await messages.next()).toBeUndefined();
+      await vi.waitFor(() => expect(events.workspaces.watcherCount(workspaceId)).toBe(0));
+    });
+  });
+
+  it("answers 404 for a board outside the viewer's workspaces, without streaming", async () => {
+    await withClient(async (ada, { events, signUp }) => {
+      const { boardId } = await seedBoard(ada);
+      const bob = await signUp("Bob");
+
+      const response = await bob.stream(`/events?boardId=${boardId}`);
+
+      expect(response.status).toBe(404);
+      await response.body?.cancel();
+      expect(events.boards.watcherCount(boardId)).toBe(0);
     });
   });
 });

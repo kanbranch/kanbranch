@@ -2232,7 +2232,7 @@
           "Boards"
         ],
         "summary": "Follow a board's changes as server-sent events",
-        "description": "Sends a `change` event, with data `{\"boardId\": \"...\"}`, after every committed change to the board, its columns, cards or dependencies, whoever made it. Fetch the board again to see what changed.\n\nA `ping` event every 15 seconds keeps the stream alive. A client that hears nothing for longer should treat the stream as dead and reconnect.\n\nThe stream ends after 5 minutes or when the server shuts down. Browsers' `EventSource` reconnects by itself. After any reconnection, fetch the board again: changes made in between sent no event.",
+        "description": "Sends a `change` event, with data `{\"boardId\": \"...\"}`, after every committed change to the board, its columns, cards or dependencies, whoever made it. Fetch the board again to see what changed.\n\nA `ping` event every 15 seconds keeps the stream alive. A client that hears nothing for longer should treat the stream as dead and reconnect.\n\nThe stream ends after 5 minutes or when the server shuts down. Browsers' `EventSource` reconnects by itself. After any reconnection, fetch again what you show: changes made in between sent no event.",
         "parameters": [
           {
             "schema": {
@@ -2247,6 +2247,50 @@
         "responses": {
           "200": {
             "description": "A stream of `change` and `ping` events.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events": {
+      "get": {
+        "tags": [
+          "Workspaces"
+        ],
+        "summary": "Follow changes to your workspaces as server-sent events",
+        "description": "Sends a `workspace` event, with data `{\"workspaceId\": \"...\"}`, after every committed change to one of your workspaces or to what its pages show: its name and description, members, agents, boards with their columns and cards, tags and levels. Fetch what you show of it again.\n\nGiven `boardId`, it also sends a `board` event, with data `{\"boardId\": \"...\"}`, after every change to that board, as `GET /boards/{boardId}/events` does, so a page showing a board needs one stream: browsers open few connections to a server over HTTP/1.1.\n\nWhen you join or leave a workspace, it sends a `workspaces` event and ends: fetch your workspaces again and reconnect.\n\nA `ping` event every 15 seconds keeps the stream alive. A client that hears nothing for longer should treat the stream as dead and reconnect.\n\nThe stream ends after 5 minutes or when the server shuts down. Browsers' `EventSource` reconnects by itself. After any reconnection, fetch again what you show: changes made in between sent no event.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "A board to follow too."
+            },
+            "required": false,
+            "description": "A board to follow too.",
+            "name": "boardId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A stream of `workspace`, `workspaces`, `board` and `ping` events.",
             "content": {
               "text/event-stream": {
                 "schema": {

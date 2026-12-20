@@ -1154,7 +1154,7 @@ export interface paths {
          *
          *     A `ping` event every 15 seconds keeps the stream alive. A client that hears nothing for longer should treat the stream as dead and reconnect.
          *
-         *     The stream ends after 5 minutes or when the server shuts down. Browsers' `EventSource` reconnects by itself. After any reconnection, fetch the board again: changes made in between sent no event.
+         *     The stream ends after 5 minutes or when the server shuts down. Browsers' `EventSource` reconnects by itself. After any reconnection, fetch again what you show: changes made in between sent no event.
          */
         get: {
             parameters: {
@@ -1168,6 +1168,65 @@ export interface paths {
             requestBody?: never;
             responses: {
                 /** @description A stream of `change` and `ping` events. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/event-stream": string;
+                    };
+                };
+                /** @description No such board. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow changes to your workspaces as server-sent events
+         * @description Sends a `workspace` event, with data `{"workspaceId": "..."}`, after every committed change to one of your workspaces or to what its pages show: its name and description, members, agents, boards with their columns and cards, tags and levels. Fetch what you show of it again.
+         *
+         *     Given `boardId`, it also sends a `board` event, with data `{"boardId": "..."}`, after every change to that board, as `GET /boards/{boardId}/events` does, so a page showing a board needs one stream: browsers open few connections to a server over HTTP/1.1.
+         *
+         *     When you join or leave a workspace, it sends a `workspaces` event and ends: fetch your workspaces again and reconnect.
+         *
+         *     A `ping` event every 15 seconds keeps the stream alive. A client that hears nothing for longer should treat the stream as dead and reconnect.
+         *
+         *     The stream ends after 5 minutes or when the server shuts down. Browsers' `EventSource` reconnects by itself. After any reconnection, fetch again what you show: changes made in between sent no event.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description A board to follow too. */
+                    boardId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description A stream of `workspace`, `workspaces`, `board` and `ping` events. */
                 200: {
                     headers: {
                         [name: string]: unknown;

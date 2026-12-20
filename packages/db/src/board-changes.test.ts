@@ -1,6 +1,11 @@
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
-import { BOARD_CHANGES_CHANNEL, createDatabase } from "./client";
+import {
+  BOARD_CHANGES_CHANNEL,
+  createDatabase,
+  MEMBERSHIP_CHANGES_CHANNEL,
+  WORKSPACE_CHANGES_CHANNEL,
+} from "./client";
 import {
   boardColumns,
   boards,
@@ -10,11 +15,14 @@ import {
   scaleLevels,
   scales,
   tags,
+  users,
+  workspaceMembers,
   workspaces,
 } from "./schema";
 
-// Postgres only sends notifications on commit, so unlike the other database tests this one
-// commits its writes, and deletes its workspace afterwards.
+// Postgres only sends notifications on commit, so unlike the other database tests these commit
+// their writes, and delete what they made afterwards. They sit in one file, which runs its tests
+// one at a time, so none hears another's notifications.
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -234,6 +242,99 @@ describe.skipIf(databaseUrl === undefined)("board change notifications", () => {
         await db.delete(workspaces).where(eq(workspaces.id, workspaceId));
       }
       await listening.unlisten();
+      await connection.close();
+    }
+  });
+});
+
+describe.skipIf(databaseUrl === undefined)("workspace change notifications", () => {
+  it("name the workspace once per transaction, and members who join or leave", async () => {
+    const connection = createDatabase(databaseUrl ?? "");
+    const { db } = connection;
+    const notified: string[] = [];
+    const listenings = await Promise.all(
+      [WORKSPACE_CHANGES_CHANNEL, MEMBERSHIP_CHANGES_CHANNEL].map((channel) =>
+        connection.listen(
+          channel,
+          (payload) => notified.push(`${channel} ${payload}`),
+          () => {},
+        ),
+      ),
+    );
+    /**
+     * Waits until every notification sent before it arrived, then hands over those about the
+     * test's own workspace and user, as other tests commit too.
+     */
+    async function heard(): Promise<string[]> {
+      const mark = crypto.randomUUID();
+      await db.execute(sql`select pg_notify(${WORKSPACE_CHANGES_CHANNEL}, ${mark})`);
+      await vi.waitFor(() => expect(notified).toContain(`${WORKSPACE_CHANGES_CHANNEL} ${mark}`));
+      return notified
+        .splice(0)
+        .filter((entry) =>
+          [workspaceId, userId].some((id) => id !== undefined && entry.endsWith(` ${id}`)),
+        );
+    }
+    let workspaceId: string | undefined;
+    let userId: string | undefined;
+    try {
+      const setUp = await db.transaction(async (tx) => {
+        const [workspace] = await tx.insert(workspaces).values({ name: "Notify" }).returning();
+        const [user] = await tx
+          .insert(users)
+          .values({ name: "Ada", email: `workspace-changes-${crypto.randomUUID()}@example.com` })
+          .returning();
+        if (workspace === undefined || user === undefined) throw new Error("Insert failed.");
+        workspaceId = workspace.id;
+        userId = user.id;
+        await tx
+          .insert(workspaceMembers)
+          .values({ workspaceId: workspace.id, userId: user.id, role: "member" });
+        const [board] = await tx
+          .insert(boards)
+          .values({ workspaceId: workspace.id, name: "Notify" })
+          .returning();
+        if (board === undefined) throw new Error("Board insert returned nothing.");
+        const [column] = await tx
+          .insert(boardColumns)
+          .values({
+            workspaceId: workspace.id,
+            boardId: board.id,
+            name: "To do",
+            category: "not_started",
+            position: "a0",
+          })
+          .returning();
+        if (column === undefined) throw new Error("Column insert returned nothing.");
+        return { workspaceId: workspace.id, userId: user.id, boardId: board.id, column };
+      });
+      const changed = `${WORKSPACE_CHANGES_CHANNEL} ${setUp.workspaceId}`;
+      const membership = `${MEMBERSHIP_CHANGES_CHANNEL} ${setUp.userId}`;
+      expect((await heard()).toSorted()).toEqual([changed, membership].toSorted());
+
+      await db.insert(cards).values({
+        workspaceId: setUp.workspaceId,
+        boardId: setUp.boardId,
+        columnId: setUp.column.id,
+        number: 1,
+        title: "First",
+        position: "a0",
+      });
+      expect(await heard()).toEqual([changed]);
+
+      await db.update(users).set({ name: "Ada L." }).where(eq(users.id, setUp.userId));
+      expect(await heard()).toEqual([changed]);
+
+      await db.delete(workspaceMembers).where(eq(workspaceMembers.userId, setUp.userId));
+      expect((await heard()).toSorted()).toEqual([changed, membership].toSorted());
+    } finally {
+      if (workspaceId !== undefined) {
+        await db.delete(workspaces).where(eq(workspaces.id, workspaceId));
+      }
+      if (userId !== undefined) {
+        await db.delete(users).where(eq(users.id, userId));
+      }
+      await Promise.all(listenings.map((listening) => listening.unlisten()));
       await connection.close();
     }
   });

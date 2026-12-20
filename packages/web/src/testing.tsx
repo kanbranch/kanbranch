@@ -123,6 +123,42 @@ export function fakeApi(): FakeApi {
   return fake;
 }
 
+/** Stands in for the browser's EventSource, which jsdom lacks. Tests drive it by hand. */
+export class FakeEventSource extends EventTarget {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSED = 2;
+  static opened: FakeEventSource[] = [];
+
+  readonly url: string;
+  readyState = FakeEventSource.CONNECTING;
+
+  constructor(url: string) {
+    super();
+    this.url = url;
+    FakeEventSource.opened.push(this);
+  }
+
+  close(): void {
+    this.readyState = FakeEventSource.CLOSED;
+  }
+
+  connect(): void {
+    this.readyState = FakeEventSource.OPEN;
+    this.dispatchEvent(new Event("open"));
+  }
+
+  emit(type: string, data = "{}"): void {
+    this.dispatchEvent(new MessageEvent(type, { data }));
+  }
+
+  /** A dropped connection the browser retries, or an error answer it gives up on. */
+  fail({ givesUp }: { givesUp: boolean }): void {
+    this.readyState = givesUp ? FakeEventSource.CLOSED : FakeEventSource.CONNECTING;
+    this.dispatchEvent(new Event("error"));
+  }
+}
+
 /** Stands in for the browser's EventSource, which jsdom lacks. It never says anything. */
 class SilentEventSource extends EventTarget {
   static readonly CONNECTING = 0;

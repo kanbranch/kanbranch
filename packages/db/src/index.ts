@@ -2,8 +2,10 @@ export type { Database, DatabaseConnection, Listening } from "./client";
 export {
   BOARD_CHANGES_CHANNEL,
   createDatabase,
+  MEMBERSHIP_CHANGES_CHANNEL,
   pingDatabase,
   violatedConstraint,
+  WORKSPACE_CHANGES_CHANNEL,
 } from "./client";
 export { migrateDatabase } from "./migrate";
 export {

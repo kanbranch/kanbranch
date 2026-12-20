@@ -60,17 +60,29 @@ describe.skipIf(databaseUrl === undefined)("migrateDatabase", () => {
 
       const scratch = postgres(url, { max: 1 });
       const triggers = await scratch<{ tgname: string }[]>`
-        select tgname from pg_trigger where tgname like '%notify_change' order by tgname`;
+        select tgname from pg_trigger where tgname like '%notify%' order by tgname`;
       await scratch.end();
       expect(triggers.map((trigger) => trigger.tgname)).toEqual([
+        "agents_notify_change",
+        "api_tokens_notify_change",
         "board_columns_notify_change",
+        "board_columns_notify_workspace_change",
         "boards_notify_change",
+        "boards_notify_workspace_change",
         "card_tags_notify_change",
         "cards_notify_change",
+        "cards_notify_workspace_change",
         "dependencies_notify_change",
         "scale_levels_notify_change",
+        "scale_levels_notify_workspace_change",
         "scales_notify_change",
+        "scales_notify_workspace_change",
         "tags_notify_change",
+        "tags_notify_workspace_change",
+        "users_notify_workspaces",
+        "workspace_members_notify_change",
+        "workspace_members_notify_membership",
+        "workspaces_notify_change",
       ]);
     });
   });

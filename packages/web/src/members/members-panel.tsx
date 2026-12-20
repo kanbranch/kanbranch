@@ -98,8 +98,8 @@ function InviteForm({ workspaceId }: { workspaceId: string }) {
 function MemberItem({ row, workspace }: { row: MemberRow; workspace: Workspace }) {
   const { member } = row;
   const changeRole = useChangeRole(workspace.id);
-  const removeMember = useRemoveMember(workspace.id);
   const exitWorkspace = useExitWorkspace(workspace.id);
+  const removeMember = useRemoveMember(workspace.id, row.isViewer ? exitWorkspace : undefined);
   const [confirming, setConfirming] = useState(false);
 
   async function chooseRole(choice: WorkspaceRole): Promise<void> {
@@ -123,7 +123,6 @@ function MemberItem({ row, workspace }: { row: MemberRow; workspace: Workspace }
       return;
     }
     if (row.isViewer) {
-      await exitWorkspace();
       toast.success(`You left ${workspace.name}.`);
     } else {
       toast.success(`Removed ${member.name}.`);

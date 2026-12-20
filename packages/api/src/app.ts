@@ -9,18 +9,18 @@ import { logger } from "hono/logger";
 import { secureHeaders } from "hono/secure-headers";
 import { bearerToken } from "./api-tokens";
 import { AUTH_PREFIX, type AuthSettings, createAuth, SESSION_COOKIE } from "./auth";
-import { BoardEvents } from "./board-events";
 import { clientAddresses, peerAddress, withClientAddress } from "./client-address";
+import { LiveEvents } from "./live-events";
 import { logMailer, type Mailer } from "./mail";
 import { type AppEnv, authenticate, authenticateAgent, principalOf } from "./principal";
 import { createRouter, ProblemError, problemResponse } from "./problem";
 import { ABOUT_PATH, aboutRoutes } from "./routes/about";
 import { agentRoutes } from "./routes/agents";
-import { boardEventRoutes, DEFAULT_STREAM_LIMITS, type StreamLimits } from "./routes/board-events";
 import { boardRoutes } from "./routes/boards";
 import { cardRoutes } from "./routes/cards";
 import { columnRoutes } from "./routes/columns";
 import { dependencyRoutes } from "./routes/dependencies";
+import { DEFAULT_STREAM_LIMITS, eventRoutes, type StreamLimits } from "./routes/events";
 import { healthRoutes } from "./routes/health";
 import { memberRoutes } from "./routes/members";
 import { scaleRoutes } from "./routes/scales";
@@ -77,10 +77,10 @@ export interface AppOptions {
   readonly db: Database;
   readonly auth: AuthSettings;
   /**
-   * Board changes for event streams to pass on. The server feeds them from Postgres; without
-   * them, streams only send heartbeats.
+   * Changes for event streams to pass on. The server feeds them from Postgres; without them,
+   * streams only send heartbeats.
    */
-  readonly events?: BoardEvents;
+  readonly events?: LiveEvents;
   /** Defaults to `DEFAULT_STREAM_LIMITS`. */
   readonly streamLimits?: StreamLimits;
   /** The web app's build to serve beside the API, as the production image does. */
@@ -112,7 +112,7 @@ export interface AppOptions {
 export function createApp({
   db,
   auth: authSettings,
-  events = new BoardEvents(),
+  events = new LiveEvents(),
   streamLimits = DEFAULT_STREAM_LIMITS,
   webRoot,
   sourceUrl,
@@ -173,7 +173,7 @@ export function createApp({
   app.route(API_PREFIX, memberRoutes({ db }));
   app.route(API_PREFIX, agentRoutes({ db }));
   app.route(API_PREFIX, boardRoutes({ db }));
-  app.route(API_PREFIX, boardEventRoutes({ db, events, limits: streamLimits }));
+  app.route(API_PREFIX, eventRoutes({ db, events, limits: streamLimits }));
   app.route(API_PREFIX, columnRoutes({ db }));
   app.route(API_PREFIX, cardRoutes({ db }));
   app.route(API_PREFIX, dependencyRoutes({ db }));

@@ -1,8 +1,8 @@
 import { serve } from "@hono/node-server";
 import { createDatabase, migrateDatabase } from "@kanbranch/db";
 import { API_PREFIX, createApp } from "./app";
-import { BoardEvents, feedFromDatabase } from "./board-events";
 import { loadConfig } from "./config";
+import { feedFromDatabase, LiveEvents } from "./live-events";
 import { logMailer, smtpMailer } from "./mail";
 
 const config = loadConfig(process.env);
@@ -14,7 +14,7 @@ if (config.smtp === undefined) {
   console.log("SMTP_URL is not set: account emails, such as password reset links, go to this log.");
 }
 const connection = createDatabase(config.databaseUrl);
-const events = new BoardEvents();
+const events = new LiveEvents();
 void feedFromDatabase(connection, events);
 const shutdown = new AbortController();
 const app = createApp({

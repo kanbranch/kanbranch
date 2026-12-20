@@ -84,11 +84,11 @@ describe.skipIf(!hasTestDatabase)("MCP endpoint", () => {
       const client = await connectAgent(session, agent.secret);
       try {
         const waiting = client.callTool({ name: "wait_for_change", arguments: { boardId } });
-        await vi.waitFor(() => expect(session.events.watcherCount(boardId)).toBe(1));
-        session.events.publish(boardId);
+        await vi.waitFor(() => expect(session.events.boards.watcherCount(boardId)).toBe(1));
+        session.events.boards.publish(boardId);
 
         expect((await waiting).structuredContent).toEqual({ changed: true });
-        await vi.waitFor(() => expect(session.events.watcherCount(boardId)).toBe(0));
+        await vi.waitFor(() => expect(session.events.boards.watcherCount(boardId)).toBe(0));
       } finally {
         await client.close();
       }

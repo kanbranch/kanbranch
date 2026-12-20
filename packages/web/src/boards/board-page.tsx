@@ -16,7 +16,6 @@ import { BoardViewSwitch } from "./board-view-switch";
 import { type CardActions, CardActionsProvider } from "./card-actions";
 import { KanbanView } from "./kanban-view";
 import { SearchMarksProvider, useBoardSearch } from "./search-marks";
-import { useBoardEvents } from "./use-board-events";
 
 // React Flow and ELK only download when someone opens a tree.
 const TreeView = lazy(() => import("./tree-view").then(({ TreeView }) => ({ default: TreeView })));
@@ -59,7 +58,6 @@ export function BoardPage({
   );
   const search = useBoardSearch(board.data?.cards ?? NO_CARDS, query, filter);
   const workspaces = useQuery(workspacesQuery());
-  useBoardEvents(boardId);
   const windows = useAppWindows();
   const showingSettings = boardSettingsWindowOf(windows.open)?.boardId === boardId;
   const { show } = windows;
