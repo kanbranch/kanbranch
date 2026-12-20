@@ -4,14 +4,15 @@ import { z } from "zod";
 import { waitForChange } from "./board-changes";
 import { type CardRefs, cardRefInput } from "./card-refs";
 import { listed } from "./listed-schema";
-import { fetchBoard, fetchCardView, jsonResult } from "./results";
+import { fetchBoard, fetchBoardOfCard, jsonResult } from "./results";
 import { tagNamed, workspaceTags } from "./tag-names";
 import {
   boardList,
   boardListSchema,
   boardView,
   boardViewSchema,
-  cardViewSchema,
+  cardDetail,
+  cardDetailSchema,
   foundCards,
   foundCardsSchema,
   readyCards,
@@ -168,11 +169,14 @@ export function registerReadTools(server: McpServer, api: ApiClient, cards: Card
     {
       title: "Get a card",
       description:
-        "Get one card in full: description, column, unlock rule, what it waits on, its prerequisites and the cards that require it.",
+        "Get one card in full: description, column, unlock rule, what it waits on, its prerequisites, the cards that require it, and who added it and last changed it.",
       inputSchema: listed(z.object({ cardId: cardRefInput("The card.") })),
-      outputSchema: listed(cardViewSchema),
+      outputSchema: listed(cardDetailSchema),
       annotations: READ_ONLY,
     },
-    async ({ cardId }) => jsonResult(await fetchCardView(api, await cards.idOf(cardId))),
+    async ({ cardId: ref }) => {
+      const cardId = await cards.idOf(ref);
+      return jsonResult(cardDetail(await fetchBoardOfCard(api, cardId), cardId));
+    },
   );
 }

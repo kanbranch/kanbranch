@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { fixtureBoard, IDS } from "./fixture";
 import {
   boardView,
+  cardDetail,
   cardView,
   descriptionStart,
   foundCards,
@@ -121,6 +122,30 @@ describe("tags", () => {
   it("gives a card's tags, empty for none", () => {
     expect(cardView(taggedBoard(), IDS.docs).tags).toEqual(["bug", "UI"]);
     expect(cardView(taggedBoard(), IDS.api).tags).toEqual([]);
+  });
+});
+
+describe("cardDetail", () => {
+  it("names who added a card and last changed it, people and agents", () => {
+    const board = fixtureBoard();
+    board.contributors = [
+      { id: "ada", name: "Ada", kind: "person" },
+      { id: "planner", name: "Planner", kind: "agent" },
+    ];
+    board.cards = board.cards.map((card) =>
+      card.id === IDS.docs
+        ? { ...card, createdBy: "ada", updatedBy: "planner", updatedAt: "2026-12-07T00:00:00.000Z" }
+        : card,
+    );
+
+    expect(cardDetail(board, IDS.docs)).toMatchObject({
+      title: "Write the docs",
+      addedBy: "Ada",
+      addedAt: "2026-12-06T00:00:00.000Z",
+      changedBy: "Planner (agent)",
+      changedAt: "2026-12-07T00:00:00.000Z",
+    });
+    expect(cardDetail(board, IDS.api)).toMatchObject({ addedBy: null, changedBy: null });
   });
 });
 

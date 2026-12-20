@@ -150,6 +150,21 @@ export const cardViewSchema = z.object({
     .describe("The cards that require it."),
 });
 
+const authorSchema = z
+  .string()
+  .nullable()
+  .describe("By name, ending in (agent) for an agent, or null when unknown.");
+
+/** A card in full with who added it and last changed it, which only get_card gives. */
+export const cardDetailSchema = cardViewSchema.extend({
+  addedBy: authorSchema,
+  addedAt: z.string(),
+  changedBy: authorSchema,
+  changedAt: z
+    .string()
+    .describe("When its title, description, rule, levels, tags or column last changed."),
+});
+
 const readyCardSchema = cardRefSchema.extend({
   ...cardLevelsSchema,
   ...cardTagsSchema,
@@ -185,6 +200,7 @@ export const readyCardsSchema = z.object({
 export type BoardList = z.infer<typeof boardListSchema>;
 export type BoardView = z.infer<typeof boardViewSchema>;
 export type CardView = z.infer<typeof cardViewSchema>;
+export type CardDetail = z.infer<typeof cardDetailSchema>;
 export type ReadyCards = z.infer<typeof readyCardsSchema>;
 export type FoundCards = z.infer<typeof foundCardsSchema>;
 type CardSummary = z.infer<typeof cardSummarySchema>;
@@ -336,6 +352,23 @@ export function cardView(board: BoardDetail, cardId: string): CardView {
 }
 
 /**
+ * One card in full, as `cardView` gives it, with who added it and last changed it.
+ *
+ * @throws Error if the card is not on the board.
+ */
+export function cardDetail(board: BoardDetail, cardId: string): CardDetail {
+  const index = new BoardIndex(board);
+  const card = index.card(cardId);
+  return {
+    ...cardView(board, cardId),
+    addedBy: index.contributorName(card.createdBy),
+    addedAt: card.createdAt,
+    changedBy: index.contributorName(card.updatedBy),
+    changedAt: card.updatedAt,
+  };
+}
+
+/**
  * Unlocked cards that are not done, the work that can go on now, best first: the highest priority
  * for the least complexity, as the web's score sort ranks them, then the cards without both levels
  * in board order.
@@ -379,6 +412,15 @@ class BoardIndex {
       throw new Error(`Column ${id} is not on board ${this.#board.id}.`);
     }
     return column;
+  }
+
+  /** A contributor's name, marked when an agent, or null when the board doesn't name them. */
+  contributorName(userId: string | null): string | null {
+    const contributor = this.#board.contributors.find(({ id }) => id === userId);
+    if (contributor === undefined) {
+      return null;
+    }
+    return contributor.kind === "agent" ? `${contributor.name} (agent)` : contributor.name;
   }
 
   /** @throws Error if the card is not on the board. */
