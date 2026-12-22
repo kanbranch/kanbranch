@@ -60,6 +60,47 @@ export async function insertCard(
   });
 }
 
+/**
+ * Puts a deleted card back with its own id and number, which no other card took, as numbers are
+ * never given twice: besides `insertCard`, the one way cards come to be. Who added it stays,
+ * unless their account is gone, and `restoredBy` changed it last.
+ */
+export async function restoreCard(
+  db: Database,
+  values: {
+    id: string;
+    workspaceId: string;
+    boardId: string;
+    columnId: string;
+    number: number;
+    title: string;
+    description: string;
+    position: string;
+    unlockCondition: UnlockCondition | null;
+    priorityId: string | null;
+    complexityId: string | null;
+    createdBy: string | null;
+    createdAt: Date;
+    restoredBy: string;
+  },
+): Promise<CardRow> {
+  const { createdBy, restoredBy, ...card } = values;
+  return singleRow(
+    await db
+      .insert(cards)
+      .values({
+        ...card,
+        createdBy:
+          createdBy === null
+            ? null
+            : sql`(select ${users.id} from ${users} where ${users.id} = ${createdBy})`,
+        updatedBy: restoredBy,
+      })
+      .returning(),
+    "Card restore",
+  );
+}
+
 /** The card, if `userId` is a member of its workspace. */
 export async function findCard(
   db: Database,

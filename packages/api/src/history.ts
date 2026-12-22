@@ -1,5 +1,6 @@
 import type { CardAtChange, CardEdits, SetChange, ValueChange } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
+import { canonicalJson } from "./card-revision";
 import type { CardRow } from "./store/cards";
 import { recordChange } from "./store/history";
 import { type BoardScales, listBoardScales } from "./store/scales";
@@ -70,7 +71,7 @@ export function cardFieldEdits(
     unlockCondition: valueChange(
       before.unlockCondition,
       after.unlockCondition,
-      (from, to) => JSON.stringify(from) === JSON.stringify(to),
+      (from, to) => canonicalJson(from) === canonicalJson(to),
     ),
     priority: valueChange(levelName(before.priorityId), levelName(after.priorityId)),
     complexity: valueChange(levelName(before.complexityId), levelName(after.complexityId)),

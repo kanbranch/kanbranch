@@ -1,6 +1,7 @@
 import type { Dependency } from "@kanbranch/api-client";
 import { ensureOk, unwrap } from "@kanbranch/api-client";
 import { api } from "@/api/client";
+import { linkingStep } from "./board-undo";
 import { withDependency, withoutDependency } from "./dependency-edits";
 import { useBoardMutation } from "./use-board-mutation";
 
@@ -27,6 +28,7 @@ export function useAddDependency(boardId: string) {
   return useBoardMutation(boardId, {
     mutationFn: putDependency,
     expected: withDependency,
+    undoStep: (link, _answer, before) => linkingStep(before, link, true),
   });
 }
 
@@ -35,5 +37,6 @@ export function useRemoveDependency(boardId: string) {
   return useBoardMutation(boardId, {
     mutationFn: deleteDependency,
     expected: withoutDependency,
+    undoStep: (link, _answer, before) => linkingStep(before, link, false),
   });
 }

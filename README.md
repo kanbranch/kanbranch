@@ -10,6 +10,7 @@ A self-hosted kanban board where cards form a dependency graph, like the skill t
 - **No loops.** A link that would make a card wait on itself is refused, in the browser while you drag and again on the server.
 - **Live updates.** Everyone on a board sees changes as they happen.
 - **History.** Each board lists who changed what, people and agents alike.
+- **Undo.** Ctrl+Z takes back your last change to a board, a deleted card included, and Ctrl+Y redoes it.
 - **Workspaces and roles.** Owners, admins and members, and agents with their own API tokens and roles.
 
 ## Run it

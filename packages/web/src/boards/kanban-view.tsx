@@ -39,6 +39,7 @@ import { TagChips } from "@/tags/tag-chips";
 import { type TagFilter, withTagFilter } from "@/tags/tags";
 import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
 import { boardLanes, type CardTile, type Lane, placedCard, titleOf } from "./board-lanes";
+import { sortingStep, sortingTransition } from "./board-undo";
 import { EditCardButton, ShowCardProvider, useEditCard } from "./card-actions";
 import { isPendingCard, MAX_TITLE_LENGTH, pendingCardId } from "./card-edits";
 import { type CardPlacement, hasCard, mayDropInto } from "./card-moves";
@@ -53,6 +54,7 @@ import {
   type LaneSort,
   laneSortOf,
   laneSortsFromStorage,
+  laneSortsKey,
   storedLaneSorts,
   withLaneSort,
 } from "./lane-sorts";
@@ -68,6 +70,7 @@ import { LevelChips } from "./level-chips";
 import { LockMark } from "./lock-mark";
 import { useRevealMatch, useSearchMark, useShownOrder } from "./search-marks";
 import { motionAllowed, outlineCard, pointOutCard } from "./show-card";
+import { useUndoHistory } from "./undo-history";
 import { useCardDrag } from "./use-card-drag";
 import { useCreateCard } from "./use-card-edits";
 import { useArrangeCards, useMoveCard } from "./use-move-card";
@@ -156,8 +159,9 @@ export function KanbanView({
     }
   }
 
+  const undoHistory = useUndoHistory();
   const [laneSorts, setLaneSorts] = useStoredValue(
-    `kanbranch-lane-sorts-${board.id}`,
+    laneSortsKey(board.id),
     laneSortsFromStorage,
     storedLaneSorts,
   );
@@ -176,12 +180,21 @@ export function KanbanView({
     }
     try {
       await arrangeCards.mutateAsync({ columnId: drop.columnId, cardIds });
+      const sort = laneSortOf(laneSorts, drop.columnId);
       setLaneSorts(withLaneSort(laneSorts, columnIds, drop.columnId, CUSTOM_ORDER));
+      // One drop, one undo: the column goes back to its order and its sort together.
+      undoHistory?.join(board.id, [sortingTransition(drop.columnId, sort, CUSTOM_ORDER)]);
     } catch (error) {
       toast.error(`Could not move "${titleOf(board, drop.cardId)}".`, {
         description: errorMessage(error),
       });
     }
+  }
+
+  function changeSort(columnId: string, sort: LaneSort): void {
+    const before = laneSortOf(laneSorts, columnId);
+    setLaneSorts(withLaneSort(laneSorts, columnIds, columnId, sort));
+    undoHistory?.record(board.id, sortingStep(board, columnId, before, sort));
   }
 
   const { order, handlers } = useCardDrag(shownBoard, laneSorts, (drop) =>
@@ -238,9 +251,7 @@ export function KanbanView({
               accepts={(cardId) => mayDropInto(board, cardId, lane.column.id)}
               holds={(cardId) => placedCard(board, cardId)?.column.id === lane.column.id}
               sort={laneSortOf(laneSorts, lane.column.id)}
-              onSortChange={(sort) =>
-                setLaneSorts(withLaneSort(laneSorts, columnIds, lane.column.id, sort))
-              }
+              onSortChange={(sort) => changeSort(lane.column.id, sort)}
               pointOutWhenShown={pointOutWhenShown}
               newCardTags={tagFilter.kept}
               onEdit={() => onEditColumn(lane.column.id)}

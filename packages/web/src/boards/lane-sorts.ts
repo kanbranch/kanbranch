@@ -26,6 +26,11 @@ export type LaneSort = Sort<LaneSortKey>;
  */
 export const CUSTOM_ORDER: LaneSort = { key: "manual", order: "desc" };
 
+/** Where this browser keeps the sorts the viewer chose for a board's columns. */
+export function laneSortsKey(boardId: string): string {
+  return `kanbranch-lane-sorts-${boardId}`;
+}
+
 /** The sorts the viewer chose, by column id. Other columns show the custom order. */
 export type LaneSorts = Readonly<Record<string, LaneSort>>;
 

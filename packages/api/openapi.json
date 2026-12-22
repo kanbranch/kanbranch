@@ -1167,6 +1167,28 @@
               "kind": {
                 "type": "string",
                 "enum": [
+                  "cardRestored"
+                ]
+              },
+              "card": {
+                "$ref": "#/components/schemas/CardAtChange"
+              },
+              "column": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "card",
+              "column"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
                   "columnAdded"
                 ]
               },
@@ -3590,7 +3612,7 @@
           "Cards"
         ],
         "summary": "Delete a card and its dependencies",
-        "description": "Cards that required it have it removed from their unlock rules.",
+        "description": "Cards that required it have it removed from their unlock rules. Its board keeps what it held for 30 days, so `POST /cards/{cardId}/restore` can put it back.",
         "parameters": [
           {
             "schema": {
@@ -3963,6 +3985,58 @@
           },
           "409": {
             "description": "A card named is not in the column, e.g. because another change moved it meanwhile; fetch the board and retry.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cards/{cardId}/restore": {
+      "post": {
+        "tags": [
+          "Cards"
+        ],
+        "summary": "Restore a deleted card",
+        "description": "Puts a deleted card back on its board with its id, number and contents: in its column at its place, or last in the first not-started column when its column is gone. It keeps the levels and tags that still exist and its links to cards still on the board, but those that would now close a cycle, and its rule forgets the prerequisites it doesn't get back. The cards that required it wait on it in their rules again, unless their rules changed since.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "cardId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The card, back on its board.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Card"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No deleted card with this id, or it was restored already.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Its board has no column to put it in.",
             "content": {
               "application/problem+json": {
                 "schema": {

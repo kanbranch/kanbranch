@@ -44,6 +44,8 @@ export function changeHeadline(change: BoardChange): HistoryLine {
       ];
     case "cardDeleted":
       return ["deleted ", { card: change.card }];
+    case "cardRestored":
+      return ["restored ", { card: change.card }, " to ", { name: change.column }];
     case "columnAdded":
       return ["added the column ", { name: change.column }];
     case "columnEdited":

@@ -1,5 +1,6 @@
 import { ensureOk, unwrap } from "@kanbranch/api-client";
 import { api } from "@/api/client";
+import { addingStep, deletingStep, editingStep } from "./board-undo";
 import {
   type CardEdit,
   type NewCard,
@@ -20,6 +21,7 @@ export function useCreateCard(boardId: string) {
         }),
       ),
     expected: withCardAdded,
+    undoStep: (_card, created) => addingStep(created),
   });
 }
 
@@ -40,6 +42,7 @@ export function useUpdateCard(boardId: string) {
         }),
       ),
     expected: withCardEdited,
+    undoStep: (edit, saved, before) => editingStep(before, edit, saved),
   });
 }
 
@@ -49,5 +52,6 @@ export function useDeleteCard(boardId: string) {
     mutationFn: (cardId: string) =>
       ensureOk(api.DELETE("/api/v1/cards/{cardId}", { params: { path: { cardId } } })),
     expected: withoutCard,
+    undoStep: (cardId, _answer, before) => deletingStep(before, cardId),
   });
 }

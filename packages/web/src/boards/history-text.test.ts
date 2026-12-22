@@ -43,6 +43,9 @@ describe("changeHeadline and changeDetails", () => {
       "moved #1 Plan from To do to Done",
     );
     expect(headline({ kind: "cardDeleted", card: plan })).toBe("deleted #1 Plan");
+    expect(headline({ kind: "cardRestored", card: plan, column: "To do" })).toBe(
+      "restored #1 Plan to To do",
+    );
     expect(details({ kind: "cardDeleted", card: plan })).toEqual([]);
   });
 

@@ -29,7 +29,7 @@ export function matchesRevision(ifMatch: string, revision: string): boolean {
 }
 
 /** JSON with object keys in order, so equal values give equal text whatever built them. */
-function canonicalJson(value: unknown): string {
+export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) {
     return `[${value.map(canonicalJson).join(",")}]`;
   }

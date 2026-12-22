@@ -5,6 +5,7 @@ import { BoardHistoryWindow } from "@/boards/board-history-window";
 import { BoardSettingsWindow } from "@/boards/board-settings-window";
 import { CardWindow } from "@/boards/card-window";
 import { ColumnWindow } from "@/boards/column-window";
+import { UndoHistory, UndoHistoryContext } from "@/boards/undo-history";
 import { ContentArea } from "@/components/content-area";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -20,10 +21,12 @@ import { useLiveEvents } from "./use-live-events";
  * The frame around every signed-in page: the sidebar beside it, both over a grid of dots, unless
  * the page's route sets `staticData.dots` to false. It holds the app's windows, such as the
  * settings, so that they open over any page and stay open between them. A workspace's or a board's
- * own windows close when its pages are left, but stay open between a board's views.
+ * own windows close when its pages are left, but stay open between a board's views. It keeps
+ * what the viewer did on each board in this tab, for Ctrl+Z.
  */
 export function AppLayout({ children }: { children: ReactNode }) {
   const [openWindow, setOpenWindow] = useState<AppWindow | undefined>(undefined);
+  const [undoHistory] = useState(() => new UndoHistory());
   const pageOwnerId = useParams({
     strict: false,
     select: ({ workspaceId, boardId }) => workspaceId ?? boardId,
@@ -57,24 +60,26 @@ export function AppLayout({ children }: { children: ReactNode }) {
   return (
     <TooltipProvider>
       <AppWindowsContext value={windows}>
-        <div data-slot="app-frame" className={cn("flex min-h-svh", dots && "dot-grid")}>
-          <AppSidebar />
-          <ContentArea>
-            {children}
-            <SettingsWindow open={openWindow === "settings"} onOpenChange={toggle("settings")} />
-            <NewWorkspaceWindow
-              open={openWindow === "new-workspace"}
-              onOpenChange={toggle("new-workspace")}
-            />
-            <WorkspaceWindow />
-            <AgentTokenWindow />
-            <NewBoardWindow />
-            <BoardSettingsWindow />
-            <BoardHistoryWindow />
-            <ColumnWindow />
-            <CardWindow />
-          </ContentArea>
-        </div>
+        <UndoHistoryContext value={undoHistory}>
+          <div data-slot="app-frame" className={cn("flex min-h-svh", dots && "dot-grid")}>
+            <AppSidebar />
+            <ContentArea>
+              {children}
+              <SettingsWindow open={openWindow === "settings"} onOpenChange={toggle("settings")} />
+              <NewWorkspaceWindow
+                open={openWindow === "new-workspace"}
+                onOpenChange={toggle("new-workspace")}
+              />
+              <WorkspaceWindow />
+              <AgentTokenWindow />
+              <NewBoardWindow />
+              <BoardSettingsWindow />
+              <BoardHistoryWindow />
+              <ColumnWindow />
+              <CardWindow />
+            </ContentArea>
+          </div>
+        </UndoHistoryContext>
       </AppWindowsContext>
     </TooltipProvider>
   );

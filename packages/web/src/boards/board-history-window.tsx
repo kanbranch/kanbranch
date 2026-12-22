@@ -1,6 +1,7 @@
 import type { BoardChange, BoardDetail, CardAtChange, HistoryEntry } from "@kanbranch/api-client";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
+  ArchiveRestoreIcon,
   ArrowRightIcon,
   Columns3Icon,
   HistoryIcon,
@@ -183,6 +184,8 @@ function changeIcon(change: BoardChange): LucideIcon {
       return ArrowRightIcon;
     case "cardDeleted":
       return Trash2Icon;
+    case "cardRestored":
+      return ArchiveRestoreIcon;
     case "columnAdded":
     case "columnEdited":
     case "columnDeleted":

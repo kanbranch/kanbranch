@@ -20,6 +20,25 @@ test.describe("kanban", () => {
     await expect.poll(async () => columnOf(await api.board(board.id), "Write")).toBe("In progress");
   });
 
+  test("undoes a move with Ctrl+Z and redoes it with Ctrl+Y", async ({ page, api, makeBoard }) => {
+    const board = await makeBoard({ cards: [{ title: "Write", column: "To do" }] });
+    await page.goto(`/boards/${board.id}`);
+    const card = cardIn(page, board.card("Write"));
+    await dragOver(page, card, lane(page, "In progress"));
+    await page.mouse.up();
+    await waitForDrop(card);
+    await expect.poll(async () => columnOf(await api.board(board.id), "Write")).toBe("In progress");
+
+    await page.keyboard.press("Control+z");
+    await expect(page.getByText(/^Undid moving #\d+ Write to In progress\.$/)).toBeVisible();
+    await expect(lane(page, "To do").locator(card)).toBeVisible();
+    await expect.poll(async () => columnOf(await api.board(board.id), "Write")).toBe("To do");
+
+    await page.keyboard.press("Control+y");
+    await expect(page.getByText(/^Redid moving #\d+ Write to In progress\.$/)).toBeVisible();
+    await expect.poll(async () => columnOf(await api.board(board.id), "Write")).toBe("In progress");
+  });
+
   test("moves a card with the keyboard", async ({ page, api, makeBoard }) => {
     const board = await makeBoard({
       cards: [

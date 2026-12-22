@@ -1667,7 +1667,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a card and its dependencies
-         * @description Cards that required it have it removed from their unlock rules.
+         * @description Cards that required it have it removed from their unlock rules. Its board keeps what it held for 30 days, so `POST /cards/{cardId}/restore` can put it back.
          */
         delete: {
             parameters: {
@@ -2066,6 +2066,65 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cards/{cardId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a deleted card
+         * @description Puts a deleted card back on its board with its id, number and contents: in its column at its place, or last in the first not-started column when its column is gone. It keeps the levels and tags that still exist and its links to cards still on the board, but those that would now close a cycle, and its rule forgets the prerequisites it doesn't get back. The cards that required it wait on it in their rules again, unless their rules changed since.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    cardId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The card, back on its board. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Card"];
+                    };
+                };
+                /** @description No deleted card with this id, or it was restored already. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Its board has no column to put it in. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3573,6 +3632,11 @@ export interface components {
             /** @enum {string} */
             kind: "cardDeleted";
             card: components["schemas"]["CardAtChange"];
+        } | {
+            /** @enum {string} */
+            kind: "cardRestored";
+            card: components["schemas"]["CardAtChange"];
+            column: string;
         } | {
             /** @enum {string} */
             kind: "columnAdded";

@@ -570,3 +570,62 @@ export const historyEntries = pgTable(
     index("history_entries_actor_idx").on(table.actorId),
   ],
 );
+
+/** A card's place in the rules of a card that required it, when it was deleted. */
+export interface DeletedCardDependent {
+  readonly cardId: string;
+  /** Its rule before the delete took the card out of it, and after. */
+  readonly ruleBefore: UnlockCondition | null;
+  readonly ruleAfter: UnlockCondition | null;
+}
+
+/** What a deleted card held, so that it can be restored. */
+export interface DeletedCardContents {
+  readonly columnId: string;
+  readonly title: string;
+  readonly description: string;
+  readonly position: string;
+  readonly unlockCondition: UnlockCondition | null;
+  readonly priorityId: string | null;
+  readonly complexityId: string | null;
+  readonly tagIds: readonly string[];
+  readonly prerequisiteIds: readonly string[];
+  readonly dependents: readonly DeletedCardDependent[];
+  readonly createdBy: string | null;
+  /** ISO 8601. */
+  readonly createdAt: string;
+}
+
+/**
+ * Cards deleted from a board, as they were, so that they can be restored with their id, number,
+ * links and place in other cards' rules. Restoring one takes it out of here.
+ */
+export const deletedCards = pgTable(
+  "deleted_cards",
+  {
+    /** The deleted card's id, which it gets back. */
+    cardId: uuid("card_id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    boardId: uuid("board_id").notNull(),
+    number: integer("number").notNull(),
+    contents: jsonb("contents").$type<DeletedCardContents>().notNull(),
+    /** Who deleted it; null once they are deleted. */
+    deletedBy: uuid("deleted_by"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "deleted_cards_board_fk",
+      columns: [table.boardId, table.workspaceId],
+      foreignColumns: [boards.id, boards.workspaceId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "deleted_cards_deleted_by_fk",
+      columns: [table.deletedBy],
+      foreignColumns: [users.id],
+    }).onDelete("set null"),
+    index("deleted_cards_board_idx").on(table.boardId),
+    // For deleting users, whose deletes forget them.
+    index("deleted_cards_deleted_by_idx").on(table.deletedBy),
+  ],
+);

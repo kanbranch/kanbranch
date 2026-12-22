@@ -49,6 +49,7 @@ export type BoardChange =
       readonly to: string;
     }
   | { readonly kind: "cardDeleted"; readonly card: CardAtChange }
+  | { readonly kind: "cardRestored"; readonly card: CardAtChange; readonly column: string }
   | { readonly kind: "columnAdded"; readonly column: string; readonly category: ColumnCategory }
   | {
       readonly kind: "columnEdited";

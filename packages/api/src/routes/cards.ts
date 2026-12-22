@@ -2,11 +2,13 @@ import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   CARD_SCALES,
   type CardEdits,
+  type CardScale,
   type Dependency,
   invalidReferences,
   judgeMove,
 } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
+import { cardRestoration } from "../card-restoration";
 import { cardRevision, matchesRevision } from "../card-revision";
 import { cardAtChange, recordCardEdit, setChange } from "../history";
 import { graphOf, lockedCardsOf, stripCardFromRules } from "../locks";
@@ -48,13 +50,16 @@ import {
   findCardByNumber,
   insertCard,
   listCardPositions,
+  listCardsById,
   listWorkspaceCards,
   lockCard,
+  restoreCard,
   setCardPositions,
   touchCard,
   updateCard,
 } from "../store/cards";
 import { type ColumnRow, findColumn } from "../store/columns";
+import { findDeletedCard, forgetDeletedCard, saveDeletedCard } from "../store/deleted-cards";
 import { deleteDependency, insertDependency, listDependentIds } from "../store/dependencies";
 import { recordChange } from "../store/history";
 import { listBoardScales } from "../store/scales";
@@ -262,11 +267,27 @@ const deleteCardRoute = createRoute({
   path: "/cards/{cardId}",
   tags,
   summary: "Delete a card and its dependencies",
-  description: "Cards that required it have it removed from their unlock rules.",
+  description:
+    "Cards that required it have it removed from their unlock rules. Its board keeps what it held for 30 days, so `POST /cards/{cardId}/restore` can put it back.",
   request: { params: cardParams },
   responses: {
     204: { description: "The card is gone." },
     404: problemContent("No such card."),
+  },
+});
+
+const restoreCardRoute = createRoute({
+  method: "post",
+  path: "/cards/{cardId}/restore",
+  tags,
+  summary: "Restore a deleted card",
+  description:
+    "Puts a deleted card back on its board with its id, number and contents: in its column at its place, or last in the first not-started column when its column is gone. It keeps the levels and tags that still exist and its links to cards still on the board, but those that would now close a cycle, and its rule forgets the prerequisites it doesn't get back. The cards that required it wait on it in their rules again, unless their rules changed since.",
+  request: { params: cardParams },
+  responses: {
+    201: jsonResponse("The card, back on its board.", cardSchema),
+    404: problemContent("No deleted card with this id, or it was restored already."),
+    409: problemContent("Its board has no column to put it in."),
   },
 });
 
@@ -690,10 +711,109 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
           throw notFound("Card", cardId);
         }
         const { board, card } = await lockCardAndBoard(tx, found);
-        await stripCardFromRules(tx, cardId, await listDependentIds(tx, cardId), userId);
+        const contents = await loadBoardContents(tx, board.id);
+        const dependentIds = await listDependentIds(tx, cardId);
+        const rulesBefore = new Map(
+          contents.cards.map(({ id, unlockCondition }) => [id, unlockCondition]),
+        );
+        await stripCardFromRules(tx, cardId, dependentIds, userId);
+        const dependents = await listCardsById(tx, dependentIds);
+        await saveDeletedCard(
+          tx,
+          card,
+          {
+            columnId: card.columnId,
+            title: card.title,
+            description: card.description,
+            position: card.position,
+            unlockCondition: card.unlockCondition,
+            priorityId: card.priorityId,
+            complexityId: card.complexityId,
+            tagIds: contents.tagIdsByCard.get(cardId) ?? [],
+            prerequisiteIds: contents.dependencies
+              .filter(({ dependent }) => dependent === cardId)
+              .map(({ prerequisite }) => prerequisite),
+            dependents: dependents.map((dependent) => ({
+              cardId: dependent.id,
+              ruleBefore: rulesBefore.get(dependent.id) ?? null,
+              ruleAfter: dependent.unlockCondition,
+            })),
+            createdBy: card.createdBy,
+            createdAt: card.createdAt.toISOString(),
+          },
+          userId,
+        );
         await deleteCard(tx, cardId);
         await recordChange(tx, board, userId, { kind: "cardDeleted", card: cardAtChange(card) });
       });
       return c.body(null, 204);
+    })
+    .openapi(restoreCardRoute, async (c) => {
+      const { cardId } = c.req.valid("param");
+      const { userId } = principalOf(c);
+      const restored = await db.transaction(async (tx) => {
+        const deleted = await findDeletedCard(tx, cardId, userId);
+        const board = deleted && (await lockBoard(tx, deleted.boardId));
+        // Another request may have restored it while this one waited for the board.
+        if (
+          deleted === undefined ||
+          board === undefined ||
+          !(await forgetDeletedCard(tx, cardId))
+        ) {
+          throw notFound("Deleted card", cardId);
+        }
+        const [contents, scales, tags] = await Promise.all([
+          loadBoardContents(tx, board.id),
+          listBoardScales(tx, board),
+          listTags(tx, board.workspaceId),
+        ]);
+        const levelIdsOf = (kind: CardScale) => new Set(scales[kind].levels.map(({ id }) => id));
+        const restoration = cardRestoration(cardId, deleted.contents, {
+          contents,
+          levelIds: { priority: levelIdsOf("priority"), complexity: levelIdsOf("complexity") },
+          tagIds: new Set(tags.map(({ id }) => id)),
+        });
+        if (restoration === undefined) {
+          throw new ProblemError(
+            409,
+            `Board ${board.id} has no column to put card #${deleted.number} in. Add one first.`,
+          );
+        }
+        const card = await restoreCard(tx, {
+          id: cardId,
+          workspaceId: board.workspaceId,
+          boardId: board.id,
+          columnId: restoration.column.id,
+          number: deleted.number,
+          title: deleted.contents.title,
+          description: deleted.contents.description,
+          position: restoration.position,
+          unlockCondition: restoration.unlockCondition,
+          priorityId: restoration.priorityId,
+          complexityId: restoration.complexityId,
+          createdBy: deleted.contents.createdBy,
+          createdAt: new Date(deleted.contents.createdAt),
+          restoredBy: userId,
+        });
+        await setCardTags(tx, card, restoration.tagIds);
+        for (const { prerequisite, dependent } of restoration.dependencies) {
+          await insertDependency(tx, {
+            workspaceId: board.workspaceId,
+            boardId: board.id,
+            prerequisiteId: prerequisite,
+            dependentId: dependent,
+          });
+        }
+        for (const { cardId: dependentId, unlockCondition } of restoration.rules) {
+          await updateCard(tx, dependentId, userId, { unlockCondition });
+        }
+        await recordChange(tx, board, userId, {
+          kind: "cardRestored",
+          card: cardAtChange(card),
+          column: restoration.column.name,
+        });
+        return card;
+      });
+      return c.json(await cardResponse(restored), 201);
     });
 }

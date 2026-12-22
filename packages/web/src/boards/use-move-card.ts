@@ -1,5 +1,6 @@
 import { unwrap } from "@kanbranch/api-client";
 import { api } from "@/api/client";
+import { arrangingStep, movingStep } from "./board-undo";
 import {
   applyPlacement,
   type CardPlacement,
@@ -19,6 +20,7 @@ export function useMoveCard(boardId: string) {
         }),
       ),
     expected: applyPlacement,
+    undoStep: (placement, _moved, before) => movingStep(before, placement),
   });
 }
 
@@ -33,5 +35,6 @@ export function useArrangeCards(boardId: string) {
         }),
       ),
     expected: withArrangement,
+    undoStep: (arrangement, _cards, before) => arrangingStep(before, arrangement),
   });
 }

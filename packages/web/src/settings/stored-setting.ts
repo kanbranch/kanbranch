@@ -12,6 +12,11 @@ export function clearSetting(key: string): void {
   tellThisTab(key, null);
 }
 
+/** What is stored under `key` now, or null. */
+export function readSetting(key: string): string | null {
+  return localStorage.getItem(key);
+}
+
 /** What is stored under `key`, or null, current as it changes, here or in another tab. */
 export function useStoredSetting(key: string): string | null {
   return useSyncExternalStore(subscribe, () => localStorage.getItem(key));

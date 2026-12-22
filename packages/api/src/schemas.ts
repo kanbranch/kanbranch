@@ -459,6 +459,7 @@ export const boardChangeSchema = z
       to: z.string(),
     }),
     z.object({ kind: z.literal("cardDeleted"), card: cardAtChangeSchema }),
+    z.object({ kind: z.literal("cardRestored"), card: cardAtChangeSchema, column: z.string() }),
     z.object({ kind: z.literal("columnAdded"), column: z.string(), category: categorySchema }),
     z.object({
       kind: z.literal("columnEdited"),
