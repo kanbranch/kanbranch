@@ -1,5 +1,11 @@
 import { ApiError, unwrap } from "@kanbranch/api-client";
-import { MutationCache, QueryCache, QueryClient, queryOptions } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  MutationCache,
+  QueryCache,
+  QueryClient,
+  queryOptions,
+} from "@tanstack/react-query";
 import { authClient, type Session, unwrapAuth } from "@/auth/auth-client";
 import { api } from "./client";
 
@@ -135,6 +141,32 @@ export function boardQuery(boardId: string) {
     queryKey: ["boards", boardId],
     queryFn: ({ signal }) =>
       unwrap(api.GET("/api/v1/boards/{boardId}", { params: { path: { boardId } }, signal })),
+  });
+}
+
+/** How many entries of a board's history each page holds. */
+export const HISTORY_PAGE_SIZE = 50;
+
+/**
+ * A board's history, newest first, a page at a time. It sits under the board's key, so whatever
+ * refreshes the board refreshes it too.
+ */
+export function boardHistoryQuery(boardId: string) {
+  return infiniteQueryOptions({
+    queryKey: ["boards", boardId, "history"],
+    queryFn: ({ pageParam, signal }) =>
+      unwrap(
+        api.GET("/api/v1/boards/{boardId}/history", {
+          params: {
+            path: { boardId },
+            query: { limit: HISTORY_PAGE_SIZE, ...(pageParam && { before: pageParam }) },
+          },
+          signal,
+        }),
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) =>
+      lastPage.items.length < HISTORY_PAGE_SIZE ? undefined : lastPage.items.at(-1)?.id,
   });
 }
 

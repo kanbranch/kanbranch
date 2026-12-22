@@ -2185,6 +2185,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/boards/{boardId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a board's history
+         * @description The changes made to the board, newest first, each with who made it: cards added, edited, moved to another column and deleted, and columns, settings and levels changed. Reordering is left out. Pass the last entry's id as `before` for the page after.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Only entries older than this one. */
+                    before?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    boardId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The entries, at most `limit` of them. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["HistoryEntry"][];
+                        };
+                    };
+                };
+                /** @description The query is invalid. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such board. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspaceId}/scales": {
         parameters: {
             query?: never;
@@ -3477,6 +3542,127 @@ export interface components {
         MovedCard: components["schemas"]["Card"] & {
             /** @description Empty when all is well. */
             warnings: components["schemas"]["Warning"][];
+        };
+        /** @description A change to a board, and who made it: `actor`, left out when their account is gone. */
+        HistoryEntry: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            actor?: components["schemas"]["Contributor"];
+            change: components["schemas"]["BoardChange"];
+        };
+        /** @description A change to a board, with names as they were then, so it reads the same after later renames and deletions. Columns go by name. */
+        BoardChange: {
+            /** @enum {string} */
+            kind: "cardAdded";
+            card: components["schemas"]["CardAtChange"];
+            column: string;
+        } | {
+            /** @enum {string} */
+            kind: "cardEdited";
+            card: components["schemas"]["CardAtChange"];
+            edits: components["schemas"]["CardEdits"];
+        } | {
+            /** @enum {string} */
+            kind: "cardMoved";
+            card: components["schemas"]["CardAtChange"];
+            from: string;
+            to: string;
+        } | {
+            /** @enum {string} */
+            kind: "cardDeleted";
+            card: components["schemas"]["CardAtChange"];
+        } | {
+            /** @enum {string} */
+            kind: "columnAdded";
+            column: string;
+            /** @enum {string} */
+            category: "not_started" | "active" | "done";
+        } | {
+            /** @enum {string} */
+            kind: "columnEdited";
+            column: string;
+            name?: {
+                from: string;
+                to: string;
+            };
+            category?: {
+                /** @enum {string} */
+                from: "not_started" | "active" | "done";
+                /** @enum {string} */
+                to: "not_started" | "active" | "done";
+            };
+        } | {
+            /** @enum {string} */
+            kind: "columnDeleted";
+            column: string;
+        } | {
+            /** @enum {string} */
+            kind: "boardEdited";
+            name?: {
+                from: string;
+                to: string;
+            };
+            lockPolicy?: {
+                /**
+                 * @description What happens when a locked card is moved to a later category: `block` refuses the move, `warn` makes it and adds a warning.
+                 * @enum {string}
+                 */
+                from: "block" | "warn";
+                /**
+                 * @description What happens when a locked card is moved to a later category: `block` refuses the move, `warn` makes it and adds a warning.
+                 * @enum {string}
+                 */
+                to: "block" | "warn";
+            };
+        } | {
+            /** @enum {string} */
+            kind: "boardLevelsChanged";
+            scale: components["schemas"]["CardScale"];
+            /** @description True when the board got levels of its own, false when it went back to its workspace's. */
+            own: boolean;
+        };
+        /** @description A card as a change found it, with its title then. */
+        CardAtChange: {
+            /** Format: uuid */
+            id: string;
+            number: number;
+            title: string;
+        };
+        /** @description What an edit changed on a card, each part left out when it stayed as it was. */
+        CardEdits: {
+            title?: {
+                from: string;
+                to: string;
+            };
+            description?: {
+                from: string;
+                to: string;
+            };
+            unlockCondition?: {
+                from: ((components["schemas"]["UnlockCondition"] | null) | null) | components["schemas"]["UnlockCondition"] | null;
+                to: ((components["schemas"]["UnlockCondition"] | null) | null) | components["schemas"]["UnlockCondition"] | null;
+            };
+            /** @description Level names, null for none. */
+            priority?: {
+                from: string | null;
+                to: string | null;
+            };
+            /** @description Level names, null for none. */
+            complexity?: {
+                from: string | null;
+                to: string | null;
+            };
+            /** @description Tag names. */
+            tags?: {
+                added: string[];
+                removed: string[];
+            };
+            prerequisites?: {
+                added: components["schemas"]["CardAtChange"][];
+                removed: components["schemas"]["CardAtChange"][];
+            };
         };
         /** @description Something the viewer chose for how they see things, kept on their account so it follows them between devices: the account's own (no `workspaceId`), or about a workspace or a board of it. Its `value` is text the client reads. */
         Preference: {

@@ -21,6 +21,7 @@ import type { ApiTokenRow } from "./store/api-tokens";
 import type { BoardContents, BoardRow, BoardSummaryRow } from "./store/boards";
 import type { CardRow, ContributorRow, WorkspaceCardRow } from "./store/cards";
 import type { ColumnRow } from "./store/columns";
+import type { HistoryEntryRow } from "./store/history";
 import type { MemberRow } from "./store/members";
 import type { PreferenceRow } from "./store/preferences";
 import type { BoardScales, LevelRow, ScaleWithLevels } from "./store/scales";
@@ -415,6 +416,88 @@ export const contributorSchema = z
   })
   .openapi("Contributor", { description: "A person or agent who added or changed cards." });
 
+const cardAtChangeSchema = z
+  .object({ id: z.uuid(), number: z.int().positive(), title: z.string() })
+  .openapi("CardAtChange", {
+    description: "A card as a change found it, with its title then.",
+  });
+
+function valueChangeOf<Value extends z.ZodType>(value: Value) {
+  return z.object({ from: value, to: value });
+}
+
+function setChangeOf<Item extends z.ZodType>(item: Item) {
+  return z.object({ added: z.array(item).readonly(), removed: z.array(item).readonly() });
+}
+
+const levelNameChange = valueChangeOf(z.string().nullable()).optional().openapi({
+  description: "Level names, null for none.",
+});
+
+const cardEditsSchema = z
+  .object({
+    title: valueChangeOf(z.string()).optional(),
+    description: valueChangeOf(z.string()).optional(),
+    unlockCondition: valueChangeOf(unlockConditionField).optional(),
+    priority: levelNameChange,
+    complexity: levelNameChange,
+    tags: setChangeOf(z.string()).optional().openapi({ description: "Tag names." }),
+    prerequisites: setChangeOf(cardAtChangeSchema).optional(),
+  })
+  .openapi("CardEdits", {
+    description: "What an edit changed on a card, each part left out when it stayed as it was.",
+  });
+
+export const boardChangeSchema = z
+  .discriminatedUnion("kind", [
+    z.object({ kind: z.literal("cardAdded"), card: cardAtChangeSchema, column: z.string() }),
+    z.object({ kind: z.literal("cardEdited"), card: cardAtChangeSchema, edits: cardEditsSchema }),
+    z.object({
+      kind: z.literal("cardMoved"),
+      card: cardAtChangeSchema,
+      from: z.string(),
+      to: z.string(),
+    }),
+    z.object({ kind: z.literal("cardDeleted"), card: cardAtChangeSchema }),
+    z.object({ kind: z.literal("columnAdded"), column: z.string(), category: categorySchema }),
+    z.object({
+      kind: z.literal("columnEdited"),
+      column: z.string(),
+      name: valueChangeOf(z.string()).optional(),
+      category: valueChangeOf(categorySchema).optional(),
+    }),
+    z.object({ kind: z.literal("columnDeleted"), column: z.string() }),
+    z.object({
+      kind: z.literal("boardEdited"),
+      name: valueChangeOf(z.string()).optional(),
+      lockPolicy: valueChangeOf(lockPolicySchema).optional(),
+    }),
+    z.object({
+      kind: z.literal("boardLevelsChanged"),
+      scale: cardScaleSchema,
+      own: z.boolean().openapi({
+        description:
+          "True when the board got levels of its own, false when it went back to its workspace's.",
+      }),
+    }),
+  ])
+  .openapi("BoardChange", {
+    description:
+      "A change to a board, with names as they were then, so it reads the same after later renames and deletions. Columns go by name.",
+  });
+
+export const historyEntrySchema = z
+  .object({
+    id: z.uuid(),
+    at: z.iso.datetime(),
+    actor: contributorSchema.optional(),
+    change: boardChangeSchema,
+  })
+  .openapi("HistoryEntry", {
+    description:
+      "A change to a board, and who made it: `actor`, left out when their account is gone.",
+  });
+
 export const boardDetailSchema = boardSchema
   .extend({
     columns: z.array(columnSchema).openapi({ description: "In display order." }),
@@ -454,6 +537,8 @@ export type PreferenceResponse = z.infer<typeof preferenceSchema>;
 export type Warning = z.infer<typeof warningSchema>;
 export type DependencyResponse = z.infer<typeof dependencySchema>;
 export type BoardDetailResponse = z.infer<typeof boardDetailSchema>;
+export type ContributorResponse = z.infer<typeof contributorSchema>;
+export type HistoryEntryResponse = z.infer<typeof historyEntrySchema>;
 
 function timestampsOf(row: { createdAt: Date; updatedAt: Date }) {
   return { createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
@@ -631,10 +716,19 @@ export function toBoardDetail(
     dependencies: contents.dependencies.map(toDependency),
     scales: { priority: toScale(scales.priority), complexity: toScale(scales.complexity) },
     tags: tags.map(toTag),
-    contributors: contributors.map(({ id, name, isAgent }) => ({
-      id,
-      name,
-      kind: isAgent ? "agent" : "person",
-    })),
+    contributors: contributors.map(toContributor),
+  };
+}
+
+function toContributor({ id, name, isAgent }: ContributorRow): ContributorResponse {
+  return { id, name, kind: isAgent ? "agent" : "person" };
+}
+
+export function toHistoryEntry(row: HistoryEntryRow): HistoryEntryResponse {
+  return {
+    id: row.id,
+    at: row.createdAt.toISOString(),
+    ...(row.actor !== null && { actor: toContributor(row.actor) }),
+    change: row.change,
   };
 }

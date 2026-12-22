@@ -1,0 +1,85 @@
+import type { Contributor, HistoryEntry } from "@kanbranch/api-client";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { HISTORY_PAGE_SIZE } from "@/api/queries";
+import { type FakeApi, fakeApi, fixtureWorkspace, json, renderApp } from "@/testing";
+import { fixtureBoard } from "./board-fixture";
+
+const ADA: Contributor = { id: "ada", name: "Ada", kind: "person" };
+
+function entry(id: string, change: HistoryEntry["change"], actor = ADA): HistoryEntry {
+  return { id, at: new Date().toISOString(), actor, change };
+}
+
+function apiWithHistory(...pages: HistoryEntry[][]): FakeApi {
+  let page = 0;
+  return fakeApi()
+    .on("GET /api/v1/boards/board", () => json(fixtureBoard()))
+    .on("GET /api/v1/workspaces", () => json({ items: [fixtureWorkspace()] }))
+    .on("GET /api/v1/boards/board/history", () => json({ items: pages[page++] ?? [] }));
+}
+
+async function openHistory(): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole("button", { name: "Board history" }));
+  return screen.findByRole("dialog", { name: "Board history" });
+}
+
+describe("BoardHistoryWindow", () => {
+  it("lists who changed what, newest first, and opens the cards still on the board", async () => {
+    const api = apiWithHistory([
+      entry("2", {
+        kind: "cardEdited",
+        card: { id: "spec", number: 1, title: "Write the spec" },
+        edits: { title: { from: "Spec", to: "Write the spec" } },
+      }),
+      entry(
+        "1",
+        { kind: "cardDeleted", card: { id: "gone", number: 9, title: "Old idea" } },
+        {
+          id: "bot",
+          name: "Planner",
+          kind: "agent",
+        },
+      ),
+    ]);
+    renderApp("/boards/board", api);
+
+    const window = within(await openHistory());
+    const rows = await window.findAllByRole("listitem");
+    expect(rows[0]?.textContent).toContain("Ada edited #1 Write the spec");
+    expect(rows[0]?.textContent).toContain("Title: Spec → Write the spec");
+    expect(window.getByText(/Planner \(agent\)/).closest("li")?.textContent).toContain(
+      "deleted #9 Old idea",
+    );
+    expect(window.queryByRole("button", { name: "#9 Old idea" })).toBeNull();
+
+    fireEvent.click(window.getByRole("button", { name: "#1 Write the spec" }));
+    expect(await screen.findByRole("dialog", { name: /Write the spec/ })).toBeDefined();
+  });
+
+  it("says when there is nothing yet", async () => {
+    renderApp("/boards/board", apiWithHistory([]));
+
+    expect(await within(await openHistory()).findByText("No changes recorded yet.")).toBeDefined();
+  });
+
+  it("shows older changes a page at a time", async () => {
+    const first = Array.from({ length: HISTORY_PAGE_SIZE }, (_, index) =>
+      entry(`n${index}`, { kind: "columnAdded", column: `Column ${index}`, category: "active" }),
+    );
+    const older = [entry("old", { kind: "columnDeleted", column: "Ancient" })];
+    const api = apiWithHistory(first, older);
+    renderApp("/boards/board", api);
+
+    const window = within(await openHistory());
+    fireEvent.click(await window.findByRole("button", { name: "Show older changes" }));
+
+    expect(await window.findByText("Ancient")).toBeDefined();
+    await waitFor(() =>
+      expect(window.queryByRole("button", { name: "Show older changes" })).toBeNull(),
+    );
+    expect(api.sent("GET").map(({ path }) => path)).toContain(
+      `/api/v1/boards/board/history?limit=${HISTORY_PAGE_SIZE}&before=n${HISTORY_PAGE_SIZE - 1}`,
+    );
+  });
+});

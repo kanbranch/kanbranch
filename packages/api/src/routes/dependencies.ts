@@ -1,11 +1,12 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Database } from "@kanbranch/db";
+import { cardAtChange, recordCardEdit } from "../history";
 import { graphOf, stripCardFromRules } from "../locks";
 import { type AppEnv, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
 import { dependencySchema, jsonResponse, toDependency } from "../schemas";
 import { loadBoardContents, lockBoard } from "../store/boards";
-import { findCard } from "../store/cards";
+import { findCard, lockCard } from "../store/cards";
 import { deleteDependency, insertDependency } from "../store/dependencies";
 
 const tags = ["Dependencies"];
@@ -72,12 +73,18 @@ export function dependencyRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> 
           );
         }
 
-        return insertDependency(tx, {
+        const inserted = await insertDependency(tx, {
           workspaceId: card.workspaceId,
           boardId: card.boardId,
           prerequisiteId,
           dependentId: cardId,
         });
+        if (inserted) {
+          await recordCardEdit(tx, userId, card, card, {
+            prerequisites: { added: [cardAtChange(prerequisite)], removed: [] },
+          });
+        }
+        return inserted;
       });
 
       return c.json(toDependency(dependency), created ? 201 : 200);
@@ -87,15 +94,25 @@ export function dependencyRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> 
 
       await db.transaction(async (tx) => {
         const { userId } = principalOf(c);
-        const card = await findCard(tx, cardId, userId);
-        if (card === undefined) {
+        const found = await findCard(tx, cardId, userId);
+        if (found === undefined) {
           throw notFound("Card", cardId);
         }
-        await lockBoard(tx, card.boardId);
-        if (!(await deleteDependency(tx, { prerequisite: prerequisiteId, dependent: cardId }))) {
+        await lockBoard(tx, found.boardId);
+        const card = await lockCard(tx, cardId);
+        const prerequisite = await findCard(tx, prerequisiteId, userId);
+        if (
+          card === undefined ||
+          prerequisite === undefined ||
+          !(await deleteDependency(tx, { prerequisite: prerequisiteId, dependent: cardId }))
+        ) {
           throw new ProblemError(404, `Card ${cardId} does not require card ${prerequisiteId}.`);
         }
         await stripCardFromRules(tx, prerequisiteId, [cardId], userId);
+        const after = (await lockCard(tx, cardId)) ?? card;
+        await recordCardEdit(tx, userId, card, after, {
+          prerequisites: { added: [], removed: [cardAtChange(prerequisite)] },
+        });
       });
 
       return c.body(null, 204);

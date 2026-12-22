@@ -1046,6 +1046,486 @@
           }
         ]
       },
+      "HistoryEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/Contributor"
+          },
+          "change": {
+            "$ref": "#/components/schemas/BoardChange"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "change"
+        ],
+        "description": "A change to a board, and who made it: `actor`, left out when their account is gone."
+      },
+      "BoardChange": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "cardAdded"
+                ]
+              },
+              "card": {
+                "$ref": "#/components/schemas/CardAtChange"
+              },
+              "column": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "card",
+              "column"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "cardEdited"
+                ]
+              },
+              "card": {
+                "$ref": "#/components/schemas/CardAtChange"
+              },
+              "edits": {
+                "$ref": "#/components/schemas/CardEdits"
+              }
+            },
+            "required": [
+              "kind",
+              "card",
+              "edits"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "cardMoved"
+                ]
+              },
+              "card": {
+                "$ref": "#/components/schemas/CardAtChange"
+              },
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "card",
+              "from",
+              "to"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "cardDeleted"
+                ]
+              },
+              "card": {
+                "$ref": "#/components/schemas/CardAtChange"
+              }
+            },
+            "required": [
+              "kind",
+              "card"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "columnAdded"
+                ]
+              },
+              "column": {
+                "type": "string"
+              },
+              "category": {
+                "type": "string",
+                "enum": [
+                  "not_started",
+                  "active",
+                  "done"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "column",
+              "category"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "columnEdited"
+                ]
+              },
+              "column": {
+                "type": "string"
+              },
+              "name": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ]
+              },
+              "category": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "enum": [
+                      "not_started",
+                      "active",
+                      "done"
+                    ]
+                  },
+                  "to": {
+                    "type": "string",
+                    "enum": [
+                      "not_started",
+                      "active",
+                      "done"
+                    ]
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "column"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "columnDeleted"
+                ]
+              },
+              "column": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "column"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "boardEdited"
+                ]
+              },
+              "name": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ]
+              },
+              "lockPolicy": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "enum": [
+                      "block",
+                      "warn"
+                    ],
+                    "description": "What happens when a locked card is moved to a later category: `block` refuses the move, `warn` makes it and adds a warning."
+                  },
+                  "to": {
+                    "type": "string",
+                    "enum": [
+                      "block",
+                      "warn"
+                    ],
+                    "description": "What happens when a locked card is moved to a later category: `block` refuses the move, `warn` makes it and adds a warning."
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "boardLevelsChanged"
+                ]
+              },
+              "scale": {
+                "$ref": "#/components/schemas/CardScale"
+              },
+              "own": {
+                "type": "boolean",
+                "description": "True when the board got levels of its own, false when it went back to its workspace's."
+              }
+            },
+            "required": [
+              "kind",
+              "scale",
+              "own"
+            ]
+          }
+        ],
+        "description": "A change to a board, with names as they were then, so it reads the same after later renames and deletions. Columns go by name."
+      },
+      "CardAtChange": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "title"
+        ],
+        "description": "A card as a change found it, with its title then."
+      },
+      "CardEdits": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "description": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "unlockCondition": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/UnlockCondition"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "to": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/UnlockCondition"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "priority": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "description": "Level names, null for none."
+          },
+          "complexity": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "description": "Level names, null for none."
+          },
+          "tags": {
+            "type": "object",
+            "properties": {
+              "added": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "added",
+              "removed"
+            ],
+            "description": "Tag names."
+          },
+          "prerequisites": {
+            "type": "object",
+            "properties": {
+              "added": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CardAtChange"
+                }
+              },
+              "removed": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CardAtChange"
+                }
+              }
+            },
+            "required": [
+              "added",
+              "removed"
+            ]
+          }
+        },
+        "description": "What an edit changed on a card, each part left out when it stayed as it was."
+      },
       "Preference": {
         "type": "object",
         "properties": {
@@ -3610,6 +4090,91 @@
           },
           "404": {
             "description": "No such card or dependency.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/boards/{boardId}/history": {
+      "get": {
+        "tags": [
+          "History"
+        ],
+        "summary": "List a board's history",
+        "description": "The changes made to the board, newest first, each with who made it: cards added, edited, moved to another column and deleted, and columns, settings and levels changed. Reordering is left out. Pass the last entry's id as `before` for the page after.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "boardId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Only entries older than this one."
+            },
+            "required": false,
+            "description": "Only entries older than this one.",
+            "name": "before",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The entries, at most `limit` of them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/HistoryEntry"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board.",
             "content": {
               "application/problem+json": {
                 "schema": {

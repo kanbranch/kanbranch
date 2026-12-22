@@ -1,6 +1,7 @@
 import { useMatches, useParams } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AgentTokenWindow } from "@/agents/agent-token-window";
+import { BoardHistoryWindow } from "@/boards/board-history-window";
 import { BoardSettingsWindow } from "@/boards/board-settings-window";
 import { CardWindow } from "@/boards/card-window";
 import { ColumnWindow } from "@/boards/column-window";
@@ -69,6 +70,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <AgentTokenWindow />
             <NewBoardWindow />
             <BoardSettingsWindow />
+            <BoardHistoryWindow />
             <ColumnWindow />
             <CardWindow />
           </ContentArea>

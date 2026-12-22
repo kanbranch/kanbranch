@@ -1,6 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { DEFAULT_BOARD_COLUMNS } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
+import { changesAnything, valueChange, withoutUnchanged } from "../history";
 import { lockedCardsOf } from "../locks";
 import { type AppEnv, principalOf } from "../principal";
 import { createRouter, notFound, problemContent } from "../problem";
@@ -25,9 +26,11 @@ import {
   insertBoard,
   listBoards,
   loadBoardContents,
+  lockBoard,
   updateBoard,
 } from "../store/boards";
 import { listCardContributors } from "../store/cards";
+import { recordChange } from "../store/history";
 import { listBoardScales } from "../store/scales";
 import { listTags } from "../store/tags";
 import { requireWorkspace } from "../workspace-access";
@@ -161,13 +164,23 @@ export function boardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     })
     .openapi(updateBoardRoute, async (c) => {
       const { boardId } = c.req.valid("param");
-      if ((await findBoard(db, boardId, principalOf(c).userId)) === undefined) {
-        throw notFound("Board", boardId);
-      }
-      const board = await updateBoard(db, boardId, c.req.valid("json"));
-      if (board === undefined) {
-        throw notFound("Board", boardId);
-      }
+      const { userId } = principalOf(c);
+      const board = await db.transaction(async (tx) => {
+        const found = await findBoard(tx, boardId, userId);
+        const before = found && (await lockBoard(tx, found.id));
+        const after = before && (await updateBoard(tx, boardId, c.req.valid("json")));
+        if (before === undefined || after === undefined) {
+          throw notFound("Board", boardId);
+        }
+        const edits = withoutUnchanged({
+          name: valueChange(before.name, after.name),
+          lockPolicy: valueChange(before.lockPolicy, after.lockPolicy),
+        });
+        if (changesAnything(edits)) {
+          await recordChange(tx, after, userId, { kind: "boardEdited", ...edits });
+        }
+        return after;
+      });
       return c.json(toBoard(board), 200);
     })
     .openapi(deleteBoardRoute, async (c) => {

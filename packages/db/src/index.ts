@@ -19,6 +19,7 @@ export {
   cardTags,
   columnCategory,
   dependencies,
+  historyEntries,
   preferences,
   scaleLevels,
   scales,

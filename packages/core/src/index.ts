@@ -1,3 +1,10 @@
+export type {
+  BoardChange,
+  CardAtChange,
+  CardEdits,
+  SetChange,
+  ValueChange,
+} from "./board-history";
 export type { CardRating, LevelPlace, RatingKey, RatingScales } from "./card-ranking";
 export { RATING_KEYS, rankByRating, ratingOn } from "./card-ranking";
 export type { CardScale, DefaultLevel, LevelColor } from "./card-scales";

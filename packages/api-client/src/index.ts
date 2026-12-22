@@ -30,6 +30,10 @@ export type Preference = Schemas["Preference"];
 export type Dependency = Schemas["Dependency"];
 export type UnlockCondition = Schemas["UnlockCondition"];
 export type MovedCard = Schemas["MovedCard"];
+export type HistoryEntry = Schemas["HistoryEntry"];
+export type BoardChange = Schemas["BoardChange"];
+export type CardEdits = Schemas["CardEdits"];
+export type CardAtChange = Schemas["CardAtChange"];
 export type Problem = Schemas["Problem"];
 
 type DeepReadonly<Value> = Value extends readonly (infer Item)[]

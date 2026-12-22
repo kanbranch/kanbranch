@@ -1,6 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { judgeMove } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
+import { changesAnything, valueChange, withoutUnchanged } from "../history";
 import { lockedAfterRecategorizing } from "../locks";
 import { positionBefore } from "../positions";
 import { type AppEnv, principalOf } from "../principal";
@@ -27,6 +28,7 @@ import {
   listColumnPositions,
   updateColumn,
 } from "../store/columns";
+import { recordChange } from "../store/history";
 
 const tags = ["Columns"];
 const boardParams = z.object({ boardId: z.uuid() });
@@ -111,7 +113,8 @@ export function columnRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     .openapi(createColumnRoute, async (c) => {
       const { boardId } = c.req.valid("param");
       const { name, category, beforeId } = c.req.valid("json");
-      const board = await findBoard(db, boardId, principalOf(c).userId);
+      const { userId } = principalOf(c);
+      const board = await findBoard(db, boardId, userId);
       if (board === undefined) {
         throw notFound("Board", boardId);
       }
@@ -119,12 +122,16 @@ export function columnRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       if (position === undefined) {
         throw invalidField("beforeId", BEFORE_ID_MESSAGE);
       }
-      const column = await insertColumn(db, {
-        workspaceId: board.workspaceId,
-        boardId,
-        name,
-        category,
-        position,
+      const column = await db.transaction(async (tx) => {
+        const inserted = await insertColumn(tx, {
+          workspaceId: board.workspaceId,
+          boardId,
+          name,
+          category,
+          position,
+        });
+        await recordChange(tx, board, userId, { kind: "columnAdded", column: name, category });
+        return inserted;
       });
       return c.json(toColumn(column), 201);
     })
@@ -162,6 +169,17 @@ export function columnRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         if (updated === undefined) {
           throw notFound("Column", columnId);
         }
+        const edits = withoutUnchanged({
+          name: valueChange(column.name, updated.name),
+          category: valueChange(column.category, updated.category),
+        });
+        if (changesAnything(edits)) {
+          await recordChange(tx, board, principalOf(c).userId, {
+            kind: "columnEdited",
+            column: updated.name,
+            ...edits,
+          });
+        }
         const warnings: Warning[] =
           verdict === "warned"
             ? [
@@ -198,17 +216,26 @@ export function columnRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     })
     .openapi(deleteColumnRoute, async (c) => {
       const { columnId } = c.req.valid("param");
-      if ((await findColumn(db, columnId, principalOf(c).userId)) === undefined) {
-        throw notFound("Column", columnId);
-      }
-      const cardCount = await countCardsInColumn(db, columnId);
-      if (cardCount > 0) {
-        throw new ProblemError(
-          409,
-          `Column ${columnId} still holds ${cardCount} card(s). Move or delete them first.`,
-        );
-      }
-      await deleteColumn(db, columnId);
+      const { userId } = principalOf(c);
+      await db.transaction(async (tx) => {
+        const column = await findColumn(tx, columnId, userId);
+        if (column === undefined) {
+          throw notFound("Column", columnId);
+        }
+        const cardCount = await countCardsInColumn(tx, columnId);
+        if (cardCount > 0) {
+          throw new ProblemError(
+            409,
+            `Column ${columnId} still holds ${cardCount} card(s). Move or delete them first.`,
+          );
+        }
+        if (await deleteColumn(tx, columnId)) {
+          await recordChange(tx, { id: column.boardId, workspaceId: column.workspaceId }, userId, {
+            kind: "columnDeleted",
+            column: column.name,
+          });
+        }
+      });
       return c.body(null, 204);
     });
 }

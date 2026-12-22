@@ -88,6 +88,15 @@ export async function listBoardCardTags(
   return byCard;
 }
 
+/** The ids of a card's tags. */
+export async function listCardTagIds(db: Database, cardId: string): Promise<string[]> {
+  const rows = await db
+    .select({ tagId: cardTags.tagId })
+    .from(cardTags)
+    .where(eq(cardTags.cardId, cardId));
+  return rows.map(({ tagId }) => tagId);
+}
+
 /** The ones of `tagIds` that are not the workspace's tags. */
 export async function strangerTagIds(
   db: Database,

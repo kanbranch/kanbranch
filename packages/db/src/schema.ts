@@ -1,4 +1,5 @@
 import {
+  type BoardChange,
   CARD_SCALES,
   COLUMN_CATEGORIES,
   type ColumnPreset,
@@ -534,5 +535,38 @@ export const preferences = pgTable(
     unique("preferences_owner_name_unique")
       .on(table.userId, table.workspaceId, table.boardId, table.name)
       .nullsNotDistinct(),
+  ],
+);
+
+/**
+ * What changed on each board, who changed it and when, newest last. The API adds an entry in the
+ * transaction of each change it records.
+ */
+export const historyEntries = pgTable(
+  "history_entries",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id").notNull(),
+    boardId: uuid("board_id").notNull(),
+    /** The person or agent who made the change; null once they are deleted. */
+    actorId: uuid("actor_id"),
+    change: jsonb("change").$type<BoardChange>().notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "history_entries_board_fk",
+      columns: [table.boardId, table.workspaceId],
+      foreignColumns: [boards.id, boards.workspaceId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "history_entries_actor_fk",
+      columns: [table.actorId],
+      foreignColumns: [users.id],
+    }).onDelete("set null"),
+    // Ids grow with time, so a board's entries read newest first from this index.
+    index("history_entries_board_idx").on(table.boardId, table.id),
+    // For deleting users, whose entries forget them.
+    index("history_entries_actor_idx").on(table.actorId),
   ],
 );

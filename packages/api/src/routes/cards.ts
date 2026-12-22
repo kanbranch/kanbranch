@@ -1,7 +1,14 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
-import { CARD_SCALES, type Dependency, invalidReferences, judgeMove } from "@kanbranch/core";
+import {
+  CARD_SCALES,
+  type CardEdits,
+  type Dependency,
+  invalidReferences,
+  judgeMove,
+} from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import { cardRevision, matchesRevision } from "../card-revision";
+import { cardAtChange, recordCardEdit, setChange } from "../history";
 import { graphOf, lockedCardsOf, stripCardFromRules } from "../locks";
 import { arrangedPositions, positionBefore } from "../positions";
 import { type AppEnv, principalOf } from "../principal";
@@ -27,7 +34,13 @@ import {
   type Warning,
   workspaceCardSchema,
 } from "../schemas";
-import { type BoardContents, findBoard, loadBoardContents, lockBoard } from "../store/boards";
+import {
+  type BoardContents,
+  type BoardRow,
+  findBoard,
+  loadBoardContents,
+  lockBoard,
+} from "../store/boards";
 import {
   type CardRow,
   deleteCard,
@@ -43,8 +56,9 @@ import {
 } from "../store/cards";
 import { type ColumnRow, findColumn } from "../store/columns";
 import { deleteDependency, insertDependency, listDependentIds } from "../store/dependencies";
+import { recordChange } from "../store/history";
 import { listBoardScales } from "../store/scales";
-import { setCardTags, strangerTagIds } from "../store/tags";
+import { listCardTagIds, listTags, setCardTags, strangerTagIds } from "../store/tags";
 import { findWorkspace } from "../store/workspaces";
 
 const tags = ["Cards"];
@@ -294,24 +308,45 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
   }
 
   /**
-   * Locks the card, and its board first, and checks it is still as the writer read it.
+   * Locks the card, and its board first, so it stays as read until the transaction ends.
+   *
+   * @throws ProblemError 404 when either is gone.
+   */
+  async function lockCardAndBoard(
+    tx: Database,
+    card: CardRow,
+  ): Promise<{ board: BoardRow; card: CardRow }> {
+    const board = await lockBoard(tx, card.boardId);
+    const locked = await lockCard(tx, card.id);
+    if (board === undefined || locked === undefined) {
+      throw notFound("Card", card.id);
+    }
+    return { board, card: locked };
+  }
+
+  /**
+   * Checks the card is still as the writer read it.
    *
    * @throws ProblemError 412 `cardChanged` when its revision isn't one `ifMatch` names.
    */
-  async function checkUnchanged(tx: Database, card: CardRow, ifMatch: string): Promise<void> {
-    await lockBoard(tx, card.boardId);
-    const current = await lockCard(tx, card.id);
-    if (current === undefined) {
-      throw notFound("Card", card.id);
-    }
-    const revision = cardRevision(current);
+  function checkUnchanged(card: CardRow, ifMatch: string): void {
+    const revision = cardRevision(card);
     if (!matchesRevision(ifMatch, revision)) {
       throw new ProblemError(
         412,
-        `Card #${current.number} changed since you read it: its title, description or unlock rule is not as it was then.`,
+        `Card #${card.number} changed since you read it: its title, description or unlock rule is not as it was then.`,
         { kind: "cardChanged", revision },
       );
     }
+  }
+
+  /** Gives the card exactly `tagIds` and says how its tags changed, by name. */
+  async function replaceTags(tx: Database, card: CardRow, tagIds: readonly string[]) {
+    await checkTags(tx, card.workspaceId, tagIds);
+    const before = await listCardTagIds(tx, card.id);
+    await setCardTags(tx, card, tagIds);
+    const names = new Map((await listTags(tx, card.workspaceId)).map(({ id, name }) => [id, name]));
+    return setChange(before, tagIds, (id) => names.get(id));
   }
 
   /**
@@ -433,6 +468,11 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         if (tagIds !== undefined) {
           await setCardTags(tx, inserted, tagIds);
         }
+        await recordChange(tx, board, userId, {
+          kind: "cardAdded",
+          card: cardAtChange(inserted),
+          column: column.name,
+        });
         return inserted;
       });
       return c.json(await cardResponse(card), 201);
@@ -477,18 +517,29 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       const { "if-match": ifMatch } = c.req.valid("header");
       const { userId } = principalOf(c);
       const updated = await db.transaction(async (tx) => {
-        const card = await findCard(tx, cardId, userId);
-        if (card === undefined) {
+        const found = await findCard(tx, cardId, userId);
+        if (found === undefined) {
           throw notFound("Card", cardId);
         }
+        const { board, card } = await lockCardAndBoard(tx, found);
         if (ifMatch !== undefined) {
-          await checkUnchanged(tx, card, ifMatch);
+          checkUnchanged(card, ifMatch);
         }
-        await checkLevels(tx, { id: card.boardId, workspaceId: card.workspaceId }, changes);
+        await checkLevels(tx, board, changes);
         const rule = changes.unlockCondition;
+        let prerequisites: CardEdits["prerequisites"];
         if (prerequisiteIds !== undefined || (rule !== undefined && rule !== null)) {
-          await lockBoard(tx, card.boardId);
           const contents = await loadBoardContents(tx, card.boardId);
+          if (prerequisiteIds !== undefined) {
+            const cardsById = new Map(contents.cards.map((each) => [each.id, each]));
+            const current = contents.dependencies
+              .filter(({ dependent }) => dependent === cardId)
+              .map(({ prerequisite }) => prerequisite);
+            prerequisites = setChange(current, prerequisiteIds, (id) => {
+              const prerequisite = cardsById.get(id);
+              return prerequisite && cardAtChange(prerequisite);
+            });
+          }
           const dependencies =
             prerequisiteIds === undefined
               ? contents.dependencies
@@ -507,13 +558,14 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
             );
           }
         }
-        if (tagIds !== undefined) {
-          await checkTags(tx, card.workspaceId, tagIds);
-          await setCardTags(tx, card, tagIds);
+        const tagChange = tagIds === undefined ? undefined : await replaceTags(tx, card, tagIds);
+        const after = hasAnyField(changes)
+          ? await updateCard(tx, cardId, userId, changes)
+          : await touchCard(tx, cardId, userId);
+        if (after !== undefined) {
+          await recordCardEdit(tx, userId, card, after, { tags: tagChange, prerequisites });
         }
-        return hasAnyField(changes)
-          ? updateCard(tx, cardId, userId, changes)
-          : touchCard(tx, cardId, userId);
+        return after;
       });
       if (updated === undefined) {
         throw notFound("Card", cardId);
@@ -572,6 +624,14 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         if (moved === undefined) {
           throw notFound("Card", cardId);
         }
+        if (from.id !== to.id) {
+          await recordChange(tx, board, principalOf(c).userId, {
+            kind: "cardMoved",
+            card: cardAtChange(moved),
+            from: from.name,
+            to: to.name,
+          });
+        }
 
         const warnings: Warning[] =
           verdict === "warned"
@@ -625,13 +685,14 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       const { cardId } = c.req.valid("param");
       await db.transaction(async (tx) => {
         const { userId } = principalOf(c);
-        const card = await findCard(tx, cardId, userId);
-        if (card === undefined) {
+        const found = await findCard(tx, cardId, userId);
+        if (found === undefined) {
           throw notFound("Card", cardId);
         }
-        await lockBoard(tx, card.boardId);
+        const { board, card } = await lockCardAndBoard(tx, found);
         await stripCardFromRules(tx, cardId, await listDependentIds(tx, cardId), userId);
         await deleteCard(tx, cardId);
+        await recordChange(tx, board, userId, { kind: "cardDeleted", card: cardAtChange(card) });
       });
       return c.body(null, 204);
     });

@@ -9,6 +9,7 @@ A self-hosted kanban board where cards form a dependency graph, like the skill t
 - **A lock policy per board.** Refuse moving a locked card forward, or allow it with a warning.
 - **No loops.** A link that would make a card wait on itself is refused, in the browser while you drag and again on the server.
 - **Live updates.** Everyone on a board sees changes as they happen.
+- **History.** Each board lists who changed what, people and agents alike.
 - **Workspaces and roles.** Owners, admins and members, and agents with their own API tokens and roles.
 
 ## Run it

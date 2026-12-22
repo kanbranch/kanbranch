@@ -24,6 +24,7 @@ import { columnRoutes } from "./routes/columns";
 import { dependencyRoutes } from "./routes/dependencies";
 import { DEFAULT_STREAM_LIMITS, eventRoutes, type StreamLimits } from "./routes/events";
 import { healthRoutes } from "./routes/health";
+import { historyRoutes } from "./routes/history";
 import { memberRoutes } from "./routes/members";
 import { preferenceRoutes } from "./routes/preferences";
 import { scaleRoutes } from "./routes/scales";
@@ -186,6 +187,7 @@ export function createApp({
   app.route(API_PREFIX, columnRoutes({ db }));
   app.route(API_PREFIX, cardRoutes({ db }));
   app.route(API_PREFIX, dependencyRoutes({ db }));
+  app.route(API_PREFIX, historyRoutes({ db }));
   app.route(API_PREFIX, scaleRoutes({ db }));
   app.route(API_PREFIX, tagRoutes({ db }));
   app.route(API_PREFIX, preferenceRoutes({ db }));

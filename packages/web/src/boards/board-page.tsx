@@ -1,13 +1,18 @@
 import type { Card, Tag } from "@kanbranch/api-client";
 import { useQuery } from "@tanstack/react-query";
-import { SettingsIcon } from "lucide-react";
+import { HistoryIcon, SettingsIcon } from "lucide-react";
 import { lazy, Suspense, useMemo } from "react";
 import { boardQuery, workspacesQuery } from "@/api/queries";
 import { ErrorMessage } from "@/components/error-message";
 import { IconButton } from "@/components/icon-button";
 import { PAGE_BAR_BUTTON, PageBar, PageBarBadge, PageBarDivider } from "@/components/page-bar";
 import { SearchToggle } from "@/components/search-toggle";
-import { boardSettingsWindowOf, useAppWindows } from "@/layout/app-windows";
+import {
+  type AppWindow,
+  boardHistoryWindowOf,
+  boardSettingsWindowOf,
+  useAppWindows,
+} from "@/layout/app-windows";
 import { cn } from "@/lib/utils";
 import { usePreferencesLoaded } from "@/preferences/use-preference";
 import { TagFilterMenu } from "@/tags/tag-filter-menu";
@@ -61,6 +66,7 @@ export function BoardPage({
   const workspaces = useQuery(workspacesQuery());
   const windows = useAppWindows();
   const showingSettings = boardSettingsWindowOf(windows.open)?.boardId === boardId;
+  const showingHistory = boardHistoryWindowOf(windows.open)?.boardId === boardId;
   const { show } = windows;
   // The kanban's column widths come with them.
   const preferencesLoaded = usePreferencesLoaded();
@@ -77,11 +83,11 @@ export function BoardPage({
   }
   const workspace = workspaces.data?.items.find(({ id }) => id === board.data.workspaceId);
 
-  function toggleSettings(): void {
-    if (showingSettings) {
+  function toggle(window: AppWindow, showing: boolean): void {
+    if (showing) {
       windows.close();
     } else {
-      windows.show({ kind: "board-settings", boardId });
+      windows.show(window);
     }
   }
 
@@ -120,6 +126,15 @@ export function BoardPage({
             filter={filter}
             onFilterChange={(changed) => onSearchChange(tagFilterParams(tags, changed))}
           />
+          <IconButton
+            label="Board history"
+            variant="ghost"
+            aria-pressed={showingHistory}
+            className={cn(PAGE_BAR_BUTTON, "size-8")}
+            onClick={() => toggle({ kind: "board-history", boardId }, showingHistory)}
+          >
+            <HistoryIcon aria-hidden />
+          </IconButton>
           <BoardViewSwitch boardId={boardId} />
           <PageBarDivider />
           <IconButton
@@ -127,7 +142,7 @@ export function BoardPage({
             variant="ghost"
             aria-pressed={showingSettings}
             className={cn(PAGE_BAR_BUTTON, "size-8")}
-            onClick={toggleSettings}
+            onClick={() => toggle({ kind: "board-settings", boardId }, showingSettings)}
           >
             <SettingsIcon aria-hidden />
           </IconButton>

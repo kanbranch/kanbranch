@@ -20,6 +20,7 @@ import {
 } from "../schemas";
 import { findBoard, lockBoard } from "../store/boards";
 import { remapLevels, replaceLevel } from "../store/cards";
+import { recordChange } from "../store/history";
 import {
   deleteLevel,
   deleteScale,
@@ -292,6 +293,11 @@ export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         }
         const { scale: own, copies } = await insertBoardScale(tx, board, kind, used.levels);
         await remapLevels(tx, boardId, kind, copies, userId);
+        await recordChange(tx, board, userId, {
+          kind: "boardLevelsChanged",
+          scale: kind,
+          own: true,
+        });
         return { scale: own, created: true };
       });
       return created ? c.json(toScale(scale), 201) : c.json(toScale(scale), 200);
@@ -308,6 +314,11 @@ export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         const shared = await workspaceScale(tx, board.workspaceId, kind);
         await remapLevels(tx, boardId, kind, levelsByName(own, shared), userId);
         await deleteScale(tx, own.id);
+        await recordChange(tx, board, userId, {
+          kind: "boardLevelsChanged",
+          scale: kind,
+          own: false,
+        });
       });
       return c.body(null, 204);
     })

@@ -31,6 +31,12 @@ export interface BoardSettingsWindowState {
   readonly boardId: string;
 }
 
+/** The window with a board's history. */
+export interface BoardHistoryWindowState {
+  readonly kind: "board-history";
+  readonly boardId: string;
+}
+
 /** The window that adds a column to a board, or changes one of its columns. */
 export interface ColumnWindowState {
   readonly kind: "column";
@@ -54,6 +60,7 @@ export type AppWindow =
   | AgentTokenWindowState
   | NewBoardWindowState
   | BoardSettingsWindowState
+  | BoardHistoryWindowState
   | ColumnWindowState
   | CardWindowState;
 
@@ -137,6 +144,13 @@ export function boardSettingsWindowOf(
   open: AppWindow | undefined,
 ): BoardSettingsWindowState | undefined {
   return typeof open === "object" && open.kind === "board-settings" ? open : undefined;
+}
+
+/** The board history window `open` is, if it is one. */
+export function boardHistoryWindowOf(
+  open: AppWindow | undefined,
+): BoardHistoryWindowState | undefined {
+  return typeof open === "object" && open.kind === "board-history" ? open : undefined;
 }
 
 /** The column window `open` is, if it is one. */
