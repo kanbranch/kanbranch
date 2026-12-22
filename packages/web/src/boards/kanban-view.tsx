@@ -24,6 +24,7 @@ import {
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-button";
+import { useCoveredEdges } from "@/components/content-area";
 import { useDragAnnouncements } from "@/components/drag-announcements";
 import { Markdown } from "@/components/markdown";
 import { NameForm } from "@/components/name-form";
@@ -216,6 +217,10 @@ export function KanbanView({
     storedLaneWidths,
   );
   const view = useRef<HTMLDivElement>(null);
+  const covered = useCoveredEdges();
+  const coveredTokens: Readonly<Record<`--kanban-covered-${string}`, string>> = {
+    "--kanban-covered-left": `${covered.left}px`,
+  };
   const pan = useRightDragPan();
   const showCard = useCallback((cardId: string) => {
     const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
@@ -242,7 +247,8 @@ export function KanbanView({
           {...BOARD_VIEW_MARK}
           {...pan.handlers}
           data-panning={pan.panning ? "" : undefined}
-          className="flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto p-(--ws-bar-top) data-panning:cursor-grabbing data-panning:*:pointer-events-none"
+          className="kanban-lanes flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto py-(--ws-bar-top) pr-(--ws-bar-top) data-panning:cursor-grabbing data-panning:*:pointer-events-none"
+          style={{ ...coveredTokens }}
         >
           {lanes.map((lane) => (
             <LaneView
