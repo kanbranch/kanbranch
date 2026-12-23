@@ -1,6 +1,7 @@
 import type { Agent, Member, Workspace } from "@kanbranch/api-client";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { toast } from "sonner";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { type FakeApi, fakeApi, fixtureWorkspace, json, renderApp } from "@/testing";
 
 const PAGE = "/workspaces/workspace";
@@ -298,12 +299,61 @@ describe("WorkspaceWindow", () => {
     expect(api.sent("DELETE")).toHaveLength(1);
   });
 
-  it("offers members neither renaming nor deleting", async () => {
+  it("downloads the workspace's data as a file", async () => {
+    const data = { exportedAt: "2026-12-24T10:00:00.000Z", workspace: { name: "Acme" } };
+    const api = apiFor().on("GET /api/v1/workspaces/workspace/export", () => json(data));
+    // jsdom has no object URLs and doesn't download.
+    const blobs: Blob[] = [];
+    vi.stubGlobal(
+      "URL",
+      Object.assign(class extends URL {}, {
+        createObjectURL: (blob: Blob) => `blob:${blobs.push(blob)}`,
+        revokeObjectURL: () => {},
+      }),
+    );
+    const names: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      click.mockRestore();
+    });
+    renderApp(PAGE, api);
+
+    const window = within(await openPanel("Workspace settings"));
+    fireEvent.click(window.getByRole("button", { name: "Export workspace" }));
+
+    await waitFor(() => expect(names).toEqual(["acme-2026-12-24.json"]));
+    expect(JSON.parse((await blobs[0]?.text()) ?? "")).toEqual(data);
+  });
+
+  it("says why the workspace could not be exported", async () => {
+    const problem = { type: "about:blank", title: "Forbidden", status: 403, detail: "Not you." };
+    const shown = vi.spyOn(toast, "error");
+    onTestFinished(() => shown.mockRestore());
+    renderApp(
+      PAGE,
+      apiFor().on("GET /api/v1/workspaces/workspace/export", () => json(problem, 403)),
+    );
+
+    const window = within(await openPanel("Workspace settings"));
+    fireEvent.click(window.getByRole("button", { name: "Export workspace" }));
+
+    await waitFor(() =>
+      expect(shown).toHaveBeenCalledWith("Could not export Acme.", { description: "Not you." }),
+    );
+  });
+
+  it("offers members neither renaming, exporting nor deleting", async () => {
     renderApp(PAGE, apiFor(fixtureWorkspace({ role: "member" })));
 
     const window = within(await openPanel("Workspace settings"));
-    expect(window.getByText(/Only owners and admins can rename/)).toBeDefined();
+    expect(window.getByText(/Only owners and admins can rename or export/)).toBeDefined();
     expect(window.queryByRole("textbox")).toBeNull();
+    expect(window.queryByRole("button", { name: "Export workspace" })).toBeNull();
     expect(window.queryByRole("button", { name: "Delete workspace" })).toBeNull();
   });
 });

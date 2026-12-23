@@ -306,6 +306,1103 @@
           "status"
         ]
       },
+      "WorkspaceExport": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "kanbranch-workspace"
+            ]
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "workspace": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string",
+                "description": "Markdown."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "lastCardNumber": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number its newest card got, deleted cards included."
+              },
+              "newBoardColumns": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "$ref": "#/components/schemas/ColumnPreset"
+                },
+                "description": "The columns its new boards start with, or null for the default ones."
+              },
+              "levels": {
+                "type": "object",
+                "properties": {
+                  "priority": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ExportedLabel"
+                    }
+                  },
+                  "complexity": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ExportedLabel"
+                    }
+                  }
+                },
+                "required": [
+                  "priority",
+                  "complexity"
+                ],
+                "description": "Lowest first."
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ExportedLabel"
+                }
+              }
+            },
+            "required": [
+              "name",
+              "description",
+              "createdAt",
+              "lastCardNumber",
+              "newBoardColumns",
+              "levels",
+              "tags"
+            ]
+          },
+          "boards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedBoard"
+            },
+            "description": "Oldest first."
+          }
+        },
+        "required": [
+          "format",
+          "version",
+          "exportedAt",
+          "workspace",
+          "boards"
+        ],
+        "description": "All of a workspace's data, with things named by name or number instead of by id. It leaves out its members, its agents and their tokens, each person's own order of cards, places in the tree and preferences, and deleted cards that can still be restored."
+      },
+      "ExportedLabel": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "$ref": "#/components/schemas/LevelColor"
+          }
+        },
+        "required": [
+          "name",
+          "color"
+        ],
+        "description": "A level or a tag, which cards name."
+      },
+      "LevelColor": {
+        "type": "string",
+        "enum": [
+          "gray",
+          "red",
+          "orange",
+          "yellow",
+          "green",
+          "teal",
+          "blue",
+          "purple",
+          "pink"
+        ],
+        "description": "How a level or a tag stands out, by name; each theme picks its shade. Gray is the quiet one."
+      },
+      "ExportedBoard": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "lockPolicy": {
+            "type": "string",
+            "enum": [
+              "block",
+              "warn"
+            ],
+            "description": "What happens when a locked card is moved to a later category: `block` refuses the move, `warn` makes it and adds a warning."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "levels": {
+            "type": "object",
+            "properties": {
+              "priority": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "$ref": "#/components/schemas/ExportedLabel"
+                },
+                "description": "Its own levels, lowest first, or null while it uses the workspace's."
+              },
+              "complexity": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "$ref": "#/components/schemas/ExportedLabel"
+                },
+                "description": "Its own levels, lowest first, or null while it uses the workspace's."
+              }
+            },
+            "required": [
+              "priority",
+              "complexity"
+            ]
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedColumn"
+            },
+            "description": "In display order."
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "by": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "person",
+                        "agent"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "kind"
+                  ],
+                  "description": "Null when unknown, such as when their account is gone."
+                },
+                "change": {
+                  "$ref": "#/components/schemas/ExportedBoardChange"
+                }
+              },
+              "required": [
+                "at",
+                "by",
+                "change"
+              ]
+            },
+            "description": "Its changes, oldest first."
+          }
+        },
+        "required": [
+          "name",
+          "lockPolicy",
+          "createdAt",
+          "levels",
+          "columns",
+          "history"
+        ]
+      },
+      "ExportedColumn": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "not_started",
+              "active",
+              "done"
+            ]
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedCard"
+            },
+            "description": "Newest to the column first. Each person's own order is not included."
+          }
+        },
+        "required": [
+          "name",
+          "category",
+          "cards"
+        ]
+      },
+      "ExportedCard": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "prerequisites": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            "description": "The numbers of the cards of its board it requires, oldest link first."
+          },
+          "unlockCondition": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnlockCondition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its rule, naming cards by number, as `#12`. Null means every prerequisite must be done."
+          },
+          "priority": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A level of its board's `levels`, or of the workspace's when those are null."
+          },
+          "complexity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As `priority`."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "agent"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "kind"
+            ],
+            "description": "Null when unknown, such as when their account is gone."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "agent"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "kind"
+            ],
+            "description": "Null when unknown, such as when their account is gone."
+          },
+          "arrivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it came into its column."
+          }
+        },
+        "required": [
+          "number",
+          "title",
+          "description",
+          "prerequisites",
+          "unlockCondition",
+          "priority",
+          "complexity",
+          "tags",
+          "createdAt",
+          "createdBy",
+          "updatedAt",
+          "updatedBy",
+          "arrivedAt"
+        ]
+      },
+      "ExportedBoardChange": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "cardAdded"
+                ]
+              },
+              "card": {
+                "$ref": "#/components/schemas/ExportedCardAtChange"
+              },
+              "column": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "card",
+              "column"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "cardEdited"
+                ]
+              },
+              "card": {
+                "$ref": "#/components/schemas/ExportedCardAtChange"
+              },
+              "edits": {
+                "$ref": "#/components/schemas/ExportedCardEdits"
+              }
+            },
+            "required": [
+              "kind",
+              "card",
+              "edits"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "cardMoved"
+                ]
+              },
+              "card": {
+                "$ref": "#/components/schemas/ExportedCardAtChange"
+              },
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "card",
+              "from",
+              "to"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "cardDeleted"
+                ]
+              },
+              "card": {
+                "$ref": "#/components/schemas/ExportedCardAtChange"
+              }
+            },
+            "required": [
+              "kind",
+              "card"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "cardRestored"
+                ]
+              },
+              "card": {
+                "$ref": "#/components/schemas/ExportedCardAtChange"
+              },
+              "column": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "card",
+              "column"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "columnAdded"
+                ]
+              },
+              "column": {
+                "type": "string"
+              },
+              "category": {
+                "type": "string",
+                "enum": [
+                  "not_started",
+                  "active",
+                  "done"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "column",
+              "category"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "columnEdited"
+                ]
+              },
+              "column": {
+                "type": "string"
+              },
+              "name": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ]
+              },
+              "category": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "enum": [
+                      "not_started",
+                      "active",
+                      "done"
+                    ]
+                  },
+                  "to": {
+                    "type": "string",
+                    "enum": [
+                      "not_started",
+                      "active",
+                      "done"
+                    ]
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "column"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "columnDeleted"
+                ]
+              },
+              "column": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "column"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "columnRestored"
+                ]
+              },
+              "column": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "column"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "boardEdited"
+                ]
+              },
+              "name": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ]
+              },
+              "lockPolicy": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "enum": [
+                      "block",
+                      "warn"
+                    ],
+                    "description": "What happens when a locked card is moved to a later category: `block` refuses the move, `warn` makes it and adds a warning."
+                  },
+                  "to": {
+                    "type": "string",
+                    "enum": [
+                      "block",
+                      "warn"
+                    ],
+                    "description": "What happens when a locked card is moved to a later category: `block` refuses the move, `warn` makes it and adds a warning."
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "boardLevelsChanged"
+                ]
+              },
+              "scale": {
+                "$ref": "#/components/schemas/CardScale"
+              },
+              "own": {
+                "type": "boolean",
+                "description": "True when the board got levels of its own, false when it went back to its workspace's."
+              }
+            },
+            "required": [
+              "kind",
+              "scale",
+              "own"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "levelAdded"
+                ]
+              },
+              "scale": {
+                "$ref": "#/components/schemas/CardScale"
+              },
+              "level": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "scale",
+              "level"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "levelEdited"
+                ]
+              },
+              "scale": {
+                "$ref": "#/components/schemas/CardScale"
+              },
+              "level": {
+                "type": "string"
+              },
+              "name": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ]
+              },
+              "color": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "$ref": "#/components/schemas/LevelColor"
+                  },
+                  "to": {
+                    "$ref": "#/components/schemas/LevelColor"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "scale",
+              "level"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "levelMoved"
+                ]
+              },
+              "scale": {
+                "$ref": "#/components/schemas/CardScale"
+              },
+              "level": {
+                "type": "string"
+              },
+              "before": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The level right above it now, or null for the highest."
+              }
+            },
+            "required": [
+              "kind",
+              "scale",
+              "level",
+              "before"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "levelDeleted"
+                ]
+              },
+              "scale": {
+                "$ref": "#/components/schemas/CardScale"
+              },
+              "level": {
+                "type": "string"
+              },
+              "own": {
+                "type": "boolean",
+                "description": "Whether it was the board's own level, not its workspace's."
+              },
+              "cardCount": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "How many of the board's cards were rated with it."
+              },
+              "cardsMovedTo": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The level those cards are rated with now, or null for none."
+              }
+            },
+            "required": [
+              "kind",
+              "scale",
+              "level",
+              "own",
+              "cardCount",
+              "cardsMovedTo"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "levelRestored"
+                ]
+              },
+              "scale": {
+                "$ref": "#/components/schemas/CardScale"
+              },
+              "level": {
+                "type": "string"
+              },
+              "cardCount": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "How many of the board's cards are rated with it again."
+              }
+            },
+            "required": [
+              "kind",
+              "scale",
+              "level",
+              "cardCount"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "tagDeleted"
+                ]
+              },
+              "tag": {
+                "type": "string"
+              },
+              "cardCount": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "description": "How many of the board's cards had it."
+              }
+            },
+            "required": [
+              "kind",
+              "tag",
+              "cardCount"
+            ]
+          }
+        ],
+        "description": "A change to a board, as its history words it, with cards by number."
+      },
+      "ExportedCardAtChange": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "title"
+        ],
+        "description": "A card as a change found it, with its title then. It may be gone since."
+      },
+      "ExportedCardEdits": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "description": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "unlockCondition": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/UnlockCondition"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "to": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/UnlockCondition"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "priority": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "description": "Level names, null for none."
+          },
+          "complexity": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "description": "Level names, null for none."
+          },
+          "tags": {
+            "type": "object",
+            "properties": {
+              "added": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "added",
+              "removed"
+            ],
+            "description": "Tag names."
+          },
+          "prerequisites": {
+            "type": "object",
+            "properties": {
+              "added": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ExportedCardAtChange"
+                }
+              },
+              "removed": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ExportedCardAtChange"
+                }
+              }
+            },
+            "required": [
+              "added",
+              "removed"
+            ]
+          }
+        }
+      },
+      "CardScale": {
+        "type": "string",
+        "enum": [
+          "priority",
+          "complexity"
+        ],
+        "description": "What cards are rated on, each with its own ordered levels."
+      },
       "Member": {
         "type": "object",
         "properties": {
@@ -783,14 +1880,6 @@
           "levels"
         ]
       },
-      "CardScale": {
-        "type": "string",
-        "enum": [
-          "priority",
-          "complexity"
-        ],
-        "description": "What cards are rated on, each with its own ordered levels."
-      },
       "Level": {
         "type": "object",
         "properties": {
@@ -816,21 +1905,6 @@
           "position"
         ],
         "description": "One value of a scale, such as High for priority."
-      },
-      "LevelColor": {
-        "type": "string",
-        "enum": [
-          "gray",
-          "red",
-          "orange",
-          "yellow",
-          "green",
-          "teal",
-          "blue",
-          "purple",
-          "pink"
-        ],
-        "description": "How a level or a tag stands out, by name; each theme picks its shade. Gray is the quiet one."
       },
       "Tag": {
         "type": "object",
@@ -2290,6 +3364,58 @@
           },
           "403": {
             "description": "Your role does not allow deleting the workspace.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/export": {
+      "get": {
+        "tags": [
+          "Workspaces"
+        ],
+        "summary": "Export a workspace with all its boards",
+        "description": "Everything the workspace holds, history included, in one document to keep or use elsewhere. Owners and admins only.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The workspace's data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceExport"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role does not allow exporting the workspace.",
             "content": {
               "application/problem+json": {
                 "schema": {

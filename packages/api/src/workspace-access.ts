@@ -13,6 +13,7 @@ import { findWorkspace, type MemberWorkspaceRow } from "./store/workspaces";
 const ACTION_TEXT: Record<WorkspaceAction, string> = {
   editWorkspace: "change it",
   deleteWorkspace: "delete it",
+  exportWorkspace: "export it",
   manageMembers: "manage its members",
   manageScales: "change its levels",
 };

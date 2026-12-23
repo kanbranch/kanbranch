@@ -7,6 +7,7 @@ type Schemas = components["schemas"];
 
 // Names for the API's shapes. `schema.d.ts` is generated: run `pnpm generate:api`.
 export type Workspace = Schemas["Workspace"];
+export type WorkspaceExport = Schemas["WorkspaceExport"];
 export type WorkspaceRole = Schemas["WorkspaceRole"];
 export type Member = Schemas["Member"];
 export type Agent = Schemas["Agent"];

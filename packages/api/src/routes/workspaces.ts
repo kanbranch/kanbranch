@@ -14,6 +14,7 @@ import {
   toWorkspace,
   workspaceSchema,
 } from "../schemas";
+import { loadWorkspaceContents } from "../store/workspace-contents";
 import {
   deleteWorkspace,
   insertWorkspace,
@@ -21,6 +22,7 @@ import {
   updateWorkspace,
 } from "../store/workspaces";
 import { requireWorkspace } from "../workspace-access";
+import { toWorkspaceExport, workspaceExportSchema } from "../workspace-export";
 
 const tags = ["Workspaces"];
 const workspaceParams = z.object({ workspaceId: z.uuid() });
@@ -87,6 +89,21 @@ const updateWorkspaceRoute = createRoute({
   },
 });
 
+const exportWorkspaceRoute = createRoute({
+  method: "get",
+  path: "/workspaces/{workspaceId}/export",
+  tags,
+  summary: "Export a workspace with all its boards",
+  description:
+    "Everything the workspace holds, history included, in one document to keep or use elsewhere. Owners and admins only.",
+  request: { params: workspaceParams },
+  responses: {
+    200: jsonResponse("The workspace's data.", workspaceExportSchema),
+    403: problemContent("Your role does not allow exporting the workspace."),
+    404: problemContent("No such workspace."),
+  },
+});
+
 const deleteWorkspaceRoute = createRoute({
   method: "delete",
   path: "/workspaces/{workspaceId}",
@@ -137,6 +154,15 @@ export function workspaceRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         throw notFound("Workspace", workspaceId);
       }
       return c.json(toWorkspace({ ...changed, role }), 200);
+    })
+    .openapi(exportWorkspaceRoute, async (c) => {
+      const { workspaceId } = c.req.valid("param");
+      await requireWorkspace(db, workspaceId, principalOf(c).userId, "exportWorkspace");
+      const contents = await loadWorkspaceContents(db, workspaceId);
+      if (contents === undefined) {
+        throw notFound("Workspace", workspaceId);
+      }
+      return c.json(toWorkspaceExport(contents, new Date()), 200);
     })
     .openapi(deleteWorkspaceRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");

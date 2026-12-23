@@ -13,6 +13,8 @@ const ALLOWED_ROLES = {
   /** Renaming it and changing its description. */
   editWorkspace: ["owner", "admin"],
   deleteWorkspace: ["owner"],
+  /** Taking all of its data out in one file. */
+  exportWorkspace: ["owner", "admin"],
   manageMembers: ["owner", "admin"],
   /** Adding, renaming, reordering and deleting the levels cards are rated with. */
   manageScales: ["owner", "admin"],

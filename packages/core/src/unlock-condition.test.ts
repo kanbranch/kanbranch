@@ -5,6 +5,7 @@ import {
   createUnlockConditionShape,
   isConditionMet,
   MAX_GROUP_DEPTH,
+  mapCards,
   referencedCards,
   removeCard,
   type UnlockCondition,
@@ -178,6 +179,28 @@ describe("referencedCards", () => {
 
   it("is empty for an empty group", () => {
     expect(referencedCards({ type: "all", conditions: [] })).toEqual(new Set());
+  });
+});
+
+describe("mapCards", () => {
+  it("replaces the cards of every nested condition, and nothing else", () => {
+    const rule: UnlockCondition = {
+      type: "atLeast",
+      count: 1,
+      conditions: [
+        { type: "cardDone", card: "a" },
+        { type: "all", conditions: [{ type: "cardDone", card: "b" }] },
+      ],
+    };
+
+    expect(mapCards(rule, (card) => `#${card}`)).toEqual({
+      type: "atLeast",
+      count: 1,
+      conditions: [
+        { type: "cardDone", card: "#a" },
+        { type: "all", conditions: [{ type: "cardDone", card: "#b" }] },
+      ],
+    });
   });
 });
 

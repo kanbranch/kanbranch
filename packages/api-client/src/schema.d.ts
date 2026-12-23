@@ -323,6 +323,65 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/v1/workspaces/{workspaceId}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a workspace with all its boards
+         * @description Everything the workspace holds, history included, in one document to keep or use elsewhere. Owners and admins only.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The workspace's data. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceExport"];
+                    };
+                };
+                /** @description Your role does not allow exporting the workspace. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such workspace. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspaceId}/members": {
         parameters: {
             query?: never;
@@ -3665,6 +3724,288 @@ export interface components {
             /** @description Present when a card changed since it was read: its revision now. */
             revision?: string;
         };
+        /** @description All of a workspace's data, with things named by name or number instead of by id. It leaves out its members, its agents and their tokens, each person's own order of cards, places in the tree and preferences, and deleted cards that can still be restored. */
+        WorkspaceExport: {
+            /** @enum {string} */
+            format: "kanbranch-workspace";
+            /** @enum {number} */
+            version: 1;
+            /** Format: date-time */
+            exportedAt: string;
+            workspace: {
+                name: string;
+                /** @description Markdown. */
+                description: string;
+                /** Format: date-time */
+                createdAt: string;
+                /** @description The number its newest card got, deleted cards included. */
+                lastCardNumber: number;
+                /** @description The columns its new boards start with, or null for the default ones. */
+                newBoardColumns: components["schemas"]["ColumnPreset"][] | null;
+                /** @description Lowest first. */
+                levels: {
+                    priority: components["schemas"]["ExportedLabel"][];
+                    complexity: components["schemas"]["ExportedLabel"][];
+                };
+                tags: components["schemas"]["ExportedLabel"][];
+            };
+            /** @description Oldest first. */
+            boards: components["schemas"]["ExportedBoard"][];
+        };
+        /** @description A level or a tag, which cards name. */
+        ExportedLabel: {
+            name: string;
+            color: components["schemas"]["LevelColor"];
+        };
+        /**
+         * @description How a level or a tag stands out, by name; each theme picks its shade. Gray is the quiet one.
+         * @enum {string}
+         */
+        LevelColor: "gray" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink";
+        ExportedBoard: {
+            name: string;
+            /**
+             * @description What happens when a locked card is moved to a later category: `block` refuses the move, `warn` makes it and adds a warning.
+             * @enum {string}
+             */
+            lockPolicy: "block" | "warn";
+            /** Format: date-time */
+            createdAt: string;
+            levels: {
+                /** @description Its own levels, lowest first, or null while it uses the workspace's. */
+                priority: components["schemas"]["ExportedLabel"][] | null;
+                /** @description Its own levels, lowest first, or null while it uses the workspace's. */
+                complexity: components["schemas"]["ExportedLabel"][] | null;
+            };
+            /** @description In display order. */
+            columns: components["schemas"]["ExportedColumn"][];
+            /** @description Its changes, oldest first. */
+            history: {
+                /** Format: date-time */
+                at: string;
+                /** @description Null when unknown, such as when their account is gone. */
+                by: {
+                    name: string;
+                    /** @enum {string} */
+                    kind: "person" | "agent";
+                } | null;
+                change: components["schemas"]["ExportedBoardChange"];
+            }[];
+        };
+        ExportedColumn: {
+            name: string;
+            /** @enum {string} */
+            category: "not_started" | "active" | "done";
+            /** @description Newest to the column first. Each person's own order is not included. */
+            cards: components["schemas"]["ExportedCard"][];
+        };
+        ExportedCard: {
+            number: number;
+            title: string;
+            description: string;
+            /** @description The numbers of the cards of its board it requires, oldest link first. */
+            prerequisites: number[];
+            /** @description Its rule, naming cards by number, as `#12`. Null means every prerequisite must be done. */
+            unlockCondition: ((components["schemas"]["UnlockCondition"] | null) | null) | components["schemas"]["UnlockCondition"] | null;
+            /** @description A level of its board's `levels`, or of the workspace's when those are null. */
+            priority: string | null;
+            /** @description As `priority`. */
+            complexity: string | null;
+            tags: string[];
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Null when unknown, such as when their account is gone. */
+            createdBy: {
+                name: string;
+                /** @enum {string} */
+                kind: "person" | "agent";
+            } | null;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Null when unknown, such as when their account is gone. */
+            updatedBy: {
+                name: string;
+                /** @enum {string} */
+                kind: "person" | "agent";
+            } | null;
+            /**
+             * Format: date-time
+             * @description When it came into its column.
+             */
+            arrivedAt: string;
+        };
+        /** @description A change to a board, as its history words it, with cards by number. */
+        ExportedBoardChange: {
+            /** @enum {string} */
+            kind: "cardAdded";
+            card: components["schemas"]["ExportedCardAtChange"];
+            column: string;
+        } | {
+            /** @enum {string} */
+            kind: "cardEdited";
+            card: components["schemas"]["ExportedCardAtChange"];
+            edits: components["schemas"]["ExportedCardEdits"];
+        } | {
+            /** @enum {string} */
+            kind: "cardMoved";
+            card: components["schemas"]["ExportedCardAtChange"];
+            from: string;
+            to: string;
+        } | {
+            /** @enum {string} */
+            kind: "cardDeleted";
+            card: components["schemas"]["ExportedCardAtChange"];
+        } | {
+            /** @enum {string} */
+            kind: "cardRestored";
+            card: components["schemas"]["ExportedCardAtChange"];
+            column: string;
+        } | {
+            /** @enum {string} */
+            kind: "columnAdded";
+            column: string;
+            /** @enum {string} */
+            category: "not_started" | "active" | "done";
+        } | {
+            /** @enum {string} */
+            kind: "columnEdited";
+            column: string;
+            name?: {
+                from: string;
+                to: string;
+            };
+            category?: {
+                /** @enum {string} */
+                from: "not_started" | "active" | "done";
+                /** @enum {string} */
+                to: "not_started" | "active" | "done";
+            };
+        } | {
+            /** @enum {string} */
+            kind: "columnDeleted";
+            column: string;
+        } | {
+            /** @enum {string} */
+            kind: "columnRestored";
+            column: string;
+        } | {
+            /** @enum {string} */
+            kind: "boardEdited";
+            name?: {
+                from: string;
+                to: string;
+            };
+            lockPolicy?: {
+                /**
+                 * @description What happens when a locked card is moved to a later category: `block` refuses the move, `warn` makes it and adds a warning.
+                 * @enum {string}
+                 */
+                from: "block" | "warn";
+                /**
+                 * @description What happens when a locked card is moved to a later category: `block` refuses the move, `warn` makes it and adds a warning.
+                 * @enum {string}
+                 */
+                to: "block" | "warn";
+            };
+        } | {
+            /** @enum {string} */
+            kind: "boardLevelsChanged";
+            scale: components["schemas"]["CardScale"];
+            /** @description True when the board got levels of its own, false when it went back to its workspace's. */
+            own: boolean;
+        } | {
+            /** @enum {string} */
+            kind: "levelAdded";
+            scale: components["schemas"]["CardScale"];
+            level: string;
+        } | {
+            /** @enum {string} */
+            kind: "levelEdited";
+            scale: components["schemas"]["CardScale"];
+            level: string;
+            name?: {
+                from: string;
+                to: string;
+            };
+            color?: {
+                from: components["schemas"]["LevelColor"];
+                to: components["schemas"]["LevelColor"];
+            };
+        } | {
+            /** @enum {string} */
+            kind: "levelMoved";
+            scale: components["schemas"]["CardScale"];
+            level: string;
+            /** @description The level right above it now, or null for the highest. */
+            before: string | null;
+        } | {
+            /** @enum {string} */
+            kind: "levelDeleted";
+            scale: components["schemas"]["CardScale"];
+            level: string;
+            /** @description Whether it was the board's own level, not its workspace's. */
+            own: boolean;
+            /** @description How many of the board's cards were rated with it. */
+            cardCount: number;
+            /** @description The level those cards are rated with now, or null for none. */
+            cardsMovedTo: string | null;
+        } | {
+            /** @enum {string} */
+            kind: "levelRestored";
+            scale: components["schemas"]["CardScale"];
+            level: string;
+            /** @description How many of the board's cards are rated with it again. */
+            cardCount: number;
+        } | {
+            /** @enum {string} */
+            kind: "tagDeleted";
+            tag: string;
+            /** @description How many of the board's cards had it. */
+            cardCount: number;
+        };
+        /** @description A card as a change found it, with its title then. It may be gone since. */
+        ExportedCardAtChange: {
+            number: number;
+            title: string;
+        };
+        ExportedCardEdits: {
+            title?: {
+                from: string;
+                to: string;
+            };
+            description?: {
+                from: string;
+                to: string;
+            };
+            unlockCondition?: {
+                from: ((components["schemas"]["UnlockCondition"] | null) | null) | components["schemas"]["UnlockCondition"] | null;
+                to: ((components["schemas"]["UnlockCondition"] | null) | null) | components["schemas"]["UnlockCondition"] | null;
+            };
+            /** @description Level names, null for none. */
+            priority?: {
+                from: string | null;
+                to: string | null;
+            };
+            /** @description Level names, null for none. */
+            complexity?: {
+                from: string | null;
+                to: string | null;
+            };
+            /** @description Tag names. */
+            tags?: {
+                added: string[];
+                removed: string[];
+            };
+            prerequisites?: {
+                added: components["schemas"]["ExportedCardAtChange"][];
+                removed: components["schemas"]["ExportedCardAtChange"][];
+            };
+        };
+        /**
+         * @description What cards are rated on, each with its own ordered levels.
+         * @enum {string}
+         */
+        CardScale: "priority" | "complexity";
         /** @description Someone who can use a workspace, and their role in it. */
         Member: {
             /** Format: uuid */
@@ -3834,11 +4175,6 @@ export interface components {
             /** @description Lowest first. */
             levels: components["schemas"]["Level"][];
         };
-        /**
-         * @description What cards are rated on, each with its own ordered levels.
-         * @enum {string}
-         */
-        CardScale: "priority" | "complexity";
         /** @description One value of a scale, such as High for priority. */
         Level: {
             /** Format: uuid */
@@ -3848,11 +4184,6 @@ export interface components {
             /** @description Sort key within the scale, byte-wise. */
             position: string;
         };
-        /**
-         * @description How a level or a tag stands out, by name; each theme picks its shade. Gray is the quiet one.
-         * @enum {string}
-         */
-        LevelColor: "gray" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink";
         /** @description A free label for cards, shared by a workspace's boards. */
         Tag: {
             /** Format: uuid */

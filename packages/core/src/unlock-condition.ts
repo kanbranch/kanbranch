@@ -195,6 +195,20 @@ export function referencedCards<Id extends string>(condition: UnlockCondition<Id
   return cards;
 }
 
+/** `condition` with each card it names replaced by what `cardOf` gives for it. */
+export function mapCards<From extends string, To extends string>(
+  condition: UnlockCondition<From>,
+  cardOf: (card: From) => To,
+): UnlockCondition<To> {
+  if (condition.type === "cardDone") {
+    return { ...condition, card: cardOf(condition.card) };
+  }
+  return {
+    ...condition,
+    conditions: condition.conditions.map((child) => mapCards(child, cardOf)),
+  };
+}
+
 /**
  * `condition` with every reference to `card` taken out. Use when the card, or its dependency
  * on the rule's card, is deleted.

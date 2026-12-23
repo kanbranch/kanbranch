@@ -52,6 +52,7 @@ export {
   createUnlockConditionShape,
   isConditionMet,
   MAX_GROUP_DEPTH,
+  mapCards,
   referencedCards,
   removeCard,
   unlockConditionSchema,

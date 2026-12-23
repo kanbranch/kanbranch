@@ -96,7 +96,7 @@ export const workspaceRoleSchema = z.enum(WORKSPACE_ROLES).openapi("WorkspaceRol
     "A member's role in a workspace. `owner`: everything, including deleting the workspace. `admin`: everything else, including renaming it. `member`: works on its boards.",
 });
 
-const columnPresetSchema = z
+export const columnPresetSchema = z
   .object({ name: z.string(), category: categorySchema })
   .openapi("ColumnPreset", { description: "A column new boards start with." });
 
@@ -491,32 +491,35 @@ const levelNameChange = valueChangeOf(z.string().nullable()).optional().openapi(
   description: "Level names, null for none.",
 });
 
-const cardEditsSchema = z
-  .object({
+/** What an edit changed on a card, with the cards it links as `card` describes them. */
+export function cardEditsSchemaOf<Card extends z.ZodType>(card: Card) {
+  return z.object({
     title: valueChangeOf(z.string()).optional(),
     description: valueChangeOf(z.string()).optional(),
     unlockCondition: valueChangeOf(unlockConditionField).optional(),
     priority: levelNameChange,
     complexity: levelNameChange,
     tags: setChangeOf(z.string()).optional().openapi({ description: "Tag names." }),
-    prerequisites: setChangeOf(cardAtChangeSchema).optional(),
-  })
-  .openapi("CardEdits", {
-    description: "What an edit changed on a card, each part left out when it stayed as it was.",
+    prerequisites: setChangeOf(card).optional(),
   });
+}
 
-export const boardChangeSchema = z
-  .discriminatedUnion("kind", [
-    z.object({ kind: z.literal("cardAdded"), card: cardAtChangeSchema, column: z.string() }),
-    z.object({ kind: z.literal("cardEdited"), card: cardAtChangeSchema, edits: cardEditsSchema }),
+/** A change to a board, with the card it is about as `card` describes it. */
+export function boardChangeSchemaOf<Card extends z.ZodType, Edits extends z.ZodType>(
+  card: Card,
+  edits: Edits,
+) {
+  return z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("cardAdded"), card, column: z.string() }),
+    z.object({ kind: z.literal("cardEdited"), card, edits }),
     z.object({
       kind: z.literal("cardMoved"),
-      card: cardAtChangeSchema,
+      card,
       from: z.string(),
       to: z.string(),
     }),
-    z.object({ kind: z.literal("cardDeleted"), card: cardAtChangeSchema }),
-    z.object({ kind: z.literal("cardRestored"), card: cardAtChangeSchema, column: z.string() }),
+    z.object({ kind: z.literal("cardDeleted"), card }),
+    z.object({ kind: z.literal("cardRestored"), card, column: z.string() }),
     z.object({ kind: z.literal("columnAdded"), column: z.string(), category: categorySchema }),
     z.object({
       kind: z.literal("columnEdited"),
@@ -584,11 +587,18 @@ export const boardChangeSchema = z
         description: "How many of the board's cards had it.",
       }),
     }),
-  ])
-  .openapi("BoardChange", {
-    description:
-      "A change to a board, with names as they were then, so it reads the same after later renames and deletions. Columns, levels and tags go by name.",
-  });
+  ]);
+}
+
+export const boardChangeSchema = boardChangeSchemaOf(
+  cardAtChangeSchema,
+  cardEditsSchemaOf(cardAtChangeSchema).openapi("CardEdits", {
+    description: "What an edit changed on a card, each part left out when it stayed as it was.",
+  }),
+).openapi("BoardChange", {
+  description:
+    "A change to a board, with names as they were then, so it reads the same after later renames and deletions. Columns, levels and tags go by name.",
+});
 
 export const historyEntrySchema = z
   .object({

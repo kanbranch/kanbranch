@@ -2,8 +2,13 @@ import { describe, expect, it } from "vitest";
 import { assignableRoles, canManageRole, roleAllows, WORKSPACE_ROLES } from "./workspace-role";
 
 describe("roleAllows", () => {
-  it("lets owners and admins edit a workspace, manage its members and its levels", () => {
-    for (const action of ["editWorkspace", "manageMembers", "manageScales"] as const) {
+  it("lets owners and admins edit and export a workspace, manage its members and its levels", () => {
+    for (const action of [
+      "editWorkspace",
+      "exportWorkspace",
+      "manageMembers",
+      "manageScales",
+    ] as const) {
       expect(WORKSPACE_ROLES.filter((role) => roleAllows(role, action))).toEqual([
         "owner",
         "admin",
