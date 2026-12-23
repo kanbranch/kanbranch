@@ -390,16 +390,28 @@
  * The kanban's row of columns, which reaches behind the sidebar, from its left edge, so columns
  * scrolled past pass under its glass instead of being cut off where it ends, and go no further
  * left. The first starts where the sidebar ends (`--kanban-covered-left`), and so do what scrolls
- * into sight and the scrollbar.
+ * into sight and the scrollbar. With `scroll-fade-x`, it fades out at the screen's right edge while
+ * more of it lies beyond (`--kanban-fade-size`).
  */
+:root {
+  --kanban-fade-size: 24px;
+}
+
 @utility kanban-lanes {
   --kanban-behind: max(0px, var(--kanban-covered-left, 0px) - var(--sidebar-inset));
+  --scroll-fade-s-size: 0px;
+  --scroll-fade-e-size: var(--kanban-fade-size);
   margin-left: calc(-1 * var(--kanban-behind));
   padding-left: calc(var(--kanban-behind) + var(--ws-bar-top));
-  scroll-padding-left: calc(var(--kanban-behind) + var(--ws-bar-top));
+  scroll-padding-inline: calc(var(--kanban-behind) + var(--ws-bar-top)) var(--kanban-fade-size);
 
   &::-webkit-scrollbar-track {
     margin-left: var(--kanban-behind);
+  }
+
+  /* Without scroll-driven animations it would fade even with nothing beyond: cut it off instead. */
+  @supports not (animation-timeline: scroll()) {
+    --scroll-fade-e: 0px;
   }
 }
 

@@ -247,7 +247,7 @@ export function KanbanView({
           {...BOARD_VIEW_MARK}
           {...pan.handlers}
           data-panning={pan.panning ? "" : undefined}
-          className="kanban-lanes flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto py-(--ws-bar-top) pr-(--ws-bar-top) data-panning:cursor-grabbing data-panning:*:pointer-events-none"
+          className="kanban-lanes scroll-fade-x flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto py-(--ws-bar-top) pr-(--ws-bar-top) data-panning:cursor-grabbing data-panning:*:pointer-events-none"
           style={{ ...coveredTokens }}
         >
           {lanes.map((lane) => (
