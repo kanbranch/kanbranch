@@ -14,6 +14,7 @@ export {
   apiTokens,
   boardColumns,
   boards,
+  cardPlaces,
   cardScale,
   cards,
   cardTags,

@@ -28,21 +28,32 @@ export interface TestBoard {
 
 /**
  * The tests' API calls go through the page's own request context, so they share its cookies:
- * the session they sign up with is the page's.
+ * the session they sign up with is the page's. Given an API token, they are an agent's instead,
+ * as the API judges requests with an `Authorization` header by it alone.
  */
 export class Api {
   readonly #page: Page;
   readonly #origin: string;
+  readonly #token: string | undefined;
 
-  constructor(page: Page, origin: string) {
+  constructor(page: Page, origin: string, token?: string) {
     this.#page = page;
     this.#origin = origin;
+    this.#token = token;
+  }
+
+  /** The same calls, made as the agent whose API token `token` is. */
+  withToken(token: string): Api {
+    return new Api(this.#page, this.#origin, token);
   }
 
   async call<Answer>(method: string, path: string, body?: unknown): Promise<Answer> {
     const response = await this.#page.request.fetch(path, {
       method,
-      headers: { Origin: this.#origin },
+      headers: {
+        Origin: this.#origin,
+        ...(this.#token === undefined ? {} : { Authorization: `Bearer ${this.#token}` }),
+      },
       ...(body === undefined ? {} : { data: body }),
     });
     if (!response.ok()) {

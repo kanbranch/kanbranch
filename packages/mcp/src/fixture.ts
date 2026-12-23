@@ -44,6 +44,7 @@ function card(
     title,
     description: `About ${title}.`,
     position,
+    arrivedAt: TIMESTAMPS.createdAt,
     unlockCondition,
     locked,
     revision: `revision-${number}`,

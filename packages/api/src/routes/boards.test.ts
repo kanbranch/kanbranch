@@ -1,7 +1,15 @@
 import { boards, workspaces } from "@kanbranch/db";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { hasTestDatabase, type Ids, seedBoard, seedCards, useRollbackClient } from "../testing";
+import type { InProcessClient } from "../in-process-client";
+import {
+  addMember,
+  hasTestDatabase,
+  type Ids,
+  seedBoard,
+  seedCards,
+  useRollbackClient,
+} from "../testing";
 
 const UNKNOWN_ID = "01900000-0000-7000-8000-000000000000";
 
@@ -65,6 +73,27 @@ describe.skipIf(!hasTestDatabase)("board routes", () => {
         { id: boardId, columnCount: 3, cardCount: 3, doneCardCount: 1 },
         { id: empty.body.id, columnCount: 3, cardCount: 0, doneCardCount: 0 },
       ]);
+    });
+  });
+
+  it("keeps each person's places in the tree their own", async () => {
+    await withClient(async (ada, { signUp }) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(ada);
+      const [plan = ""] = await seedCards(ada, boardId, columnIds[0], ["Plan"]);
+      const bob = await signUp("Bob");
+      await addMember(ada, workspaceId, bob, "member");
+      const spotOf = async (client: InProcessClient) =>
+        (await client.get<{ treeSpot: unknown }>(`/cards/${plan}`)).body.treeSpot;
+      const place = (client: InProcessClient, x: number) =>
+        client.put(`/boards/${boardId}/tree-spots`, {
+          spots: [{ cardId: plan, spot: { x, y: 0 } }],
+        });
+
+      await place(ada, 40);
+      expect(await spotOf(bob)).toBeNull();
+      await place(bob, 80);
+      expect(await spotOf(ada)).toEqual({ x: 40, y: 0 });
+      expect(await spotOf(bob)).toEqual({ x: 80, y: 0 });
     });
   });
 

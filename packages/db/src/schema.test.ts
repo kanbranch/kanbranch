@@ -12,6 +12,7 @@ import {
   apiTokens,
   boardColumns,
   boards,
+  cardPlaces,
   cards,
   cardTags,
   dependencies,
@@ -86,8 +87,8 @@ describe.skipIf(databaseUrl === undefined)("schema", () => {
     const [first, second] = await tx
       .insert(cards)
       .values([
-        { ...scope, columnId: todo.id, number: 1, title: "First", position: "a0" },
-        { ...scope, columnId: todo.id, number: 2, title: "Second", position: "a1" },
+        { ...scope, columnId: todo.id, number: 1, title: "First" },
+        { ...scope, columnId: todo.id, number: 2, title: "Second" },
       ])
       .returning();
     if (first === undefined || second === undefined) throw new Error("Card insert failed.");
@@ -120,41 +121,25 @@ describe.skipIf(databaseUrl === undefined)("schema", () => {
 
   it("sorts positions byte-wise, like JavaScript", async () => {
     await inRollback(async (tx) => {
-      const { scope, todo } = await seedBoard(tx);
+      const { scope } = await seedBoard(tx);
       const positions = ["b", "Z", "a5", "B"];
-      await tx.insert(cards).values(
-        positions.map((position, index) => ({
+      await tx.insert(boardColumns).values(
+        positions.map((position) => ({
           ...scope,
-          columnId: todo.id,
-          number: 3 + index,
-          title: position,
+          name: position,
+          category: "active" as const,
           position,
         })),
       );
 
       const rows = await tx
-        .select({ position: cards.position })
-        .from(cards)
-        .where(eq(cards.boardId, scope.boardId))
-        .orderBy(asc(cards.position));
+        .select({ position: boardColumns.position })
+        .from(boardColumns)
+        .where(eq(boardColumns.boardId, scope.boardId))
+        .orderBy(asc(boardColumns.position));
       const sorted = rows.map((row) => row.position);
       expect(sorted).toEqual(sorted.toSorted());
       expect(sorted).toEqual(["B", "Z", "a0", "a1", "a5", "b"]);
-    });
-  });
-
-  it("rejects two cards with the same position in one column", async () => {
-    await inRollback(async (tx) => {
-      const { scope, todo, first } = await seedBoard(tx);
-      await expectViolation(tx, "cards_position_unique", (savepoint) =>
-        savepoint.insert(cards).values({
-          ...scope,
-          columnId: todo.id,
-          number: 3,
-          title: "Twin",
-          position: first.position,
-        }),
-      );
     });
   });
 
@@ -169,7 +154,6 @@ describe.skipIf(databaseUrl === undefined)("schema", () => {
           columnId: home.todo.id,
           number: 1,
           title: "Twin",
-          position: "z",
         }),
       );
     });
@@ -233,7 +217,6 @@ describe.skipIf(databaseUrl === undefined)("schema", () => {
           columnId: home.todo.id,
           number: 3,
           title: "Smuggled",
-          position: "z",
         }),
       );
     });
@@ -249,7 +232,6 @@ describe.skipIf(databaseUrl === undefined)("schema", () => {
           columnId: away.todo.id,
           number: 3,
           title: "Lost",
-          position: "z",
         }),
       );
     });
@@ -538,6 +520,47 @@ describe.skipIf(databaseUrl === undefined)("schema", () => {
         .where(inArray(workspaceMembers.userId, [homeOwner.id, awayOwner.id]));
       expect(remaining).toEqual([]);
       expect(await tx.select().from(boards).where(eq(boards.id, home.board.id))).toEqual([]);
+    });
+  });
+
+  it("forgets a person's card places with the card and when they leave its workspace", async () => {
+    await inRollback(async (tx) => {
+      const { scope, first, second } = await seedBoard(tx);
+      const owner = await seedOwner(tx, scope.workspaceId);
+      const place = { ...scope, userId: owner.id, position: "a0" };
+      await tx.insert(cardPlaces).values([
+        { ...place, cardId: first.id },
+        { ...place, cardId: second.id, treeX: 0, treeY: 40 },
+      ]);
+      const placed = () =>
+        tx
+          .select({ cardId: cardPlaces.cardId })
+          .from(cardPlaces)
+          .where(eq(cardPlaces.userId, owner.id));
+
+      await tx.delete(cards).where(eq(cards.id, first.id));
+      expect(await placed()).toEqual([{ cardId: second.id }]);
+      await tx.delete(workspaceMembers).where(eq(workspaceMembers.userId, owner.id));
+      expect(await placed()).toEqual([]);
+    });
+  });
+
+  it("rejects places of cards on another board, or by people outside the workspace", async () => {
+    await inRollback(async (tx) => {
+      const home = await seedBoard(tx, "Home");
+      const away = await seedBoard(tx, "Away");
+      const owner = await seedOwner(tx, home.workspace.id);
+      await expectViolation(tx, "card_places_card_fk", (savepoint) =>
+        savepoint
+          .insert(cardPlaces)
+          .values({ ...home.scope, userId: owner.id, cardId: away.first.id, position: "a0" }),
+      );
+      const stranger = await seedOwner(tx, away.workspace.id);
+      await expectViolation(tx, "card_places_member_fk", (savepoint) =>
+        savepoint
+          .insert(cardPlaces)
+          .values({ ...home.scope, userId: stranger.id, cardId: home.first.id, position: "a0" }),
+      );
     });
   });
 

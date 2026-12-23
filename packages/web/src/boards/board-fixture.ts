@@ -47,6 +47,7 @@ function card(
     title: id,
     description: "",
     position,
+    arrivedAt: TIMESTAMPS.createdAt,
     unlockCondition: null,
     locked: false,
     revision: `revision-${id}`,

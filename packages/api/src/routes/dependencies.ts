@@ -64,7 +64,8 @@ export function dependencyRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> 
           throw invalidField("prerequisiteId", "Must be a card on the same board.", "path");
         }
 
-        const cycle = graphOf(await loadBoardContents(tx, card.boardId)).cycleCreatedBy(dependency);
+        const contents = await loadBoardContents(tx, card.boardId, userId);
+        const cycle = graphOf(contents).cycleCreatedBy(dependency);
         if (cycle !== undefined) {
           throw new ProblemError(
             409,

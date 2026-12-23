@@ -8,13 +8,17 @@ import {
 } from "@kanbranch/core";
 import type { DeletedCardContents } from "@kanbranch/db";
 import { canonicalJson } from "./card-revision";
-import { positionBefore } from "./positions";
+import { positionAgain } from "./positions";
 import type { BoardContents } from "./store/boards";
 
 /** How a deleted card goes back on its board, as the board is now. */
 export interface CardRestoration {
   readonly column: { readonly id: string; readonly name: string };
-  readonly position: string;
+  /**
+   * Its place in the order of its column of the person restoring it, or null for none, so they
+   * see it first, as everyone else does.
+   */
+  readonly position: string | null;
   readonly unlockCondition: UnlockCondition | null;
   readonly priorityId: string | null;
   readonly complexityId: string | null;
@@ -41,6 +45,7 @@ export interface RestorationLoss {
 
 /** What a board has now that a restored card may take back. */
 export interface RestoringBoard {
+  /** As the person restoring the card sees it. */
   readonly contents: BoardContents;
   /** The levels of each scale the board uses. */
   readonly levelIds: Readonly<Record<CardScale, ReadonlySet<string>>>;
@@ -49,9 +54,10 @@ export interface RestoringBoard {
 }
 
 /**
- * How the deleted card `cardId` goes back on its board as the board is now: in its column at its
- * place, or last there when another card took it, or last in the first not-started column when
- * its column is gone. It keeps the levels and tags that still exist, and the links to cards
+ * How the deleted card `cardId` goes back on its board as the board is now: in its column, or in
+ * the first not-started column when its column is gone. In its column, the person restoring it
+ * gets back the place `deleted` gave it there, or one right after when they gave that place to
+ * another card since. It keeps the levels and tags that still exist, and the links to cards
  * still on the board but those that would now close a cycle, and its rule forgets the
  * prerequisites it doesn't get back. The cards that required it get the rules they had before
  * the delete took it out of them, unless they changed since.
@@ -70,11 +76,13 @@ export function cardRestoration(
   if (column === undefined) {
     return undefined;
   }
-  const siblings = contents.cards.filter((card) => card.columnId === column.id);
+  const placed = contents.cards.flatMap(({ id, columnId, position }) =>
+    columnId === column.id && position !== null ? [{ id, position }] : [],
+  );
   const position =
-    column.id === deleted.columnId && !siblings.some((card) => card.position === deleted.position)
-      ? deleted.position
-      : (positionBefore(siblings, undefined) ?? deleted.position);
+    column.id === deleted.columnId && deleted.position !== null
+      ? positionAgain(placed, deleted.position)
+      : null;
 
   const onBoard = new Map(contents.cards.map((card) => [card.id, card]));
   const links = [

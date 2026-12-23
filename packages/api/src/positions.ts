@@ -58,29 +58,37 @@ export function withSequentialPositions<Item>(
 }
 
 /**
- * New keys for `siblings` in the order `ids` gives, followed by the siblings it leaves out in
- * their own order. All come after the siblings' last key, so they can be written one by one.
+ * `order` with `id` put right before `beforeId`, or last when `beforeId` is undefined. `order`
+ * must not hold `id`.
  *
- * `siblings` must be sorted by position.
- *
- * @throws Error if `ids` names an item that is not among `siblings`, or one twice.
+ * @returns The new order, or undefined when `beforeId` is not in `order`.
  */
-export function arrangedPositions(
-  siblings: readonly Positioned[],
-  ids: readonly string[],
-): Positioned[] {
-  const known = new Set(siblings.map((sibling) => sibling.id));
+export function orderWithBefore(
+  order: readonly string[],
+  id: string,
+  beforeId: string | undefined,
+): string[] | undefined {
+  if (beforeId === undefined) {
+    return [...order, id];
+  }
+  const index = order.indexOf(beforeId);
+  return index === -1 ? undefined : order.toSpliced(index, 0, id);
+}
+
+/**
+ * `ids` in the order given, followed by the rest of `order` in its own order.
+ *
+ * @throws Error if `ids` names an item that is not in `order`, or one twice.
+ */
+export function arrangedOrder(order: readonly string[], ids: readonly string[]): string[] {
+  const known = new Set(order);
   const stranger = ids.find((id) => !known.has(id));
   if (stranger !== undefined) {
-    throw new Error(`${stranger} is not among the siblings to arrange.`);
+    throw new Error(`${stranger} is not among the items to arrange.`);
   }
   if (new Set(ids).size !== ids.length) {
-    throw new Error("Each sibling can be arranged only once.");
+    throw new Error("Each item can be arranged only once.");
   }
   const listed = new Set(ids);
-  const order = [...ids, ...siblings.map(({ id }) => id).filter((id) => !listed.has(id))];
-  return withSequentialPositions(
-    order.map((id) => ({ id })),
-    siblings.at(-1)?.position ?? null,
-  );
+  return [...ids, ...order.filter((id) => !listed.has(id))];
 }

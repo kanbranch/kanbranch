@@ -12,7 +12,7 @@ import { cardRestoration, restorationLoss } from "../card-restoration";
 import { cardRevision, matchesRevision } from "../card-revision";
 import { cardAtChange, recordCardEdit, setChange } from "../history";
 import { graphOf, lockedCardsOf, stripCardFromRules } from "../locks";
-import { arrangedPositions, positionBefore } from "../positions";
+import { arrangedOrder, orderWithBefore, withSequentialPositions } from "../positions";
 import { type AppEnv, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
 import {
@@ -47,17 +47,24 @@ import {
   lockBoard,
 } from "../store/boards";
 import {
+  forgetPositions,
+  type PlaceOwner,
+  setOwnPositions,
+  setOwnTreeSpots,
+  type ViewedCardRow,
+  viewedBy,
+} from "../store/card-places";
+import {
+  ARRIVING_NOW,
   type CardRow,
   deleteCard,
   findCard,
   findCardByNumber,
   insertCard,
-  listCardPositions,
   listCardsById,
   listWorkspaceCards,
   lockCard,
   restoreCard,
-  setCardPositions,
   touchCard,
   updateCard,
 } from "../store/cards";
@@ -224,7 +231,7 @@ const moveCardRoute = createRoute({
   tags,
   summary: "Move a card within its column or to another column",
   description:
-    "Moving a locked card to a later category (not_started, active, done) follows the board's lock policy: `block` refuses it, `warn` makes the move with a `movedWhileLocked` warning.",
+    "Its place in the column, before `beforeId` or last, is in your own order: others' stay as they were, and a card coming into a column shows first in theirs, as one they haven't placed. Moving a locked card to a later category (not_started, active, done) follows the board's lock policy: `block` refuses it, `warn` makes the move with a `movedWhileLocked` warning.",
   request: {
     params: cardParams,
     body: jsonBody(z.strictObject({ columnId: z.uuid(), beforeId: beforeIdSchema })),
@@ -243,9 +250,9 @@ const arrangeCardsRoute = createRoute({
   method: "put",
   path: "/columns/{columnId}/card-order",
   tags,
-  summary: "Put a column's cards in a new custom order",
+  summary: "Put a column's cards in a new order of your own",
   description:
-    "The cards named go first, in the order given, and the column's other cards after them, in their own order. Arranging cards changes none of their `updatedAt`.",
+    "The cards named go first, in the order given, and the column's other cards after them, in the order you saw them. The order is yours alone: others' stay as they were, and the cards' `updatedAt` too.",
   request: {
     params: z.object({ columnId: z.uuid() }),
     body: jsonBody(
@@ -302,7 +309,7 @@ const restoreCardRoute = createRoute({
   tags,
   summary: "Restore a deleted card",
   description:
-    "Puts a deleted card back on its board with its id, number and contents: in its column at its place, or last in the first not-started column when its column is gone. It keeps the levels and tags that still exist and its links to cards still on the board, but those that would now close a cycle, and its rule forgets the prerequisites it doesn't get back. The cards that required it wait on it in their rules again, unless their rules changed since. `lost` says what it did not get back.",
+    "Puts a deleted card back on its board with its id, number and contents: in its column, or in the first not-started column when its column is gone. Like a card new to its column, it shows first in everyone's own order, but yours: you get back the places whoever deleted it had given it, in its column and in the tree. It keeps the levels and tags that still exist and its links to cards still on the board, but those that would now close a cycle, and its rule forgets the prerequisites it doesn't get back. The cards that required it wait on it in their rules again, unless their rules changed since. `lost` says what it did not get back.",
   request: { params: cardParams },
   responses: {
     201: jsonResponse("The card, back on its board.", restoredCardSchema),
@@ -471,14 +478,33 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     return dependencies;
   }
 
-  /** The card as the API returns it, with its lock state and tags from the whole board. */
-  async function cardResponse(card: CardRow) {
-    const contents = await loadBoardContents(db, card.boardId);
+  /**
+   * The card as the API returns it to `viewerId`, with its lock state and tags from the whole
+   * board.
+   */
+  async function cardResponse(card: CardRow, viewerId: string) {
+    const contents = await loadBoardContents(db, card.boardId, viewerId);
+    const viewed = contents.cards.find(({ id }) => id === card.id);
     return toCard(
-      card,
+      { ...(viewed ?? (await viewedBy(db, card, viewerId))), ...card },
       lockedCardsOf(contents).has(card.id),
       contents.tagIdsByCard.get(card.id) ?? [],
     );
+  }
+
+  /**
+   * Gives the cards of a column their places in the owner's order of it, `order` their ids.
+   *
+   * @returns Each card's place, by its id.
+   */
+  async function setOwnOrder(
+    tx: Database,
+    owner: PlaceOwner,
+    order: readonly string[],
+  ): Promise<Map<string, string>> {
+    const positions = withSequentialPositions(order.map((id) => ({ id })));
+    await setOwnPositions(tx, owner, positions);
+    return new Map(positions.map(({ id, position }) => [id, position]));
   }
 
   return createRouter()
@@ -491,21 +517,22 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         throw notFound("Board", boardId);
       }
       const column = await columnOnBoard(columnId, board, userId);
-      const position = positionBefore(await listCardPositions(db, column.id), beforeId);
-      if (position === undefined) {
-        throw invalidField("beforeId", BEFORE_ID_MESSAGE);
-      }
       const card = await db.transaction(async (tx) => {
         await checkLevels(tx, board, fields);
         await checkTags(tx, board.workspaceId, tagIds);
+        const siblings = cardIdsIn(await loadBoardContents(tx, boardId, userId), column.id);
+        if (beforeId !== undefined && !siblings.includes(beforeId)) {
+          throw invalidField("beforeId", BEFORE_ID_MESSAGE);
+        }
         const inserted = await insertCard(tx, {
           ...fields,
           workspaceId: board.workspaceId,
           boardId,
           columnId: column.id,
-          position,
           createdBy: userId,
         });
+        const order = orderWithBefore(siblings, inserted.id, beforeId) ?? [];
+        await setOwnOrder(tx, { userId, boardId }, order);
         if (tagIds !== undefined) {
           await setCardTags(tx, inserted, tagIds);
         }
@@ -516,15 +543,16 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         });
         return inserted;
       });
-      return c.json(await cardResponse(card), 201);
+      return c.json(await cardResponse(card, userId), 201);
     })
     .openapi(getCardRoute, async (c) => {
       const { cardId } = c.req.valid("param");
-      const card = await findCard(db, cardId, principalOf(c).userId);
+      const { userId } = principalOf(c);
+      const card = await findCard(db, cardId, userId);
       if (card === undefined) {
         throw notFound("Card", cardId);
       }
-      return c.json(await cardResponse(card), 200);
+      return c.json(await cardResponse(card, userId), 200);
     })
     .openapi(listWorkspaceCardsRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
@@ -546,11 +574,12 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     })
     .openapi(getCardByNumberRoute, async (c) => {
       const { workspaceId, number } = c.req.valid("param");
-      const card = await findCardByNumber(db, workspaceId, number, principalOf(c).userId);
+      const { userId } = principalOf(c);
+      const card = await findCardByNumber(db, workspaceId, number, userId);
       if (card === undefined) {
         throw notFound("Card", `#${number}`);
       }
-      return c.json(await cardResponse(card), 200);
+      return c.json(await cardResponse(card, userId), 200);
     })
     .openapi(updateCardRoute, async (c) => {
       const { cardId } = c.req.valid("param");
@@ -570,7 +599,7 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         const rule = changes.unlockCondition;
         let prerequisites: CardEdits["prerequisites"];
         if (prerequisiteIds !== undefined || (rule !== undefined && rule !== null)) {
-          const contents = await loadBoardContents(tx, card.boardId);
+          const contents = await loadBoardContents(tx, card.boardId, userId);
           if (prerequisiteIds !== undefined) {
             const cardsById = new Map(contents.cards.map((each) => [each.id, each]));
             const current = contents.dependencies
@@ -611,18 +640,19 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       if (updated === undefined) {
         throw notFound("Card", cardId);
       }
-      return c.json(await cardResponse(updated), 200);
+      return c.json(await cardResponse(updated, userId), 200);
     })
     .openapi(moveCardRoute, async (c) => {
       const { cardId } = c.req.valid("param");
       const { columnId, beforeId } = c.req.valid("json");
+      const { userId } = principalOf(c);
       const response = await db.transaction(async (tx) => {
-        const found = await findCard(tx, cardId, principalOf(c).userId);
+        const found = await findCard(tx, cardId, userId);
         if (found === undefined) {
           throw notFound("Card", cardId);
         }
         const board = await lockBoard(tx, found.boardId);
-        const contents = await loadBoardContents(tx, found.boardId);
+        const contents = await loadBoardContents(tx, found.boardId, userId);
         // Read the card again under the lock: a concurrent move may have changed its column.
         const card = contents.cards.find((candidate) => candidate.id === cardId);
         if (board === undefined || card === undefined) {
@@ -651,28 +681,30 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
           );
         }
 
-        const siblings = contents.cards.filter(
-          (sibling) => sibling.columnId === to.id && sibling.id !== cardId,
-        );
-        const position = positionBefore(siblings, beforeId);
-        if (position === undefined) {
+        const siblings = cardIdsIn(contents, to.id).filter((id) => id !== cardId);
+        const order = orderWithBefore(siblings, cardId, beforeId);
+        if (order === undefined) {
           throw invalidField("beforeId", BEFORE_ID_MESSAGE);
         }
-        const moved = await updateCard(tx, cardId, principalOf(c).userId, {
-          columnId: to.id,
-          position,
-        });
-        if (moved === undefined) {
-          throw notFound("Card", cardId);
-        }
+        let moved: ViewedCardRow = card;
         if (from.id !== to.id) {
-          await recordChange(tx, board, principalOf(c).userId, {
+          const changed = await updateCard(tx, cardId, userId, {
+            columnId: to.id,
+            arrivedAt: ARRIVING_NOW,
+          });
+          if (changed === undefined) {
+            throw notFound("Card", cardId);
+          }
+          moved = { ...card, ...changed };
+          await forgetPositions(tx, cardId);
+          await recordChange(tx, board, userId, {
             kind: "cardMoved",
             card: cardAtChange(moved),
             from: from.name,
             to: to.name,
           });
         }
+        const positions = await setOwnOrder(tx, { userId, boardId: board.id }, order);
 
         const warnings: Warning[] =
           verdict === "warned"
@@ -684,20 +716,29 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
               ]
             : [];
         // A card's lock depends on its prerequisites, not on its own column.
-        return { ...toCard(moved, locked, contents.tagIdsByCard.get(cardId) ?? []), warnings };
+        return {
+          ...toCard(
+            { ...moved, position: positions.get(cardId) ?? null },
+            locked,
+            contents.tagIdsByCard.get(cardId) ?? [],
+          ),
+          warnings,
+        };
       });
       return c.json(response, 200);
     })
     .openapi(arrangeCardsRoute, async (c) => {
       const { columnId } = c.req.valid("param");
       const { cardIds } = c.req.valid("json");
+      const { userId } = principalOf(c);
       const items = await db.transaction(async (tx) => {
-        const found = await findColumn(tx, columnId, principalOf(c).userId);
+        const found = await findColumn(tx, columnId, userId);
         if (found === undefined) {
           throw notFound("Column", columnId);
         }
+        // Moves to other columns wait, so the cards named stay in it.
         await lockBoard(tx, found.boardId);
-        const contents = await loadBoardContents(tx, found.boardId);
+        const contents = await loadBoardContents(tx, found.boardId, userId);
         if (!contents.columns.some((column) => column.id === columnId)) {
           throw notFound("Column", columnId);
         }
@@ -709,15 +750,24 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
             `Card ${stranger} is not in column ${columnId}; another change may have moved it. Fetch the board and try again.`,
           );
         }
-        const positions = arrangedPositions(siblings, cardIds);
-        await setCardPositions(tx, positions);
+        const order = arrangedOrder(
+          siblings.map(({ id }) => id),
+          cardIds,
+        );
+        const positions = await setOwnOrder(tx, { userId, boardId: found.boardId }, order);
         const locked = lockedCardsOf(contents);
         const cardsById = new Map(siblings.map((card) => [card.id, card]));
-        return positions.flatMap(({ id, position }) => {
+        return order.flatMap((id) => {
           const card = cardsById.get(id);
           return card === undefined
             ? []
-            : [toCard({ ...card, position }, locked.has(id), contents.tagIdsByCard.get(id) ?? [])];
+            : [
+                toCard(
+                  { ...card, position: positions.get(id) ?? null },
+                  locked.has(id),
+                  contents.tagIdsByCard.get(id) ?? [],
+                ),
+              ];
         });
       });
       return c.json({ items }, 200);
@@ -731,7 +781,8 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
           throw notFound("Card", cardId);
         }
         const { board, card } = await lockCardAndBoard(tx, found);
-        const contents = await loadBoardContents(tx, board.id);
+        const contents = await loadBoardContents(tx, board.id, userId);
+        const place = contents.cards.find(({ id }) => id === cardId);
         const dependentIds = await listDependentIds(tx, cardId);
         const rulesBefore = new Map(
           contents.cards.map(({ id, unlockCondition }) => [id, unlockCondition]),
@@ -745,7 +796,7 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
             columnId: card.columnId,
             title: card.title,
             description: card.description,
-            position: card.position,
+            position: place?.position ?? null,
             unlockCondition: card.unlockCondition,
             priorityId: card.priorityId,
             complexityId: card.complexityId,
@@ -758,8 +809,8 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
               ruleBefore: rulesBefore.get(dependent.id) ?? null,
               ruleAfter: dependent.unlockCondition,
             })),
-            treeX: card.treeX,
-            treeY: card.treeY,
+            treeX: place?.treeX ?? null,
+            treeY: place?.treeY ?? null,
             createdBy: card.createdBy,
             createdAt: card.createdAt.toISOString(),
           },
@@ -793,7 +844,7 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
           throw notFound("Deleted card", cardId);
         }
         const [contents, scales, tags] = await Promise.all([
-          loadBoardContents(tx, board.id),
+          loadBoardContents(tx, board.id, userId),
           listBoardScales(tx, board),
           listTags(tx, board.workspaceId),
         ]);
@@ -817,17 +868,22 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
           number: deleted.number,
           title: deleted.contents.title,
           description: deleted.contents.description,
-          position: restoration.position,
           unlockCondition: restoration.unlockCondition,
           priorityId: restoration.priorityId,
           complexityId: restoration.complexityId,
-          treeX: deleted.contents.treeX ?? null,
-          treeY: deleted.contents.treeY ?? null,
           createdBy: deleted.contents.createdBy,
           createdAt: new Date(deleted.contents.createdAt),
           restoredBy: userId,
         });
         await setCardTags(tx, card, restoration.tagIds);
+        const owner = { userId, boardId: board.id };
+        if (restoration.position !== null) {
+          await setOwnPositions(tx, owner, [{ id: cardId, position: restoration.position }]);
+        }
+        const { treeX = null, treeY = null } = deleted.contents;
+        if (treeX !== null && treeY !== null) {
+          await setOwnTreeSpots(tx, owner, [{ cardId, spot: { x: treeX, y: treeY } }]);
+        }
         for (const { prerequisite, dependent } of restoration.dependencies) {
           await insertDependency(tx, {
             workspaceId: board.workspaceId,
@@ -846,6 +902,11 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         });
         return { card, lost: restorationLoss(cardId, deleted.contents, restoration) };
       });
-      return c.json({ ...(await cardResponse(card)), lost }, 201);
+      return c.json({ ...(await cardResponse(card, userId)), lost }, 201);
     });
+}
+
+/** The ids of the column's cards in `contents`, in the order their viewer sees them. */
+function cardIdsIn(contents: BoardContents, columnId: string): string[] {
+  return contents.cards.filter((card) => card.columnId === columnId).map(({ id }) => id);
 }

@@ -204,6 +204,20 @@
       "when": 1798039900967,
       "tag": "0028_tree_spots",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798046563198,
+      "tag": "0029_card_places",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798046564250,
+      "tag": "0030_shared_places_dropped",
+      "breakpoints": true
     }
   ]
 }

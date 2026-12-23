@@ -19,7 +19,8 @@ import { cardRevision } from "./card-revision";
 import type { AgentRow } from "./store/agents";
 import type { ApiTokenRow } from "./store/api-tokens";
 import type { BoardContents, BoardRow, BoardSummaryRow } from "./store/boards";
-import type { CardRow, ContributorRow, WorkspaceCardRow } from "./store/cards";
+import type { ViewedCardRow } from "./store/card-places";
+import type { ContributorRow, WorkspaceCardRow } from "./store/cards";
 import type { ColumnRow } from "./store/columns";
 import type { DeletedCardRow } from "./store/deleted-cards";
 import type { HistoryEntryRow } from "./store/history";
@@ -356,7 +357,13 @@ export const cardSchema = z
     columnId: z.uuid(),
     title: z.string(),
     description: z.string(),
-    position: z.string().openapi({ description: "Sort key within the column, byte-wise." }),
+    position: z.string().nullable().openapi({
+      description:
+        "Its place in your own order of its column, a sort key compared byte-wise, or null while you haven't placed it since it came into the column. Each person and agent orders columns for themselves; you see the cards you haven't placed first, newest `arrivedAt` first, then the others by `position`, as boards list them.",
+    }),
+    arrivedAt: z.iso.datetime().openapi({
+      description: "When it came into its column: added, moved from another or restored.",
+    }),
     unlockCondition: unlockConditionField.openapi({
       description: "Custom unlock rule. Null means every prerequisite must be done.",
     }),
@@ -376,7 +383,7 @@ export const cardSchema = z
     }),
     treeSpot: treeSpotSchema.openapi({
       description:
-        "The top left corner of the place people gave it in the tree view, in pixels at full size, or null while the tree places it itself.",
+        "The top left corner of the place you gave it in the tree view, in pixels at full size, or null while the tree places it itself. Each person and agent places cards for themselves.",
     }),
     createdBy: z.uuid().nullable().openapi({
       description:
@@ -724,10 +731,14 @@ export function toColumn(row: ColumnRow): ColumnResponse {
 }
 
 /**
- * A card as the API returns it. Its lock state and its tags come from its board, `tagIds` in
- * the order of their names.
+ * A card as the API returns it to the person `row` is viewed by. Its lock state and its tags come
+ * from its board, `tagIds` in the order of their names.
  */
-export function toCard(row: CardRow, locked: boolean, tagIds: readonly string[]): CardResponse {
+export function toCard(
+  row: ViewedCardRow,
+  locked: boolean,
+  tagIds: readonly string[],
+): CardResponse {
   return {
     id: row.id,
     number: row.number,
@@ -736,6 +747,7 @@ export function toCard(row: CardRow, locked: boolean, tagIds: readonly string[])
     title: row.title,
     description: row.description,
     position: row.position,
+    arrivedAt: row.arrivedAt.toISOString(),
     unlockCondition: row.unlockCondition,
     locked,
     revision: cardRevision(row),

@@ -69,7 +69,6 @@ const CONTENT_SECURITY_POLICY = {
  */
 const RACE_CONSTRAINTS: ReadonlySet<string> = new Set([
   "board_columns_position_unique",
-  "cards_position_unique",
   "cards_column_fk",
   "cards_priority_fk",
   "cards_complexity_fk",
@@ -77,6 +76,7 @@ const RACE_CONSTRAINTS: ReadonlySet<string> = new Set([
   "scale_levels_name_unique",
   "tags_name_unique",
   "card_tags_card_fk",
+  "card_places_card_fk",
   "card_tags_tag_fk",
 ]);
 

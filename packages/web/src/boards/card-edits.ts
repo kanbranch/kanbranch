@@ -265,6 +265,7 @@ export function withCardAdded(board: BoardDetail, card: NewCard): BoardDetail {
     title: card.title.trim(),
     description: "",
     position: "",
+    arrivedAt: now,
     unlockCondition: null,
     locked: false,
     // The API gives it; nothing edits a stand-in.

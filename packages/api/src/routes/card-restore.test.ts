@@ -167,7 +167,8 @@ describe.skipIf(!hasTestDatabase)("restoring deleted cards", () => {
         },
       });
       const board = await boardOf(client, boardId);
-      expect(board.cards.map(({ title }) => title)).toEqual(["First", "Last one", "Middle"]);
+      // New to the column it goes to, it shows first there.
+      expect(board.cards.map(({ title }) => title)).toEqual(["Middle", "First", "Last one"]);
       expect(board.dependencies).toContainEqual({ prerequisiteId: first, dependentId: middle });
       expect(board.dependencies).not.toContainEqual({ prerequisiteId: middle, dependentId: last });
       expect(cardIn(board, last)?.unlockCondition).toBeNull();

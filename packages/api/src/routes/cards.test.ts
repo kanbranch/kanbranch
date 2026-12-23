@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { InProcessClient } from "../in-process-client";
-import { insertCard, listCardPositions } from "../store/cards";
+import { insertCard } from "../store/cards";
 import {
   addAgent,
   addMember,
@@ -173,15 +173,13 @@ describe.skipIf(!hasTestDatabase)("card routes", () => {
       const { workspaceId, boardId, columnIds } = await seedBoard(client);
       const [todo] = columnIds;
       await seedCards(client, boardId, todo, ["First"]);
-      const [taken] = await listCardPositions(db, todo);
 
-      // What a request that lost a position race to another one sends.
+      // What a request that lost a race to the column's delete sends.
       const raced = insertCard(db, {
         workspaceId,
         boardId,
-        columnId: todo,
+        columnId: crypto.randomUUID(),
         title: "Raced",
-        position: taken?.position ?? "",
         createdBy: client.userId,
       });
       await expect(raced).rejects.toThrow();
@@ -429,6 +427,34 @@ describe.skipIf(!hasTestDatabase)("card routes", () => {
       const twice = await client.put(`/columns/${todo}/card-order`, { cardIds: [a, a] });
       expect(twice).toMatchObject({ status: 400, body: { issues: [{ path: "cardIds" }] } });
       expect(await titlesIn(client, boardId, todo)).toEqual(["C", "A", "B", "D"]);
+    });
+  });
+
+  it("orders each column for each person, the cards new to their order first", async () => {
+    await withClient(async (ada, { signUp }) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(ada);
+      const [todo, doing] = columnIds;
+      const bob = await signUp("Bob");
+      await addMember(ada, workspaceId, bob, "member");
+      const [a, b, c] = await seedCards(ada, boardId, todo, ["A", "B", "C"]);
+
+      // Ada placed hers as she added them, and Bob none, so he sees the newest first.
+      expect(await titlesIn(ada, boardId, todo)).toEqual(["A", "B", "C"]);
+      expect(await titlesIn(bob, boardId, todo)).toEqual(["C", "B", "A"]);
+      expect((await bob.get(`/cards/${a}`)).body).toMatchObject({ position: null });
+
+      await bob.put(`/columns/${todo}/card-order`, { cardIds: [a, c, b] });
+      await ada.post(`/cards/${c}/move`, { columnId: todo, beforeId: a });
+      expect(await titlesIn(ada, boardId, todo)).toEqual(["C", "A", "B"]);
+      expect(await titlesIn(bob, boardId, todo)).toEqual(["A", "C", "B"]);
+
+      const [busy] = await seedCards(ada, boardId, doing, ["Busy"]);
+      await bob.put(`/columns/${doing}/card-order`, { cardIds: [busy] });
+      await ada.post(`/cards/${b}/move`, { columnId: doing });
+      expect(await titlesIn(ada, boardId, doing)).toEqual(["Busy", "B"]);
+      expect(await titlesIn(bob, boardId, doing)).toEqual(["B", "Busy"]);
+      await seedCards(ada, boardId, todo, ["New"]);
+      expect(await titlesIn(bob, boardId, todo)).toEqual(["New", "A", "C"]);
     });
   });
 

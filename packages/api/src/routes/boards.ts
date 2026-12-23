@@ -30,7 +30,8 @@ import {
   lockBoard,
   updateBoard,
 } from "../store/boards";
-import { listCardContributors, setTreeSpots } from "../store/cards";
+import { setOwnTreeSpots } from "../store/card-places";
+import { listCardContributors } from "../store/cards";
 import { recordChange } from "../store/history";
 import { listBoardScales } from "../store/scales";
 import { listTags } from "../store/tags";
@@ -124,9 +125,9 @@ const placeCardsRoute = createRoute({
   method: "put",
   path: "/boards/{boardId}/tree-spots",
   tags,
-  summary: "Place cards in the tree view",
+  summary: "Place cards in your tree view",
   description:
-    "Cards not named keep their places. Once any card of a board has one, the web app's tree keeps every card where it is, instead of laying the board out again when it changes. Placing cards changes none of their `updatedAt`.",
+    "Cards not named keep their places. The places are yours alone: others' trees, and the cards' `updatedAt`, stay as they were. Once any card of a board has one, the web app's tree keeps every card where it is, instead of laying the board out again when it changes.",
   request: {
     params: boardParams,
     body: jsonBody(
@@ -181,12 +182,13 @@ export function boardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     })
     .openapi(getBoardRoute, async (c) => {
       const { boardId } = c.req.valid("param");
-      const board = await findBoard(db, boardId, principalOf(c).userId);
+      const { userId } = principalOf(c);
+      const board = await findBoard(db, boardId, userId);
       if (board === undefined) {
         throw notFound("Board", boardId);
       }
       const [contents, scales, tags, contributors] = await Promise.all([
-        loadBoardContents(db, boardId),
+        loadBoardContents(db, boardId, userId),
         listBoardScales(db, board),
         listTags(db, board.workspaceId),
         listCardContributors(db, boardId),
@@ -228,13 +230,11 @@ export function boardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     .openapi(placeCardsRoute, async (c) => {
       const { boardId } = c.req.valid("param");
       const { spots } = c.req.valid("json");
-      const placedIds = await db.transaction(async (tx) => {
-        const board = await findBoard(tx, boardId, principalOf(c).userId);
-        if (board === undefined || (await lockBoard(tx, boardId)) === undefined) {
-          throw notFound("Board", boardId);
-        }
-        return new Set(await setTreeSpots(tx, boardId, spots));
-      });
+      const { userId } = principalOf(c);
+      if ((await findBoard(db, boardId, userId)) === undefined) {
+        throw notFound("Board", boardId);
+      }
+      const placedIds = new Set(await setOwnTreeSpots(db, { userId, boardId }, spots));
       return c.json({ items: spots.filter(({ cardId }) => placedIds.has(cardId)) }, 200);
     });
 }

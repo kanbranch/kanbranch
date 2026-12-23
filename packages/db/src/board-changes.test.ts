@@ -64,8 +64,8 @@ describe.skipIf(databaseUrl === undefined)("board change notifications", () => {
       const [first, second] = await db
         .insert(cards)
         .values([
-          { ...scope, number: 1, title: "First", position: "a0" },
-          { ...scope, number: 2, title: "Second", position: "a1" },
+          { ...scope, number: 1, title: "First" },
+          { ...scope, number: 2, title: "Second" },
         ])
         .returning();
       if (first === undefined || second === undefined) throw new Error("Card insert failed.");
@@ -208,7 +208,6 @@ describe.skipIf(databaseUrl === undefined)("board change notifications", () => {
             columnId: column.id,
             number: 1,
             title: "Tagged",
-            position: "a0",
           })
           .returning();
         const [tag] = await tx
@@ -318,7 +317,6 @@ describe.skipIf(databaseUrl === undefined)("workspace change notifications", () 
         columnId: setUp.column.id,
         number: 1,
         title: "First",
-        position: "a0",
       });
       expect(await heard()).toEqual([changed]);
 

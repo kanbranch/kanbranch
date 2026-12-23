@@ -369,16 +369,17 @@ export const cards = pgTable(
     number: integer("number").notNull(),
     title: text("title").notNull(),
     description: text("description").notNull().default(""),
-    position: sortKey("position").notNull(),
+    /**
+     * When the card came into its column: added, moved from another or restored. People who
+     * haven't placed it in their own order of the column see it first, newest first.
+     */
+    arrivedAt: timestamp("arrived_at", { withTimezone: true }).notNull().defaultNow(),
     /** Custom unlock rule; null means every prerequisite must be done. */
     unlockCondition: jsonb("unlock_condition").$type<UnlockCondition>(),
     /** A level of the priority scale the card's board uses, or null for none. */
     priorityId: uuid("priority_id"),
     /** A level of the complexity scale the card's board uses, or null for none. */
     complexityId: uuid("complexity_id"),
-    /** Where people put the card in the tree view, or null where the tree places it itself. */
-    treeX: integer("tree_x"),
-    treeY: integer("tree_y"),
     /** The person or agent who added the card; null once they are deleted. */
     createdBy: uuid("created_by"),
     /** Who made the change that last set `updatedAt`; null once they are deleted. */
@@ -420,12 +421,10 @@ export const cards = pgTable(
       columns: [table.updatedBy],
       foreignColumns: [users.id],
     }).onDelete("set null"),
-    check("cards_tree_spot_whole", sql`(${table.treeX} is null) = (${table.treeY} is null)`),
     unique("cards_id_board_unique").on(table.id, table.boardId),
     // Also serves lookups by number.
     unique("cards_workspace_number_unique").on(table.workspaceId, table.number),
-    // Equal keys would make the order ambiguous. Also serves lookups by column.
-    unique("cards_position_unique").on(table.columnId, table.position),
+    index("cards_column_idx").on(table.columnId),
     index("cards_board_idx").on(table.boardId),
     index("cards_priority_idx").on(table.priorityId),
     index("cards_complexity_idx").on(table.complexityId),
@@ -465,6 +464,50 @@ export const cardTags = pgTable(
     }).onDelete("cascade"),
     index("card_tags_board_idx").on(table.boardId),
     index("card_tags_tag_idx").on(table.tagId),
+  ],
+);
+
+/**
+ * Where each person put each card, which only they see: its place in their own order of its
+ * column, and in the board's tree. They go with the card, and when the person leaves its
+ * workspace.
+ */
+export const cardPlaces = pgTable(
+  "card_places",
+  {
+    userId: uuid("user_id").notNull(),
+    cardId: uuid("card_id").notNull(),
+    boardId: uuid("board_id").notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    /**
+     * Its place in the person's order of its column; null when they haven't placed it since it
+     * came into the column.
+     */
+    position: sortKey("position"),
+    /** Its place in the tree, or null where the tree places it itself. */
+    treeX: integer("tree_x"),
+    treeY: integer("tree_y"),
+  },
+  (table) => [
+    primaryKey({ name: "card_places_pk", columns: [table.userId, table.cardId] }),
+    foreignKey({
+      name: "card_places_card_fk",
+      columns: [table.cardId, table.boardId],
+      foreignColumns: [cards.id, cards.boardId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "card_places_board_fk",
+      columns: [table.boardId, table.workspaceId],
+      foreignColumns: [boards.id, boards.workspaceId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "card_places_member_fk",
+      columns: [table.workspaceId, table.userId],
+      foreignColumns: [workspaceMembers.workspaceId, workspaceMembers.userId],
+    }).onDelete("cascade"),
+    check("card_places_tree_spot_whole", sql`(${table.treeX} is null) = (${table.treeY} is null)`),
+    index("card_places_board_user_idx").on(table.boardId, table.userId),
+    index("card_places_card_idx").on(table.cardId),
   ],
 );
 
@@ -591,14 +634,21 @@ export interface DeletedCardContents {
   readonly columnId: string;
   readonly title: string;
   readonly description: string;
-  readonly position: string;
+  /**
+   * Where the person who deleted it had placed it in their order of its column, null when they
+   * hadn't. Cards deleted before each person had their own order hold the board's.
+   */
+  readonly position: string | null;
   readonly unlockCondition: UnlockCondition | null;
   readonly priorityId: string | null;
   readonly complexityId: string | null;
   readonly tagIds: readonly string[];
   readonly prerequisiteIds: readonly string[];
   readonly dependents: readonly DeletedCardDependent[];
-  /** Left out for cards deleted before the tree kept places. */
+  /**
+   * Where the person who deleted it had placed it in the tree. Left out for cards deleted before
+   * the tree kept places.
+   */
   readonly treeX?: number | null;
   readonly treeY?: number | null;
   readonly createdBy: string | null;

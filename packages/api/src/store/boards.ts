@@ -1,8 +1,8 @@
 import type { ColumnPreset, Dependency, LockPolicy } from "@kanbranch/core";
-import { boardColumns, boards, cards, type Database } from "@kanbranch/db";
+import { boardColumns, boards, cardPlaces, cards, type Database } from "@kanbranch/db";
 import { and, asc, eq, getTableColumns, inArray } from "drizzle-orm";
 import { withSequentialPositions } from "../positions";
-import type { CardRow } from "./cards";
+import { PLACE_COLUMNS, placesOf, VIEW_ORDER, type ViewedCardRow } from "./card-places";
 import type { ColumnRow } from "./columns";
 import { listDependencies } from "./dependencies";
 import { singleRow } from "./rows";
@@ -14,8 +14,11 @@ export type BoardRow = typeof boards.$inferSelect;
 export interface BoardContents {
   /** In display order. */
   readonly columns: ColumnRow[];
-  /** Grouped by column, in display order within each column. */
-  readonly cards: CardRow[];
+  /**
+   * As the person who loaded them sees them: grouped by column, in the order they see each
+   * column's cards.
+   */
+  readonly cards: ViewedCardRow[];
   /** Oldest first. */
   readonly dependencies: Dependency[];
   /** The tags of each card that has some, by name. */
@@ -122,7 +125,12 @@ export async function lockWorkspaceBoards(db: Database, workspaceId: string): Pr
     .for("update");
 }
 
-export async function loadBoardContents(db: Database, boardId: string): Promise<BoardContents> {
+/** The board's columns, cards, links and card tags, its cards placed as `viewerId` placed them. */
+export async function loadBoardContents(
+  db: Database,
+  boardId: string,
+  viewerId: string,
+): Promise<BoardContents> {
   const [columns, boardCards, boardDependencies, tagIdsByCard] = await Promise.all([
     db
       .select()
@@ -130,10 +138,11 @@ export async function loadBoardContents(db: Database, boardId: string): Promise<
       .where(eq(boardColumns.boardId, boardId))
       .orderBy(asc(boardColumns.position)),
     db
-      .select()
+      .select({ ...getTableColumns(cards), ...PLACE_COLUMNS })
       .from(cards)
+      .leftJoin(cardPlaces, placesOf(viewerId))
       .where(eq(cards.boardId, boardId))
-      .orderBy(asc(cards.columnId), asc(cards.position)),
+      .orderBy(asc(cards.columnId), ...VIEW_ORDER),
     listDependencies(db, boardId),
     listBoardCardTags(db, boardId),
   ]);

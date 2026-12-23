@@ -584,9 +584,10 @@ export function expectedAfter(board: BoardDetail, request: BoardRequest): BoardD
 }
 
 /**
- * The board with `card` back in its column, among its siblings by position, and the `links`
- * whose cards are on the board, as the API will restore it. A card whose column is gone goes
- * where new cards go.
+ * The board with `card` back in its column, and the `links` whose cards are on the board, as the
+ * API will restore it. A card whose column is gone goes where new cards go. In its column it
+ * gets its place back among the cards the viewer placed, by position; without one, as a card
+ * new to the column, it goes first.
  */
 export function withCardRestored(
   board: BoardDetail,
@@ -602,9 +603,12 @@ export function withCardRestored(
   if (columnId === undefined) {
     return board;
   }
-  const restored = { ...card, columnId };
+  const position = columnId === card.columnId ? card.position : null;
+  const restored = { ...card, columnId, position };
   const next = board.cards.findIndex(
-    (other) => other.columnId === columnId && other.position > restored.position,
+    (other) =>
+      other.columnId === columnId &&
+      (position === null || (other.position !== null && other.position > position)),
   );
   const last = board.cards.findLastIndex((other) => other.columnId === columnId);
   const index = next !== -1 ? next : last !== -1 ? last + 1 : board.cards.length;

@@ -160,7 +160,7 @@ export function columnRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
           throw notFound("Column", columnId);
         }
         const board = await lockBoard(tx, found.boardId);
-        const contents = await loadBoardContents(tx, found.boardId);
+        const contents = await loadBoardContents(tx, found.boardId, principalOf(c).userId);
         // Read the column again under the lock: a concurrent change may have recategorized it.
         const column = contents.columns.find((candidate) => candidate.id === columnId);
         if (board === undefined || column === undefined) {

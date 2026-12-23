@@ -11,16 +11,18 @@ import {
   workspaces,
 } from "@kanbranch/db";
 import { and, asc, desc, eq, exists, ilike, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
-import type { Positioned } from "../positions";
 import { singleRow } from "./rows";
 import { inWorkspacesOf } from "./workspaces";
 
 export type CardRow = typeof cards.$inferSelect;
 
+/** The time a card that moves to another column comes into it, as the database sees it. */
+export const ARRIVING_NOW: SQL = sql`clock_timestamp()`;
+
 /**
  * Creates a card with the next number of its workspace, added and last changed by `createdBy`.
- * The workspace's counter and the card change together, so a refused insert, such as a
- * position race, uses up no number.
+ * The workspace's counter and the card change together, so a refused insert uses up no
+ * number.
  *
  * @throws Error if the workspace does not exist.
  */
@@ -32,7 +34,6 @@ export async function insertCard(
     columnId: string;
     title: string;
     description?: string | undefined;
-    position: string;
     priorityId?: string | null | undefined;
     complexityId?: string | null | undefined;
     createdBy: string;
@@ -76,12 +77,9 @@ export async function restoreCard(
     number: number;
     title: string;
     description: string;
-    position: string;
     unlockCondition: UnlockCondition | null;
     priorityId: string | null;
     complexityId: string | null;
-    treeX: number | null;
-    treeY: number | null;
     createdBy: string | null;
     createdAt: Date;
     restoredBy: string;
@@ -218,68 +216,6 @@ export async function listCardsById(db: Database, ids: readonly string[]): Promi
         .where(inArray(cards.id, [...ids]));
 }
 
-/** The column's cards as `{ id, position }`, in display order. */
-export async function listCardPositions(db: Database, columnId: string): Promise<Positioned[]> {
-  return db
-    .select({ id: cards.id, position: cards.position })
-    .from(cards)
-    .where(eq(cards.columnId, columnId))
-    .orderBy(asc(cards.position));
-}
-
-/**
- * Gives cards new positions in one statement, leaving their `updatedAt` alone: ordering cards
- * doesn't change them. The keys must not collide with any their column still holds.
- */
-export async function setCardPositions(
-  db: Database,
-  positions: readonly Positioned[],
-): Promise<void> {
-  if (positions.length === 0) {
-    return;
-  }
-  const rows = sql.join(
-    positions.map(({ id, position }) => sql`(${id}::uuid, ${position})`),
-    sql`, `,
-  );
-  await db.execute(
-    sql`update ${cards} set position = arranged.position from (values ${rows}) as arranged(id, position) where ${cards.id} = arranged.id`,
-  );
-}
-
-/** Where a card goes in the tree view, or null to let the tree place it. */
-export interface TreeSpotRow {
-  readonly cardId: string;
-  readonly spot: { readonly x: number; readonly y: number } | null;
-}
-
-/**
- * Puts cards of the board in new places in its tree, leaving their `updatedAt` alone, as ordering
- * them does. Cards that are not on the board are passed over.
- *
- * @returns The ids of the cards placed.
- */
-export async function setTreeSpots(
-  db: Database,
-  boardId: string,
-  spots: readonly TreeSpotRow[],
-): Promise<string[]> {
-  if (spots.length === 0) {
-    return [];
-  }
-  const rows = sql.join(
-    spots.map(
-      ({ cardId, spot }) =>
-        sql`(${cardId}::uuid, ${spot?.x ?? null}::int, ${spot?.y ?? null}::int)`,
-    ),
-    sql`, `,
-  );
-  const placed = await db.execute<{ id: string }>(
-    sql`update ${cards} set tree_x = placed.x, tree_y = placed.y from (values ${rows}) as placed(id, x, y) where ${cards.id} = placed.id and ${cards.boardId} = ${boardId} returning ${cards.id}`,
-  );
-  return placed.map(({ id }) => id);
-}
-
 /** Changes the card as `changedBy`, the person or agent it then names as its last editor. */
 export async function updateCard(
   db: Database,
@@ -289,7 +225,8 @@ export async function updateCard(
     title?: string | undefined;
     description?: string | undefined;
     columnId?: string | undefined;
-    position?: string | undefined;
+    /** When it came into its column: `ARRIVING_NOW` with `columnId` when that changes. */
+    arrivedAt?: SQL | undefined;
     /** Null resets the card to the default rule. */
     unlockCondition?: UnlockCondition | null | undefined;
     priorityId?: string | null | undefined;

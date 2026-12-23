@@ -604,8 +604,16 @@
             "type": "string"
           },
           "position": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its place in your own order of its column, a sort key compared byte-wise, or null while you haven't placed it since it came into the column. Each person and agent orders columns for themselves; you see the cards you haven't placed first, newest `arrivedAt` first, then the others by `position`, as boards list them."
+          },
+          "arrivedAt": {
             "type": "string",
-            "description": "Sort key within the column, byte-wise."
+            "format": "date-time",
+            "description": "When it came into its column: added, moved from another or restored."
           },
           "unlockCondition": {
             "type": [
@@ -675,7 +683,7 @@
               "x",
               "y"
             ],
-            "description": "The top left corner of the place people gave it in the tree view, in pixels at full size, or null while the tree places it itself."
+            "description": "The top left corner of the place you gave it in the tree view, in pixels at full size, or null while the tree places it itself. Each person and agent places cards for themselves."
           },
           "createdBy": {
             "type": [
@@ -710,6 +718,7 @@
           "title",
           "description",
           "position",
+          "arrivedAt",
           "unlockCondition",
           "locked",
           "revision",
@@ -3302,8 +3311,8 @@
         "tags": [
           "Boards"
         ],
-        "summary": "Place cards in the tree view",
-        "description": "Cards not named keep their places. Once any card of a board has one, the web app's tree keeps every card where it is, instead of laying the board out again when it changes. Placing cards changes none of their `updatedAt`.",
+        "summary": "Place cards in your tree view",
+        "description": "Cards not named keep their places. The places are yours alone: others' trees, and the cards' `updatedAt`, stay as they were. Once any card of a board has one, the web app's tree keeps every card where it is, instead of laying the board out again when it changes.",
         "parameters": [
           {
             "schema": {
@@ -4319,7 +4328,7 @@
           "Cards"
         ],
         "summary": "Move a card within its column or to another column",
-        "description": "Moving a locked card to a later category (not_started, active, done) follows the board's lock policy: `block` refuses it, `warn` makes the move with a `movedWhileLocked` warning.",
+        "description": "Its place in the column, before `beforeId` or last, is in your own order: others' stay as they were, and a card coming into a column shows first in theirs, as one they haven't placed. Moving a locked card to a later category (not_started, active, done) follows the board's lock policy: `block` refuses it, `warn` makes the move with a `movedWhileLocked` warning.",
         "parameters": [
           {
             "schema": {
@@ -4405,8 +4414,8 @@
         "tags": [
           "Cards"
         ],
-        "summary": "Put a column's cards in a new custom order",
-        "description": "The cards named go first, in the order given, and the column's other cards after them, in their own order. Arranging cards changes none of their `updatedAt`.",
+        "summary": "Put a column's cards in a new order of your own",
+        "description": "The cards named go first, in the order given, and the column's other cards after them, in the order you saw them. The order is yours alone: others' stay as they were, and the cards' `updatedAt` too.",
         "parameters": [
           {
             "schema": {
@@ -4565,7 +4574,7 @@
           "Cards"
         ],
         "summary": "Restore a deleted card",
-        "description": "Puts a deleted card back on its board with its id, number and contents: in its column at its place, or last in the first not-started column when its column is gone. It keeps the levels and tags that still exist and its links to cards still on the board, but those that would now close a cycle, and its rule forgets the prerequisites it doesn't get back. The cards that required it wait on it in their rules again, unless their rules changed since. `lost` says what it did not get back.",
+        "description": "Puts a deleted card back on its board with its id, number and contents: in its column, or in the first not-started column when its column is gone. Like a card new to its column, it shows first in everyone's own order, but yours: you get back the places whoever deleted it had given it, in its column and in the tree. It keeps the levels and tags that still exist and its links to cards still on the board, but those that would now close a cycle, and its rule forgets the prerequisites it doesn't get back. The cards that required it wait on it in their rules again, unless their rules changed since. `lost` says what it did not get back.",
         "parameters": [
           {
             "schema": {

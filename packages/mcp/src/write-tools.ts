@@ -25,7 +25,7 @@ const WRITES = { readOnlyHint: false, openWorldHint: false } as const;
 
 const cardId = cardRefInput("The card.");
 const beforeCardId = cardRefInput(
-  "Place it right before this card of the column. Leave out to place it last.",
+  "Place it right before this card of the column, in your own order of it: each person and agent orders columns for themselves. Leave out to place it last.",
 ).optional();
 const title = z.string().trim().min(1).max(500);
 const description = z

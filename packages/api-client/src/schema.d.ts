@@ -1180,8 +1180,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Place cards in the tree view
-         * @description Cards not named keep their places. Once any card of a board has one, the web app's tree keeps every card where it is, instead of laying the board out again when it changes. Placing cards changes none of their `updatedAt`.
+         * Place cards in your tree view
+         * @description Cards not named keep their places. The places are yours alone: others' trees, and the cards' `updatedAt`, stay as they were. Once any card of a board has one, the web app's tree keeps every card where it is, instead of laying the board out again when it changes.
          */
         put: {
             parameters: {
@@ -2047,7 +2047,7 @@ export interface paths {
         put?: never;
         /**
          * Move a card within its column or to another column
-         * @description Moving a locked card to a later category (not_started, active, done) follows the board's lock policy: `block` refuses it, `warn` makes the move with a `movedWhileLocked` warning.
+         * @description Its place in the column, before `beforeId` or last, is in your own order: others' stay as they were, and a card coming into a column shows first in theirs, as one they haven't placed. Moving a locked card to a later category (not_started, active, done) follows the board's lock policy: `block` refuses it, `warn` makes the move with a `movedWhileLocked` warning.
          */
         post: {
             parameters: {
@@ -2125,8 +2125,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Put a column's cards in a new custom order
-         * @description The cards named go first, in the order given, and the column's other cards after them, in their own order. Arranging cards changes none of their `updatedAt`.
+         * Put a column's cards in a new order of your own
+         * @description The cards named go first, in the order given, and the column's other cards after them, in the order you saw them. The order is yours alone: others' stay as they were, and the cards' `updatedAt` too.
          */
         put: {
             parameters: {
@@ -2263,7 +2263,7 @@ export interface paths {
         put?: never;
         /**
          * Restore a deleted card
-         * @description Puts a deleted card back on its board with its id, number and contents: in its column at its place, or last in the first not-started column when its column is gone. It keeps the levels and tags that still exist and its links to cards still on the board, but those that would now close a cycle, and its rule forgets the prerequisites it doesn't get back. The cards that required it wait on it in their rules again, unless their rules changed since. `lost` says what it did not get back.
+         * @description Puts a deleted card back on its board with its id, number and contents: in its column, or in the first not-started column when its column is gone. Like a card new to its column, it shows first in everyone's own order, but yours: you get back the places whoever deleted it had given it, in its column and in the tree. It keeps the levels and tags that still exist and its links to cards still on the board, but those that would now close a cycle, and its rule forgets the prerequisites it doesn't get back. The cards that required it wait on it in their rules again, unless their rules changed since. `lost` says what it did not get back.
          */
         post: {
             parameters: {
@@ -3768,8 +3768,13 @@ export interface components {
             columnId: string;
             title: string;
             description: string;
-            /** @description Sort key within the column, byte-wise. */
-            position: string;
+            /** @description Its place in your own order of its column, a sort key compared byte-wise, or null while you haven't placed it since it came into the column. Each person and agent orders columns for themselves; you see the cards you haven't placed first, newest `arrivedAt` first, then the others by `position`, as boards list them. */
+            position: string | null;
+            /**
+             * Format: date-time
+             * @description When it came into its column: added, moved from another or restored.
+             */
+            arrivedAt: string;
             /** @description Custom unlock rule. Null means every prerequisite must be done. */
             unlockCondition: ((components["schemas"]["UnlockCondition"] | null) | null) | components["schemas"]["UnlockCondition"] | null;
             /** @description Whether the unlock rule is currently unmet. */
@@ -3788,7 +3793,7 @@ export interface components {
             complexityId: string | null;
             /** @description Its tags, of its workspace's, by name. Its board lists them in `tags`. */
             tagIds: string[];
-            /** @description The top left corner of the place people gave it in the tree view, in pixels at full size, or null while the tree places it itself. */
+            /** @description The top left corner of the place you gave it in the tree view, in pixels at full size, or null while the tree places it itself. Each person and agent places cards for themselves. */
             treeSpot: {
                 x: number;
                 y: number;
