@@ -9,6 +9,7 @@ import {
   requestFor,
   type UndoDirection,
   type UndoStep,
+  type ViewerChoices,
 } from "./board-undo";
 import { columnOf, withColumnChanged, withColumnMoved, withoutColumn } from "./column-edits";
 import {
@@ -24,6 +25,9 @@ import {
   scaleOwningStep,
   scaleSharingStep,
 } from "./setup-undo";
+import { CUSTOM_ARRANGEMENT } from "./tree-arrangement";
+
+const CHOICES: ViewerChoices = { laneSorts: {}, treeArrangement: CUSTOM_ARRANGEMENT };
 
 function only(step: UndoStep | undefined): BoardTransition {
   const transition = step?.transitions[0];
@@ -39,7 +43,7 @@ function canReplay(
   step: UndoStep | undefined,
   direction: UndoDirection,
 ): boolean {
-  return isUnchangedFor(board, only(step), direction, {});
+  return isUnchangedFor(board, only(step), direction, CHOICES);
 }
 
 function request(

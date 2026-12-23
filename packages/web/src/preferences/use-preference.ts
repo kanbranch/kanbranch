@@ -85,6 +85,35 @@ export function usePreferencesLoaded(): boolean {
   return !useQuery(preferencesQuery()).isPending;
 }
 
+/**
+ * The value of `preference` now, for code outside React: its latest change still saving, else what
+ * the account keeps, else what this browser kept before, or null.
+ */
+export function preferenceNow(
+  queryClient: QueryClient,
+  preference: AccountPreference,
+): string | null {
+  const unsaved = latestUnsaved(queryClient, preferenceKey(preference));
+  if (typeof unsaved === "string") {
+    return unsaved;
+  }
+  const items = queryClient.getQueryData(preferencesQuery().queryKey)?.items ?? [];
+  return preferenceValue(items, preference) ?? browserCopy(preference);
+}
+
+/**
+ * Saves `value` as `preference` for code outside React, such as undo, and shows it once saved.
+ *
+ * @throws ApiError if the API refuses it.
+ */
+export async function changePreference(
+  queryClient: QueryClient,
+  preference: AccountPreference,
+  value: string,
+): Promise<void> {
+  keepSaved(queryClient, await savePreference(preference.owner, preference.name, value));
+}
+
 /** The value of the latest save of a preference still to finish, if any. */
 function latestUnsaved(queryClient: QueryClient, mutationKey: readonly string[]): unknown {
   const pending = queryClient.getMutationCache().findAll({ mutationKey, status: "pending" });

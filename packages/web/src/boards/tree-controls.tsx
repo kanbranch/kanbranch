@@ -14,11 +14,29 @@ import {
   NetworkIcon,
   PlusIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useEffectEvent, useRef } from "react";
+import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { motionAllowed } from "./show-card";
+import {
+  arrangementFromStorage,
+  arrangementText,
+  storedArrangement,
+  TREE_ARRANGEMENTS,
+  type TreeArrangement,
+} from "./tree-arrangement";
 import type { TreeMode } from "./tree-mode";
 import { isArranged } from "./tree-spots";
 import { keepsKeysToItself } from "./use-board-undo";
@@ -36,23 +54,27 @@ const TAKES_LETTERS = '[role="menu"], [role="listbox"], [role="dialog"]';
 
 /**
  * The tree's buttons: what the left mouse button does (S selects, D drags the tree), and below,
- * zoom in and out, fit the view (F), and arrange the cards again once people have
- * moved some. React Flow's own zoom and fit without an animation; these glide, unless the viewer
- * asks for less motion.
+ * zoom in and out, fit the view (F), and the menu that arranges the cards. React Flow's own zoom
+ * and fit without an animation; these glide, unless the viewer asks for less motion.
  */
 export function TreeControls({
   board,
   fitViewOptions,
   mode,
   onModeChange,
+  arrangement,
+  onArrangementChange,
 }: {
   board: BoardDetail;
   fitViewOptions: FitViewOptions;
   mode: TreeMode;
   onModeChange: (mode: TreeMode) => void;
+  arrangement: TreeArrangement;
+  onArrangementChange: (arrangement: TreeArrangement) => void;
 }) {
   const buttons = useRef<HTMLDivElement>(null);
-  const { fitView, getZoom, zoomTo } = useReactFlow();
+  const { getZoom, zoomTo } = useReactFlow();
+  const fit = useFitTree(fitViewOptions);
   const isFarthest = useViewportStore(({ transform }) => transform[2] <= ZOOM_LIMITS.minZoom);
   const isClosest = useViewportStore(({ transform }) => transform[2] >= ZOOM_LIMITS.maxZoom);
   // Where the zoom in progress ends, so quick presses add up instead of starting from midway.
@@ -66,10 +88,6 @@ export function TreeControls({
     if (zoomingTo.current === zoom) {
       zoomingTo.current = undefined;
     }
-  }
-
-  function fit(): void {
-    void fitView({ ...fitViewOptions, duration: durationOf(FIT_DURATION_MS) });
   }
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
@@ -145,7 +163,11 @@ export function TreeControls({
         >
           <MaximizeIcon aria-hidden className="fill-none" />
         </ControlButton>
-        {isArranged(board) && <ArrangeButton board={board} />}
+        <ArrangeMenu
+          board={board}
+          arrangement={arrangement}
+          onArrangementChange={onArrangementChange}
+        />
       </fieldset>
     </Panel>
   );
@@ -183,31 +205,83 @@ function durationOf(milliseconds: number): number {
   return motionAllowed() ? milliseconds : 0;
 }
 
-/** Lets the tree lay itself out again, forgetting where people put its cards. */
-function ArrangeButton({ board }: { board: BoardDetail }) {
-  const placeCards = usePlaceCards(board.id);
+/** Fits the whole tree into the view with `fitViewOptions`, gliding there. */
+export function useFitTree(fitViewOptions: FitViewOptions): () => void {
+  const { fitView } = useReactFlow();
+  return useCallback(() => {
+    void fitView({ ...fitViewOptions, duration: durationOf(FIT_DURATION_MS) });
+  }, [fitView, fitViewOptions]);
+}
 
-  async function arrange(): Promise<void> {
+/**
+ * The menu that arranges the tree for the viewer: as they put its cards, by its links, or in lanes.
+ * Shown pressed while the arrangement is automatic. While it is theirs, it also lays the tree out
+ * again, forgetting where they put its cards.
+ */
+function ArrangeMenu({
+  board,
+  arrangement,
+  onArrangementChange,
+}: {
+  board: BoardDetail;
+  arrangement: TreeArrangement;
+  onArrangementChange: (arrangement: TreeArrangement) => void;
+}) {
+  const placeCards = usePlaceCards(board.id);
+  const label = `Arrange cards: ${arrangementText(arrangement)}`;
+
+  async function layOutAgain(): Promise<void> {
     try {
       await placeCards.mutateAsync({
-        action: "arranging the tree",
+        action: "laying out the tree again",
         spots: Object.fromEntries(
           board.cards.flatMap(({ id, treeSpot }) => (treeSpot === null ? [] : [[id, null]])),
         ),
       });
     } catch (error) {
-      toast.error("Could not arrange the tree.", { description: errorMessage(error) });
+      toast.error("Could not lay out the tree again.", { description: errorMessage(error) });
     }
   }
 
   return (
-    <ControlButton
-      aria-label="Arrange cards automatically"
-      title="Arrange cards automatically"
-      disabled={placeCards.isPending}
-      onClick={() => void arrange()}
-    >
-      <NetworkIcon aria-hidden className="fill-none" />
-    </ControlButton>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={label}
+        title={label}
+        render={
+          <ControlButton
+            className={cn(arrangement.kind !== "custom" && "bg-active inset-shadow-pressed")}
+          />
+        }
+      >
+        <NetworkIcon aria-hidden className="fill-none" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="right" align="end" className="w-auto min-w-44">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Arrange cards</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={storedArrangement(arrangement)}
+            onValueChange={(value: string) => onArrangementChange(arrangementFromStorage(value))}
+          >
+            {TREE_ARRANGEMENTS.map((choice) => (
+              <DropdownMenuRadioItem
+                key={storedArrangement(choice)}
+                value={storedArrangement(choice)}
+              >
+                {arrangementText(choice)}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+        {arrangement.kind === "custom" && isArranged(board) && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={placeCards.isPending} onClick={() => void layOutAgain()}>
+              Lay out again
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

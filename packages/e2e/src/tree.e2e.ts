@@ -82,7 +82,8 @@ test.describe("tree", () => {
     await page.mouse.down();
     await page.mouse.move(start.x + 200, start.y + 130, { steps: 20 });
     await page.mouse.up();
-    await expect(page.getByRole("button", { name: "Arrange cards automatically" })).toBeVisible();
+    // The tree shows them before the API has them.
+    await expect.poll(async () => (await spots()).includes(null)).toBe(false);
     const placed = await spots();
     for (const spot of placed) {
       expect(spot).not.toBeNull();
@@ -116,7 +117,8 @@ test.describe("tree", () => {
     await expect(page.getByText("Redid moving #3 Test in the tree.")).toBeVisible();
     expect(await spots()).toEqual(placed);
 
-    await page.getByRole("button", { name: "Arrange cards automatically" }).click();
+    await page.getByRole("button", { name: "Arrange cards: Custom" }).click();
+    await page.getByRole("menuitem", { name: "Lay out again" }).click();
     await expect.poll(spots).toEqual([null, null, null]);
   });
 

@@ -17,6 +17,7 @@ import { laneSortsFromStorage, laneSortsKey, storedLaneSorts, withLaneSort } fro
 import { putTreeSpots } from "./tree-queries";
 import { useUndoHistory } from "./undo-history";
 import { useBoardMutation } from "./use-board-mutation";
+import { arrangementNow, changeArrangement } from "./use-tree-arrangement";
 
 /** A step that can't be replayed without overwriting what someone changed since. */
 class ChangedSince extends Error {}
@@ -42,8 +43,14 @@ export function useBoardUndo(boardId: string): void {
     const board = queryClient.getQueryData(queryKey);
     const sortsKey = laneSortsKey(boardId);
     const sorts = laneSortsFromStorage(readSetting(sortsKey));
-    if (board === undefined || !isUnchangedFor(board, transition, direction, sorts)) {
+    const choices = { laneSorts: sorts, treeArrangement: arrangementNow(queryClient, boardId) };
+    if (board === undefined || !isUnchangedFor(board, transition, direction, choices)) {
       throw new ChangedSince();
+    }
+    if (transition.kind === "treeArrangement") {
+      const arrangement = direction === "undo" ? transition.before : transition.after;
+      await changeArrangement(queryClient, boardId, arrangement);
+      return;
     }
     if (transition.kind === "laneSort") {
       const sort = direction === "undo" ? transition.before : transition.after;

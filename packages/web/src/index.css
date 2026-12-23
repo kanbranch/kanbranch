@@ -874,6 +874,16 @@
 .react-flow__node.dragging {
   transition: none;
 }
+/* The lanes of a tree arranged in lanes sit behind its links and cards, and glide with them. */
+.tree-view .react-flow__viewport-portal {
+  z-index: -1;
+}
+.tree-lane {
+  transition:
+    transform 300ms ease,
+    width 300ms ease,
+    height 300ms ease;
+}
 
 /* The cursor says what the left button does: a hand drags the tree, which closes while it does. */
 .tree-view .react-flow__pane.selection,

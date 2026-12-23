@@ -1,4 +1,6 @@
 import type { BoardDetail, Dependency } from "@kanbranch/api-client";
+import { lanesOf, type TreeArrangement, type TreeLanes } from "./tree-arrangement";
+import type { LaneBand } from "./tree-lanes";
 
 /** Size of every card in the tree. Fixed, so ELK can lay the tree out before anything renders. */
 export const CARD_NODE_SIZE = { width: 240, height: 76 } as const;
@@ -14,8 +16,10 @@ export interface TreeShape {
   readonly cardIds: readonly string[];
   /** Sorted by prerequisite, then dependent. */
   readonly dependencies: readonly Dependency[];
-  /** The places people gave cards, by card id. Without any, the tree lays itself out. */
+  /** The places the viewer gave cards, by card id. Without any, the tree lays itself out. */
   readonly spots: Readonly<Record<string, Point>>;
+  /** The lanes to put the cards in, when the tree is arranged in lanes. */
+  readonly lanes?: TreeLanes;
 }
 
 /** Where the cards of a tree go, and the links between them. */
@@ -27,6 +31,8 @@ export interface TreeLayout {
    * left, in horizontal and vertical segments that go around cards.
    */
   readonly routes: Readonly<Record<string, readonly Point[]>>;
+  /** The lanes the cards are in, top to bottom, when the tree is arranged in lanes. */
+  readonly lanes?: readonly LaneBand[];
 }
 
 /** What a link is called in the tree, and in its layout. */
@@ -34,7 +40,17 @@ export function edgeIdOf({ prerequisiteId, dependentId }: Dependency): string {
   return `${prerequisiteId}->${dependentId}`;
 }
 
-export function treeShape(board: BoardDetail): TreeShape {
+/**
+ * What the layout of `board`'s tree, arranged as `arrangement` says, depends on: only the custom
+ * arrangement has the viewer's places, and only lanes their lanes.
+ */
+export function treeShape(board: BoardDetail, arrangement: TreeArrangement): TreeShape {
+  const spots =
+    arrangement.kind === "custom"
+      ? Object.fromEntries(
+          board.cards.flatMap(({ id, treeSpot }) => (treeSpot === null ? [] : [[id, treeSpot]])),
+        )
+      : {};
   return {
     cardIds: board.cards.map((card) => card.id).toSorted(),
     dependencies: board.dependencies
@@ -44,9 +60,8 @@ export function treeShape(board: BoardDetail): TreeShape {
           compareIds(a.prerequisiteId, b.prerequisiteId) ||
           compareIds(a.dependentId, b.dependentId),
       ),
-    spots: Object.fromEntries(
-      board.cards.flatMap(({ id, treeSpot }) => (treeSpot === null ? [] : [[id, treeSpot]])),
-    ),
+    spots,
+    ...(arrangement.kind === "lanes" && { lanes: lanesOf(board, arrangement.by) }),
   };
 }
 

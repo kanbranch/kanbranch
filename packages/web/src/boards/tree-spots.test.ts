@@ -1,8 +1,15 @@
 import type { BoardDetail } from "@kanbranch/api-client";
 import { describe, expect, it } from "vitest";
 import { fixtureBoard } from "./board-fixture";
-import { expectedAfter, isUnchangedFor, placingStep, requestFor } from "./board-undo";
+import {
+  expectedAfter,
+  isUnchangedFor,
+  placingStep,
+  requestFor,
+  type ViewerChoices,
+} from "./board-undo";
 import { withCardAdded } from "./card-edits";
+import { CUSTOM_ARRANGEMENT } from "./tree-arrangement";
 import { CARD_NODE_SIZE, type Point, treeShape } from "./tree-shape";
 import {
   everyCardPlaced,
@@ -12,6 +19,8 @@ import {
   type TreeSpots,
   withTreeSpots,
 } from "./tree-spots";
+
+const CHOICES: ViewerChoices = { laneSorts: {}, treeArrangement: CUSTOM_ARRANGEMENT };
 
 const SPOTS: TreeSpots = {
   spec: { x: 0, y: 0 },
@@ -27,7 +36,7 @@ function overlap(one: Point, other: Point): boolean {
 }
 
 function placesOf(board: BoardDetail): Record<string, Point> {
-  return everyCardPlaced(treeShape(board));
+  return everyCardPlaced(treeShape(board, CUSTOM_ARRANGEMENT));
 }
 
 describe("snapped", () => {
@@ -87,7 +96,7 @@ describe("undoing a move in the tree", () => {
   if (transition === undefined) throw new Error("Expected a transition.");
 
   it("gives the cards back the places they had, or none", () => {
-    expect(isUnchangedFor(placed, transition, "undo", {})).toBe(true);
+    expect(isUnchangedFor(placed, transition, "undo", CHOICES)).toBe(true);
     const request = requestFor(placed, transition, "undo");
     expect(request).toEqual({ kind: "placeCards", spots: { spec: null, repo: null, api: null } });
     if (request === undefined) throw new Error("Expected a request.");
@@ -96,9 +105,9 @@ describe("undoing a move in the tree", () => {
 
   it("is refused once someone moved one of them, and passes over deleted ones", () => {
     const movedOn = withTreeSpots(placed, { api: { x: 0, y: 400 } });
-    expect(isUnchangedFor(movedOn, transition, "undo", {})).toBe(false);
+    expect(isUnchangedFor(movedOn, transition, "undo", CHOICES)).toBe(false);
     const without = { ...placed, cards: placed.cards.filter(({ id }) => id !== "api") };
-    expect(isUnchangedFor(without, transition, "undo", {})).toBe(true);
+    expect(isUnchangedFor(without, transition, "undo", CHOICES)).toBe(true);
     expect(requestFor(without, transition, "undo")).toEqual({
       kind: "placeCards",
       spots: { spec: null, repo: null },

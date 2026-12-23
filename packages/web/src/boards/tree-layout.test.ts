@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { fixtureBoard } from "./board-fixture";
 import { applyPlacement } from "./card-moves";
+import { CUSTOM_ARRANGEMENT } from "./tree-arrangement";
 import { layoutTree } from "./tree-layout";
 import { CARD_NODE_SIZE, edgeIdOf, type Point, type TreeShape, treeShape } from "./tree-shape";
+import { withTreeSpots } from "./tree-spots";
 
 describe("treeShape", () => {
   it("lists cards and dependencies in a fixed order", () => {
-    expect(treeShape(fixtureBoard())).toEqual({
+    expect(treeShape(fixtureBoard(), CUSTOM_ARRANGEMENT)).toEqual({
       cardIds: ["api", "docs", "launch", "repo", "spec"],
       dependencies: [
         { prerequisiteId: "api", dependentId: "launch" },
@@ -19,11 +21,43 @@ describe("treeShape", () => {
     });
   });
 
+  it("has the viewer's places only when arranged as they put them", () => {
+    const board = withTreeSpots(fixtureBoard(), { spec: { x: 20, y: 40 } });
+
+    expect(treeShape(board, CUSTOM_ARRANGEMENT).spots).toEqual({ spec: { x: 20, y: 40 } });
+    expect(treeShape(board, { kind: "links" }).spots).toEqual({});
+    expect(treeShape(board, { kind: "lanes", by: "column" }).spots).toEqual({});
+  });
+
+  it("has each card's lane when in lanes, which moves between columns change", () => {
+    const board = fixtureBoard();
+    const moved = applyPlacement(board, { cardId: "repo", columnId: "done", beforeId: "spec" });
+    const byCategory = { kind: "lanes", by: "category" } as const;
+
+    expect(treeShape(board, byCategory).lanes).toEqual({
+      order: ["not_started", "active", "done"],
+      of: {
+        spec: "done",
+        api: "active",
+        repo: "not_started",
+        docs: "not_started",
+        launch: "not_started",
+      },
+    });
+    expect(treeShape(moved, byCategory)).not.toEqual(treeShape(board, byCategory));
+    expect(treeShape(board, { kind: "lanes", by: "column" }).lanes?.order).toEqual([
+      "todo",
+      "doing",
+      "done",
+      "archive",
+    ]);
+  });
+
   it("stays the same when cards move between columns", () => {
     const board = fixtureBoard();
     const moved = applyPlacement(board, { cardId: "repo", columnId: "done", beforeId: "spec" });
 
-    expect(treeShape(moved)).toEqual(treeShape(board));
+    expect(treeShape(moved, CUSTOM_ARRANGEMENT)).toEqual(treeShape(board, CUSTOM_ARRANGEMENT));
   });
 });
 
@@ -55,7 +89,7 @@ const SPANNING_SHAPE: TreeShape = (() => {
 
 describe("layoutTree", () => {
   it("places every card, each prerequisite left of what requires it", async () => {
-    const shape = treeShape(fixtureBoard());
+    const shape = treeShape(fixtureBoard(), CUSTOM_ARRANGEMENT);
     const layout = await layoutTree(shape);
 
     expect(Object.keys(layout.cards).toSorted()).toEqual(shape.cardIds);
@@ -70,7 +104,7 @@ describe("layoutTree", () => {
   });
 
   it.each([
-    ["the fixture board", treeShape(fixtureBoard())],
+    ["the fixture board", treeShape(fixtureBoard(), CUSTOM_ARRANGEMENT)],
     ["links that span layers", SPANNING_SHAPE],
   ])(
     "routes each link of %s from one card's right side to the other's left, around cards",
@@ -101,6 +135,39 @@ describe("layoutTree", () => {
       }
     },
   );
+
+  it("puts cards in lanes, one under the other, still left of what requires them", async () => {
+    const board = fixtureBoard();
+    const shape = treeShape(board, { kind: "lanes", by: "category" });
+    const layout = await layoutTree(shape);
+    const lanes = layout.lanes ?? [];
+
+    expect(lanes.map(({ key }) => key)).toEqual(["not_started", "active", "done"]);
+    for (const [index, lane] of lanes.entries()) {
+      const next = lanes[index + 1];
+      if (next !== undefined) {
+        expect(lane.y + lane.height).toBeLessThan(next.y);
+      }
+    }
+    for (const [cardId, spot] of Object.entries(layout.cards)) {
+      const lane = lanes.find(({ key }) => key === shape.lanes?.of[cardId]);
+      if (lane === undefined) {
+        throw new Error(`Expected ${cardId} in a lane.`);
+      }
+      expect(spot.y).toBeGreaterThanOrEqual(lane.y);
+      expect(spot.y + CARD_NODE_SIZE.height).toBeLessThanOrEqual(lane.y + lane.height);
+      expect(spot.x).toBeGreaterThanOrEqual(lane.x);
+      expect(spot.x + CARD_NODE_SIZE.width).toBeLessThanOrEqual(lane.x + lane.width);
+    }
+    for (const { prerequisiteId, dependentId } of shape.dependencies) {
+      const prerequisite = layout.cards[prerequisiteId];
+      const dependent = layout.cards[dependentId];
+      expect((prerequisite?.x ?? 0) + CARD_NODE_SIZE.width).toBeLessThan(dependent?.x ?? 0);
+    }
+    expect(Object.keys(layout.routes).toSorted()).toEqual(
+      shape.dependencies.map(edgeIdOf).toSorted(),
+    );
+  });
 
   it("lays out an empty board", async () => {
     expect(await layoutTree({ cardIds: [], dependencies: [], spots: {} })).toEqual({

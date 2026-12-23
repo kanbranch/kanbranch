@@ -18,21 +18,34 @@ import {
   SelectionMode,
   useConnection,
   useReactFlow,
+  ViewportPortal,
 } from "@xyflow/react";
 import { XIcon } from "lucide-react";
-import { memo, type RefObject, useCallback, useDeferredValue, useMemo, useRef } from "react";
+import {
+  memo,
+  type RefObject,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
+import { ConfirmDialog } from "@/components/confirm-button";
 import { type CoveredEdges, useCoveredEdges } from "@/components/content-area";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { withoutMenuAfterDrag } from "@/components/use-right-drag-pan";
 import type { Rect } from "@/components/window-position";
 import { cn } from "@/lib/utils";
+import { usePreferencesLoaded } from "@/preferences/use-preference";
 import { TagChips } from "@/tags/tag-chips";
 import type { TagFilter } from "@/tags/tags";
 import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
 import { titleOf } from "./board-lanes";
+import { arrangingTreeStep } from "./board-undo";
 import { EditCardButton, ShowCardProvider, useCardActions } from "./card-actions";
 import { isPendingCard } from "./card-edits";
 import { CardNumber } from "./card-number";
@@ -44,7 +57,14 @@ import { LockMark } from "./lock-mark";
 import { useRevealMatch, useSearchMark, useShownOrder } from "./search-marks";
 import { clearSpot, motionAllowed, outlineCard, pointOutCard } from "./show-card";
 import { TreeAddCard } from "./tree-add-card";
-import { TreeControls, ZOOM_LIMITS } from "./tree-controls";
+import {
+  laneCategory,
+  laneName,
+  sameArrangement,
+  storedArrangement,
+  type TreeArrangement,
+} from "./tree-arrangement";
+import { TreeControls, useFitTree, ZOOM_LIMITS } from "./tree-controls";
 import {
   type CardNode,
   type DependencyEdge,
@@ -59,14 +79,17 @@ import {
   withRoutesDropped,
 } from "./tree-elements";
 import { TreeHelp } from "./tree-help";
+import { LANE_MARGINS, type LaneBand } from "./tree-lanes";
 import { MODE_PROPS, markPanning, type TreeMode, useTreeMode } from "./tree-mode";
 import { treeLayoutQuery } from "./tree-queries";
 import { withNodesSelected } from "./tree-selection";
 import { CARD_NODE_SIZE, type Point, type TreeLayout } from "./tree-shape";
 import { TREE_GRID } from "./tree-spots";
+import { useUndoHistory } from "./undo-history";
 import { useCardMoves } from "./use-card-moves";
 import { useAddDependency, useRemoveDependency } from "./use-dependency-edits";
 import { useRevealOpenedCard } from "./use-reveal-opened-card";
+import { useTreeArrangement } from "./use-tree-arrangement";
 import { useTreeSelection } from "./use-tree-selection";
 
 const NODE_TYPES = { card: CardNodeView };
@@ -96,13 +119,18 @@ const HANDLE_CLASS = "nopan size-3 border-2 border-muted-foreground bg-backgroun
  * The board as a dependency tree, each card left of the cards that require it.
  *
  * Dragging from one card to another adds a dependency; selecting a link and pressing Delete,
- * or its Remove button, drops it. Dragging a card moves it, from one dot of the grid to the
- * next, with the others selected, and from then on every card keeps its place, until the button beside the zoom ones lets
- * the tree lay itself out again. Changing links keeps the cards where they are too. A link that
- * would close a loop is refused while dragging, with the check the API runs. New cards are added
- * from a panel in the corner, and a double click on a card edits it, so it doesn't zoom. While
- * the page searches, the cards it doesn't find fade, and the tree pans to the match it is on,
- * which is outlined. Cards `tagFilter` doesn't show fade too, and new cards get the tags it keeps.
+ * or its Remove button, drops it. The viewer arranges the cards from a menu by the zoom buttons:
+ * as they put them, by links, or in lanes by column or category, which their account keeps per
+ * board. Dragging a card moves it, from one dot of the grid to the next, with the others
+ * selected, and from then on every card keeps its place, the viewer's own, until the menu lays
+ * the tree out again; in another arrangement, the cards keep the places it gave them, and the
+ * tree goes back to the viewer's own, after asking when that replaces places they gave cards
+ * before. Another arrangement fits the view to the tree once laid out. Changing links keeps the
+ * cards where they are too, in the viewer's own arrangement. A link that would close a loop is
+ * refused while dragging, with the check the API runs. New cards are added from a panel in the
+ * corner, and a double click on a card edits it, so it doesn't zoom. While the page searches, the
+ * cards it doesn't find fade, and the tree pans to the match it is on, which is outlined. Cards
+ * `tagFilter` doesn't show fade too, and new cards get the tags it keeps.
  *
  * Cards are selected as files are in a file explorer: by clicks, with Ctrl and Shift, and by
  * drawing a box from the background. The arrow keys move them too. The right button pans, and so
@@ -112,14 +140,17 @@ const HANDLE_CLASS = "nopan size-3 border-2 border-muted-foreground bg-backgroun
  * while its panels, fitting the view and panning to a card keep to the part they leave.
  */
 export function TreeView({ board, tagFilter }: { board: BoardDetail; tagFilter: TagFilter }) {
-  const layout = useTreeLayout(board);
+  const [arrangement, setArrangement] = useTreeArrangement(board.id);
+  // Laid out as the viewer arranges it, so the tree doesn't move once their preferences come.
+  const arranged = usePreferencesLoaded();
+  const layout = useTreeLayout(board, arrangement, arranged);
   const view = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useTreeMode();
   // While the sidebar animates its width, the edges change on every frame: its panels follow them
   // through `--content-covered-*`, and the tree itself, slower to render, once they settle.
   const covered = useDeferredValue(useCoveredEdges());
 
-  if (layout.isPending) {
+  if (!arranged || layout.isPending) {
     return <p className="p-6 text-muted-foreground">Laying out the tree...</p>;
   }
   if (layout.isError) {
@@ -140,41 +171,73 @@ export function TreeView({ board, tagFilter }: { board: BoardDetail; tagFilter: 
         <DependencyTree
           board={board}
           layout={layout.data}
+          laidOut={!layout.isPlaceholderData}
           view={view}
           covered={covered}
           newCardTags={tagFilter.kept}
           mode={mode}
           onModeChange={setMode}
+          arrangement={arrangement}
+          onArrangementChange={setArrangement}
         />
       </ReactFlowProvider>
     </div>
   );
 }
 
-function useTreeLayout(board: BoardDetail) {
-  return useQuery({ ...treeLayoutQuery(board), placeholderData: keepPreviousData });
+function useTreeLayout(board: BoardDetail, arrangement: TreeArrangement, enabled: boolean) {
+  return useQuery({
+    ...treeLayoutQuery(board, arrangement),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
 }
 
 const DependencyTree = memo(function DependencyTree({
   board,
   layout,
+  laidOut,
   view,
   covered,
   newCardTags,
   mode,
   onModeChange,
+  arrangement,
+  onArrangementChange,
 }: {
   board: BoardDetail;
   layout: TreeLayout;
+  /** Whether `layout` is the board's as arranged now, not the one before while ELK works. */
+  laidOut: boolean;
   view: RefObject<HTMLElement | null>;
   covered: CoveredEdges;
   newCardTags: ReadonlySet<string>;
   mode: TreeMode;
   onModeChange: (mode: TreeMode) => void;
+  arrangement: TreeArrangement;
+  onArrangementChange: (arrangement: TreeArrangement) => void;
 }) {
   const { editCard } = useCardActions();
+  const undoHistory = useUndoHistory();
+  // The question a card moved in an automatic arrangement asks, and how it is answered.
+  const [replacing, setReplacing] = useState<{
+    open: boolean;
+    answer: (replace: boolean) => void;
+  }>();
   const centerOn = useCenterOnCard(view, covered);
-  const fitViewOptions = useMemo(() => fitViewOptionsFor(covered), [covered]);
+  const inLanes = arrangement.kind === "lanes";
+  const fitViewOptions = useMemo(() => fitViewOptionsFor(covered, inLanes), [covered, inLanes]);
+  const fit = useFitTree(fitViewOptions);
+  // What the view was fitted to: another arrangement fits it again once laid out, unless moving a
+  // card brought it, which would pull the tree away from under the pointer.
+  const fittedTo = useRef(storedArrangement(arrangement));
+  useEffect(() => {
+    const stored = storedArrangement(arrangement);
+    if (laidOut && fittedTo.current !== stored) {
+      fittedTo.current = stored;
+      fit();
+    }
+  }, [arrangement, laidOut, fit]);
   const showCard = useCallback(
     (cardId: string) => {
       const card = centerOn(cardId);
@@ -221,7 +284,21 @@ const DependencyTree = memo(function DependencyTree({
   const graph = useMemo(() => graphOf(board), [board]);
   const placedNodes = useMemo(() => treeNodes(board, layout), [board, layout]);
   useShownOrder(useMemo(() => readingOrder(placedNodes), [placedNodes]));
-  const { moved, onMove, onDrop } = useCardMoves(board, layout);
+  const { moved, onMove, onDrop } = useCardMoves(board, layout, {
+    arrangement,
+    onArrange: (next) => {
+      fittedTo.current = storedArrangement(next);
+      onArrangementChange(next);
+    },
+    confirmReplacing: () => new Promise((answer) => setReplacing({ open: true, answer })),
+  });
+
+  function arrange(next: TreeArrangement): void {
+    if (!sameArrangement(next, arrangement)) {
+      onArrangementChange(next);
+      undoHistory?.record(board.id, arrangingTreeStep(arrangement, next));
+    }
+  }
   const movedNodes = useMemo(() => withNodesMoved(placedNodes, moved), [placedNodes, moved]);
   const selection = useTreeSelection(movedNodes);
   const nodes = useMemo(
@@ -322,31 +399,75 @@ const DependencyTree = memo(function DependencyTree({
         {...ZOOM_LIMITS}
       >
         <Background gap={TREE_GRID} />
+        {arrangement.kind === "lanes" && layout.lanes !== undefined && (
+          <ViewportPortal>
+            <TreeLanes board={board} lanes={layout.lanes} />
+          </ViewportPortal>
+        )}
         <TreeControls
           board={board}
           fitViewOptions={fitViewOptions}
           mode={mode}
           onModeChange={onModeChange}
+          arrangement={arrangement}
+          onArrangementChange={arrange}
         />
         <TreeAddCard board={board} tagIds={newCardTags} showNewCard={showNewCard} />
         <TreeHint board={board} graph={graph} />
       </ReactFlow>
+      {replacing !== undefined && (
+        <ConfirmDialog
+          open={replacing.open}
+          onOpenChange={(open) => {
+            if (!open) {
+              replacing.answer(false);
+            }
+            setReplacing({ ...replacing, open });
+          }}
+          title="Arrange the tree yourself?"
+          description="The cards keep the places they have now, as your own, and the tree shows them as you arrange them from now on. The places you gave cards before are replaced."
+          confirmLabel="Arrange it myself"
+          onConfirm={() => replacing.answer(true)}
+        />
+      )}
     </ShowCardProvider>
   );
 });
 
+/** The bands of the lanes the tree's cards are in, each with its name, behind the cards. */
+function TreeLanes({ board, lanes }: { board: BoardDetail; lanes: readonly LaneBand[] }) {
+  return lanes.map(({ key, x, y, width, height }) => {
+    const category = laneCategory(board, key);
+    return (
+      <section
+        key={key}
+        aria-label={`Lane ${laneName(board, key)}`}
+        className="tree-lane absolute top-0 left-0 rounded-2xl border bg-muted/40"
+        style={{ transform: `translate(${x}px, ${y}px)`, width, height }}
+      >
+        <h3 className="flex items-center gap-1.5 px-4 pt-2.5 font-medium text-muted-foreground text-sm">
+          {category !== undefined && <CategoryDot category={category} />}
+          {laneName(board, key)}
+        </h3>
+      </section>
+    );
+  });
+}
+
 /**
  * Fits the tree into what the sidebar and the bar leave of the screen, never zooming past full
- * size, so a lone card doesn't fill it.
+ * size, so a lone card doesn't fill it. In lanes, it leaves room for how far they reach past their
+ * cards, which React Flow doesn't know of.
  */
-function fitViewOptionsFor(covered: CoveredEdges): FitViewOptions {
+function fitViewOptionsFor(covered: CoveredEdges, inLanes: boolean): FitViewOptions {
+  const { top, bottom, side } = inLanes ? LANE_MARGINS : { top: 0, bottom: 0, side: 0 };
   return {
     maxZoom: 1,
     padding: {
-      top: `${covered.top + FIT_MARGIN_PX}px`,
-      left: `${covered.left + FIT_MARGIN_PX}px`,
-      right: `${FIT_MARGIN_PX}px`,
-      bottom: `${FIT_MARGIN_PX}px`,
+      top: `${covered.top + FIT_MARGIN_PX + top}px`,
+      left: `${covered.left + FIT_MARGIN_PX + side}px`,
+      right: `${FIT_MARGIN_PX + side}px`,
+      bottom: `${FIT_MARGIN_PX + bottom}px`,
     },
   };
 }

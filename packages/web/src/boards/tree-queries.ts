@@ -1,16 +1,18 @@
 import { type BoardDetail, unwrap } from "@kanbranch/api-client";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { api } from "@/api/client";
+import type { TreeArrangement } from "./tree-arrangement";
 import { layoutTree } from "./tree-layout";
 import { type Point, type TreeLayout, treeShape } from "./tree-shape";
 import { spotsToKeep, type TreeSpots } from "./tree-spots";
+import { arrangementNow } from "./use-tree-arrangement";
 
 /**
- * The board's layout, computed once per tree shape. Through the query cache, the last layout
- * stays on screen while a changed shape is laid out.
+ * The layout of the board's tree arranged as `arrangement` says, computed once per tree shape.
+ * Through the query cache, the last layout stays on screen while a changed shape is laid out.
  */
-export function treeLayoutQuery(board: BoardDetail) {
-  const shape = treeShape(board);
+export function treeLayoutQuery(board: BoardDetail, arrangement: TreeArrangement) {
+  const shape = treeShape(board, arrangement);
   return queryOptions({
     queryKey: ["tree-layout", shape],
     queryFn: () => layoutTree(shape),
@@ -31,12 +33,17 @@ export function putTreeSpots(boardId: string, spots: TreeSpots): Promise<unknown
 
 /**
  * The places to save before a change to `board` so its tree keeps every card where the viewer saw
- * it, or none when they haven't seen its tree as it is now.
+ * it, or none when they haven't seen its tree as it is now, or arrange it automatically, which
+ * lays it out again instead.
  */
 export function shownSpotsToKeep(
   queryClient: QueryClient,
   board: BoardDetail,
 ): Record<string, Point> {
-  const layout = queryClient.getQueryData<TreeLayout>(treeLayoutQuery(board).queryKey);
+  const arrangement = arrangementNow(queryClient, board.id);
+  if (arrangement.kind !== "custom") {
+    return {};
+  }
+  const layout = queryClient.getQueryData<TreeLayout>(treeLayoutQuery(board, arrangement).queryKey);
   return layout === undefined ? {} : spotsToKeep(board, layout);
 }

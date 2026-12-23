@@ -3,13 +3,15 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { NO_TAG_FILTER } from "@/tags/tags";
-import { type FakeApi, fakeApi, json, renderApp, stubReactFlowApis } from "@/testing";
+import { type FakeApi, fakeApi, json, renderApp, stubFetch, stubReactFlowApis } from "@/testing";
 import { fixtureBoard } from "./board-fixture";
 import { CardActionsProvider } from "./card-actions";
 import { TreeView } from "./tree-view";
 
 function renderTree(board = fixtureBoard()): HTMLElement {
   stubReactFlowApis();
+  // The tree waits for the viewer's preferences, which say how they arrange it.
+  stubFetch(fakeApi());
   const { container } = render(
     <QueryClientProvider client={new QueryClient()}>
       <CardActionsProvider actions={{ editCard: () => {} }}>
@@ -120,6 +122,60 @@ describe("TreeView", () => {
 
     expect(await screen.findByText("Write the spec")).toBeDefined();
     expect(screen.queryByRole("complementary", { name: "How to use the tree" })).toBeNull();
+  });
+});
+
+describe("arranging the tree", () => {
+  /** The names of the lanes the tree shows, top to bottom. */
+  function laneNames(): (string | null)[] {
+    return screen
+      .queryAllByRole("region", { name: /^Lane / })
+      .map((lane) => lane.getAttribute("aria-label"));
+  }
+
+  it("puts the cards in lanes from its menu, which the viewer's account keeps", async () => {
+    stubReactFlowApis();
+    const api = apiFor(fixtureBoard());
+    renderApp("/boards/board/tree", api);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Arrange cards: Custom" }));
+    const menu = await screen.findByRole("menu");
+    expect(
+      within(menu)
+        .getAllByRole("menuitemradio")
+        .map((item) => item.textContent),
+    ).toEqual(["Custom", "By links", "Lanes by column", "Lanes by category"]);
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Lanes by category" }));
+
+    await waitFor(() =>
+      expect(laneNames()).toEqual(["Lane Not started", "Lane In progress", "Lane Done"]),
+    );
+    expect(screen.getByRole("button", { name: "Arrange cards: Lanes by category" })).toBeDefined();
+    await waitFor(() =>
+      expect(api.sent("PUT")).toEqual([
+        expect.objectContaining({
+          path: "/api/v1/boards/board/preferences/tree-arrangement",
+          body: { value: "lanes-by-category" },
+        }),
+      ]),
+    );
+  });
+
+  it("shows the tree as the viewer last arranged it, with lanes only for columns with cards", async () => {
+    stubReactFlowApis();
+    const api = apiFor(fixtureBoard());
+    api.preferences.push({
+      name: "tree-arrangement",
+      workspaceId: "workspace",
+      boardId: "board",
+      value: "lanes-by-column",
+      updatedAt: "2026-12-06T10:00:00.000Z",
+    });
+    renderApp("/boards/board/tree", api);
+
+    await waitFor(() =>
+      expect(laneNames()).toEqual(["Lane To do", "Lane In progress", "Lane Done"]),
+    );
   });
 });
 

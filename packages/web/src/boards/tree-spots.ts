@@ -2,8 +2,8 @@ import type { BoardDetail, Dependency } from "@kanbranch/api-client";
 import { isPendingCard } from "./card-edits";
 import { CARD_NODE_SIZE, type Point, type TreeLayout, type TreeShape } from "./tree-shape";
 
-// Where people put cards in the tree. A board nobody arranged lays itself out again whenever it
-// changes; once a card has a place of its own, every card keeps the one it has.
+// Where the viewer put cards in the tree, which is theirs alone. A tree they never arranged lays
+// itself out again whenever it changes; once a card has a place of theirs, every card keeps one.
 
 /** The distance between the places cards snap to, which the tree's dots show. */
 export const TREE_GRID = 20;
@@ -24,7 +24,7 @@ export function snapped({ x, y }: Point): Point {
   };
 }
 
-/** Whether anyone placed a card of the board, so its tree no longer lays itself out. */
+/** Whether the viewer placed a card of the board, so its tree no longer lays itself out. */
 export function isArranged(board: BoardDetail): boolean {
   return board.cards.some(({ treeSpot }) => treeSpot !== null);
 }
@@ -56,9 +56,22 @@ export function spotsToKeep(board: BoardDetail, layout: TreeLayout): Record<stri
 }
 
 /**
+ * The places to save so that every card stays where `layout` shows it, on the grid, its own place
+ * or not, as when the viewer takes an automatic arrangement for their own.
+ */
+export function spotsShown(board: BoardDetail, layout: TreeLayout): Record<string, Point> {
+  return Object.fromEntries(
+    board.cards.flatMap(({ id }) => {
+      const shown = layout.cards[id];
+      return shown === undefined || isPendingCard(id) ? [] : [[id, snapped(shown)]];
+    }),
+  );
+}
+
+/**
  * Every card of `shape` with its place: its own, or for a card without one, right of the cards
  * it requires, else left of those that require it, else below them all, where no card is. The
- * same cards always get the same places, so everyone sees the same tree.
+ * same cards always get the same places, so the tree looks the same each time.
  */
 export function everyCardPlaced({
   cardIds,

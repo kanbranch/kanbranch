@@ -5,6 +5,7 @@ import { cardOrder } from "./board-lanes";
 import {
   addingStep,
   arrangingStep,
+  arrangingTreeStep,
   type BoardTransition,
   deletingStep,
   editingStep,
@@ -15,11 +16,15 @@ import {
   requestFor,
   restoringStep,
   sortingStep,
+  type ViewerChoices,
   withCardRestored,
 } from "./board-undo";
 import { withCardEdited, withoutCard } from "./card-edits";
 import { applyPlacement } from "./card-moves";
 import { CUSTOM_ORDER } from "./lane-sorts";
+import { CUSTOM_ARRANGEMENT } from "./tree-arrangement";
+
+const CHOICES: ViewerChoices = { laneSorts: {}, treeArrangement: CUSTOM_ARRANGEMENT };
 
 function cardOf(board: BoardDetail, cardId: string): Card {
   const card = board.cards.find(({ id }) => id === cardId);
@@ -73,15 +78,15 @@ describe("moving", () => {
   });
 
   it("is unchanged while the card stays in the column it went to", () => {
-    expect(isUnchangedFor(moved, transition, "undo", {})).toBe(true);
-    expect(isUnchangedFor(board, transition, "undo", {})).toBe(false);
-    expect(isUnchangedFor(board, transition, "redo", {})).toBe(true);
+    expect(isUnchangedFor(moved, transition, "undo", CHOICES)).toBe(true);
+    expect(isUnchangedFor(board, transition, "undo", CHOICES)).toBe(false);
+    expect(isUnchangedFor(board, transition, "redo", CHOICES)).toBe(true);
     const movedOn = applyPlacement(moved, {
       cardId: "repo",
       columnId: "done",
       beforeId: undefined,
     });
-    expect(isUnchangedFor(movedOn, transition, "undo", {})).toBe(false);
+    expect(isUnchangedFor(movedOn, transition, "undo", CHOICES)).toBe(false);
   });
 });
 
@@ -138,12 +143,12 @@ describe("editing", () => {
   });
 
   it("is changed once someone else changes a field it covers", () => {
-    expect(isUnchangedFor(edited, transition, "undo", {})).toBe(true);
+    expect(isUnchangedFor(edited, transition, "undo", CHOICES)).toBe(true);
     const renamed = withCardEdited(edited, { cardId: "docs", changes: { title: "Other" } });
-    expect(isUnchangedFor(renamed, transition, "undo", {})).toBe(false);
+    expect(isUnchangedFor(renamed, transition, "undo", CHOICES)).toBe(false);
     const described = withCardEdited(edited, { cardId: "docs", changes: { description: "New" } });
-    expect(isUnchangedFor(described, transition, "undo", {})).toBe(true);
-    expect(isUnchangedFor(withoutCard(edited, "docs"), transition, "undo", {})).toBe(false);
+    expect(isUnchangedFor(described, transition, "undo", CHOICES)).toBe(true);
+    expect(isUnchangedFor(withoutCard(edited, "docs"), transition, "undo", CHOICES)).toBe(false);
   });
 });
 
@@ -179,8 +184,8 @@ describe("adding and deleting", () => {
         { prerequisiteId: "docs", dependentId: "launch" },
       ],
     });
-    expect(isUnchangedFor(deleted, transition, "undo", {})).toBe(true);
-    expect(isUnchangedFor(board, transition, "undo", {})).toBe(false);
+    expect(isUnchangedFor(deleted, transition, "undo", CHOICES)).toBe(true);
+    expect(isUnchangedFor(board, transition, "undo", CHOICES)).toBe(false);
   });
 
   it("shows the card back in its place with the links whose cards are there", () => {
@@ -231,8 +236,8 @@ describe("arranging", () => {
 
   it("is changed once someone reorders the column", () => {
     const arranged = expectedAfter(board, { kind: "arrangeCards", arrangement });
-    expect(isUnchangedFor(arranged, transition, "undo", {})).toBe(true);
-    expect(isUnchangedFor(board, transition, "undo", {})).toBe(false);
+    expect(isUnchangedFor(arranged, transition, "undo", CHOICES)).toBe(true);
+    expect(isUnchangedFor(board, transition, "undo", CHOICES)).toBe(false);
   });
 });
 
@@ -242,9 +247,28 @@ describe("sorting", () => {
     const step = sortingStep(fixtureBoard(), "todo", CUSTOM_ORDER, byPriority);
     const transition = only(step);
     expect(step.action).toBe("sorting To do");
-    expect(isUnchangedFor(fixtureBoard(), transition, "undo", { todo: byPriority })).toBe(true);
-    expect(isUnchangedFor(fixtureBoard(), transition, "undo", {})).toBe(false);
-    expect(isUnchangedFor(fixtureBoard(), transition, "redo", {})).toBe(true);
+    expect(
+      isUnchangedFor(fixtureBoard(), transition, "undo", {
+        ...CHOICES,
+        laneSorts: { todo: byPriority },
+      }),
+    ).toBe(true);
+    expect(isUnchangedFor(fixtureBoard(), transition, "undo", CHOICES)).toBe(false);
+    expect(isUnchangedFor(fixtureBoard(), transition, "redo", CHOICES)).toBe(true);
+    expect(requestFor(fixtureBoard(), transition, "undo")).toBeUndefined();
+  });
+});
+
+describe("arranging the tree", () => {
+  it("is changed once the viewer arranges the tree another way", () => {
+    const byLinks = { kind: "links" } as const;
+    const step = arrangingTreeStep(CUSTOM_ARRANGEMENT, byLinks);
+    const transition = only(step);
+    expect(step.action).toBe("showing the tree by links");
+    const arranged = { ...CHOICES, treeArrangement: byLinks };
+    expect(isUnchangedFor(fixtureBoard(), transition, "undo", arranged)).toBe(true);
+    expect(isUnchangedFor(fixtureBoard(), transition, "undo", CHOICES)).toBe(false);
+    expect(isUnchangedFor(fixtureBoard(), transition, "redo", CHOICES)).toBe(true);
     expect(requestFor(fixtureBoard(), transition, "undo")).toBeUndefined();
   });
 });

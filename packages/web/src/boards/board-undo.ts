@@ -37,6 +37,7 @@ import {
 import { withDependency, withoutDependency } from "./dependency-edits";
 import { type LaneSort, type LaneSorts, laneSortOf } from "./lane-sorts";
 import { hasValues, type LevelChanges, nextOf } from "./setup-undo";
+import { sameArrangement, type TreeArrangement } from "./tree-arrangement";
 import { type TreeSpots, withTreeSpots } from "./tree-spots";
 import { prerequisiteIdsOf } from "./unlock-rules";
 
@@ -88,6 +89,12 @@ export type BoardTransition =
       readonly columnId: string;
       readonly before: LaneSort;
       readonly after: LaneSort;
+    }
+  | {
+      /** How the viewer arranges the tree, which their account keeps. */
+      readonly kind: "treeArrangement";
+      readonly before: TreeArrangement;
+      readonly after: TreeArrangement;
     }
   | {
       /** Where cards are in the tree view, or null where the tree places them itself. */
@@ -301,6 +308,34 @@ export function placingStep(board: BoardDetail, action: string, spots: TreeSpots
   return { action, transitions: [placingTransition(board, spots)] };
 }
 
+/** The change of how the viewer arranges the tree, from `before` to `after`. */
+export function arrangingTreeTransition(
+  before: TreeArrangement,
+  after: TreeArrangement,
+): BoardTransition {
+  return { kind: "treeArrangement", before, after };
+}
+
+/** The step that takes back arranging the tree another way. */
+export function arrangingTreeStep(before: TreeArrangement, after: TreeArrangement): UndoStep {
+  return {
+    action: `showing the tree ${arrangementPhrase(after)}`,
+    transitions: [arrangingTreeTransition(before, after)],
+  };
+}
+
+/** How the tree shows, to follow "showing the tree": "in lanes by column". */
+function arrangementPhrase(arrangement: TreeArrangement): string {
+  switch (arrangement.kind) {
+    case "custom":
+      return "as you arranged it";
+    case "links":
+      return "by links";
+    case "lanes":
+      return `in lanes by ${arrangement.by}`;
+  }
+}
+
 /** The change of how the viewer sorts a column, from `before` to `after`. */
 export function sortingTransition(
   columnId: string,
@@ -345,8 +380,16 @@ export function linkingStep(
   };
 }
 
+/** How the viewer chose to see a board, which steps change too. */
+export interface ViewerChoices {
+  /** How they sort its columns, which this browser keeps. */
+  readonly laneSorts: LaneSorts;
+  /** How they arrange its tree, which their account keeps. */
+  readonly treeArrangement: TreeArrangement;
+}
+
 /**
- * Whether `board`, and the viewer's `sorts`, are still as `transition` left them: as after it,
+ * Whether `board`, and the viewer's `choices`, are still as `transition` left them: as after it,
  * to undo it, or as before it, to redo it. When someone changed them since, replaying it would
  * overwrite their change.
  */
@@ -354,7 +397,7 @@ export function isUnchangedFor(
   board: BoardDetail,
   transition: BoardTransition,
   direction: UndoDirection,
-  sorts: LaneSorts,
+  choices: ViewerChoices,
 ): boolean {
   switch (transition.kind) {
     case "cardFields": {
@@ -388,7 +431,12 @@ export function isUnchangedFor(
       );
     }
     case "laneSort":
-      return sameSort(laneSortOf(sorts, transition.columnId), startOf(transition, direction));
+      return sameSort(
+        laneSortOf(choices.laneSorts, transition.columnId),
+        startOf(transition, direction),
+      );
+    case "treeArrangement":
+      return sameArrangement(choices.treeArrangement, startOf(transition, direction));
     case "treeSpots": {
       const start = startOf(transition, direction);
       return board.cards.every(({ id, treeSpot }) => {
@@ -444,8 +492,8 @@ export function isUnchangedFor(
 
 /**
  * The write that replays `transition` going `direction`, worked out on `board` as it is now, or
- * undefined when there is none: for the viewer's sorts, which this browser keeps, and for places
- * in the tree of cards that are all gone.
+ * undefined when there is none: for how the viewer sorts and arranges it, which is theirs, not
+ * the board's, and for places in the tree of cards that are all gone.
  */
 export function requestFor(
   board: BoardDetail,
@@ -497,6 +545,7 @@ export function requestFor(
       };
     }
     case "laneSort":
+    case "treeArrangement":
       return undefined;
     case "treeSpots": {
       const onBoard = new Set(board.cards.map(({ id }) => id));

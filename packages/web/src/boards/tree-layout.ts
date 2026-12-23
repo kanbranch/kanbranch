@@ -2,6 +2,7 @@ import type { Dependency } from "@kanbranch/api-client";
 import type { ELK, ElkNode } from "elkjs/lib/elk-api";
 import elkWorkerUrl from "elkjs/lib/elk-worker.min.js?url";
 import { routeLinks } from "./link-routes";
+import { laidOutInLanes } from "./tree-lanes";
 import { CARD_NODE_SIZE, edgeIdOf, type TreeLayout, type TreeShape } from "./tree-shape";
 import { everyCardPlaced } from "./tree-spots";
 
@@ -29,17 +30,23 @@ const CARD_PORTS = {
 };
 
 /**
- * Where the cards of `shape` and their links go: laid out by ELK while nobody placed a card, and
- * else where people put them, with the links routed around them.
+ * Where the cards of `shape` and their links go: laid out by ELK while the viewer placed no card,
+ * or put in its lanes from there, and else where the viewer put them, with the links routed
+ * around them.
  *
  * @throws Error as `laidOutByElk` does.
  */
 export async function layoutTree(shape: TreeShape): Promise<TreeLayout> {
-  if (Object.keys(shape.spots).length === 0) {
-    return laidOutByElk(shape);
+  if (Object.keys(shape.spots).length > 0) {
+    const cards = everyCardPlaced(shape);
+    return { cards, routes: routeLinks(cards, shape.dependencies) };
   }
-  const cards = everyCardPlaced(shape);
-  return { cards, routes: routeLinks(cards, shape.dependencies) };
+  const laidOut = await laidOutByElk(shape);
+  if (shape.lanes === undefined) {
+    return laidOut;
+  }
+  const { cards, lanes } = laidOutInLanes(laidOut.cards, shape.lanes);
+  return { cards, routes: routeLinks(cards, shape.dependencies), lanes };
 }
 
 /**

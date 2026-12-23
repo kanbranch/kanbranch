@@ -1,0 +1,112 @@
+import type { Locator, Page } from "@playwright/test";
+import { middleOf, waitUntilStill } from "./drag";
+import { type Api, cardIn, expect, test } from "./fixtures";
+
+/** Picks `arrangement` in the tree's Arrange menu, which shows `current`. */
+async function arrange(page: Page, current: string, arrangement: string): Promise<void> {
+  await page.getByRole("button", { name: `Arrange cards: ${current}` }).click();
+  await page.getByRole("menuitemradio", { name: arrangement }).click();
+  await expect(page.getByRole("button", { name: `Arrange cards: ${arrangement}` })).toBeVisible();
+  // The menu stays open for another choice.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+}
+
+/** Drags `card` by its title, down and right, and lets go. */
+async function dragDown(page: Page, card: Locator): Promise<void> {
+  await waitUntilStill(card);
+  const start = await middleOf(card);
+  await page.mouse.move(start.x - 60, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 40, start.y + 160, { steps: 20 });
+  await page.mouse.up();
+}
+
+/** The viewer's places of the board's cards in the tree, by the API. */
+async function spotsOf(api: Api, boardId: string) {
+  return (await api.board(boardId)).cards.map(({ treeSpot }) => treeSpot);
+}
+
+test.describe("tree arrangements", () => {
+  test("puts cards in lanes, and goes back to the viewer's own when one moves", async ({
+    page,
+    api,
+    makeBoard,
+  }) => {
+    const board = await makeBoard({
+      cards: [
+        { title: "Design", column: "To do" },
+        { title: "Build", column: "In progress" },
+        { title: "Ship", column: "Done" },
+      ],
+      links: [
+        ["Design", "Build"],
+        ["Build", "Ship"],
+      ],
+    });
+    await page.goto(`/boards/${board.id}/tree`);
+    const [design, build, ship] = ["Design", "Build", "Ship"].map((title) =>
+      cardIn(page, board.card(title)),
+    ) as [Locator, Locator, Locator];
+    await waitUntilStill(ship);
+
+    await arrange(page, "Custom", "Lanes by column");
+    for (const name of ["To do", "In progress", "Done"]) {
+      await expect(page.getByRole("region", { name: `Lane ${name}` })).toBeVisible();
+    }
+    await waitUntilStill(ship);
+    const [top, middle, bottom] = [
+      await middleOf(design),
+      await middleOf(build),
+      await middleOf(ship),
+    ];
+    expect(top.y).toBeLessThan(middle.y);
+    expect(middle.y).toBeLessThan(bottom.y);
+    expect(top.x).toBeLessThan(middle.x);
+
+    // Nobody placed a card yet, so nothing is replaced and nothing asks.
+    await dragDown(page, build);
+    await expect(page.getByRole("button", { name: "Arrange cards: Custom" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Lane To do" })).toHaveCount(0);
+    await expect.poll(async () => (await spotsOf(api, board.id)).includes(null)).toBe(false);
+
+    await page.keyboard.press("Control+z");
+    await expect(page.getByText("Undid moving #2 Build in the tree.")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Arrange cards: Lanes by column" }),
+    ).toBeVisible();
+    await expect.poll(() => spotsOf(api, board.id)).toEqual([null, null, null]);
+  });
+
+  test("asks before a card moved there replaces where the viewer put cards", async ({
+    page,
+    api,
+    makeBoard,
+  }) => {
+    const board = await makeBoard({
+      cards: [
+        { title: "Design", column: "To do" },
+        { title: "Build", column: "To do" },
+      ],
+      links: [["Design", "Build"]],
+    });
+    await api.call("PUT", `/api/v1/boards/${board.id}/tree-spots`, {
+      spots: [{ cardId: board.card("Design").id, spot: { x: 0, y: 0 } }],
+    });
+    await page.goto(`/boards/${board.id}/tree`);
+    const build = cardIn(page, board.card("Build"));
+    await arrange(page, "Custom", "By links");
+    const before = await spotsOf(api, board.id);
+
+    await dragDown(page, build);
+    const question = page.getByRole("alertdialog", { name: "Arrange the tree yourself?" });
+    await question.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("button", { name: "Arrange cards: By links" })).toBeVisible();
+    expect(await spotsOf(api, board.id)).toEqual(before);
+
+    await dragDown(page, build);
+    await question.getByRole("button", { name: "Arrange it myself" }).click();
+    await expect(page.getByRole("button", { name: "Arrange cards: Custom" })).toBeVisible();
+    await expect.poll(async () => (await spotsOf(api, board.id)).includes(null)).toBe(false);
+  });
+});
