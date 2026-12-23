@@ -1,5 +1,6 @@
 import type { ColumnPreset, Workspace } from "@kanbranch/api-client";
 import {
+  CATEGORY_TEXT,
   COLUMN_CATEGORIES,
   type ColumnCategory,
   DEFAULT_BOARD_COLUMNS,
@@ -11,7 +12,6 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { workspacesQuery } from "@/api/queries";
-import { CATEGORY_TEXT } from "@/boards/column-edits";
 import { CopyButton } from "@/components/copy-button";
 import { IconButton } from "@/components/icon-button";
 import { InlineRename } from "@/components/inline-rename";

@@ -30,16 +30,6 @@ export interface ColumnPlacement {
 /** Stands in for a new column's id until the API answers with the real one. */
 export const PENDING_COLUMN_ID = "pending-column";
 
-/** Each category in words for people. */
-export const CATEGORY_TEXT: Readonly<Record<ColumnCategory, { label: string; detail: string }>> = {
-  not_started: { label: "Not started", detail: "Cards here haven't begun." },
-  active: { label: "In progress", detail: "Cards here are being worked on." },
-  done: {
-    label: "Done",
-    detail: "Cards here count as done, which unlocks the cards waiting on them.",
-  },
-};
-
 /**
  * Where a new column of `category` fits: before the first column of a later category, so a
  * new "Review" column lands ahead of "Done". Undefined puts it last.

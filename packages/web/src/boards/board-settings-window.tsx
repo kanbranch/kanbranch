@@ -1,5 +1,5 @@
 import type { BoardDetail } from "@kanbranch/api-client";
-import { LOCK_POLICIES, type LockPolicy } from "@kanbranch/core";
+import { LOCK_POLICIES, LOCK_POLICY_TEXT, type LockPolicy } from "@kanbranch/core";
 import { useQuery } from "@tanstack/react-query";
 import { SettingsIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -14,7 +14,6 @@ import { NameSetting } from "@/components/name-setting";
 import { PAGE_BAR_WINDOW_TOKENS } from "@/components/page-bar";
 import { boardSettingsWindowOf, useAppWindows, useShownWindow } from "@/layout/app-windows";
 import { BoardLevelsSetting } from "@/levels/board-levels-setting";
-import { LOCK_POLICY_TEXT } from "./board-settings";
 import { useDeleteBoard, useUpdateBoard } from "./use-board-edits";
 
 /** Wide enough for the name field beside its text. */

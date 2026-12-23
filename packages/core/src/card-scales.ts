@@ -6,6 +6,12 @@ export const CARD_SCALES = ["priority", "complexity"] as const;
 
 export type CardScale = (typeof CARD_SCALES)[number];
 
+/** What each scale is called, for people. */
+export const SCALE_NAMES: Readonly<Record<CardScale, string>> = {
+  priority: "Priority",
+  complexity: "Complexity",
+};
+
 /**
  * The colors a level may have, by name: each theme decides how it shows them, so they stay
  * readable on its surfaces. Gray is the quiet one, for levels that don't need to stand out.

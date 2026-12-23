@@ -1,35 +1,22 @@
-import type { BoardChange } from "@kanbranch/api-client";
 import { describe, expect, it } from "vitest";
-import { actorText, changeDetails, changeHeadline, type HistoryLine } from "./history-text";
+import type { BoardChange } from "./board-history";
+import { actorText, changeDetails, changeHeadline, lineText } from "./history-text";
 
 const plan = { id: "plan", number: 1, title: "Plan" };
 const build = { id: "build", number: 2, title: "Build" };
 
-/** A line as plain text, cards as #12 Title. */
-function text(line: HistoryLine): string {
-  return line
-    .map((part) =>
-      typeof part === "string"
-        ? part
-        : "name" in part
-          ? part.name
-          : `#${part.card.number} ${part.card.title}`,
-    )
-    .join("");
-}
-
 function headline(change: BoardChange): string {
-  return text(changeHeadline(change));
+  return lineText(changeHeadline(change));
 }
 
 function details(change: BoardChange): string[] {
-  return changeDetails(change).map(text);
+  return changeDetails(change).map(lineText);
 }
 
 describe("actorText", () => {
   it("names people, marks agents and stands in for accounts that are gone", () => {
-    expect(actorText({ id: "ada", name: "Ada", kind: "person" })).toBe("Ada");
-    expect(actorText({ id: "bot", name: "Planner", kind: "agent" })).toBe("Planner (agent)");
+    expect(actorText({ name: "Ada", kind: "person" })).toBe("Ada");
+    expect(actorText({ name: "Planner", kind: "agent" })).toBe("Planner (agent)");
     expect(actorText(undefined)).toBe("Someone");
   });
 });

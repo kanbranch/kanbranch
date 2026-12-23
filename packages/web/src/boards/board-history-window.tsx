@@ -1,4 +1,11 @@
 import type { BoardChange, BoardDetail, CardAtChange, HistoryEntry } from "@kanbranch/api-client";
+import {
+  actorText,
+  changeDetails,
+  changeHeadline,
+  type HistoryLine,
+  type HistoryPart,
+} from "@kanbranch/core";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   ArchiveRestoreIcon,
@@ -21,13 +28,6 @@ import { PAGE_BAR_WINDOW_TOKENS } from "@/components/page-bar";
 import { Button } from "@/components/ui/button";
 import { boardHistoryWindowOf, useAppWindows, useShownWindow } from "@/layout/app-windows";
 import { timeAgo } from "@/lib/relative-time";
-import {
-  actorText,
-  changeDetails,
-  changeHeadline,
-  type HistoryLine,
-  type HistoryPart,
-} from "./history-text";
 import { SCALE_ICONS } from "./level-icons";
 import { useRestoreCard } from "./use-card-edits";
 

@@ -1,5 +1,5 @@
 import { ApiError, type BoardDetail, type Card, type Column } from "@kanbranch/api-client";
-import { COLUMN_CATEGORIES } from "@kanbranch/core";
+import { CATEGORY_TEXT, COLUMN_CATEGORIES } from "@kanbranch/core";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftIcon, ArrowRightIcon, PlusIcon, Settings2Icon } from "lucide-react";
 import { useId, useState } from "react";
@@ -24,7 +24,6 @@ import {
 import { cn } from "@/lib/utils";
 import { titleOf } from "./board-lanes";
 import {
-  CATEGORY_TEXT,
   type ColumnPlacement,
   type ColumnSettings,
   categoryVerdict,

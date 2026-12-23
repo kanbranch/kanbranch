@@ -1,5 +1,5 @@
 import type { BoardDetail, CardScale } from "@kanbranch/api-client";
-import { CARD_SCALES } from "@kanbranch/core";
+import { CARD_SCALES, SCALE_NAMES } from "@kanbranch/core";
 import { useId } from "react";
 import { Label } from "@/components/ui/label";
 import {
@@ -12,7 +12,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { SCALE_NAMES } from "./card-levels";
 import { LEVEL_TEXT_CLASSES } from "./level-colors";
 import { SCALE_ICONS } from "./level-icons";
 

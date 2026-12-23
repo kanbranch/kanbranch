@@ -3,6 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { waitForChange } from "./board-changes";
 import { type CardRefs, cardRefInput } from "./card-refs";
+import { boardHistory, boardHistorySchema } from "./history-view";
 import { listed } from "./listed-schema";
 import { fetchBoard, fetchBoardOfCard, jsonResult } from "./results";
 import { tagNamed, workspaceTags } from "./tag-names";
@@ -161,6 +162,35 @@ export function registerReadTools(server: McpServer, api: ApiClient, cards: Card
         signal: context.mcpReq.signal,
       });
       return jsonResult({ changed });
+    },
+  );
+
+  server.registerTool(
+    "get_board_history",
+    {
+      title: "Get a board's history",
+      description:
+        "List a board's changes, newest first, with who made each: cards added, edited, moved, deleted and restored, columns, settings and levels. Reordering is left out. Shows what others did since you last looked.",
+      inputSchema: listed(
+        boardInput.extend({
+          before: z.uuid().optional().describe("Only changes older than this one, by id."),
+          limit: z.int().min(1).max(50).optional().describe("The most to give. 20 by default."),
+        }),
+      ),
+      outputSchema: listed(boardHistorySchema),
+      annotations: READ_ONLY,
+    },
+    async ({ boardId, before, limit = 20 }) => {
+      // One more than shown, to tell whether there are more.
+      const { items } = await unwrap(
+        api.GET("/api/v1/boards/{boardId}/history", {
+          params: {
+            path: { boardId },
+            query: { limit: limit + 1, ...(before !== undefined && { before }) },
+          },
+        }),
+      );
+      return jsonResult(boardHistory(items, limit));
     },
   );
 

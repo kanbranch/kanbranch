@@ -1,25 +1,38 @@
-import type {
-  BoardChange,
-  CardAtChange,
-  CardEdits,
-  Contributor,
-  UnlockCondition,
-} from "@kanbranch/api-client";
-import { LOCK_POLICY_TEXT } from "./board-settings";
-import { SCALE_NAMES } from "./card-levels";
-import { CATEGORY_TEXT } from "./column-edits";
+import type { BoardChange, CardAtChange, CardEdits } from "./board-history";
+import { SCALE_NAMES } from "./card-scales";
+import { CATEGORY_TEXT } from "./column-category";
+import { LOCK_POLICY_TEXT } from "./lock-policy";
+import type { UnlockCondition } from "./unlock-condition";
+
+/** Who made a change, as far as its wording needs. */
+export interface HistoryActor {
+  readonly name: string;
+  readonly kind: "person" | "agent";
+}
 
 /**
  * A piece of a line of a board's history: plain text, a name of something on the board (a
- * column, a level, a tag), or a card, which the window may link to.
+ * column, a level, a tag), or a card, which a page may link to.
  */
 export type HistoryPart = string | { readonly name: string } | { readonly card: CardAtChange };
 
 /** A line of a board's history, in pieces. */
 export type HistoryLine = readonly HistoryPart[];
 
+/** A line as plain text, its cards as `#12 Title`. */
+export function lineText(line: HistoryLine): string {
+  return line
+    .map((part) => {
+      if (typeof part === "string") {
+        return part;
+      }
+      return "name" in part ? part.name : `#${part.card.number} ${part.card.title}`;
+    })
+    .join("");
+}
+
 /** Who made a change, as its line starts: their name, agents marked, or "Someone" once gone. */
-export function actorText(actor: Contributor | undefined): string {
+export function actorText(actor: HistoryActor | undefined): string {
   if (actor === undefined) {
     return "Someone";
   }

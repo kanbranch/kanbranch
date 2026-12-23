@@ -1,11 +1,10 @@
 import type { BoardDetail, CardScale, Level } from "@kanbranch/api-client";
-import { CARD_SCALES, roleAllows } from "@kanbranch/core";
+import { CARD_SCALES, roleAllows, SCALE_NAMES } from "@kanbranch/core";
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { workspaceQuery, workspaceScalesQuery } from "@/api/queries";
-import { SCALE_NAMES } from "@/boards/card-levels";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Button } from "@/components/ui/button";
 import { ScaleHeading, ScaleLevels } from "./scale-levels";

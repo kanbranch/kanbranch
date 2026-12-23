@@ -8,9 +8,9 @@ export type {
 export type { CardRating, LevelPlace, RatingKey, RatingScales } from "./card-ranking";
 export { RATING_KEYS, rankByRating, ratingOn } from "./card-ranking";
 export type { CardScale, DefaultLevel, LevelColor } from "./card-scales";
-export { CARD_SCALES, DEFAULT_LEVELS, LEVEL_COLORS } from "./card-scales";
+export { CARD_SCALES, DEFAULT_LEVELS, LEVEL_COLORS, SCALE_NAMES } from "./card-scales";
 export type { ColumnCategory } from "./column-category";
-export { advancesCategory, COLUMN_CATEGORIES } from "./column-category";
+export { advancesCategory, CATEGORY_TEXT, COLUMN_CATEGORIES } from "./column-category";
 export type { ColumnPreset } from "./column-presets";
 export { DEFAULT_BOARD_COLUMNS, MAX_PRESET_COLUMNS } from "./column-presets";
 export type { Dependency, DependencyGraphInput } from "./graph";
@@ -22,8 +22,10 @@ export {
   GraphError,
   UnknownNodeError,
 } from "./graph";
+export type { HistoryActor, HistoryLine, HistoryPart } from "./history-text";
+export { actorText, changeDetails, changeHeadline, lineText } from "./history-text";
 export type { CardMove, LockPolicy, MoveVerdict } from "./lock-policy";
-export { DEFAULT_LOCK_POLICY, judgeMove, LOCK_POLICIES } from "./lock-policy";
+export { DEFAULT_LOCK_POLICY, judgeMove, LOCK_POLICIES, LOCK_POLICY_TEXT } from "./lock-policy";
 export type { BoardState, CardState } from "./locks";
 export { defaultUnlockCondition, findLockedCards, invalidReferences } from "./locks";
 export type { ProblemKind, ProblemType } from "./problem-types";

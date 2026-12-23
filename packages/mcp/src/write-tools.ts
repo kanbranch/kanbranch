@@ -14,7 +14,7 @@ import { type CardRefs, cardRefInput } from "./card-refs";
 import { type DescriptionEdit, editedDescription } from "./description-edits";
 import { explainFailure, type FailedWrite } from "./errors";
 import { type LevelNames, levelIdsByName, levelNameInputs, namesAnyLevel } from "./level-names";
-import { listed } from "./listed-schema";
+import { listed, listedBriefly } from "./listed-schema";
 import { fetchBoard, fetchBoardOfCard, fetchCardView, jsonResult } from "./results";
 import { tagIdsByName, tagNamesInput } from "./tag-names";
 import { cardViewSchema } from "./views";
@@ -35,7 +35,7 @@ const description = z
 const editedCardSchema = cardViewSchema.omit({ description: true });
 
 const movedCardSchema = cardViewSchema.extend({
-  warnings: z.array(z.string()).describe("Things to tell the user about the move. Usually empty."),
+  warnings: z.array(z.string()),
 });
 
 const RULE_DESCRIPTION = `The card's unlock rule, or null for the default: every prerequisite done.
@@ -67,7 +67,7 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
           beforeCardId,
         }),
       ),
-      outputSchema: listed(cardViewSchema),
+      outputSchema: listedBriefly(cardViewSchema),
       annotations: { ...WRITES, destructiveHint: false, idempotentHint: false },
     },
     async ({ boardId, beforeCardId, priority, complexity, tags, ...fields }) => {
@@ -110,7 +110,7 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
             ),
         }),
       ),
-      outputSchema: listed(cardViewSchema),
+      outputSchema: listedBriefly(cardViewSchema),
       annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
     },
     async ({ cardId: ref, priority, complexity, tags, revision, ...changes }) => {
@@ -158,7 +158,7 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
             .describe("Applied in order."),
         }),
       ),
-      outputSchema: listed(editedCardSchema),
+      outputSchema: listedBriefly(editedCardSchema),
       annotations: { ...WRITES, destructiveHint: true, idempotentHint: false },
     },
     async ({ cardId: ref, edits }) => {
@@ -176,7 +176,7 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
     {
       title: "Move a card",
       description:
-        "Move a card to a column, or to another place in its own. Moving a locked card to a later category is refused on boards whose lock policy is block, and warned about on warn boards.",
+        "Move a card to a column, or to another place in its own. Moving a locked card to a later category is refused on boards whose lock policy is block, and warned about on warn boards: tell the user the warnings it answers with.",
       inputSchema: listed(
         z.object({
           cardId,
@@ -184,7 +184,7 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
           beforeCardId,
         }),
       ),
-      outputSchema: listed(movedCardSchema),
+      outputSchema: listedBriefly(movedCardSchema),
       annotations: { ...WRITES, destructiveHint: false, idempotentHint: true },
     },
     async ({ cardId: ref, columnId, beforeCardId }) => {
@@ -238,7 +238,7 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
       description:
         "Make a card require another card of its board. With the default rule the card waits for it right away; a custom rule only counts it once the rule mentions it. Refused if it would close a loop.",
       inputSchema: listed(link),
-      outputSchema: listed(cardViewSchema),
+      outputSchema: listedBriefly(cardViewSchema),
       annotations: { ...WRITES, destructiveHint: false, idempotentHint: true },
     },
     async (refs) => {
@@ -264,7 +264,7 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
       description:
         "Stop a card from requiring another. The prerequisite also leaves the card's unlock rule.",
       inputSchema: listed(link),
-      outputSchema: listed(cardViewSchema),
+      outputSchema: listedBriefly(cardViewSchema),
       annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
     },
     async (refs) => {
@@ -295,7 +295,7 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
           rule: createUnlockConditionShape().nullable().describe(RULE_DESCRIPTION),
         }),
       ),
-      outputSchema: listed(cardViewSchema),
+      outputSchema: listedBriefly(cardViewSchema),
       annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
     },
     async ({ cardId: ref, rule }) => {

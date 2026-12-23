@@ -1,6 +1,7 @@
+import { SCALE_NAMES } from "@kanbranch/core";
 import { badgeVariants } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { type CardLevel, SCALE_NAMES } from "./card-levels";
+import type { CardLevel } from "./card-levels";
 import { LEVEL_TEXT_CLASSES } from "./level-colors";
 import { SCALE_ICONS } from "./level-icons";
 

@@ -7,12 +7,6 @@ export const LEVEL_FIELDS = {
   complexity: "complexityId",
 } as const satisfies Record<CardScale, keyof Card>;
 
-/** What each scale is called, for people. */
-export const SCALE_NAMES: Readonly<Record<CardScale, string>> = {
-  priority: "Priority",
-  complexity: "Complexity",
-};
-
 /** The card's level id for each scale, or null for none. */
 export function levelIdsOf(card: Card): Record<CardScale, string | null> {
   return { priority: card.priorityId, complexity: card.complexityId };

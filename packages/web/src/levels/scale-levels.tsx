@@ -1,9 +1,9 @@
 import type { CardScale, Level, LevelColor, Scale } from "@kanbranch/api-client";
+import { SCALE_NAMES } from "@kanbranch/core";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
-import { SCALE_NAMES } from "@/boards/card-levels";
 import { ColorDot, ColorMenu } from "@/boards/level-colors";
 import { SCALE_ICONS } from "@/boards/level-icons";
 import { ConfirmButton } from "@/components/confirm-button";

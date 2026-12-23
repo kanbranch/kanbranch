@@ -8,6 +8,18 @@ export const LOCK_POLICIES = ["block", "warn"] as const;
 
 export type LockPolicy = (typeof LOCK_POLICIES)[number];
 
+/** Each lock policy in words for people. */
+export const LOCK_POLICY_TEXT: Readonly<Record<LockPolicy, { label: string; detail: string }>> = {
+  block: {
+    label: "Block",
+    detail: "A locked card can't be started or finished until its prerequisites allow it.",
+  },
+  warn: {
+    label: "Warn",
+    detail: "A locked card can be started or finished anyway, with a warning.",
+  },
+};
+
 export const DEFAULT_LOCK_POLICY: LockPolicy = "block";
 
 /** A card changing columns, as far as locks are concerned. */

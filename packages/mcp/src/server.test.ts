@@ -15,6 +15,7 @@ describe("KanBranch MCP server", () => {
       "list_ready_cards",
       "find_cards",
       "wait_for_change",
+      "get_board_history",
       "get_card",
       "create_card",
       "update_card",
@@ -28,7 +29,7 @@ describe("KanBranch MCP server", () => {
       "delete_tag",
     ]);
     const readOnly = tools.filter((tool) => tool.annotations?.readOnlyHint === true);
-    expect(readOnly.map((tool) => tool.name)).toEqual(tools.slice(0, 6).map((tool) => tool.name));
+    expect(readOnly.map((tool) => tool.name)).toEqual(tools.slice(0, 7).map((tool) => tool.name));
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true);
     expect(destructive.map((tool) => tool.name)).toEqual([
       "update_card",

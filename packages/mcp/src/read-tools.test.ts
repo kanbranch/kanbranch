@@ -220,6 +220,43 @@ describe("read tools", () => {
     await events.cancelled;
   });
 
+  it("get_board_history words a page of changes and says whether older ones remain", async () => {
+    const change = (id: string) => ({
+      id,
+      at: "2026-12-23T10:00:00.000Z",
+      actor: { id: "ada", name: "Ada", kind: "person" },
+      change: {
+        kind: "cardMoved",
+        card: { id: IDS.docs, number: 3, title: "Write the docs" },
+        from: "To do",
+        to: "Doing",
+      },
+      restorable: false,
+    });
+    const api = fakeApi().on(`GET /api/v1/boards/${IDS.board}/history`, () =>
+      json({ items: [change("b"), change("a")] }),
+    );
+    const client = await connect(api.send);
+
+    const result = await client.callTool({
+      name: "get_board_history",
+      arguments: { boardId: IDS.board, before: IDS.api, limit: 1 },
+    });
+
+    expect(result.structuredContent).toEqual({
+      changes: [
+        {
+          id: "b",
+          at: "2026-12-23T10:00:00.000Z",
+          by: "Ada",
+          change: "moved #3 Write the docs from To do to Doing",
+        },
+      ],
+      more: true,
+    });
+    expect(api.requests.map(({ query }) => query)).toEqual([`?limit=2&before=${IDS.api}`]);
+  });
+
   it("get_card takes a card's number", async () => {
     const client = await connect(fakeApi().send);
 
