@@ -25,7 +25,7 @@ const helpLines = (wheel: TreeWheel): readonly { input: MouseInput; text: string
     input: "left",
     text: "Drag from a card's right dot to another card to link them. A card waits for the cards linked to its left.",
   },
-  { input: "left", text: "Click a link to remove it." },
+  { input: "left", text: "Click a link to remove it, or to go to the card at either end." },
   { input: "left", text: "Double-click a card to edit it." },
 ];
 

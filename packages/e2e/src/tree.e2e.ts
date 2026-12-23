@@ -443,4 +443,35 @@ test.describe("tree", () => {
     await expect(links).toHaveCount(0);
     await expect.poll(async () => (await api.board(board.id)).dependencies).toEqual([]);
   });
+
+  test("follows a selected link to the card at either end", async ({ page, api, makeBoard }) => {
+    const board = await makeBoard({
+      cards: [
+        { title: "Design", column: "To do" },
+        { title: "Build", column: "To do" },
+      ],
+      links: [["Design", "Build"]],
+    });
+    await api.call("PUT", `/api/v1/boards/${board.id}/tree-spots`, {
+      spots: [
+        { cardId: board.card("Design").id, spot: { x: 0, y: 0 } },
+        { cardId: board.card("Build").id, spot: { x: 1200, y: 600 } },
+      ],
+    });
+    await page.goto(`/boards/${board.id}/tree`);
+    const design = cardIn(page, board.card("Design"));
+    const build = cardIn(page, board.card("Build"));
+    await waitUntilStill(build);
+    const startedAt = await middleOf(build);
+
+    await clickLink(page, page.locator(".react-flow__edge"));
+    await expect(page.getByRole("button", { name: "Remove link" })).toBeVisible();
+    await page.getByRole("button", { name: 'Go to "Build"' }).click();
+    await expect(page.locator(".react-flow__node", { has: build })).toBeFocused();
+    await waitUntilStill(build);
+    expect((await middleOf(build)).x).toBeLessThan(startedAt.x - 100);
+
+    await page.getByRole("button", { name: 'Go to "Design"' }).click();
+    await expect(page.locator(".react-flow__node", { has: design })).toBeFocused();
+  });
 });

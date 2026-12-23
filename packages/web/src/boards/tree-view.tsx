@@ -7,7 +7,6 @@ import {
   type EdgeProps,
   EdgeToolbar,
   type FitViewOptions,
-  getSmoothStepPath,
   Handle,
   type HandleType,
   type NodeProps,
@@ -17,10 +16,12 @@ import {
   ReactFlowProvider,
   SelectionMode,
   useConnection,
+  useNodesData,
   useReactFlow,
+  useViewportStore,
   ViewportPortal,
 } from "@xyflow/react";
-import { XIcon } from "lucide-react";
+import { ArrowRightIcon, XIcon } from "lucide-react";
 import {
   memo,
   type RefObject,
@@ -47,12 +48,12 @@ import type { TagFilter } from "@/tags/tags";
 import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
 import { titleOf } from "./board-lanes";
 import { arrangingTreeStep } from "./board-undo";
-import { EditCardButton, ShowCardProvider, useCardActions } from "./card-actions";
+import { EditCardButton, ShowCardProvider, useCardActions, useShowCard } from "./card-actions";
 import { isPendingCard } from "./card-edits";
 import { CardNumber } from "./card-number";
 import { CategoryDot } from "./category-dot";
 import { graphOf, judgeLink, linkErrorMessage } from "./dependency-edits";
-import { midpointOf, roundedPath } from "./edge-path";
+import { midpointOf, pathLength, roundedPath, spotAlong, stepRoute } from "./edge-path";
 import { cardsIn, type HiddenColumns, leftOutColumns } from "./hidden-columns";
 import { LevelChips } from "./level-chips";
 import { ColorDot } from "./level-colors";
@@ -676,63 +677,141 @@ function CardNodeView({
   );
 }
 
+/**
+ * A link along its route, which, selected, offers a button that removes it and an arrow near each
+ * end that shows the card at the other.
+ */
 function DependencyEdgeView({
   id,
+  source,
+  target,
   sourceX,
   sourceY,
-  sourcePosition,
   targetX,
   targetY,
-  targetPosition,
   selected,
   data,
 }: EdgeProps<DependencyEdge>) {
-  const { deleteElements } = useReactFlow();
-  const route = data?.route;
-  const [path, labelX, labelY] =
-    route === undefined
-      ? // A link added since the layout, until the next one routes it.
-        getSmoothStepPath({
-          sourceX,
-          sourceY,
-          sourcePosition,
-          targetX,
-          targetY,
-          targetPosition,
-          borderRadius: EDGE_CORNER_RADIUS,
-        })
-      : routedPath(route);
+  // A link added since the layout, or of a card on the move, steps to its cards until the next
+  // layout routes it.
+  const route =
+    data?.route ?? stepRoute({ x: sourceX, y: sourceY }, { x: targetX, y: targetY }, STEP_OFFSET);
 
   return (
     <>
       <BaseEdge
         id={id}
-        path={path}
+        path={roundedPath(route, EDGE_CORNER_RADIUS)}
         className={cn(
           edgeStroke(selected === true, data),
           data?.gating === false && "[stroke-dasharray:4_4]",
         )}
       />
-      <EdgeToolbar edgeId={id} x={labelX} y={labelY}>
-        <Button
-          size="xs"
-          variant="outline"
-          onClick={() => void deleteElements({ edges: [{ id }] })}
-        >
-          <XIcon data-icon="inline-start" aria-hidden />
-          Remove
-        </Button>
-      </EdgeToolbar>
+      {selected === true && (
+        <LinkToolbar edgeId={id} route={route} prerequisiteId={source} dependentId={target} />
+      )}
     </>
   );
 }
 
 const EDGE_CORNER_RADIUS = 8;
+/** How far out from its cards a link that steps to them turns, as React Flow's smooth steps. */
+const STEP_OFFSET = 20;
+/**
+ * Opaque, so the link doesn't show through, and small, so all three fit between cards side by
+ * side.
+ */
+const LINK_BUTTON_CLASS =
+  "size-5 bg-card shadow-xs hover:bg-muted dark:bg-card dark:hover:bg-muted";
+/** How far along a link from its card the arrow at that end sits, on the screen. */
+const ARROW_REACH = 22;
+/** How long a link has to be on the screen for its arrows to sit near its ends. */
+const SPREAD_MIN_LENGTH = 104;
 
-/** A routed link's path, with the middle where its toolbar goes, as React Flow's path helpers. */
-function routedPath(route: readonly Point[]): [path: string, labelX: number, labelY: number] {
+/**
+ * A selected link's buttons: one in its middle that removes it, and an arrow near each end,
+ * pointing along it, that shows the card at the other end, which the tree pans to and focuses.
+ * On a link too short on the screen for them, the arrows go beside the middle button.
+ */
+function LinkToolbar({
+  edgeId,
+  route,
+  prerequisiteId,
+  dependentId,
+}: {
+  edgeId: string;
+  route: readonly Point[];
+  prerequisiteId: string;
+  dependentId: string;
+}) {
+  const { deleteElements } = useReactFlow();
+  const zoom = useViewportStore(({ transform }) => transform[2]);
+  const showCard = useShowCard();
+  const prerequisite = useNodesData<CardNode>(prerequisiteId);
+  const dependent = useNodesData<CardNode>(dependentId);
+  const reach = ARROW_REACH / zoom;
+  const ends = {
+    // Each arrow sits at its own end, leading to the card at the other.
+    prerequisite: { spot: spotAlong(route, reach), to: dependent },
+    dependent: { spot: spotAlong(route.toReversed(), reach), to: prerequisite },
+  };
   const middle = midpointOf(route);
-  return [roundedPath(route, EDGE_CORNER_RADIUS), middle.x, middle.y];
+
+  function arrowAt(end: keyof typeof ends) {
+    const { spot, to } = ends[end];
+    if (to === null || showCard === undefined) {
+      return null;
+    }
+    const label = `Go to "${to.data.card.title}"`;
+    return (
+      <Button
+        size="icon-xs"
+        variant="outline"
+        className={LINK_BUTTON_CLASS}
+        aria-label={label}
+        title={label}
+        onClick={() => showCard(to.id)}
+      >
+        <ArrowRightIcon aria-hidden style={{ rotate: `${spot.heading}deg` }} />
+      </Button>
+    );
+  }
+
+  const remove = (
+    <Button
+      size="icon-xs"
+      variant="outline"
+      className={cn(LINK_BUTTON_CLASS, "rounded-full")}
+      aria-label="Remove link"
+      title="Remove link"
+      onClick={() => void deleteElements({ edges: [{ id: edgeId }] })}
+    >
+      <XIcon aria-hidden />
+    </Button>
+  );
+
+  if (pathLength(route) * zoom < SPREAD_MIN_LENGTH) {
+    return (
+      <EdgeToolbar edgeId={edgeId} x={middle.x} y={middle.y} className="flex gap-0.5">
+        {arrowAt("dependent")}
+        {remove}
+        {arrowAt("prerequisite")}
+      </EdgeToolbar>
+    );
+  }
+  return (
+    <>
+      <EdgeToolbar edgeId={edgeId} x={ends.dependent.spot.x} y={ends.dependent.spot.y}>
+        {arrowAt("dependent")}
+      </EdgeToolbar>
+      <EdgeToolbar edgeId={edgeId} x={middle.x} y={middle.y}>
+        {remove}
+      </EdgeToolbar>
+      <EdgeToolbar edgeId={edgeId} x={ends.prerequisite.spot.x} y={ends.prerequisite.spot.y}>
+        {arrowAt("prerequisite")}
+      </EdgeToolbar>
+    </>
+  );
 }
 
 /** Done prerequisites draw green; a selected link stands out over both. */
