@@ -311,14 +311,12 @@ describe("SettingsWindow", () => {
     expect(screen.queryByRole("link", { name: "Source code" })).toBeNull();
   });
 
-  it("focuses its first field, the name, not an input hidden in one of its controls", async () => {
+  it("focuses itself when it opens, not the name, which nobody asked to change", async () => {
     renderApp("/", fakeApi());
-    await openWindow("Account");
+    const settings = await openWindow("Account");
 
-    const settings = within(screen.getByRole("dialog", { name: "Settings" }));
-    await waitFor(() =>
-      expect(document.activeElement).toBe(settings.getByRole("textbox", { name: "Name" })),
-    );
+    await waitFor(() => expect(document.activeElement).toBe(settings));
+    expect(within(settings).getByRole("textbox", { name: "Name" })).toBeDefined();
   });
 
   it("shows one tab at a time, and the one it showed last when it opens again", async () => {

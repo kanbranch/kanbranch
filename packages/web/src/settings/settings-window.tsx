@@ -93,6 +93,7 @@ export function SettingsWindow({
         title="Settings"
         icon={<SlidersHorizontalIcon aria-hidden />}
         resizable
+        focusesField={false}
         open={open}
         onOpenChange={onOpenChange}
         toolbar={

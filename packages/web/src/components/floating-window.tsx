@@ -48,6 +48,11 @@ interface WindowProps {
   footer?: ReactNode;
   /** Whether its edges and corners can be dragged to change its size. On by default. */
   resizable?: boolean;
+  /**
+   * Whether its first text field gets the focus when it opens, for windows people open to type
+   * in. On by default; off, the window itself gets it.
+   */
+  focusesField?: boolean;
   children: ReactNode;
 }
 
@@ -83,6 +88,7 @@ function WindowPanel({
   toolbar,
   footer,
   resizable = true,
+  focusesField = true,
   children,
   contentArea,
 }: WindowProps & { contentArea: ContentArea }) {
@@ -108,7 +114,8 @@ function WindowPanel({
       data-resized={resizedDirections(box.size)}
       // Its first text field, or the window itself; never its X, which Enter would press.
       initialFocus={() =>
-        panelRef.current?.querySelector<HTMLElement>(TEXT_FIELD) ?? panelRef.current
+        (focusesField ? panelRef.current?.querySelector<HTMLElement>(TEXT_FIELD) : null) ??
+        panelRef.current
       }
       className="win-panel fixed top-0 left-0 z-50 text-popover-foreground text-sm outline-none"
       style={{
