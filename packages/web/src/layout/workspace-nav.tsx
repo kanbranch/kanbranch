@@ -24,7 +24,7 @@ export function WorkspaceNav() {
   return (
     <nav
       aria-label="Workspaces"
-      className="mt-2.5 flex flex-col gap-0.5 group-data-collapsed/sidebar:mt-0 group-data-collapsed/sidebar:items-center group-data-collapsed/sidebar:gap-2"
+      className="mt-2.5 flex flex-col gap-0.5 group-data-collapsed/sidebar:mt-0 group-data-collapsed/sidebar:gap-2"
     >
       {!collapsed && (
         <p className="flex h-7 shrink-0 items-center px-2 font-medium text-muted-foreground text-xs">

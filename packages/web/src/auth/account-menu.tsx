@@ -12,8 +12,7 @@ import { SidebarItem } from "@/layout/sidebar-item";
 import { useSidebar } from "@/layout/sidebar-state";
 import { authClient, unwrapAuth } from "./auth-client";
 
-const RAIL_COLUMN =
-  "flex flex-col gap-0.5 group-data-collapsed/sidebar:items-center group-data-collapsed/sidebar:gap-2";
+const RAIL_COLUMN = "flex flex-col gap-0.5 group-data-collapsed/sidebar:gap-2";
 
 /**
  * Who is signed in, for the foot of the sidebar. Clicking them slides a menu open right below,

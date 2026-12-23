@@ -31,21 +31,20 @@ export function AppSidebar() {
           className={cn(
             "glass-sidebar group/sidebar flex h-full w-(--sidebar-width) flex-col overflow-hidden p-2 [transition:var(--sidebar-transition)] motion-reduce:transition-none",
             "max-md:absolute max-md:inset-y-(--sidebar-inset) max-md:left-(--sidebar-inset) max-md:h-auto",
-            // The rail's padding leaves its buttons the whole width, so focus rings aren't cut.
-            "data-collapsed:w-(--sidebar-rail-width) data-collapsed:cursor-pointer data-collapsed:items-center data-collapsed:px-[calc((var(--sidebar-rail-width)-2px-2rem)/2)]",
+            // The rail's padding centers its buttons once closed. They sit at its left, not in its
+            // middle, so the icons stay in place while it closes.
+            "data-collapsed:w-(--sidebar-rail-width) data-collapsed:cursor-pointer data-collapsed:px-[calc((var(--sidebar-rail-width)-2px-2rem)/2)]",
           )}
         >
           <div
             className={cn(
               "flex min-h-0 flex-1 flex-col",
               // Laid out at its full width while the panel grows, so labels don't rewrap.
-              sidebar.collapsed
-                ? "items-center"
-                : "w-[calc(var(--sidebar-width)-1rem-2px)] shrink-0",
+              !sidebar.collapsed && "w-[calc(var(--sidebar-width)-1rem-2px)] shrink-0",
             )}
           >
             <TitleBar />
-            <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto group-data-collapsed/sidebar:items-center group-data-collapsed/sidebar:gap-2">
+            <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto group-data-collapsed/sidebar:gap-2">
               <HomeItem />
               <WorkspaceNav />
             </div>
