@@ -53,13 +53,13 @@ import { CategoryDot } from "./category-dot";
 import { graphOf, judgeLink, linkErrorMessage } from "./dependency-edits";
 import { midpointOf, roundedPath } from "./edge-path";
 import { LevelChips } from "./level-chips";
+import { ColorDot } from "./level-colors";
 import { LockMark } from "./lock-mark";
 import { useRevealMatch, useSearchMark, useShownOrder } from "./search-marks";
 import { clearSpot, motionAllowed, outlineCard, pointOutCard } from "./show-card";
 import { TreeAddCard } from "./tree-add-card";
 import {
-  laneCategory,
-  laneName,
+  type LaneKind,
   sameArrangement,
   storedArrangement,
   type TreeArrangement,
@@ -79,6 +79,7 @@ import {
   withRoutesDropped,
 } from "./tree-elements";
 import { TreeHelp } from "./tree-help";
+import { laneLabel } from "./tree-lane-groups";
 import { LANE_MARGINS, type LaneBand } from "./tree-lanes";
 import { MODE_PROPS, markPanning, type TreeMode, useTreeMode } from "./tree-mode";
 import { treeLayoutQuery } from "./tree-queries";
@@ -401,7 +402,7 @@ const DependencyTree = memo(function DependencyTree({
         <Background gap={TREE_GRID} />
         {arrangement.kind === "lanes" && layout.lanes !== undefined && (
           <ViewportPortal>
-            <TreeLanes board={board} lanes={layout.lanes} />
+            <TreeLanes board={board} by={arrangement.by} lanes={layout.lanes} />
           </ViewportPortal>
         )}
         <TreeControls
@@ -434,20 +435,38 @@ const DependencyTree = memo(function DependencyTree({
   );
 });
 
-/** The bands of the lanes the tree's cards are in, each with its name, behind the cards. */
-function TreeLanes({ board, lanes }: { board: BoardDetail; lanes: readonly LaneBand[] }) {
+/**
+ * The bands of the lanes by `by` the tree's cards are in, each with its name, and the dots of its
+ * category, tags or level, behind the cards.
+ */
+function TreeLanes({
+  board,
+  by,
+  lanes,
+}: {
+  board: BoardDetail;
+  by: LaneKind;
+  lanes: readonly LaneBand[];
+}) {
   return lanes.map(({ key, x, y, width, height }) => {
-    const category = laneCategory(board, key);
+    const { name, category, dots } = laneLabel(board, by, key);
     return (
       <section
         key={key}
-        aria-label={`Lane ${laneName(board, key)}`}
+        aria-label={`Lane ${name}`}
         className="tree-lane absolute top-0 left-0 rounded-2xl border bg-muted/40"
         style={{ transform: `translate(${x}px, ${y}px)`, width, height }}
       >
         <h3 className="flex items-center gap-1.5 px-4 pt-2.5 font-medium text-muted-foreground text-sm">
           {category !== undefined && <CategoryDot category={category} />}
-          {laneName(board, key)}
+          {dots.length > 0 && (
+            <span className="flex items-center gap-0.5">
+              {dots.map(({ id, color }) => (
+                <ColorDot key={id} color={color} className="size-2" />
+              ))}
+            </span>
+          )}
+          <span className="min-w-0 truncate">{name}</span>
         </h3>
       </section>
     );

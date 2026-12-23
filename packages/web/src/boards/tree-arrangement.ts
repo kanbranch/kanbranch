@@ -1,15 +1,13 @@
-import type { BoardDetail } from "@kanbranch/api-client";
-import { CATEGORY_TEXT, COLUMN_CATEGORIES, type ColumnCategory } from "@kanbranch/core";
 import type { AccountPreference } from "@/preferences/preferences";
 
 /** What the tree's lanes group cards by. */
-export const LANE_KINDS = ["column", "category"] as const;
+export const LANE_KINDS = ["column", "category", "tag", "priority", "complexity"] as const;
 export type LaneKind = (typeof LANE_KINDS)[number];
 
 /**
  * How the viewer has a board's tree arranged: where they put its cards (`custom`), as its links
- * lay it out (`links`), or that cut into a lane for each column or category, top to bottom
- * (`lanes`).
+ * lay it out (`links`), or that cut into lanes top to bottom, one for each column, category, set
+ * of tags or level (`lanes`).
  */
 export type TreeArrangement =
   | { readonly kind: "custom" }
@@ -28,6 +26,9 @@ export const TREE_ARRANGEMENTS: readonly TreeArrangement[] = [
 const LANE_KIND_TEXT: Readonly<Record<LaneKind, string>> = {
   column: "column",
   category: "category",
+  tag: "tag",
+  priority: "priority",
+  complexity: "complexity",
 };
 
 /** Where the viewer's account keeps how they arrange the tree of `boardId`. */
@@ -62,44 +63,4 @@ export function arrangementText(arrangement: TreeArrangement): string {
     case "lanes":
       return `Lanes by ${LANE_KIND_TEXT[arrangement.by]}`;
   }
-}
-
-/** The lanes of a tree arranged in lanes, and the cards in each. */
-export interface TreeLanes {
-  /** Each lane's key, top to bottom: a column's id, or a category. */
-  readonly order: readonly string[];
-  /** The lane of each card, by card id. */
-  readonly of: Readonly<Record<string, string>>;
-}
-
-/**
- * The lanes `board`'s cards go in by `by`: its columns in their order, or the categories in the
- * workflow's.
- */
-export function lanesOf(board: BoardDetail, by: LaneKind): TreeLanes {
-  const columns = new Map(board.columns.map((column) => [column.id, column]));
-  const laneOf = (columnId: string) =>
-    by === "column" ? columnId : (columns.get(columnId)?.category ?? "");
-  return {
-    order: by === "column" ? board.columns.map(({ id }) => id) : COLUMN_CATEGORIES,
-    of: Object.fromEntries(board.cards.map((card) => [card.id, laneOf(card.columnId)])),
-  };
-}
-
-/** What the lane `key` is called on `board`: its column's name, or its category's. */
-export function laneName(board: BoardDetail, key: string): string {
-  const column = board.columns.find(({ id }) => id === key);
-  if (column !== undefined) {
-    return column.name;
-  }
-  const category = COLUMN_CATEGORIES.find((candidate) => candidate === key);
-  return category === undefined ? "" : CATEGORY_TEXT[category].label;
-}
-
-/** The category of the lane `key` on `board`: its column's, or the category itself. */
-export function laneCategory(board: BoardDetail, key: string): ColumnCategory | undefined {
-  return (
-    board.columns.find(({ id }) => id === key)?.category ??
-    COLUMN_CATEGORIES.find((candidate) => candidate === key)
-  );
 }

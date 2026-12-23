@@ -1,5 +1,6 @@
 import type { BoardDetail, Dependency } from "@kanbranch/api-client";
-import { lanesOf, type TreeArrangement, type TreeLanes } from "./tree-arrangement";
+import type { TreeArrangement } from "./tree-arrangement";
+import { lanesOf, type TreeLanes } from "./tree-lane-groups";
 import type { LaneBand } from "./tree-lanes";
 
 /** Size of every card in the tree. Fixed, so ELK can lay the tree out before anything renders. */

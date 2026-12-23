@@ -144,7 +144,15 @@ describe("arranging the tree", () => {
       within(menu)
         .getAllByRole("menuitemradio")
         .map((item) => item.textContent),
-    ).toEqual(["Custom", "By links", "Lanes by column", "Lanes by category"]);
+    ).toEqual([
+      "Custom",
+      "By links",
+      "Lanes by column",
+      "Lanes by category",
+      "Lanes by tag",
+      "Lanes by priority",
+      "Lanes by complexity",
+    ]);
     fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Lanes by category" }));
 
     await waitFor(() =>
@@ -176,6 +184,27 @@ describe("arranging the tree", () => {
     await waitFor(() =>
       expect(laneNames()).toEqual(["Lane To do", "Lane In progress", "Lane Done"]),
     );
+  });
+
+  it("puts cards with the same tags in a lane named after them", async () => {
+    stubReactFlowApis();
+    const board = fixtureBoard();
+    const api = apiFor({
+      ...board,
+      cards: board.cards.map((card) =>
+        card.id === "spec" || card.id === "docs" ? { ...card, tagIds: ["ui", "bug"] } : card,
+      ),
+    });
+    api.preferences.push({
+      name: "tree-arrangement",
+      workspaceId: "workspace",
+      boardId: "board",
+      value: "lanes-by-tag",
+      updatedAt: "2026-12-06T10:00:00.000Z",
+    });
+    renderApp("/boards/board/tree", api);
+
+    await waitFor(() => expect(laneNames()).toEqual(["Lane bug, UI", "Lane No tags"]));
   });
 });
 

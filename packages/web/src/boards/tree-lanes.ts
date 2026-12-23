@@ -1,4 +1,4 @@
-import type { TreeLanes } from "./tree-arrangement";
+import type { TreeLanes } from "./tree-lane-groups";
 import { CARD_NODE_SIZE, type Point } from "./tree-shape";
 
 /** Room above a lane's cards, for its name, and below them. */
