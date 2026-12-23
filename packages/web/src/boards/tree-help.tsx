@@ -3,10 +3,24 @@ import { Button } from "@/components/ui/button";
 import { ACCOUNT, type AccountPreference } from "@/preferences/preferences";
 import { usePreference, usePreferencesLoaded } from "@/preferences/use-preference";
 
-const HELP_LINES = [
-  "Drag a card to move it, or from its right edge to the card that should require it.",
-  "Drag the background to select cards, or drag it with the right button to pan.",
-  "Press a link to remove it.",
+type MouseInput = "left" | "right" | "wheel";
+
+const MOUSE_INPUT_NAMES: Record<MouseInput, string> = {
+  left: "Left mouse button",
+  right: "Right mouse button",
+  wheel: "Mouse wheel",
+};
+
+const HELP_LINES: readonly { input: MouseInput; text: string }[] = [
+  { input: "left", text: "Drag a card to move it, or the background to select cards." },
+  { input: "right", text: "Drag to pan." },
+  { input: "wheel", text: "Scroll to zoom." },
+  {
+    input: "left",
+    text: "Drag from a card's right dot to another card to link them. A card waits for the cards linked to its left.",
+  },
+  { input: "left", text: "Click a link to remove it." },
+  { input: "left", text: "Double-click a card to edit it." },
 ];
 
 const HELP_CLOSED: AccountPreference = { owner: ACCOUNT, name: "tree-help-closed" };
@@ -32,9 +46,18 @@ export function TreeHelp() {
       className="flex items-start gap-2 rounded-md border bg-card/90 py-1.5 pr-1.5 pl-3 text-muted-foreground text-sm shadow-xs"
     >
       <ul className="flex flex-col gap-1 py-0.5">
-        {HELP_LINES.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
+        {HELP_LINES.map(({ input, text }) => {
+          const name = MOUSE_INPUT_NAMES[input];
+          return (
+            <li key={text} className="flex items-start gap-2">
+              <span title={name} className="mt-0.5 shrink-0 text-foreground">
+                <MouseInputIcon input={input} />
+                <span className="sr-only">{name}: </span>
+              </span>
+              {text}
+            </li>
+          );
+        })}
       </ul>
       <Button
         variant="ghost"
@@ -46,5 +69,26 @@ export function TreeHelp() {
         <XIcon aria-hidden />
       </Button>
     </aside>
+  );
+}
+
+/** A mouse with the button pressed, or the wheel turned, filled in. */
+function MouseInputIcon({ input }: { input: MouseInput }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-4"
+    >
+      {input === "left" && <path d="M12 3a6 6 0 0 0-6 6v1h6Z" fill="currentColor" />}
+      {input === "right" && <path d="M12 3a6 6 0 0 1 6 6v1h-6Z" fill="currentColor" />}
+      <rect x="6" y="3" width="12" height="18" rx="6" />
+      {input === "wheel" ? <path d="M12 6v3" strokeWidth={3} /> : <path d="M12 3v7M6 10h12" />}
+    </svg>
   );
 }

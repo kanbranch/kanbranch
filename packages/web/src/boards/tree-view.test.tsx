@@ -91,7 +91,7 @@ describe("TreeView", () => {
     renderApp("/boards/board/tree", api);
 
     const help = await screen.findByRole("complementary", { name: "How to use the tree" });
-    expect(help.textContent).toMatch(/^Drag a card to move it, or from its right/);
+    expect(help.textContent).toMatch(/^Left mouse button: Drag a card to move it/);
     fireEvent.click(within(help).getByRole("button", { name: "Close help" }));
 
     expect(screen.queryByRole("complementary", { name: "How to use the tree" })).toBeNull();
