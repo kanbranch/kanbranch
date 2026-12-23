@@ -85,12 +85,40 @@ describe("TreeView", () => {
     expect(icons[1]).toContain("text-level-gray");
   });
 
-  it("explains how to edit links", async () => {
-    renderTree();
+  it("explains how to use it until the viewer closes the help, for good", async () => {
+    stubReactFlowApis();
+    const api = apiFor(fixtureBoard());
+    renderApp("/boards/board/tree", api);
 
-    expect((await screen.findByRole("status")).textContent).toMatch(
-      /^Drag a card to move it, or from its right/,
+    const help = await screen.findByRole("complementary", { name: "How to use the tree" });
+    expect(help.textContent).toMatch(/^Drag a card to move it, or from its right/);
+    fireEvent.click(within(help).getByRole("button", { name: "Close help" }));
+
+    expect(screen.queryByRole("complementary", { name: "How to use the tree" })).toBeNull();
+    await waitFor(() =>
+      expect(api.sent("PUT")).toEqual([
+        expect.objectContaining({
+          path: "/api/v1/preferences/tree-help-closed",
+          body: { value: "true" },
+        }),
+      ]),
     );
+  });
+
+  it("leaves the help out for accounts that closed it", async () => {
+    stubReactFlowApis();
+    const api = apiFor(fixtureBoard());
+    api.preferences.push({
+      name: "tree-help-closed",
+      workspaceId: null,
+      boardId: null,
+      value: "true",
+      updatedAt: "2026-12-06T10:00:00.000Z",
+    });
+    renderApp("/boards/board/tree", api);
+
+    expect(await screen.findByText("Write the spec")).toBeDefined();
+    expect(screen.queryByRole("complementary", { name: "How to use the tree" })).toBeNull();
   });
 });
 

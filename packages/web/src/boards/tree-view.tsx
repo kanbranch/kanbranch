@@ -58,6 +58,7 @@ import {
   withNodesMoved,
   withRoutesDropped,
 } from "./tree-elements";
+import { TreeHelp } from "./tree-help";
 import { treeLayoutQuery } from "./tree-queries";
 import { withNodesSelected } from "./tree-selection";
 import { CARD_NODE_SIZE, type Point, type TreeLayout } from "./tree-shape";
@@ -92,8 +93,6 @@ const PAN_DURATION_MS = 300;
 /** How far fitting the view keeps the cards from the edges of what the bars leave. */
 const FIT_MARGIN_PX = 32;
 const HANDLE_CLASS = "nopan size-3 border-2 border-muted-foreground bg-background";
-const HELP =
-  "Drag a card to move it, or from its right edge to the card that should require it. Drag the background to select cards, or with the right button to pan. Press a link to remove it.";
 
 /**
  * The board as a dependency tree, each card left of the cards that require it.
@@ -413,23 +412,26 @@ function hintOf(board: BoardDetail, graph: DependencyGraph, drag: ConnectionDrag
   return dragHint(board, graph, { cardId: drag.fromNode.id, handle: drag.fromHandle.type }, to);
 }
 
-/** How to edit links, or while a link is dragged, what dropping it would do. */
+/** How to use the tree, or while a link is dragged, what dropping it would do. */
 function TreeHint({ board, graph }: { board: BoardDetail; graph: DependencyGraph }) {
   const connection = useConnection();
-  const hint = connection.inProgress
-    ? hintOf(board, graph, connection)
-    : { text: HELP, refused: false };
+  const hint = connection.inProgress ? hintOf(board, graph, connection) : undefined;
 
   return (
-    <Panel
-      position="top-center"
-      role="status"
-      className={cn(
-        "max-w-md rounded-md border bg-background/90 px-3 py-1.5 text-center text-sm shadow-xs",
-        hint.refused ? "border-destructive text-destructive" : "text-muted-foreground",
-      )}
-    >
-      {hint.text}
+    <Panel position="top-center" className="max-w-md">
+      {/* Always there, so screen readers announce what it says. */}
+      <p
+        role="status"
+        className={cn(
+          hint === undefined
+            ? "sr-only"
+            : "rounded-md border bg-card/90 px-3 py-1.5 text-center text-sm shadow-xs",
+          hint?.refused ? "border-destructive text-destructive" : "text-muted-foreground",
+        )}
+      >
+        {hint?.text}
+      </p>
+      {hint === undefined && <TreeHelp />}
     </Panel>
   );
 }
