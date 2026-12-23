@@ -369,6 +369,49 @@ test.describe("tree", () => {
     await expect(selectMode).toHaveAttribute("aria-pressed", "true");
   });
 
+  test("scrolls or zooms with the wheel, as the settings say", async ({ page, makeBoard }) => {
+    const board = await makeBoard({ cards: [{ title: "Design", column: "To do" }] });
+    await page.goto(`/boards/${board.id}/tree`);
+    const design = cardIn(page, board.card("Design"));
+    await waitUntilStill(design);
+    /** How far a turn of the wheel over the card moves it, and how much wider it gets. */
+    const turned = async (x: number, y: number) => {
+      const before = await design.boundingBox();
+      const over = await middleOf(design);
+      await page.mouse.move(over.x, over.y);
+      await page.mouse.wheel(x, y);
+      await waitUntilStill(design);
+      const after = await design.boundingBox();
+      if (before === null || after === null) throw new Error("The card is not on the screen.");
+      return {
+        x: Math.round(after.x - before.x),
+        y: Math.round(after.y - before.y),
+        wider: Math.round(after.width - before.width),
+      };
+    };
+
+    expect(await turned(80, 0)).toEqual({ x: -80, y: 0, wider: 0 });
+    await page.keyboard.down("Shift");
+    expect(await turned(0, -80)).toEqual({ x: 80, y: 0, wider: 0 });
+    await page.keyboard.up("Shift");
+    expect((await turned(0, 100)).wider).toBeLessThan(0);
+
+    await page.getByRole("button", { name: "End to end" }).last().click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("tab", { name: "Controls" }).click();
+    await settings.getByLabel("Mouse wheel in the tree").click();
+    await page.getByRole("option", { name: "Scroll" }).click();
+    await page.keyboard.press("Escape");
+    await expect(settings).toHaveCount(0);
+
+    expect(await turned(0, 100)).toEqual({ x: 0, y: -100, wider: 0 });
+    expect(await turned(80, 0)).toEqual({ x: -80, y: 0, wider: 0 });
+    await page.keyboard.down("Control");
+    expect((await turned(0, -100)).wider).toBeGreaterThan(0);
+    await page.keyboard.up("Control");
+  });
+
   test("removes a link with its Remove button and with the Delete key", async ({
     page,
     api,

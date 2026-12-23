@@ -112,6 +112,25 @@ test.describe("kanban", () => {
     expect(columnOf(await api.board(board.id), "Build")).toBe("To do");
   });
 
+  test("scrolls sideways with a horizontal wheel, over cards too", async ({ page, makeBoard }) => {
+    const board = await makeBoard({
+      cards: Array.from({ length: 20 }, (_, index) => ({
+        title: `Card ${index + 1}`,
+        column: "To do",
+      })),
+    });
+    await page.setViewportSize({ width: 800, height: 600 });
+    await page.goto(`/boards/${board.id}`);
+    const card = cardIn(page, board.card("Card 3"));
+    await card.hover();
+    const before = (await card.boundingBox())?.x ?? 0;
+
+    // Its column scrolls up and down by itself, and leaves the other direction to the board.
+    await page.mouse.wheel(120, 0);
+
+    await expect.poll(async () => (await card.boundingBox())?.x).toBeCloseTo(before - 120, 0);
+  });
+
   test("leaves the buttons inside cards to clicks", async ({ page, makeBoard }) => {
     const board = await makeBoard({
       cards: [

@@ -2,6 +2,7 @@ import { XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ACCOUNT, type AccountPreference } from "@/preferences/preferences";
 import { usePreference, usePreferencesLoaded } from "@/preferences/use-preference";
+import { type TreeWheel, useTreeWheel } from "@/settings/tree-wheel";
 
 type MouseInput = "left" | "right" | "wheel";
 
@@ -11,10 +12,15 @@ const MOUSE_INPUT_NAMES: Record<MouseInput, string> = {
   wheel: "Mouse wheel",
 };
 
-const HELP_LINES: readonly { input: MouseInput; text: string }[] = [
+const WHEEL_HELP: Record<TreeWheel, string> = {
+  zoom: "Scroll to zoom.",
+  scroll: "Scroll to move up and down, and with Ctrl to zoom.",
+};
+
+const helpLines = (wheel: TreeWheel): readonly { input: MouseInput; text: string }[] => [
   { input: "left", text: "Drag a card to move it, or the background to select cards." },
   { input: "right", text: "Drag to pan." },
-  { input: "wheel", text: "Scroll to zoom." },
+  { input: "wheel", text: WHEEL_HELP[wheel] },
   {
     input: "left",
     text: "Drag from a card's right dot to another card to link them. A card waits for the cards linked to its left.",
@@ -31,6 +37,7 @@ const HELP_CLOSED: AccountPreference = { owner: ACCOUNT, name: "tree-help-closed
  */
 export function TreeHelp() {
   const loaded = usePreferencesLoaded();
+  const wheel = useTreeWheel();
   const [closed, setClosed] = usePreference(
     HELP_CLOSED,
     (stored) => stored === "true",
@@ -46,7 +53,7 @@ export function TreeHelp() {
       className="flex items-start gap-2 rounded-md border bg-card/90 py-1.5 pr-1.5 pl-3 text-muted-foreground text-sm shadow-xs"
     >
       <ul className="flex flex-col gap-1 py-0.5">
-        {HELP_LINES.map(({ input, text }) => {
+        {helpLines(wheel).map(({ input, text }) => {
           const name = MOUSE_INPUT_NAMES[input];
           return (
             <li key={text} className="flex items-start gap-2">
