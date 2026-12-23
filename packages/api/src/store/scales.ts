@@ -1,5 +1,5 @@
 import { CARD_SCALES, type CardScale, DEFAULT_LEVELS, type LevelColor } from "@kanbranch/core";
-import { type Database, scaleLevels, scales } from "@kanbranch/db";
+import { type Database, type DeletedLevel, scaleLevels, scales } from "@kanbranch/db";
 import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { withSequentialPositions } from "../positions";
 import { singleRow } from "./rows";
@@ -146,9 +146,11 @@ export async function hasLevelNamed(
   return row !== undefined;
 }
 
+/** Adds a level, or puts a deleted one back when given its `id`. */
 export async function insertLevel(
   db: Database,
   values: {
+    id?: string;
     workspaceId: string;
     scaleId: string;
     name: string;
@@ -226,6 +228,28 @@ export async function insertBoardScale(
   );
   const ordered = copied.toSorted((first, second) => (first.position < second.position ? -1 : 1));
   return { scale: { ...scale, levels: ordered }, copies };
+}
+
+/** Puts a board's own scale back with its id and levels, as they were when it was deleted. */
+export async function restoreBoardScale(
+  db: Database,
+  board: { id: string; workspaceId: string },
+  scale: { id: string; kind: CardScale; levels: readonly DeletedLevel[] },
+): Promise<ScaleWithLevels> {
+  const { id, kind, levels } = scale;
+  const restored = singleRow(
+    await db
+      .insert(scales)
+      .values({ id, workspaceId: board.workspaceId, boardId: board.id, kind })
+      .returning(),
+    "Scale restore",
+  );
+  if (levels.length > 0) {
+    await db
+      .insert(scaleLevels)
+      .values(levels.map((level) => ({ ...level, workspaceId: board.workspaceId, scaleId: id })));
+  }
+  return { ...restored, levels: await listLevels(db, id) };
 }
 
 /** Deletes a scale with its levels. Fails with a card key while cards are rated with them. */

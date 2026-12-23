@@ -231,6 +231,7 @@ function changeIcon(change: BoardChange): LucideIcon {
     case "columnAdded":
     case "columnEdited":
     case "columnDeleted":
+    case "columnRestored":
       return Columns3Icon;
     case "boardEdited":
       return SettingsIcon;
@@ -241,6 +242,7 @@ function changeIcon(change: BoardChange): LucideIcon {
     case "levelEdited":
     case "levelMoved":
     case "levelDeleted":
+    case "levelRestored":
       return SCALE_ICONS[change.scale];
   }
 }

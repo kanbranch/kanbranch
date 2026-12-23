@@ -6,10 +6,11 @@ import {
   cards,
   cardTags,
   type Database,
+  type LostRating,
   users,
   workspaces,
 } from "@kanbranch/db";
-import { and, asc, desc, eq, exists, ilike, inArray, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, ilike, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
 import type { Positioned } from "../positions";
 import { singleRow } from "./rows";
 import { inWorkspacesOf } from "./workspaces";
@@ -333,6 +334,64 @@ export async function remapLevels(
       .set({ ...changes, updatedBy: changedBy })
       .where(and(eq(cards.boardId, boardId), eq(column, from)));
   }
+}
+
+/**
+ * The board's cards rated with a level of `kind` that `levels` maps to another, or to null for
+ * none, as `remapLevels` would change them, for giving those ratings back later.
+ */
+export async function listLostRatings(
+  db: Database,
+  boardId: string,
+  kind: CardScale,
+  levels: ReadonlyMap<string, string | null>,
+): Promise<LostRating[]> {
+  const column = kind === "priority" ? cards.priorityId : cards.complexityId;
+  const rated = await db
+    .select({ cardId: cards.id, levelId: column })
+    .from(cards)
+    .where(and(eq(cards.boardId, boardId), inArray(column, [...levels.keys()])));
+  return rated.flatMap(({ cardId, levelId }) =>
+    levelId === null ? [] : [{ cardId, from: levelId, to: levels.get(levelId) ?? null }],
+  );
+}
+
+/**
+ * Rates the board's cards again as they were before they lost those `ratings`, as `changedBy`.
+ * Cards rated with something else since keep that.
+ *
+ * @returns How many cards got their rating back.
+ */
+export async function giveRatingsBack(
+  db: Database,
+  boardId: string,
+  kind: CardScale,
+  ratings: readonly LostRating[],
+  changedBy: string,
+): Promise<number> {
+  const column = kind === "priority" ? cards.priorityId : cards.complexityId;
+  const byChange = Map.groupBy(ratings, ({ from, to }) => `${from} ${to}`);
+  let count = 0;
+  for (const group of byChange.values()) {
+    const [{ from, to } = { from: "", to: null }] = group;
+    const changes = kind === "priority" ? { priorityId: from } : { complexityId: from };
+    const changed = await db
+      .update(cards)
+      .set({ ...changes, updatedBy: changedBy })
+      .where(
+        and(
+          eq(cards.boardId, boardId),
+          inArray(
+            cards.id,
+            group.map(({ cardId }) => cardId),
+          ),
+          to === null ? isNull(column) : eq(column, to),
+        ),
+      )
+      .returning({ id: cards.id });
+    count += changed.length;
+  }
+  return count;
 }
 
 /** Someone who added or last changed one of a board's cards. */

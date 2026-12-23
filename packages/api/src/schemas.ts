@@ -501,6 +501,7 @@ export const boardChangeSchema = z
       category: valueChangeOf(categorySchema).optional(),
     }),
     z.object({ kind: z.literal("columnDeleted"), column: z.string() }),
+    z.object({ kind: z.literal("columnRestored"), column: z.string() }),
     z.object({
       kind: z.literal("boardEdited"),
       name: valueChangeOf(z.string()).optional(),
@@ -542,6 +543,14 @@ export const boardChangeSchema = z
       }),
       cardsMovedTo: z.string().nullable().openapi({
         description: "The level those cards are rated with now, or null for none.",
+      }),
+    }),
+    z.object({
+      kind: z.literal("levelRestored"),
+      scale: cardScaleSchema,
+      level: z.string(),
+      cardCount: z.int().nonnegative().openapi({
+        description: "How many of the board's cards are rated with it again.",
       }),
     }),
     z.object({

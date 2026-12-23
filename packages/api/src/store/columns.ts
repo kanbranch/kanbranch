@@ -7,9 +7,11 @@ import { inWorkspacesOf } from "./workspaces";
 
 export type ColumnRow = typeof boardColumns.$inferSelect;
 
+/** Adds a column, or puts a deleted one back when given its `id`. */
 export async function insertColumn(
   db: Database,
   values: {
+    id?: string;
     workspaceId: string;
     boardId: string;
     name: string;

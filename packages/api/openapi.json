@@ -1388,6 +1388,24 @@
               "kind": {
                 "type": "string",
                 "enum": [
+                  "columnRestored"
+                ]
+              },
+              "column": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "column"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
                   "boardEdited"
                 ]
               },
@@ -1602,6 +1620,34 @@
               "own",
               "cardCount",
               "cardsMovedTo"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "levelRestored"
+                ]
+              },
+              "scale": {
+                "$ref": "#/components/schemas/CardScale"
+              },
+              "level": {
+                "type": "string"
+              },
+              "cardCount": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "How many of the board's cards are rated with it again."
+              }
+            },
+            "required": [
+              "kind",
+              "scale",
+              "level",
+              "cardCount"
             ]
           },
           {
@@ -3454,6 +3500,7 @@
           "Columns"
         ],
         "summary": "Delete an empty column",
+        "description": "Its board keeps it for 30 days, for `POST /columns/{columnId}/restore`.",
         "parameters": [
           {
             "schema": {
@@ -3560,6 +3607,48 @@
           },
           "409": {
             "description": "Another change moved columns at the same moment; retry.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/columns/{columnId}/restore": {
+      "post": {
+        "tags": [
+          "Columns"
+        ],
+        "summary": "Restore a deleted column",
+        "description": "Puts it back on its board, empty, with its id, name, category and place. Cards deleted from it go back to it when restored after it.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "columnId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The restored column.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Column"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such deleted column, or it was restored already.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4827,7 +4916,7 @@
           "Levels"
         ],
         "summary": "Delete a level",
-        "description": "Owners and admins only. The cards rated with it move to `moveCardsTo`, or have no level of its scale without it.",
+        "description": "Owners and admins only. The cards rated with it move to `moveCardsTo`, or have no level of its scale without it. A board keeps its own for 30 days, for `POST /levels/{levelId}/restore`.",
         "parameters": [
           {
             "schema": {
@@ -5062,7 +5151,7 @@
           "Levels"
         ],
         "summary": "Put a board back on its workspace's levels",
-        "description": "Owners and admins only. The board's own levels of this kind go. Its cards keep a level whose name the workspace's levels have too, whatever its case, and lose the others.",
+        "description": "Owners and admins only. The board's own levels of this kind go. Its cards keep a level whose name the workspace's levels have too, whatever its case, and lose the others. The board keeps its own for 30 days, for `POST /scales/{scaleId}/restore`.",
         "parameters": [
           {
             "schema": {
@@ -5099,6 +5188,130 @@
           },
           "404": {
             "description": "No such board, or it has no levels of its own of this kind.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/levels/{levelId}/restore": {
+      "post": {
+        "tags": [
+          "Levels"
+        ],
+        "summary": "Restore a level deleted from a board's own",
+        "description": "Owners and admins only. The level gets back its id, name, color and place, and the cards it rated but those rated again since. Levels deleted from a workspace are not kept.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "levelId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The restored level.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Level"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role does not allow changing levels (owners and admins only).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such deleted level, or it was restored already.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another level took its name, or its board gave up the levels it was one of.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/scales/{scaleId}/restore": {
+      "post": {
+        "tags": [
+          "Levels"
+        ],
+        "summary": "Give a board back the levels of its own it gave up",
+        "description": "Owners and admins only. The levels get back their ids and the cards they rated. Cards rated again since keep a level whose name these have too, whatever its case, and lose the others.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "scaleId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The board's levels.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scale"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role does not allow changing levels (owners and admins only).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such deleted levels, or they were restored already.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The board has other levels of its own of this kind.",
             "content": {
               "application/problem+json": {
                 "schema": {

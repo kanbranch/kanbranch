@@ -29,6 +29,18 @@ export function positionBefore(
 }
 
 /**
+ * Sort key that puts an item back where `position` had it: that key, or one right after the
+ * sibling that took it meanwhile. `siblings` must be sorted by position.
+ */
+export function positionAgain(siblings: readonly Positioned[], position: string): string {
+  if (!siblings.some((sibling) => sibling.position === position)) {
+    return position;
+  }
+  const next = siblings.find((sibling) => sibling.position > position);
+  return generateKeyBetween(position, next?.position ?? null);
+}
+
+/**
  * Gives each item a key, in the order given.
  *
  * @param after The key every new one comes after, e.g. the last one siblings hold, so writing

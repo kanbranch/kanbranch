@@ -1,6 +1,16 @@
-import type { BoardDetail, Card, Dependency } from "@kanbranch/api-client";
+import type {
+  BoardDetail,
+  Card,
+  CardScale,
+  Column,
+  Dependency,
+  Level,
+  Scale,
+} from "@kanbranch/api-client";
+import type { LevelPlacement } from "@/levels/level-moves";
 import { cardOrder } from "./board-lanes";
 import { withLocks } from "./board-locks";
+import type { BoardChanges } from "./board-settings";
 import {
   type CardChanges,
   type CardEdit,
@@ -16,8 +26,17 @@ import {
   placementIn,
   withArrangement,
 } from "./card-moves";
+import {
+  type ColumnChanges,
+  type ColumnPlacement,
+  withColumnAdded,
+  withColumnChanged,
+  withColumnMoved,
+  withoutColumn,
+} from "./column-edits";
 import { withDependency, withoutDependency } from "./dependency-edits";
 import { type LaneSort, type LaneSorts, laneSortOf } from "./lane-sorts";
+import { hasValues, type LevelChanges, nextOf } from "./setup-undo";
 import { prerequisiteIdsOf } from "./unlock-rules";
 
 /** Which way a step is replayed. */
@@ -68,6 +87,68 @@ export type BoardTransition =
       readonly columnId: string;
       readonly before: LaneSort;
       readonly after: LaneSort;
+    }
+  | {
+      readonly kind: "columnFields";
+      readonly columnId: string;
+      readonly before: ColumnChanges;
+      readonly after: ColumnChanges;
+    }
+  | {
+      readonly kind: "columnPlace";
+      readonly columnId: string;
+      /** The column right after it, or undefined when it is last. */
+      readonly before: string | undefined;
+      readonly after: string | undefined;
+    }
+  | {
+      readonly kind: "columnPresence";
+      /** The column as it was while on the board. */
+      readonly column: Column;
+      readonly before: boolean;
+      readonly after: boolean;
+    }
+  | {
+      readonly kind: "boardFields";
+      readonly before: BoardChanges;
+      readonly after: BoardChanges;
+    }
+  | {
+      /** Whether the board has a scale of its own instead of its workspace's. */
+      readonly kind: "ownScale";
+      /** The board's own as it was while it had it. */
+      readonly scale: Scale;
+      readonly before: boolean;
+      readonly after: boolean;
+    }
+  // Levels are those of the board's own scales, as only those are the board's to change.
+  | {
+      readonly kind: "levelFields";
+      readonly scale: CardScale;
+      readonly levelId: string;
+      readonly before: LevelChanges;
+      readonly after: LevelChanges;
+    }
+  | {
+      readonly kind: "levelPlace";
+      readonly scale: CardScale;
+      readonly levelId: string;
+      /** The level right after it, or undefined when it is last. */
+      readonly before: string | undefined;
+      readonly after: string | undefined;
+    }
+  | {
+      readonly kind: "levelPresence";
+      readonly scale: CardScale;
+      /** The level as it was while on its scale. */
+      readonly level: Level;
+      /**
+       * The level its cards went to when it was deleted, or null for none. Left out for a level
+       * that was added, which only goes again while no card is rated with it.
+       */
+      readonly cardsMovedTo?: string | null;
+      readonly before: boolean;
+      readonly after: boolean;
     };
 
 /** One thing someone did on a board, which one press of Ctrl+Z takes back. */
@@ -83,7 +164,22 @@ export type BoardRequest =
   | { readonly kind: "moveCard"; readonly placement: CardPlacement }
   | { readonly kind: "deleteCard"; readonly cardId: string }
   | { readonly kind: "restoreCard"; readonly card: Card; readonly links: readonly Dependency[] }
-  | { readonly kind: "arrangeCards"; readonly arrangement: ColumnArrangement };
+  | { readonly kind: "arrangeCards"; readonly arrangement: ColumnArrangement }
+  | { readonly kind: "editColumn"; readonly columnId: string; readonly changes: ColumnChanges }
+  | { readonly kind: "moveColumn"; readonly placement: ColumnPlacement }
+  | { readonly kind: "deleteColumn"; readonly columnId: string }
+  | { readonly kind: "restoreColumn"; readonly column: Column }
+  | { readonly kind: "editBoard"; readonly changes: BoardChanges }
+  | { readonly kind: "shareScale"; readonly scale: CardScale }
+  | { readonly kind: "restoreScale"; readonly scaleId: string }
+  | { readonly kind: "editLevel"; readonly levelId: string; readonly changes: LevelChanges }
+  | { readonly kind: "moveLevel"; readonly placement: LevelPlacement }
+  | {
+      readonly kind: "deleteLevel";
+      readonly levelId: string;
+      readonly moveCardsTo: string | null;
+    }
+  | { readonly kind: "restoreLevel"; readonly levelId: string };
 
 /** The step that takes back adding `card`. */
 export function addingStep(card: Card): UndoStep {
@@ -269,6 +365,49 @@ export function isUnchangedFor(
     }
     case "laneSort":
       return sameSort(laneSortOf(sorts, transition.columnId), startOf(transition, direction));
+    case "columnFields": {
+      const column = board.columns.find(({ id }) => id === transition.columnId);
+      return column !== undefined && hasValues(column, startOf(transition, direction));
+    }
+    case "columnPlace":
+      return isPlacedBetween(board.columns, transition.columnId, transition, direction);
+    case "columnPresence": {
+      const { id } = transition.column;
+      const isThere = board.columns.some((column) => column.id === id);
+      // The API only deletes empty columns, so one that got cards meanwhile stays.
+      const isEmpty = !board.cards.some(({ columnId }) => columnId === id);
+      return isThere === startOf(transition, direction) && isEmpty;
+    }
+    case "boardFields":
+      return hasValues(board, startOf(transition, direction));
+    case "ownScale": {
+      const { scale } = transition;
+      const current = board.scales[scale.kind];
+      return startOf(transition, direction)
+        ? current.id === scale.id && sameLevels(current.levels, scale.levels)
+        : current.boardId === null;
+    }
+    case "levelFields": {
+      const level = ownLevels(board, transition.scale).find(({ id }) => id === transition.levelId);
+      return level !== undefined && hasValues(level, startOf(transition, direction));
+    }
+    case "levelPlace":
+      return isPlacedBetween(
+        ownLevels(board, transition.scale),
+        transition.levelId,
+        transition,
+        direction,
+      );
+    case "levelPresence": {
+      const { scale, level } = transition;
+      const isOwn = board.scales[scale].boardId !== null;
+      const isThere = ownLevels(board, scale).some(({ id }) => id === level.id);
+      const isFree =
+        !isThere ||
+        transition.cardsMovedTo !== undefined ||
+        !board.cards.some((card) => card[`${scale}Id`] === level.id);
+      return isOwn && isThere === startOf(transition, direction) && isFree;
+    }
   }
 }
 
@@ -327,6 +466,40 @@ export function requestFor(
     }
     case "laneSort":
       return undefined;
+    case "columnFields": {
+      const { columnId } = transition;
+      return { kind: "editColumn", columnId, changes: targetOf(transition, direction) };
+    }
+    case "columnPlace": {
+      const beforeId = targetOf(transition, direction);
+      return { kind: "moveColumn", placement: { columnId: transition.columnId, beforeId } };
+    }
+    case "columnPresence":
+      return targetOf(transition, direction)
+        ? { kind: "restoreColumn", column: transition.column }
+        : { kind: "deleteColumn", columnId: transition.column.id };
+    case "boardFields":
+      return { kind: "editBoard", changes: targetOf(transition, direction) };
+    case "ownScale":
+      return targetOf(transition, direction)
+        ? { kind: "restoreScale", scaleId: transition.scale.id }
+        : { kind: "shareScale", scale: transition.scale.kind };
+    case "levelFields": {
+      const { levelId } = transition;
+      return { kind: "editLevel", levelId, changes: targetOf(transition, direction) };
+    }
+    case "levelPlace": {
+      const beforeId = targetOf(transition, direction);
+      return { kind: "moveLevel", placement: { levelId: transition.levelId, beforeId } };
+    }
+    case "levelPresence":
+      return targetOf(transition, direction)
+        ? { kind: "restoreLevel", levelId: transition.level.id }
+        : {
+            kind: "deleteLevel",
+            levelId: transition.level.id,
+            moveCardsTo: transition.cardsMovedTo ?? null,
+          };
   }
 }
 
@@ -343,6 +516,27 @@ export function expectedAfter(board: BoardDetail, request: BoardRequest): BoardD
       return withCardRestored(board, request.card, request.links);
     case "arrangeCards":
       return withArrangement(board, request.arrangement);
+    case "editColumn":
+      return withColumnChanged(board, request.columnId, request.changes);
+    case "moveColumn":
+      return withColumnMoved(board, request.placement);
+    case "deleteColumn":
+      return withoutColumn(board, request.columnId);
+    case "restoreColumn": {
+      const { column } = request;
+      const next = board.columns.find(({ position }) => position > column.position);
+      return withColumnAdded(board, column, next?.id);
+    }
+    case "editBoard":
+      return { ...board, ...request.changes };
+    // Level changes show once the API answers, as when made in the board's settings.
+    case "shareScale":
+    case "restoreScale":
+    case "editLevel":
+    case "moveLevel":
+    case "deleteLevel":
+    case "restoreLevel":
+      return board;
   }
 }
 
@@ -400,6 +594,41 @@ function startOf<State>(
   direction: UndoDirection,
 ): State {
   return direction === "undo" ? transition.after : transition.before;
+}
+
+/**
+ * Whether the item `id` is still right before the one the change being replayed put it before,
+ * and the one it goes before now is still there.
+ */
+function isPlacedBetween(
+  items: readonly { readonly id: string }[],
+  id: string,
+  transition: { before: string | undefined; after: string | undefined },
+  direction: UndoDirection,
+): boolean {
+  const target = targetOf(transition, direction);
+  const isThere = (wanted: string) => items.some((item) => item.id === wanted);
+  return (
+    isThere(id) &&
+    nextOf(items, id) === startOf(transition, direction) &&
+    (target === undefined || isThere(target))
+  );
+}
+
+/** The levels of the board's own scale of `kind`, or none while it uses its workspace's. */
+function ownLevels(board: BoardDetail, kind: CardScale): readonly Level[] {
+  const scale = board.scales[kind];
+  return scale.boardId === null ? [] : scale.levels;
+}
+
+function sameLevels(one: readonly Level[], other: readonly Level[]): boolean {
+  return (
+    one.length === other.length &&
+    one.every((level, index) => {
+      const match = other[index];
+      return level.id === match?.id && level.name === match.name && level.color === match.color;
+    })
+  );
 }
 
 /** The card's `keys`, as an update would send them, or undefined when it is not on the board. */

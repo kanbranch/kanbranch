@@ -88,6 +88,46 @@ describe.skipIf(!hasTestDatabase)("column routes", () => {
     });
   });
 
+  it("restores a deleted column with its id and place, once, for members only", async () => {
+    await withClient(async (client, { signUp }) => {
+      const { boardId, columnIds } = await seedBoard(client);
+      const [todo, doing] = columnIds;
+      const [card] = await seedCards(client, boardId, doing, ["Plan"]);
+      await client.delete(`/cards/${card}`);
+      await client.delete(`/columns/${doing}`);
+      const outsider = await signUp("Bob");
+      expect((await outsider.post(`/columns/${doing}/restore`)).status).toBe(404);
+
+      const restored = await client.post(`/columns/${doing}/restore`);
+      expect(restored).toMatchObject({
+        status: 201,
+        body: { id: doing, name: "In progress", category: "active" },
+      });
+      expect(await columnNames(client, boardId)).toEqual(["To do", "In progress", "Done"]);
+      expect((await client.post(`/columns/${doing}/restore`)).status).toBe(404);
+      expect((await client.post(`/columns/${todo}/restore`)).status).toBe(404);
+      const back = await client.post(`/cards/${card}/restore`);
+      expect(back).toMatchObject({ status: 201, body: { columnId: doing } });
+    });
+  });
+
+  it("restores a column beside the one that took its place", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds } = await seedBoard(client);
+      const [, , done] = columnIds;
+      await client.delete(`/columns/${done}`);
+      await client.post(`/boards/${boardId}/columns`, { name: "Shipped", category: "done" });
+
+      expect((await client.post(`/columns/${done}/restore`)).status).toBe(201);
+      expect(await columnNames(client, boardId)).toEqual([
+        "To do",
+        "In progress",
+        "Shipped",
+        "Done",
+      ]);
+    });
+  });
+
   it("answers 404 for unknown columns", async () => {
     await withClient(async (client) => {
       const unknown = "01900000-0000-7000-8000-000000000000";

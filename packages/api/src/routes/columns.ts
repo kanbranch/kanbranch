@@ -3,7 +3,7 @@ import { judgeMove } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import { changesAnything, valueChange, withoutUnchanged } from "../history";
 import { lockedAfterRecategorizing } from "../locks";
-import { positionBefore } from "../positions";
+import { positionAgain, positionBefore } from "../positions";
 import { type AppEnv, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
 import {
@@ -28,6 +28,7 @@ import {
   listColumnPositions,
   updateColumn,
 } from "../store/columns";
+import { findDeletedPart, forgetDeletedPart, saveDeletedPart } from "../store/deleted-parts";
 import { recordChange } from "../store/history";
 
 const tags = ["Columns"];
@@ -100,11 +101,26 @@ const deleteColumnRoute = createRoute({
   path: "/columns/{columnId}",
   tags,
   summary: "Delete an empty column",
+  description: "Its board keeps it for 30 days, for `POST /columns/{columnId}/restore`.",
   request: { params: columnParams },
   responses: {
     204: { description: "The column is gone." },
     404: problemContent("No such column."),
     409: problemContent("The column still holds cards."),
+  },
+});
+
+const restoreColumnRoute = createRoute({
+  method: "post",
+  path: "/columns/{columnId}/restore",
+  tags,
+  summary: "Restore a deleted column",
+  description:
+    "Puts it back on its board, empty, with its id, name, category and place. Cards deleted from it go back to it when restored after it.",
+  request: { params: columnParams },
+  responses: {
+    201: jsonResponse("The restored column.", columnSchema),
+    404: problemContent("No such deleted column, or it was restored already."),
   },
 });
 
@@ -230,6 +246,8 @@ export function columnRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
           );
         }
         if (await deleteColumn(tx, columnId)) {
+          const { name, category, position } = column;
+          await saveDeletedPart(tx, column, { kind: "column", name, category, position });
           await recordChange(tx, { id: column.boardId, workspaceId: column.workspaceId }, userId, {
             kind: "columnDeleted",
             column: column.name,
@@ -237,6 +255,34 @@ export function columnRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         }
       });
       return c.body(null, 204);
+    })
+    .openapi(restoreColumnRoute, async (c) => {
+      const { columnId } = c.req.valid("param");
+      const { userId } = principalOf(c);
+      const column = await db.transaction(async (tx) => {
+        const deleted = await findDeletedPart(tx, "column", columnId, userId);
+        const board = deleted && (await lockBoard(tx, deleted.boardId));
+        // Another request may have restored it while this one waited for the board.
+        if (
+          deleted === undefined ||
+          board === undefined ||
+          !(await forgetDeletedPart(tx, columnId))
+        ) {
+          throw notFound("Deleted column", columnId);
+        }
+        const { name, category, position } = deleted.contents;
+        const restored = await insertColumn(tx, {
+          id: columnId,
+          workspaceId: board.workspaceId,
+          boardId: board.id,
+          name,
+          category,
+          position: positionAgain(await listColumnPositions(tx, board.id), position),
+        });
+        await recordChange(tx, board, userId, { kind: "columnRestored", column: name });
+        return restored;
+      });
+      return c.json(toColumn(column), 201);
     });
 }
 

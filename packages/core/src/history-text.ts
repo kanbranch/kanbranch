@@ -67,6 +67,8 @@ export function changeHeadline(change: BoardChange): HistoryLine {
         : ["changed the column ", { name: change.column }];
     case "columnDeleted":
       return ["deleted the column ", { name: change.column }];
+    case "columnRestored":
+      return ["restored the column ", { name: change.column }];
     case "boardEdited":
       return change.name !== undefined && change.lockPolicy === undefined
         ? ["renamed the board to ", { name: change.name.to }]
@@ -99,6 +101,8 @@ export function changeHeadline(change: BoardChange): HistoryLine {
         `deleted the ${change.own ? "" : "workspace's "}${scaleText(change.scale)} level `,
         { name: change.level },
       ];
+    case "levelRestored":
+      return [`restored the ${scaleText(change.scale)} level `, { name: change.level }];
     case "tagDeleted":
       return ["deleted the workspace's tag ", { name: change.tag }];
   }
@@ -152,6 +156,8 @@ export function changeDetails(change: BoardChange): HistoryLine[] {
               ? [`${cardsText(change.cardCount)} left without a ${scaleText(change.scale)}`]
               : [`${cardsText(change.cardCount)} moved to `, { name: change.cardsMovedTo }],
           ];
+    case "levelRestored":
+      return change.cardCount === 0 ? [] : [[`${cardsText(change.cardCount)} rated with it again`]];
     case "tagDeleted":
       return [[`Taken off ${cardsText(change.cardCount)}`]];
     default:

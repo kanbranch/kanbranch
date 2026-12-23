@@ -1,8 +1,8 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { BoardChange } from "@kanbranch/core";
-import type { Database } from "@kanbranch/db";
+import type { Database, DeletedLevel } from "@kanbranch/db";
 import { changesAnything, valueChange, withoutUnchanged } from "../history";
-import { positionBefore } from "../positions";
+import { positionAgain, positionBefore } from "../positions";
 import { type AppEnv, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
 import {
@@ -21,7 +21,8 @@ import {
   toScale,
 } from "../schemas";
 import { findBoard, lockBoard, lockWorkspaceBoards } from "../store/boards";
-import { remapLevels, replaceLevel } from "../store/cards";
+import { giveRatingsBack, listLostRatings, remapLevels, replaceLevel } from "../store/cards";
+import { findDeletedPart, forgetDeletedPart, saveDeletedPart } from "../store/deleted-parts";
 import { recordChange } from "../store/history";
 import {
   deleteLevel,
@@ -31,9 +32,11 @@ import {
   hasLevelNamed,
   insertBoardScale,
   insertLevel,
+  type LevelRow,
   listBoardScales,
   listLevels,
   listWorkspaceScales,
+  restoreBoardScale,
   type ScaleWithLevels,
   updateLevel,
 } from "../store/scales";
@@ -132,7 +135,7 @@ const deleteLevelRoute = createRoute({
   tags,
   summary: "Delete a level",
   description:
-    "Owners and admins only. The cards rated with it move to `moveCardsTo`, or have no level of its scale without it.",
+    "Owners and admins only. The cards rated with it move to `moveCardsTo`, or have no level of its scale without it. A board keeps its own for 30 days, for `POST /levels/{levelId}/restore`.",
   request: {
     params: levelParams,
     query: z.object({
@@ -172,12 +175,46 @@ const sharedScaleRoute = createRoute({
   tags,
   summary: "Put a board back on its workspace's levels",
   description:
-    "Owners and admins only. The board's own levels of this kind go. Its cards keep a level whose name the workspace's levels have too, whatever its case, and lose the others.",
+    "Owners and admins only. The board's own levels of this kind go. Its cards keep a level whose name the workspace's levels have too, whatever its case, and lose the others. The board keeps its own for 30 days, for `POST /scales/{scaleId}/restore`.",
   request: { params: boardScaleParams },
   responses: {
     204: { description: "The board rates its cards with its workspace's levels." },
     403: problemContent(FORBIDDEN),
     404: problemContent("No such board, or it has no levels of its own of this kind."),
+  },
+});
+
+const restoreLevelRoute = createRoute({
+  method: "post",
+  path: "/levels/{levelId}/restore",
+  tags,
+  summary: "Restore a level deleted from a board's own",
+  description:
+    "Owners and admins only. The level gets back its id, name, color and place, and the cards it rated but those rated again since. Levels deleted from a workspace are not kept.",
+  request: { params: levelParams },
+  responses: {
+    201: jsonResponse("The restored level.", levelSchema),
+    403: problemContent(FORBIDDEN),
+    404: problemContent("No such deleted level, or it was restored already."),
+    409: problemContent(
+      "Another level took its name, or its board gave up the levels it was one of.",
+    ),
+  },
+});
+
+const restoreScaleRoute = createRoute({
+  method: "post",
+  path: "/scales/{scaleId}/restore",
+  tags,
+  summary: "Give a board back the levels of its own it gave up",
+  description:
+    "Owners and admins only. The levels get back their ids and the cards they rated. Cards rated again since keep a level whose name these have too, whatever its case, and lose the others.",
+  request: { params: scaleParams },
+  responses: {
+    201: jsonResponse("The board's levels.", scaleSchema),
+    403: problemContent(FORBIDDEN),
+    404: problemContent("No such deleted levels, or they were restored already."),
+    409: problemContent("The board has other levels of its own of this kind."),
   },
 });
 
@@ -381,7 +418,18 @@ export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
           throw new ProblemError(404, `Board ${boardId} has no ${kind} levels of its own.`);
         }
         const shared = await workspaceScale(tx, board.workspaceId, kind);
-        await remapLevels(tx, boardId, kind, levelsByName(own, shared), userId);
+        const replacements = levelsByName(own, shared);
+        await saveDeletedPart(
+          tx,
+          { id: own.id, workspaceId: board.workspaceId, boardId },
+          {
+            kind: "scale",
+            scale: kind,
+            levels: own.levels.map(deletedLevel),
+            ratings: await listLostRatings(tx, boardId, kind, replacements),
+          },
+        );
+        await remapLevels(tx, boardId, kind, replacements, userId);
         await deleteScale(tx, own.id);
         await recordChange(tx, board, userId, {
           kind: "boardLevelsChanged",
@@ -402,6 +450,23 @@ export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         );
         if (moveCardsTo !== undefined && replacement === undefined) {
           throw invalidField("moveCardsTo", BEFORE_ID_MESSAGE, "query");
+        }
+        if (level.boardId !== null) {
+          await saveDeletedPart(
+            tx,
+            { id: levelId, workspaceId: level.workspaceId, boardId: level.boardId },
+            {
+              kind: "level",
+              scaleId: level.scaleId,
+              level: deletedLevel(level),
+              ratings: await listLostRatings(
+                tx,
+                level.boardId,
+                level.kind,
+                new Map([[levelId, replacement?.id ?? null]]),
+              ),
+            },
+          );
         }
         const cardCounts = await replaceLevel(
           tx,
@@ -424,7 +489,82 @@ export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         }
       });
       return c.body(null, 204);
+    })
+    .openapi(restoreLevelRoute, async (c) => {
+      const { levelId } = c.req.valid("param");
+      const { userId } = principalOf(c);
+      const level = await db.transaction(async (tx) => {
+        const deleted = await findDeletedPart(tx, "level", levelId, userId);
+        if (deleted === undefined) {
+          throw notFound("Deleted level", levelId);
+        }
+        const { board, scales } = await boardToRescale(tx, deleted.boardId, userId);
+        // Another request may have restored it while this one waited for the board.
+        if (!(await forgetDeletedPart(tx, levelId))) {
+          throw notFound("Deleted level", levelId);
+        }
+        const { scaleId, level: kept, ratings } = deleted.contents;
+        const scale = Object.values(scales).find(({ id }) => id === scaleId);
+        if (scale === undefined) {
+          throw new ProblemError(
+            409,
+            `Board ${board.id} gave up the levels ${kept.name} was one of.`,
+          );
+        }
+        if (await hasLevelNamed(tx, scaleId, kept.name)) {
+          throw new ProblemError(409, `Another level of this scale is named ${kept.name}.`);
+        }
+        const restored = await insertLevel(tx, {
+          ...kept,
+          workspaceId: board.workspaceId,
+          scaleId,
+          position: positionAgain(scale.levels, kept.position),
+        });
+        const cardCount = await giveRatingsBack(tx, board.id, scale.kind, ratings, userId);
+        await recordChange(tx, board, userId, {
+          kind: "levelRestored",
+          scale: scale.kind,
+          level: restored.name,
+          cardCount,
+        });
+        return restored;
+      });
+      return c.json(toLevel(level), 201);
+    })
+    .openapi(restoreScaleRoute, async (c) => {
+      const { scaleId } = c.req.valid("param");
+      const { userId } = principalOf(c);
+      const scale = await db.transaction(async (tx) => {
+        const deleted = await findDeletedPart(tx, "scale", scaleId, userId);
+        if (deleted === undefined) {
+          throw notFound("Deleted scale", scaleId);
+        }
+        const { board, scales } = await boardToRescale(tx, deleted.boardId, userId);
+        if (!(await forgetDeletedPart(tx, scaleId))) {
+          throw notFound("Deleted scale", scaleId);
+        }
+        const { scale: kind, levels, ratings } = deleted.contents;
+        const shared = scales[kind];
+        if (shared.boardId !== null) {
+          throw new ProblemError(409, `Board ${board.id} has other ${kind} levels of its own.`);
+        }
+        const restored = await restoreBoardScale(tx, board, { id: scaleId, kind, levels });
+        await giveRatingsBack(tx, board.id, kind, ratings, userId);
+        await remapLevels(tx, board.id, kind, levelsByName(shared, restored), userId);
+        await recordChange(tx, board, userId, {
+          kind: "boardLevelsChanged",
+          scale: kind,
+          own: true,
+        });
+        return restored;
+      });
+      return c.json(toScale(scale), 201);
     });
+}
+
+/** What a deleted level is kept as. */
+function deletedLevel({ id, name, color, position }: LevelRow): DeletedLevel {
+  return { id, name, color, position };
 }
 
 /**

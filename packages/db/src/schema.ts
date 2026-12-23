@@ -1,10 +1,13 @@
 import {
   type BoardChange,
   CARD_SCALES,
+  type CardScale,
   COLUMN_CATEGORIES,
+  type ColumnCategory,
   type ColumnPreset,
   DEFAULT_LOCK_POLICY,
   LEVEL_COLORS,
+  type LevelColor,
   LOCK_POLICIES,
   type UnlockCondition,
   WORKSPACE_ROLES,
@@ -627,5 +630,67 @@ export const deletedCards = pgTable(
     index("deleted_cards_board_idx").on(table.boardId),
     // For deleting users, whose deletes forget them.
     index("deleted_cards_deleted_by_idx").on(table.deletedBy),
+  ],
+);
+
+/** A level as it was when deleted, so that it can be restored. */
+export interface DeletedLevel {
+  readonly id: string;
+  readonly name: string;
+  readonly color: LevelColor;
+  readonly position: string;
+}
+
+/** A card a deleted level rated, and the level the delete gave it instead, if any. */
+export interface LostRating {
+  readonly cardId: string;
+  readonly from: string;
+  readonly to: string | null;
+}
+
+/** What a deleted part of a board held, so that it can be restored, by what it was. */
+export type DeletedPartContents =
+  | {
+      readonly kind: "column";
+      readonly name: string;
+      readonly category: ColumnCategory;
+      readonly position: string;
+    }
+  | {
+      /** A level of the board's own. */
+      readonly kind: "level";
+      readonly scaleId: string;
+      readonly level: DeletedLevel;
+      readonly ratings: readonly LostRating[];
+    }
+  | {
+      /** A scale of the board's own, given up for its workspace's. */
+      readonly kind: "scale";
+      readonly scale: CardScale;
+      readonly levels: readonly DeletedLevel[];
+      readonly ratings: readonly LostRating[];
+    };
+
+/**
+ * Columns, levels and scales deleted from a board, so that they can be restored with their ids,
+ * which other changes to undo name. Restoring one takes it out of here.
+ */
+export const deletedParts = pgTable(
+  "deleted_parts",
+  {
+    /** The deleted part's id, which it gets back. */
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    boardId: uuid("board_id").notNull(),
+    contents: jsonb("contents").$type<DeletedPartContents>().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "deleted_parts_board_fk",
+      columns: [table.boardId, table.workspaceId],
+      foreignColumns: [boards.id, boards.workspaceId],
+    }).onDelete("cascade"),
+    index("deleted_parts_board_idx").on(table.boardId),
   ],
 );

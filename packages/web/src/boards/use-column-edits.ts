@@ -10,6 +10,12 @@ import {
   withColumnMoved,
   withoutColumn,
 } from "./column-edits";
+import {
+  columnAddingStep,
+  columnDeletingStep,
+  columnEditingStep,
+  columnMovingStep,
+} from "./setup-undo";
 import { useBoardMutation } from "./use-board-mutation";
 
 /** Adds a column to `boardId`, showing it at once. */
@@ -24,6 +30,7 @@ export function useCreateColumn(boardId: string) {
       ),
     expected: (board, column) =>
       withColumnAdded(board, pendingColumn(board, column), column.beforeId),
+    undoStep: (_column, created) => columnAddingStep(created),
   });
 }
 
@@ -35,6 +42,8 @@ export function useUpdateColumn(boardId: string) {
         api.PATCH("/api/v1/columns/{columnId}", { params: { path: { columnId } }, body: changes }),
       ),
     expected: (board, { columnId, changes }) => withColumnChanged(board, columnId, changes),
+    undoStep: ({ columnId, changes }, _column, before) =>
+      columnEditingStep(before, columnId, changes),
   });
 }
 
@@ -48,6 +57,7 @@ export function useMoveColumn(boardId: string) {
         }),
       ),
     expected: withColumnMoved,
+    undoStep: (placement, _column, before) => columnMovingStep(before, placement),
   });
 }
 
@@ -57,5 +67,6 @@ export function useDeleteColumn(boardId: string) {
     mutationFn: (columnId: string) =>
       ensureOk(api.DELETE("/api/v1/columns/{columnId}", { params: { path: { columnId } } })),
     expected: withoutColumn,
+    undoStep: (columnId, _answer, before) => columnDeletingStep(before, columnId),
   });
 }

@@ -3,7 +3,7 @@ import { type QueryClient, type QueryKey, useQueryClient } from "@tanstack/react
 import { useEffect, useEffectEvent, useRef } from "react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/api/client";
-import { boardQuery } from "@/api/queries";
+import { boardQuery, workspaceBoardsQuery } from "@/api/queries";
 import { readSetting, storeSetting } from "@/settings/stored-setting";
 import {
   type BoardRequest,
@@ -32,7 +32,7 @@ export function useBoardUndo(boardId: string): void {
   const queryClient = useQueryClient();
   const { queryKey } = boardQuery(boardId);
   const write = useBoardMutation(boardId, {
-    mutationFn: sendRequest,
+    mutationFn: (request: BoardRequest) => sendRequest(boardId, request),
     expected: expectedAfter,
   });
   const queue = useRef(Promise.resolve());
@@ -56,6 +56,11 @@ export function useBoardUndo(boardId: string): void {
     const request = requestFor(board, transition, direction);
     if (request !== undefined) {
       await write.mutateAsync(request);
+      if (request.kind === "editBoard") {
+        // Its workspace's list shows its name.
+        const { queryKey: listKey } = workspaceBoardsQuery(board.workspaceId);
+        void queryClient.invalidateQueries({ queryKey: listKey });
+      }
     }
   }
 
@@ -138,7 +143,7 @@ function keepsKeysToItself(target: EventTarget | null): boolean {
   );
 }
 
-async function sendRequest(request: BoardRequest): Promise<unknown> {
+async function sendRequest(boardId: string, request: BoardRequest): Promise<unknown> {
   switch (request.kind) {
     case "editCard": {
       const { cardId, changes, revision } = request.edit;
@@ -180,5 +185,83 @@ async function sendRequest(request: BoardRequest): Promise<unknown> {
         }),
       );
     }
+    case "editColumn":
+      return unwrap(
+        api.PATCH("/api/v1/columns/{columnId}", {
+          params: { path: { columnId: request.columnId } },
+          body: request.changes,
+        }),
+      );
+    case "moveColumn": {
+      const { columnId, beforeId } = request.placement;
+      return unwrap(
+        api.POST("/api/v1/columns/{columnId}/move", {
+          params: { path: { columnId } },
+          body: { beforeId },
+        }),
+      );
+    }
+    case "deleteColumn":
+      return ensureOk(
+        api.DELETE("/api/v1/columns/{columnId}", {
+          params: { path: { columnId: request.columnId } },
+        }),
+      );
+    case "restoreColumn":
+      return unwrap(
+        api.POST("/api/v1/columns/{columnId}/restore", {
+          params: { path: { columnId: request.column.id } },
+        }),
+      );
+    case "editBoard":
+      return unwrap(
+        api.PATCH("/api/v1/boards/{boardId}", {
+          params: { path: { boardId } },
+          body: request.changes,
+        }),
+      );
+    case "shareScale":
+      return ensureOk(
+        api.DELETE("/api/v1/boards/{boardId}/scales/{kind}", {
+          params: { path: { boardId, kind: request.scale } },
+        }),
+      );
+    case "restoreScale":
+      return unwrap(
+        api.POST("/api/v1/scales/{scaleId}/restore", {
+          params: { path: { scaleId: request.scaleId } },
+        }),
+      );
+    case "editLevel":
+      return unwrap(
+        api.PATCH("/api/v1/levels/{levelId}", {
+          params: { path: { levelId: request.levelId } },
+          body: request.changes,
+        }),
+      );
+    case "moveLevel": {
+      const { levelId, beforeId } = request.placement;
+      return unwrap(
+        api.POST("/api/v1/levels/{levelId}/move", {
+          params: { path: { levelId } },
+          body: { beforeId },
+        }),
+      );
+    }
+    case "deleteLevel":
+      return ensureOk(
+        api.DELETE("/api/v1/levels/{levelId}", {
+          params: {
+            path: { levelId: request.levelId },
+            query: request.moveCardsTo === null ? {} : { moveCardsTo: request.moveCardsTo },
+          },
+        }),
+      );
+    case "restoreLevel":
+      return unwrap(
+        api.POST("/api/v1/levels/{levelId}/restore", {
+          params: { path: { levelId: request.levelId } },
+        }),
+      );
   }
 }

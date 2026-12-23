@@ -45,7 +45,7 @@ export function ScaleLevels({
   action?: ReactNode;
 }) {
   const headingId = useId();
-  const addLevel = useAddLevel(workspaceId);
+  const addLevel = useAddLevel(workspaceId, scale);
   const scaleName = SCALE_NAMES[scale.kind];
 
   return (
@@ -62,10 +62,9 @@ export function ScaleLevels({
             <LevelRow
               key={level.id}
               workspaceId={workspaceId}
-              levels={scale.levels}
+              scale={scale}
               level={level}
               canChange={canChange}
-              scope={scale.boardId === null ? "this workspace's boards" : "this board"}
             />
           ))}
         </ol>
@@ -78,7 +77,7 @@ export function ScaleLevels({
           maxLength={MAX_LEVEL_NAME_LENGTH}
           submitLabel="Add"
           pendingLabel="Adding..."
-          onSubmit={(name) => addLevel.mutateAsync({ scaleId: scale.id, name })}
+          onSubmit={(name) => addLevel.mutateAsync(name)}
         />
       )}
     </section>
@@ -109,23 +108,20 @@ export function ScaleHeading({
 
 function LevelRow({
   workspaceId,
-  levels,
+  scale,
   level,
   canChange,
-  scope,
 }: {
   workspaceId: string;
-  /** Every level of its scale, lowest first. */
-  levels: readonly Level[];
+  scale: Scale;
+  /** One of the scale's levels. */
   level: Level;
   canChange: boolean;
-  /** Where cards are rated with it, e.g. "this board". */
-  scope: string;
 }) {
-  const updateLevel = useUpdateLevel(workspaceId);
-  const moveLevel = useMoveLevel(workspaceId);
-  const up = neighborPlacement(levels, level.id, "up");
-  const down = neighborPlacement(levels, level.id, "down");
+  const updateLevel = useUpdateLevel(workspaceId, scale);
+  const moveLevel = useMoveLevel(workspaceId, scale);
+  const up = neighborPlacement(scale.levels, level.id, "up");
+  const down = neighborPlacement(scale.levels, level.id, "down");
 
   async function move(placement: LevelPlacement | undefined): Promise<void> {
     if (placement === undefined) {
@@ -148,12 +144,12 @@ function LevelRow({
   }
   return (
     <li className="flex min-h-10 items-center gap-1">
-      <LevelColorMenu workspaceId={workspaceId} level={level} />
+      <LevelColorMenu workspaceId={workspaceId} scale={scale} level={level} />
       <InlineRename
         name={level.name}
         label={`level ${level.name}`}
         className="min-w-0 flex-1"
-        onRename={(name) => updateLevel.mutateAsync({ levelId: level.id, name })}
+        onRename={(name) => updateLevel.mutateAsync({ levelId: level.id, changes: { name } })}
       />
       <IconButton
         label={`Move ${level.name} up`}
@@ -171,18 +167,26 @@ function LevelRow({
       >
         <ArrowDownIcon aria-hidden />
       </IconButton>
-      <DeleteLevel workspaceId={workspaceId} levels={levels} level={level} scope={scope} />
+      <DeleteLevel workspaceId={workspaceId} scale={scale} level={level} />
     </li>
   );
 }
 
 /** A level's color, as a dot that opens a menu of the others. */
-function LevelColorMenu({ workspaceId, level }: { workspaceId: string; level: Level }) {
-  const updateLevel = useUpdateLevel(workspaceId);
+function LevelColorMenu({
+  workspaceId,
+  scale,
+  level,
+}: {
+  workspaceId: string;
+  scale: Scale;
+  level: Level;
+}) {
+  const updateLevel = useUpdateLevel(workspaceId, scale);
 
   async function recolor(color: LevelColor): Promise<void> {
     try {
-      await updateLevel.mutateAsync({ levelId: level.id, color });
+      await updateLevel.mutateAsync({ levelId: level.id, changes: { color } });
     } catch (error) {
       toast.error(`Could not change the color of ${level.name}.`, {
         description: errorMessage(error),
@@ -206,22 +210,20 @@ const NO_LEVEL = "none";
 /** Deletes a level, asking which level its cards move to, or none. */
 function DeleteLevel({
   workspaceId,
-  levels,
+  scale,
   level,
-  scope,
 }: {
   workspaceId: string;
-  levels: readonly Level[];
+  scale: Scale;
   level: Level;
-  /** Where cards are rated with it, e.g. "this board". */
-  scope: string;
 }) {
-  const deleteLevel = useDeleteLevel(workspaceId);
+  const deleteLevel = useDeleteLevel(workspaceId, scale);
   const selectId = useId();
-  const others = levels.filter((other) => other.id !== level.id);
+  const others = scale.levels.filter((other) => other.id !== level.id);
   const [replacement, setReplacement] = useState<string>(
-    () => defaultReplacement(levels, level.id) ?? NO_LEVEL,
+    () => defaultReplacement(scale.levels, level.id) ?? NO_LEVEL,
   );
+  const scope = scale.boardId === null ? "this workspace's boards" : "this board";
   // The chosen level may have been deleted meanwhile.
   const chosen = others.some((other) => other.id === replacement) ? replacement : NO_LEVEL;
   const items = [

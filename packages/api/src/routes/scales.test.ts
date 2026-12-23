@@ -306,4 +306,82 @@ describe.skipIf(!hasTestDatabase)("level routes", () => {
       expect((await bob.delete(`/boards/${boardId}/scales/priority`)).status).toBe(403);
     });
   });
+
+  it("restores a level of a board's own with the cards nobody rated again since", async () => {
+    await withClient(async (client, { signUp }) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(client);
+      const own = (await client.put<ScaleBody>(`/boards/${boardId}/scales/priority`)).body;
+      const [high, low, urgent] = ["High", "Low", "Urgent"].map((name) => levelId(own, name));
+      const [kept = "", rerated = ""] = await seedCards(client, boardId, columnIds[0], [
+        "Kept",
+        "Rated again",
+      ]);
+      await client.patch(`/cards/${kept}`, { priorityId: high });
+      await client.patch(`/cards/${rerated}`, { priorityId: high });
+      await client.delete(`/levels/${high}?moveCardsTo=${low}`);
+      await client.patch(`/cards/${rerated}`, { priorityId: urgent });
+      const bob = await signUp("Bob");
+      expect((await bob.post(`/levels/${high}/restore`)).status).toBe(404);
+      await addMember(client, workspaceId, bob, "member");
+      expect((await bob.post(`/levels/${high}/restore`)).status).toBe(403);
+
+      const taken = await client.post<Ids>(`/scales/${own.id}/levels`, { name: "HIGH" });
+      expect(await client.post(`/levels/${high}/restore`)).toMatchObject({
+        status: 409,
+        body: { detail: "Another level of this scale is named High." },
+      });
+      await client.delete(`/levels/${taken.body.id}`);
+
+      const restored = await client.post(`/levels/${high}/restore`);
+      expect(restored).toMatchObject({ status: 201, body: { id: high, name: "High" } });
+      const board = await client.get<{ scales: { priority: ScaleBody } }>(`/boards/${boardId}`);
+      expect(names(board.body.scales.priority)).toEqual(["Low", "Medium", "High", "Urgent"]);
+      expect((await client.get(`/cards/${kept}`)).body).toMatchObject({ priorityId: high });
+      expect((await client.get(`/cards/${rerated}`)).body).toMatchObject({ priorityId: urgent });
+      expect((await client.post(`/levels/${high}/restore`)).status).toBe(404);
+    });
+  });
+
+  it("keeps no deleted level of a workspace", async () => {
+    await withClient(async (client) => {
+      const { workspaceId } = await seedBoard(client);
+      const { priority } = await workspaceScales(client, workspaceId);
+      await client.delete(`/levels/${levelId(priority, "High")}`);
+
+      const restored = await client.post(`/levels/${levelId(priority, "High")}/restore`);
+      expect(restored.status).toBe(404);
+    });
+  });
+
+  it("gives a board back the levels it gave up, with its cards' ratings", async () => {
+    await withClient(async (client) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(client);
+      const shared = await workspaceScales(client, workspaceId);
+      const own = (await client.put<ScaleBody>(`/boards/${boardId}/scales/priority`)).body;
+      await client.patch(`/levels/${levelId(own, "High")}`, { name: "Important", color: "pink" });
+      const [lost = "", rerated = ""] = await seedCards(client, boardId, columnIds[0], [
+        "Lost its level",
+        "Rated again",
+      ]);
+      await client.patch(`/cards/${lost}`, { priorityId: levelId(own, "High") });
+      await client.patch(`/cards/${rerated}`, { priorityId: levelId(own, "Low") });
+      await client.delete(`/boards/${boardId}/scales/priority`);
+      await client.patch(`/cards/${rerated}`, { priorityId: levelId(shared.priority, "Medium") });
+
+      const restored = await client.post<ScaleBody>(`/scales/${own.id}/restore`);
+      expect(restored).toMatchObject({ status: 201, body: { id: own.id, boardId } });
+      expect(names(restored.body)).toEqual(["Low", "Medium", "Important", "Urgent"]);
+      expect(colors(restored.body)).toEqual(["gray", "yellow", "pink", "red"]);
+      expect((await client.get(`/cards/${lost}`)).body).toMatchObject({
+        priorityId: levelId(own, "High"),
+      });
+      expect((await client.get(`/cards/${rerated}`)).body).toMatchObject({
+        priorityId: levelId(own, "Medium"),
+      });
+
+      await client.delete(`/boards/${boardId}/scales/priority`);
+      await client.put(`/boards/${boardId}/scales/priority`);
+      expect((await client.post(`/scales/${own.id}/restore`)).status).toBe(409);
+    });
+  });
 });

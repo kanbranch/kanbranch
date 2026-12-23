@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { api } from "@/api/client";
 import { boardQuery, workspaceBoardsQuery } from "@/api/queries";
 import type { BoardChanges } from "./board-settings";
+import { boardEditingStep } from "./setup-undo";
 import { useBoardMutation } from "./use-board-mutation";
 
 /** Creates a board with the default columns. The answer is the whole board, ready to show. */
@@ -32,6 +33,7 @@ export function useUpdateBoard(boardId: string, workspaceId: string) {
         api.PATCH("/api/v1/boards/{boardId}", { params: { path: { boardId } }, body: changes }),
       ),
     expected: (board, changes) => ({ ...board, ...changes }),
+    undoStep: (changes, _board, before) => boardEditingStep(before, changes),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: workspaceBoardsQuery(workspaceId).queryKey }),
   });

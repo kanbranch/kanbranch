@@ -58,6 +58,7 @@ export type BoardChange =
       readonly category?: ValueChange<ColumnCategory>;
     }
   | { readonly kind: "columnDeleted"; readonly column: string }
+  | { readonly kind: "columnRestored"; readonly column: string }
   | {
       readonly kind: "boardEdited";
       readonly name?: ValueChange<string>;
@@ -69,7 +70,7 @@ export type BoardChange =
       /** True when the board got levels of its own, false when it went back to the workspace's. */
       readonly own: boolean;
     }
-  // Levels added, edited and moved are the board's own: the workspace's are not the board's doing.
+  // Levels added, edited, moved and restored are the board's own: the workspace's are not the board's doing.
   | { readonly kind: "levelAdded"; readonly scale: CardScale; readonly level: string }
   | {
       readonly kind: "levelEdited";
@@ -95,6 +96,13 @@ export type BoardChange =
       readonly cardCount: number;
       /** The level those cards are rated with now, or null for none. */
       readonly cardsMovedTo: string | null;
+    }
+  | {
+      readonly kind: "levelRestored";
+      readonly scale: CardScale;
+      readonly level: string;
+      /** How many of the board's cards are rated with it again. */
+      readonly cardCount: number;
     }
   /** A tag of the workspace, which only boards with cards that had it record. */
   | { readonly kind: "tagDeleted"; readonly tag: string; readonly cardCount: number };

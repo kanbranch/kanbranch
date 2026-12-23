@@ -1363,7 +1363,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete an empty column */
+        /**
+         * Delete an empty column
+         * @description Its board keeps it for 30 days, for `POST /columns/{columnId}/restore`.
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -1527,6 +1530,56 @@ export interface paths {
                 };
                 /** @description Another change moved columns at the same moment; retry. */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/columns/{columnId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a deleted column
+         * @description Puts it back on its board, empty, with its id, name, category and place. Cards deleted from it go back to it when restored after it.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    columnId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The restored column. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Column"];
+                    };
+                };
+                /** @description No such deleted column, or it was restored already. */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2514,7 +2567,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a level
-         * @description Owners and admins only. The cards rated with it move to `moveCardsTo`, or have no level of its scale without it.
+         * @description Owners and admins only. The cards rated with it move to `moveCardsTo`, or have no level of its scale without it. A board keeps its own for 30 days, for `POST /levels/{levelId}/restore`.
          */
         delete: {
             parameters: {
@@ -2793,7 +2846,7 @@ export interface paths {
         post?: never;
         /**
          * Put a board back on its workspace's levels
-         * @description Owners and admins only. The board's own levels of this kind go. Its cards keep a level whose name the workspace's levels have too, whatever its case, and lose the others.
+         * @description Owners and admins only. The board's own levels of this kind go. Its cards keep a level whose name the workspace's levels have too, whatever its case, and lose the others. The board keeps its own for 30 days, for `POST /scales/{scaleId}/restore`.
          */
         delete: {
             parameters: {
@@ -2835,6 +2888,142 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/levels/{levelId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a level deleted from a board's own
+         * @description Owners and admins only. The level gets back its id, name, color and place, and the cards it rated but those rated again since. Levels deleted from a workspace are not kept.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    levelId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The restored level. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Level"];
+                    };
+                };
+                /** @description Your role does not allow changing levels (owners and admins only). */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such deleted level, or it was restored already. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Another level took its name, or its board gave up the levels it was one of. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scales/{scaleId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a board back the levels of its own it gave up
+         * @description Owners and admins only. The levels get back their ids and the cards they rated. Cards rated again since keep a level whose name these have too, whatever its case, and lose the others.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    scaleId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The board's levels. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Scale"];
+                    };
+                };
+                /** @description Your role does not allow changing levels (owners and admins only). */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such deleted levels, or they were restored already. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description The board has other levels of its own of this kind. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3751,6 +3940,10 @@ export interface components {
             column: string;
         } | {
             /** @enum {string} */
+            kind: "columnRestored";
+            column: string;
+        } | {
+            /** @enum {string} */
             kind: "boardEdited";
             name?: {
                 from: string;
@@ -3810,6 +4003,13 @@ export interface components {
             cardCount: number;
             /** @description The level those cards are rated with now, or null for none. */
             cardsMovedTo: string | null;
+        } | {
+            /** @enum {string} */
+            kind: "levelRestored";
+            scale: components["schemas"]["CardScale"];
+            level: string;
+            /** @description How many of the board's cards are rated with it again. */
+            cardCount: number;
         } | {
             /** @enum {string} */
             kind: "tagDeleted";

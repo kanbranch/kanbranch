@@ -57,7 +57,7 @@ function SharedScale({
   canChange: boolean;
 }) {
   const headingId = useId();
-  const ownScale = useOwnScale(board.id, board.workspaceId);
+  const ownScale = useOwnScale(board);
   const { levels } = board.scales[kind];
   const scaleName = SCALE_NAMES[kind].toLowerCase();
 
@@ -109,7 +109,7 @@ function OwnScale({
   kind: CardScale;
   canChange: boolean;
 }) {
-  const sharedScale = useSharedScale(board.id, board.workspaceId);
+  const sharedScale = useSharedScale(board);
   const workspaceScales = useQuery({
     ...workspaceScalesQuery(board.workspaceId),
     enabled: canChange,

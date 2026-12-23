@@ -1,4 +1,4 @@
-import type { BoardDetail, Card } from "@kanbranch/api-client";
+import type { BoardDetail, Card, Column } from "@kanbranch/api-client";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { describe, expect, it, onTestFinished } from "vitest";
@@ -163,6 +163,51 @@ describe("useBoardUndo", () => {
 
     press("z");
     expect(await screen.findByText("Nothing to undo.")).toBeDefined();
+  });
+
+  it("undoes changes to the board's settings and columns", async () => {
+    const board = fixtureBoard();
+    const [archive] = board.columns.splice(3, 1);
+    const api = fakeApi()
+      .on("GET /api/v1/boards/board", () => json(board))
+      .on("PATCH /api/v1/boards/board", (body) => json(Object.assign(board, body as object)))
+      .on("POST /api/v1/boards/board/columns", () => {
+        board.columns = [...board.columns, archive as Column];
+        return json(archive, 201);
+      })
+      .on("DELETE /api/v1/columns/archive", () => {
+        board.columns = board.columns.filter(({ id }) => id !== "archive");
+        return new Response(null, { status: 204 });
+      })
+      .on("POST /api/v1/columns/archive/restore", () => {
+        board.columns = [...board.columns, archive as Column];
+        return json(archive, 201);
+      });
+    renderBoard(api);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Board settings" }));
+    const settings = await screen.findByRole("dialog", { name: "Board settings" });
+    fireEvent.click(within(settings).getByRole("radio", { name: /^Warn/ }));
+    await waitFor(() => expect(board.lockPolicy).toBe("warn"));
+    fireEvent.click(await screen.findByRole("button", { name: "Add column" }));
+    const window = await screen.findByRole("dialog", { name: "New column" });
+    fireEvent.change(within(window).getByRole("textbox", { name: "Name" }), {
+      target: { value: "Archive" },
+    });
+    fireEvent.click(within(window).getByRole("button", { name: "Add column" }));
+    await screen.findByRole("region", { name: "Archive" });
+
+    press("z");
+    expect(await screen.findByText("Undid adding the column Archive.")).toBeDefined();
+    expect(screen.queryByRole("region", { name: "Archive" })).toBeNull();
+    press("z");
+    expect(await screen.findByText("Undid setting moving locked cards to Warn.")).toBeDefined();
+    expect(board.lockPolicy).toBe("block");
+    press("y");
+    press("y");
+    expect(await screen.findByText("Redid adding the column Archive.")).toBeDefined();
+    expect(screen.getByRole("region", { name: "Archive" })).toBeDefined();
+    expect(board.lockPolicy).toBe("warn");
   });
 
   it("leaves the keys to text fields", async () => {

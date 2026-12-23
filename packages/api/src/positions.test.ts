@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   arrangedPositions,
   type Positioned,
+  positionAgain,
   positionBefore,
   withSequentialPositions,
 } from "./positions";
@@ -45,6 +46,21 @@ describe("positionBefore", () => {
 
   it("returns undefined for a sibling that is not in the list", () => {
     expect(positionBefore(siblings, "ghost")).toBeUndefined();
+  });
+});
+
+describe("positionAgain", () => {
+  it("puts an item back where it was, or right after what took its place", () => {
+    const [first, second, third] = siblings;
+    if (!first || !second || !third) throw new Error("Expected three siblings.");
+    const back = (others: Positioned[]) => ({
+      id: "back",
+      position: positionAgain(others, second.position),
+    });
+
+    expect(back([first, third]).position).toBe(second.position);
+    expect(order([...siblings, back(siblings)])).toEqual(["a", "b", "back", "c"]);
+    expect(order([first, second, back([first, second])])).toEqual(["a", "b", "back"]);
   });
 });
 

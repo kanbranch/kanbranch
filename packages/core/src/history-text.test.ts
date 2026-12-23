@@ -98,6 +98,9 @@ describe("changeHeadline and changeDetails", () => {
       "Category: In progress",
     ]);
     expect(headline({ kind: "columnDeleted", column: "Review" })).toBe("deleted the column Review");
+    expect(headline({ kind: "columnRestored", column: "Review" })).toBe(
+      "restored the column Review",
+    );
     expect(headline({ kind: "boardLevelsChanged", scale: "priority", own: true })).toBe(
       "gave the board priority levels of its own",
     );
@@ -138,6 +141,11 @@ describe("changeHeadline and changeDetails", () => {
       "1 card left without a priority",
     ]);
     expect(details({ ...deleted, cardCount: 0, cardsMovedTo: null })).toEqual([]);
+
+    const restored = { kind: "levelRestored", scale, level: "High" } as const;
+    expect(headline({ ...restored, cardCount: 1 })).toBe("restored the priority level High");
+    expect(details({ ...restored, cardCount: 1 })).toEqual(["1 card rated with it again"]);
+    expect(details({ ...restored, cardCount: 0 })).toEqual([]);
 
     const untagged: BoardChange = { kind: "tagDeleted", tag: "ui", cardCount: 3 };
     expect(headline(untagged)).toBe("deleted the workspace's tag ui");
