@@ -27,7 +27,7 @@ docker compose up --detach --build
 
 ## Connect an agent
 
-Agents use KanBranch through its MCP server, which KanBranch serves at `/api/mcp`. They can list boards and the cards ready to start, create, edit and move cards, link prerequisites and set unlock rules, with exactly the permissions of their role.
+Agents use KanBranch through its MCP server, which KanBranch serves at `/api/mcp`. They can list boards and the cards ready to start, create, edit and move cards, link prerequisites and set unlock rules, read a board's history and restore deleted cards, with the permissions of their role. Agents with the admin role make boards too.
 
 1. In KanBranch, open your workspace, choose **Agents** in its bar, add an agent and copy its token. It is shown only once.
 2. Add the server to your agent, with the token in an `Authorization` header. With Claude Code:

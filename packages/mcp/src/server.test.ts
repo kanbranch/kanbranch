@@ -22,6 +22,7 @@ describe("KanBranch MCP server", () => {
       "edit_card",
       "move_card",
       "delete_card",
+      "restore_card",
       "add_prerequisite",
       "remove_prerequisite",
       "set_unlock_rule",

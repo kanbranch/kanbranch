@@ -53,6 +53,26 @@ export async function findDeletedCard(
   return row;
 }
 
+/** The workspace's deleted card with this number, if `userId` is a member of the workspace. */
+export async function findDeletedCardByNumber(
+  db: Database,
+  workspaceId: string,
+  number: number,
+  userId: string,
+): Promise<DeletedCardRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(deletedCards)
+    .where(
+      and(
+        eq(deletedCards.workspaceId, workspaceId),
+        eq(deletedCards.number, number),
+        inWorkspacesOf(db, deletedCards.workspaceId, userId),
+      ),
+    );
+  return row;
+}
+
 /** Forgets the deleted card, once restored. False if nothing kept it, as when restored already. */
 export async function forgetDeletedCard(db: Database, cardId: string): Promise<boolean> {
   const forgotten = await db

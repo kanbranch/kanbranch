@@ -15,6 +15,7 @@ import { type DescriptionEdit, editedDescription } from "./description-edits";
 import { explainFailure, type FailedWrite } from "./errors";
 import { type LevelNames, levelIdsByName, levelNameInputs, namesAnyLevel } from "./level-names";
 import { listed, listedBriefly } from "./listed-schema";
+import { restoredCardSchema, restoredCardView } from "./restored-card";
 import { fetchBoard, fetchBoardOfCard, fetchCardView, jsonResult } from "./results";
 import { tagIdsByName, tagNamesInput } from "./tag-names";
 import { cardViewSchema } from "./views";
@@ -212,7 +213,7 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
     {
       title: "Delete a card",
       description:
-        "Delete a card and its links. Cards that required it drop it from their unlock rules.",
+        "Delete a card and its links. Cards that required it drop it from their unlock rules. restore_card brings it back within 30 days.",
       inputSchema: listed(z.object({ cardId })),
       outputSchema: listed(z.object({ deletedCardId: z.string() })),
       annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
@@ -223,6 +224,25 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
         ensureOk(api.DELETE("/api/v1/cards/{cardId}", { params: { path: { cardId } } })),
       );
       return jsonResult({ deletedCardId: cardId });
+    },
+  );
+
+  server.registerTool(
+    "restore_card",
+    {
+      title: "Restore a deleted card",
+      description:
+        "Put back a card deleted in the last 30 days, by anyone, with its number, contents and links. What it could not get back, such as a column or links that would now close a loop, is in notRestored. get_board_history shows what was deleted.",
+      inputSchema: listed(z.object({ cardId: cardRefInput("The deleted card.") })),
+      outputSchema: listedBriefly(restoredCardSchema),
+      annotations: { ...WRITES, destructiveHint: false, idempotentHint: false },
+    },
+    async ({ cardId: ref }) => {
+      const cardId = await cards.deletedIdOf(ref);
+      const restored = await unwrap(
+        api.POST("/api/v1/cards/{cardId}/restore", { params: { path: { cardId } } }),
+      );
+      return jsonResult(restoredCardView(await fetchBoard(api, restored.boardId), restored));
     },
   );
 

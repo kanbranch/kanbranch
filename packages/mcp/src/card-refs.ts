@@ -56,6 +56,25 @@ export class CardRefs {
     return card.id;
   }
 
+  /**
+   * The id of the deleted card `ref` names, which its board still keeps to restore.
+   *
+   * @throws ApiError if no deleted card with that number is kept.
+   * @throws Error if the caller can use several workspaces, so a number names no one card.
+   */
+  async deletedIdOf(ref: string): Promise<string> {
+    const number = cardNumberIn(ref);
+    if (number === undefined) {
+      return ref.trim();
+    }
+    const deleted = await unwrap(
+      this.#api.GET("/api/v1/workspaces/{workspaceId}/deleted-cards/{number}", {
+        params: { path: { workspaceId: await this.workspaceId(), number } },
+      }),
+    );
+    return deleted.id;
+  }
+
   /** The rule with every card it names given by id. */
   async ruleWithIds(rule: UnlockCondition): Promise<UnlockCondition> {
     if (rule.type === "cardDone") {

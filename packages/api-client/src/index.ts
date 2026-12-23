@@ -30,6 +30,7 @@ export type Preference = Schemas["Preference"];
 export type Dependency = Schemas["Dependency"];
 export type UnlockCondition = Schemas["UnlockCondition"];
 export type MovedCard = Schemas["MovedCard"];
+export type RestoredCard = Schemas["RestoredCard"];
 export type HistoryEntry = Schemas["HistoryEntry"];
 export type BoardChange = Schemas["BoardChange"];
 export type CardEdits = Schemas["CardEdits"];

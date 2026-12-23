@@ -18,6 +18,19 @@ interface CardBody {
   readonly createdAt: string;
 }
 
+interface RestoredBody extends CardBody {
+  readonly lost: unknown;
+}
+
+const NOTHING_LOST = {
+  column: false,
+  priority: false,
+  complexity: false,
+  tags: 0,
+  prerequisiteIds: [],
+  dependentIds: [],
+};
+
 interface BoardBody {
   readonly cards: CardBody[];
   readonly dependencies: { prerequisiteId: string; dependentId: string }[];
@@ -68,7 +81,7 @@ describe.skipIf(!hasTestDatabase)("restoring deleted cards", () => {
         conditions: [done(plan)],
       });
 
-      const restored = await client.post<CardBody>(`/cards/${build}/restore`);
+      const restored = await client.post<RestoredBody>(`/cards/${build}/restore`);
       expect(restored.status, JSON.stringify(restored.body)).toBe(201);
       expect(restored.body).toMatchObject({
         id: build,
@@ -80,6 +93,7 @@ describe.skipIf(!hasTestDatabase)("restoring deleted cards", () => {
         tagIds: [tag.body.id],
         createdBy: client.userId,
         createdAt: before?.createdAt,
+        lost: NOTHING_LOST,
       });
       const board = await boardOf(client, boardId);
       expect(board.cards.map(({ title }) => title)).toEqual(["Plan", "Build", "Ship", "After"]);
@@ -137,9 +151,21 @@ describe.skipIf(!hasTestDatabase)("restoring deleted cards", () => {
       await client.delete(`/levels/${levels[0]?.id}`);
       await client.delete(`/tags/${tag.body.id}`);
 
-      const restored = await client.post<CardBody>(`/cards/${middle}/restore`);
+      const restored = await client.post<RestoredBody>(`/cards/${middle}/restore`);
       expect(restored.status, JSON.stringify(restored.body)).toBe(201);
-      expect(restored.body).toMatchObject({ columnId: columnIds[0], priorityId: null, tagIds: [] });
+      expect(restored.body).toMatchObject({
+        columnId: columnIds[0],
+        priorityId: null,
+        tagIds: [],
+        lost: {
+          column: true,
+          priority: true,
+          complexity: false,
+          tags: 1,
+          prerequisiteIds: [],
+          dependentIds: [last],
+        },
+      });
       const board = await boardOf(client, boardId);
       expect(board.cards.map(({ title }) => title)).toEqual(["First", "Last one", "Middle"]);
       expect(board.dependencies).toContainEqual({ prerequisiteId: first, dependentId: middle });
@@ -158,6 +184,28 @@ describe.skipIf(!hasTestDatabase)("restoring deleted cards", () => {
       const outsider = await signUp("Outsider");
       expect((await outsider.post(`/cards/${card}/restore`)).status).toBe(404);
       expect((await client.post(`/cards/${card}/restore`)).status).toBe(201);
+    });
+  });
+
+  it("finds deleted cards by number until they are restored, for members only", async () => {
+    await withClient(async (client, { signUp }) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(client);
+      const [card = ""] = await seedCards(client, boardId, columnIds[0], ["Mine"]);
+      const path = `/workspaces/${workspaceId}/deleted-cards/1`;
+      expect((await client.get(path)).status).toBe(404);
+
+      await client.delete(`/cards/${card}`);
+      expect((await client.get(path)).body).toMatchObject({
+        id: card,
+        number: 1,
+        boardId,
+        title: "Mine",
+      });
+      const outsider = await signUp("Outsider");
+      expect((await outsider.get(path)).status).toBe(404);
+
+      await client.post(`/cards/${card}/restore`);
+      expect((await client.get(path)).status).toBe(404);
     });
   });
 

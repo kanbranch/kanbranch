@@ -5,6 +5,7 @@ import {
   addAgent,
   hasTestDatabase,
   seedBoard,
+  seedCards,
   type TestSession,
   testEmail,
   useRollbackClient,
@@ -97,6 +98,36 @@ describe.skipIf(!hasTestDatabase)("MCP endpoint", () => {
           `/workspaces/${workspaceId}/boards`,
         );
         expect(boards.body.items.map(({ name }) => name).toSorted()).toEqual(["Launch", "Next"]);
+      } finally {
+        await client.close();
+      }
+    }));
+
+  it("lets an agent restore a card someone deleted, by its number", () =>
+    withClient(async (ada, session) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(ada, "Launch");
+      const [plan = "", build = ""] = await seedCards(ada, boardId, columnIds[0], [
+        "Plan",
+        "Build",
+      ]);
+      await ada.put(`/cards/${build}/prerequisites/${plan}`);
+      await ada.delete(`/cards/${build}`);
+      await ada.delete(`/cards/${plan}`);
+      const agent = await addAgent(ada, workspaceId, "member");
+      const client = await connectAgent(session, agent.secret);
+      try {
+        const restored = await client.callTool({
+          name: "restore_card",
+          arguments: { cardId: "#2" },
+        });
+
+        expect(restored.structuredContent, JSON.stringify(restored)).toMatchObject({
+          id: build,
+          number: 2,
+          column: { name: "To do" },
+          prerequisites: [],
+          notRestored: ["Cards it required that are gone: 1."],
+        });
       } finally {
         await client.close();
       }

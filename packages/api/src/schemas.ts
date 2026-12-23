@@ -21,6 +21,7 @@ import type { ApiTokenRow } from "./store/api-tokens";
 import type { BoardContents, BoardRow, BoardSummaryRow } from "./store/boards";
 import type { CardRow, ContributorRow, WorkspaceCardRow } from "./store/cards";
 import type { ColumnRow } from "./store/columns";
+import type { DeletedCardRow } from "./store/deleted-cards";
 import type { HistoryEntryRow } from "./store/history";
 import type { MemberRow } from "./store/members";
 import type { PreferenceRow } from "./store/preferences";
@@ -397,6 +398,38 @@ export const movedCardSchema = cardSchema
   .extend({ warnings: z.array(warningSchema).openapi({ description: "Empty when all is well." }) })
   .openapi("MovedCard");
 
+export const restoredCardSchema = cardSchema
+  .extend({
+    lost: z
+      .object({
+        column: z.boolean().openapi({ description: "Its column is gone, so it is in another." }),
+        priority: z.boolean(),
+        complexity: z.boolean(),
+        tags: z.int().openapi({ description: "How many of its tags are gone." }),
+        prerequisiteIds: z.array(z.uuid()).openapi({
+          description:
+            "Cards it required and no longer does: deleted since, or closing a cycle now.",
+        }),
+        dependentIds: z.array(z.uuid()).openapi({
+          description: "Cards that required it and no longer do, for the same reasons.",
+        }),
+      })
+      .openapi({ description: "What it had when it was deleted and did not get back." }),
+  })
+  .openapi("RestoredCard");
+
+export const deletedCardSchema = z
+  .object({
+    id: z.uuid(),
+    number: z.int().positive(),
+    boardId: z.uuid(),
+    title: z.string(),
+    deletedAt: z.iso.datetime(),
+  })
+  .openapi("DeletedCard", {
+    description: "A deleted card its board still keeps, which can be restored.",
+  });
+
 export const updatedColumnSchema = columnSchema
   .extend({ warnings: z.array(warningSchema).openapi({ description: "Empty when all is well." }) })
   .openapi("UpdatedColumn");
@@ -543,6 +576,7 @@ export type Warning = z.infer<typeof warningSchema>;
 export type DependencyResponse = z.infer<typeof dependencySchema>;
 export type BoardDetailResponse = z.infer<typeof boardDetailSchema>;
 export type ContributorResponse = z.infer<typeof contributorSchema>;
+export type DeletedCardResponse = z.infer<typeof deletedCardSchema>;
 export type HistoryEntryResponse = z.infer<typeof historyEntrySchema>;
 
 function timestampsOf(row: { createdAt: Date; updatedAt: Date }) {
@@ -727,6 +761,16 @@ export function toBoardDetail(
 
 function toContributor({ id, name, isAgent }: ContributorRow): ContributorResponse {
   return { id, name, kind: isAgent ? "agent" : "person" };
+}
+
+export function toDeletedCard(row: DeletedCardRow): DeletedCardResponse {
+  return {
+    id: row.cardId,
+    number: row.number,
+    boardId: row.boardId,
+    title: row.contents.title,
+    deletedAt: row.deletedAt.toISOString(),
+  };
 }
 
 export function toHistoryEntry(row: HistoryEntryRow): HistoryEntryResponse {

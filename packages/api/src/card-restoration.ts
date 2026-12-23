@@ -25,6 +25,20 @@ export interface CardRestoration {
   readonly rules: readonly { cardId: string; unlockCondition: UnlockCondition | null }[];
 }
 
+/** What a card had when it was deleted that a restoration doesn't give back. */
+export interface RestorationLoss {
+  /** Whether its column is gone, so it goes to another. */
+  readonly column: boolean;
+  readonly priority: boolean;
+  readonly complexity: boolean;
+  /** How many of its tags are gone. */
+  readonly tags: number;
+  /** The cards it required and no longer does: deleted since, or closing a cycle now. */
+  readonly prerequisiteIds: string[];
+  /** The cards that required it and no longer do, for the same reasons. */
+  readonly dependentIds: string[];
+}
+
 /** What a board has now that a restored card may take back. */
 export interface RestoringBoard {
   readonly contents: BoardContents;
@@ -114,6 +128,34 @@ export function cardRestoration(
     tagIds: deleted.tagIds.filter((id) => tagIds.has(id)),
     dependencies,
     rules,
+  };
+}
+
+/** What `deleted` held that `restoration` of the card `cardId` leaves out. */
+export function restorationLoss(
+  cardId: string,
+  deleted: DeletedCardContents,
+  restoration: CardRestoration,
+): RestorationLoss {
+  const prerequisites = new Set(
+    restoration.dependencies
+      .filter(({ dependent }) => dependent === cardId)
+      .map(({ prerequisite }) => prerequisite),
+  );
+  const dependents = new Set(
+    restoration.dependencies
+      .filter(({ prerequisite }) => prerequisite === cardId)
+      .map(({ dependent }) => dependent),
+  );
+  return {
+    column: restoration.column.id !== deleted.columnId,
+    priority: restoration.priorityId !== deleted.priorityId,
+    complexity: restoration.complexityId !== deleted.complexityId,
+    tags: deleted.tagIds.length - restoration.tagIds.length,
+    prerequisiteIds: deleted.prerequisiteIds.filter((id) => !prerequisites.has(id)),
+    dependentIds: deleted.dependents
+      .map(({ cardId: id }) => id)
+      .filter((id) => !dependents.has(id)),
   };
 }
 

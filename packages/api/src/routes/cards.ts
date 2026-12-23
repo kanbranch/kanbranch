@@ -8,7 +8,7 @@ import {
   judgeMove,
 } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
-import { cardRestoration } from "../card-restoration";
+import { cardRestoration, restorationLoss } from "../card-restoration";
 import { cardRevision, matchesRevision } from "../card-revision";
 import { cardAtChange, recordCardEdit, setChange } from "../history";
 import { graphOf, lockedCardsOf, stripCardFromRules } from "../locks";
@@ -19,6 +19,7 @@ import {
   beforeIdSchema,
   cardLevelsSchema,
   cardSchema,
+  deletedCardSchema,
   descriptionSchema,
   EMPTY_PATCH_MESSAGE,
   hasAnyField,
@@ -28,9 +29,11 @@ import {
   listOf,
   movedCardSchema,
   prerequisiteIdsField,
+  restoredCardSchema,
   tagIdsField,
   titleSchema,
   toCard,
+  toDeletedCard,
   toWorkspaceCard,
   unlockConditionField,
   type Warning,
@@ -59,7 +62,12 @@ import {
   updateCard,
 } from "../store/cards";
 import { type ColumnRow, findColumn } from "../store/columns";
-import { findDeletedCard, forgetDeletedCard, saveDeletedCard } from "../store/deleted-cards";
+import {
+  findDeletedCard,
+  findDeletedCardByNumber,
+  forgetDeletedCard,
+  saveDeletedCard,
+} from "../store/deleted-cards";
 import { deleteDependency, insertDependency, listDependentIds } from "../store/dependencies";
 import { recordChange } from "../store/history";
 import { listBoardScales } from "../store/scales";
@@ -69,6 +77,10 @@ import { findWorkspace } from "../store/workspaces";
 const tags = ["Cards"];
 const boardParams = z.object({ boardId: z.uuid() });
 const cardParams = z.object({ cardId: z.uuid() });
+const cardNumberParams = z.object({
+  workspaceId: z.uuid(),
+  number: z.coerce.number().int().positive().openapi({ type: "integer", minimum: 1, example: 12 }),
+});
 const COLUMN_ID_MESSAGE = "Must be a column on the card's board.";
 const BEFORE_ID_MESSAGE = "Must be another card in the target column.";
 /** The most tags a search of a workspace's cards may ask for, far more than people combine. */
@@ -158,14 +170,7 @@ const getCardByNumberRoute = createRoute({
   summary: "Get a card by its number",
   description: "Cards are numbered per workspace, as people call them (#12), whatever their board.",
   request: {
-    params: z.object({
-      workspaceId: z.uuid(),
-      number: z.coerce
-        .number()
-        .int()
-        .positive()
-        .openapi({ type: "integer", minimum: 1, example: 12 }),
-    }),
+    params: cardNumberParams,
   },
   responses: {
     200: jsonResponse("The card.", cardSchema),
@@ -276,16 +281,31 @@ const deleteCardRoute = createRoute({
   },
 });
 
+const getDeletedCardByNumberRoute = createRoute({
+  method: "get",
+  path: "/workspaces/{workspaceId}/deleted-cards/{number}",
+  tags,
+  summary: "Get a deleted card by its number",
+  description:
+    "Finds a deleted card its board still keeps, for 30 days, to restore it with `POST /cards/{cardId}/restore`.",
+  request: { params: cardNumberParams },
+  responses: {
+    200: jsonResponse("The deleted card.", deletedCardSchema),
+    400: problemContent("The number is not a positive whole number."),
+    404: problemContent("No deleted card with this number is kept in the workspace."),
+  },
+});
+
 const restoreCardRoute = createRoute({
   method: "post",
   path: "/cards/{cardId}/restore",
   tags,
   summary: "Restore a deleted card",
   description:
-    "Puts a deleted card back on its board with its id, number and contents: in its column at its place, or last in the first not-started column when its column is gone. It keeps the levels and tags that still exist and its links to cards still on the board, but those that would now close a cycle, and its rule forgets the prerequisites it doesn't get back. The cards that required it wait on it in their rules again, unless their rules changed since.",
+    "Puts a deleted card back on its board with its id, number and contents: in its column at its place, or last in the first not-started column when its column is gone. It keeps the levels and tags that still exist and its links to cards still on the board, but those that would now close a cycle, and its rule forgets the prerequisites it doesn't get back. The cards that required it wait on it in their rules again, unless their rules changed since. `lost` says what it did not get back.",
   request: { params: cardParams },
   responses: {
-    201: jsonResponse("The card, back on its board.", cardSchema),
+    201: jsonResponse("The card, back on its board.", restoredCardSchema),
     404: problemContent("No deleted card with this id, or it was restored already."),
     409: problemContent("Its board has no column to put it in."),
   },
@@ -748,10 +768,18 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       });
       return c.body(null, 204);
     })
+    .openapi(getDeletedCardByNumberRoute, async (c) => {
+      const { workspaceId, number } = c.req.valid("param");
+      const deleted = await findDeletedCardByNumber(db, workspaceId, number, principalOf(c).userId);
+      if (deleted === undefined) {
+        throw notFound("Deleted card", `#${number}`);
+      }
+      return c.json(toDeletedCard(deleted), 200);
+    })
     .openapi(restoreCardRoute, async (c) => {
       const { cardId } = c.req.valid("param");
       const { userId } = principalOf(c);
-      const restored = await db.transaction(async (tx) => {
+      const { card, lost } = await db.transaction(async (tx) => {
         const deleted = await findDeletedCard(tx, cardId, userId);
         const board = deleted && (await lockBoard(tx, deleted.boardId));
         // Another request may have restored it while this one waited for the board.
@@ -812,8 +840,8 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
           card: cardAtChange(card),
           column: restoration.column.name,
         });
-        return card;
+        return { card, lost: restorationLoss(cardId, deleted.contents, restoration) };
       });
-      return c.json(await cardResponse(restored), 201);
+      return c.json({ ...(await cardResponse(card)), lost }, 201);
     });
 }

@@ -1046,6 +1046,97 @@
           }
         ]
       },
+      "DeletedCard": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "boardId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "deletedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "boardId",
+          "title",
+          "deletedAt"
+        ],
+        "description": "A deleted card its board still keeps, which can be restored."
+      },
+      "RestoredCard": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Card"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "lost": {
+                "type": "object",
+                "properties": {
+                  "column": {
+                    "type": "boolean",
+                    "description": "Its column is gone, so it is in another."
+                  },
+                  "priority": {
+                    "type": "boolean"
+                  },
+                  "complexity": {
+                    "type": "boolean"
+                  },
+                  "tags": {
+                    "type": "integer",
+                    "description": "How many of its tags are gone."
+                  },
+                  "prerequisiteIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "Cards it required and no longer does: deleted since, or closing a cycle now."
+                  },
+                  "dependentIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "Cards that required it and no longer do, for the same reasons."
+                  }
+                },
+                "required": [
+                  "column",
+                  "priority",
+                  "complexity",
+                  "tags",
+                  "prerequisiteIds",
+                  "dependentIds"
+                ],
+                "description": "What it had when it was deleted and did not get back."
+              }
+            },
+            "required": [
+              "lost"
+            ]
+          }
+        ]
+      },
       "HistoryEntry": {
         "type": "object",
         "properties": {
@@ -4001,13 +4092,75 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/deleted-cards/{number}": {
+      "get": {
+        "tags": [
+          "Cards"
+        ],
+        "summary": "Get a deleted card by its number",
+        "description": "Finds a deleted card its board still keeps, for 30 days, to restore it with `POST /cards/{cardId}/restore`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "example": 12
+            },
+            "required": true,
+            "name": "number",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deleted card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedCard"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The number is not a positive whole number.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No deleted card with this number is kept in the workspace.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cards/{cardId}/restore": {
       "post": {
         "tags": [
           "Cards"
         ],
         "summary": "Restore a deleted card",
-        "description": "Puts a deleted card back on its board with its id, number and contents: in its column at its place, or last in the first not-started column when its column is gone. It keeps the levels and tags that still exist and its links to cards still on the board, but those that would now close a cycle, and its rule forgets the prerequisites it doesn't get back. The cards that required it wait on it in their rules again, unless their rules changed since.",
+        "description": "Puts a deleted card back on its board with its id, number and contents: in its column at its place, or last in the first not-started column when its column is gone. It keeps the levels and tags that still exist and its links to cards still on the board, but those that would now close a cycle, and its rule forgets the prerequisites it doesn't get back. The cards that required it wait on it in their rules again, unless their rules changed since. `lost` says what it did not get back.",
         "parameters": [
           {
             "schema": {
@@ -4025,7 +4178,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Card"
+                  "$ref": "#/components/schemas/RestoredCard"
                 }
               }
             }

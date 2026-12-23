@@ -2072,6 +2072,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspaceId}/deleted-cards/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a deleted card by its number
+         * @description Finds a deleted card its board still keeps, for 30 days, to restore it with `POST /cards/{cardId}/restore`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    number: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The deleted card. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeletedCard"];
+                    };
+                };
+                /** @description The number is not a positive whole number. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No deleted card with this number is kept in the workspace. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cards/{cardId}/restore": {
         parameters: {
             query?: never;
@@ -2083,7 +2143,7 @@ export interface paths {
         put?: never;
         /**
          * Restore a deleted card
-         * @description Puts a deleted card back on its board with its id, number and contents: in its column at its place, or last in the first not-started column when its column is gone. It keeps the levels and tags that still exist and its links to cards still on the board, but those that would now close a cycle, and its rule forgets the prerequisites it doesn't get back. The cards that required it wait on it in their rules again, unless their rules changed since.
+         * @description Puts a deleted card back on its board with its id, number and contents: in its column at its place, or last in the first not-started column when its column is gone. It keeps the levels and tags that still exist and its links to cards still on the board, but those that would now close a cycle, and its rule forgets the prerequisites it doesn't get back. The cards that required it wait on it in their rules again, unless their rules changed since. `lost` says what it did not get back.
          */
         post: {
             parameters: {
@@ -2102,7 +2162,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Card"];
+                        "application/json": components["schemas"]["RestoredCard"];
                     };
                 };
                 /** @description No deleted card with this id, or it was restored already. */
@@ -3601,6 +3661,32 @@ export interface components {
         MovedCard: components["schemas"]["Card"] & {
             /** @description Empty when all is well. */
             warnings: components["schemas"]["Warning"][];
+        };
+        /** @description A deleted card its board still keeps, which can be restored. */
+        DeletedCard: {
+            /** Format: uuid */
+            id: string;
+            number: number;
+            /** Format: uuid */
+            boardId: string;
+            title: string;
+            /** Format: date-time */
+            deletedAt: string;
+        };
+        RestoredCard: components["schemas"]["Card"] & {
+            /** @description What it had when it was deleted and did not get back. */
+            lost: {
+                /** @description Its column is gone, so it is in another. */
+                column: boolean;
+                priority: boolean;
+                complexity: boolean;
+                /** @description How many of its tags are gone. */
+                tags: number;
+                /** @description Cards it required and no longer does: deleted since, or closing a cycle now. */
+                prerequisiteIds: string[];
+                /** @description Cards that required it and no longer do, for the same reasons. */
+                dependentIds: string[];
+            };
         };
         /** @description A change to a board, and who made it: `actor`, left out when their account is gone. */
         HistoryEntry: {
