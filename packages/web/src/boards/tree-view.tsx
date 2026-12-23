@@ -96,6 +96,7 @@ import { useAddDependency, useRemoveDependency } from "./use-dependency-edits";
 import { useRevealOpenedCard } from "./use-reveal-opened-card";
 import { useTreeArrangement } from "./use-tree-arrangement";
 import { useTreeSelection } from "./use-tree-selection";
+import { useBoardViewMemory } from "./view-memory";
 
 const NODE_TYPES = { card: CardNodeView };
 const EDGE_TYPES = { dependency: DependencyEdgeView };
@@ -256,7 +257,14 @@ const DependencyTree = memo(function DependencyTree({
   }>();
   useTreeScroll(view, useTreeWheel());
   const centerOn = useCenterOnCard(view, covered);
-  const { getZoom } = useReactFlow();
+  const { getViewport, getZoom } = useReactFlow();
+  const memory = useBoardViewMemory();
+  // Panned and zoomed as the viewer left it, e.g. before switching to the kanban and back.
+  const [leftAt] = useState(() => memory?.treeOf(board.id));
+  useEffect(
+    () => () => memory?.rememberTree(board.id, getViewport()),
+    [memory, board.id, getViewport],
+  );
   const inLanes = arrangement.kind === "lanes";
   const fitViewOptions = useMemo(() => fitViewOptionsFor(covered, inLanes), [covered, inLanes]);
   const fit = useFitTree(fitViewOptions);
@@ -318,7 +326,9 @@ const DependencyTree = memo(function DependencyTree({
   const revealing = useRevealOpenedCard(board.id, revealCard);
   // A card shown as the tree opens decides where it looks, at a zoom to read it at, instead of
   // fitting the whole tree, which React Flow would do after it and far out on a big tree.
-  const [fitsFirst] = useState(() => revealing === undefined || !(revealing in layout.cards));
+  const [fitsFirst] = useState(
+    () => leftAt === undefined && (revealing === undefined || !(revealing in layout.cards)),
+  );
   const addDependency = useAddDependency(board.id);
   const removeDependency = useRemoveDependency(board.id);
   const graph = useMemo(() => graphOf(board), [board]);
@@ -444,6 +454,7 @@ const DependencyTree = memo(function DependencyTree({
         }}
         fitView={fitsFirst}
         fitViewOptions={fitViewOptions}
+        {...(leftAt === undefined ? {} : { defaultViewport: leftAt })}
         {...ZOOM_LIMITS}
       >
         <Background gap={TREE_GRID} />

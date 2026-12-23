@@ -444,6 +444,46 @@ test.describe("tree", () => {
     await expect.poll(async () => (await api.board(board.id)).dependencies).toEqual([]);
   });
 
+  test("keeps each board view as the viewer left it when switching between them", async ({
+    page,
+    makeBoard,
+  }) => {
+    const titles = Array.from({ length: 20 }, (_, index) => `Task ${index + 1}`);
+    const board = await makeBoard({
+      cards: titles.map((title) => ({ title, column: "To do" })),
+      links: [["Task 1", "Task 2"]],
+    });
+    await page.setViewportSize({ width: 900, height: 600 });
+    await page.goto(`/boards/${board.id}`);
+    const lanes = page.locator(".kanban-lanes");
+    const todo = page.getByRole("region", { name: "To do" }).locator("ol");
+    await expect(todo.getByText("Task 20")).toHaveCount(1);
+    await todo.evaluate((list) => {
+      list.scrollTop = 300;
+    });
+    await lanes.evaluate((row) => {
+      row.scrollLeft = 200;
+    });
+
+    await page.getByRole("link", { name: "Tree" }).click();
+    const viewport = page.locator(".react-flow__viewport");
+    await waitUntilStill(cardIn(page, board.card("Task 1")));
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    await waitUntilStill(cardIn(page, board.card("Task 1")));
+    const transform = await viewport.evaluate(
+      (element) => (element as HTMLElement).style.transform,
+    );
+
+    await page.getByRole("link", { name: "Kanban" }).click();
+    await expect.poll(() => todo.evaluate((list) => list.scrollTop)).toBe(300);
+    expect(await lanes.evaluate((row) => row.scrollLeft)).toBe(200);
+
+    await page.getByRole("link", { name: "Tree" }).click();
+    await expect
+      .poll(() => viewport.evaluate((element) => (element as HTMLElement).style.transform))
+      .toBe(transform);
+  });
+
   test("shows the card whose window is open when switching to it, close enough to read", async ({
     page,
     makeBoard,

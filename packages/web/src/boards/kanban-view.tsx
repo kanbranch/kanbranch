@@ -78,6 +78,7 @@ import { useCardDrag } from "./use-card-drag";
 import { useCreateCard } from "./use-card-edits";
 import { useArrangeCards, useMoveCard, warnStillLocked } from "./use-move-card";
 import { useRevealOpenedCard } from "./use-reveal-opened-card";
+import { useBoardViewMemory } from "./view-memory";
 
 /** Draggable type of cards, so lanes only take cards. */
 const CARD = "card";
@@ -218,6 +219,13 @@ export function KanbanView({
     storedLaneWidths,
   );
   const view = useRef<HTMLDivElement>(null);
+  const memory = useBoardViewMemory();
+  // Scrolled as the viewer left it, e.g. before switching to the tree and back.
+  useLayoutEffect(() => {
+    if (view.current !== null && memory !== null) {
+      view.current.scrollLeft = memory.kanbanScrollOf(board.id);
+    }
+  }, [memory, board.id]);
   const readCoveredEdges = useReadCoveredEdges();
   const panHandlers = useRightDragPan();
   const showCard = useCallback((cardId: string) => {
@@ -251,6 +259,9 @@ export function KanbanView({
           ref={view}
           {...BOARD_VIEW_MARK}
           {...panHandlers}
+          onScroll={(event) =>
+            memory?.rememberKanbanScroll(board.id, event.currentTarget.scrollLeft)
+          }
           className="kanban-lanes scroll-fade-x flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto py-(--ws-bar-top) pr-(--ws-bar-top) data-panning:cursor-grabbing"
         >
           {lanes.map((lane) => (
@@ -415,6 +426,14 @@ function LaneView({
 }) {
   const headingId = `column-${column.id}`;
   const [draggedWidth, setDraggedWidth] = useState<number | undefined>(undefined);
+  const memory = useBoardViewMemory();
+  const cardList = useRef<HTMLOListElement>(null);
+  // Scrolled as the viewer left it, e.g. before switching to the tree and back.
+  useLayoutEffect(() => {
+    if (cardList.current !== null && memory !== null) {
+      cardList.current.scrollTop = memory.columnScrollOf(column.id);
+    }
+  }, [memory, column.id]);
   const shownWidth = draggedWidth ?? width;
   const { ref } = useDroppable({
     id: column.id,
@@ -467,7 +486,11 @@ function LaneView({
       {/* Padded by the width of the cards' outline, which its scrolling would cut off. Positioned,
           so what its cards position, such as labels for screen readers, scrolls inside it instead
           of making the board taller. */}
-      <ol className="scroll-fade-y relative -m-px flex min-h-12 flex-col gap-2 overflow-y-auto p-px">
+      <ol
+        ref={cardList}
+        onScroll={(event) => memory?.rememberColumnScroll(column.id, event.currentTarget.scrollTop)}
+        className="scroll-fade-y relative -m-px flex min-h-12 flex-col gap-2 overflow-y-auto p-px"
+      >
         {tiles.map((tile, index) => (
           <CardTileView
             key={tile.card.id}
