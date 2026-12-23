@@ -875,6 +875,20 @@
   transition: none;
 }
 
+/* The cursor says what the left button does: a hand drags the tree, which closes while it does. */
+.tree-view .react-flow__pane.selection,
+.tree-view .react-flow__pane.selection::before {
+  cursor: default;
+}
+.tree-view[data-mode="drag"] .react-flow__pane::before,
+.tree-view[data-mode="drag"] :is(.react-flow__node, .react-flow__edge) {
+  cursor: grab;
+}
+.tree-view[data-panning] .react-flow__renderer *,
+.tree-view[data-panning] .react-flow__renderer *::before {
+  cursor: grabbing;
+}
+
 /* The box around several selected cards takes the keyboard, but covers nothing. */
 .react-flow__nodesselection-rect {
   border: none;

@@ -59,6 +59,7 @@ import {
   withRoutesDropped,
 } from "./tree-elements";
 import { TreeHelp } from "./tree-help";
+import { MODE_PROPS, markPanning, type TreeMode, useTreeMode } from "./tree-mode";
 import { treeLayoutQuery } from "./tree-queries";
 import { withNodesSelected } from "./tree-selection";
 import { CARD_NODE_SIZE, type Point, type TreeLayout } from "./tree-shape";
@@ -79,8 +80,6 @@ const SNAP_GRID: [number, number] = [TREE_GRID, TREE_GRID];
  * from them.
  */
 const NO_PAN_CLASS = "nopan:not(.react-flow__node)";
-/** The mouse button that pans the tree, as on the kanban: the left one selects. */
-const PAN_BUTTONS = [2];
 const CARD_KEYS =
   "Press Enter or Space to select the card, the arrow keys to move the selected cards, and Escape to unselect it.";
 const ARIA_LABELS = {
@@ -106,7 +105,8 @@ const HANDLE_CLASS = "nopan size-3 border-2 border-muted-foreground bg-backgroun
  * which is outlined. Cards `tagFilter` doesn't show fade too, and new cards get the tags it keeps.
  *
  * Cards are selected as files are in a file explorer: by clicks, with Ctrl and Shift, and by
- * drawing a box from the background. The arrow keys move them too. The right button pans.
+ * drawing a box from the background. The arrow keys move them too. The right button pans, and so
+ * does the left one in drag mode, where cards only open.
  *
  * It spans the screen behind the sidebar and the page's bar, so cards pass under their glass,
  * while its panels, fitting the view and panning to a card keep to the part they leave.
@@ -114,6 +114,7 @@ const HANDLE_CLASS = "nopan size-3 border-2 border-muted-foreground bg-backgroun
 export function TreeView({ board, tagFilter }: { board: BoardDetail; tagFilter: TagFilter }) {
   const layout = useTreeLayout(board);
   const view = useRef<HTMLDivElement>(null);
+  const [mode, setMode] = useTreeMode();
   // While the sidebar animates its width, the edges change on every frame: its panels follow them
   // through `--content-covered-*`, and the tree itself, slower to render, once they settle.
   const covered = useDeferredValue(useCoveredEdges());
@@ -129,7 +130,11 @@ export function TreeView({ board, tagFilter }: { board: BoardDetail; tagFilter: 
       ref={view}
       {...BOARD_VIEW_MARK}
       className="tree-view fixed inset-0"
-      onPointerDownCapture={withoutMenuAfterDrag}
+      data-mode={mode}
+      onPointerDownCapture={(event) => {
+        withoutMenuAfterDrag(event);
+        markPanning(event, mode, NO_PAN_CLASS);
+      }}
     >
       <ReactFlowProvider>
         <DependencyTree
@@ -138,6 +143,8 @@ export function TreeView({ board, tagFilter }: { board: BoardDetail; tagFilter: 
           view={view}
           covered={covered}
           newCardTags={tagFilter.kept}
+          mode={mode}
+          onModeChange={setMode}
         />
       </ReactFlowProvider>
     </div>
@@ -154,12 +161,16 @@ const DependencyTree = memo(function DependencyTree({
   view,
   covered,
   newCardTags,
+  mode,
+  onModeChange,
 }: {
   board: BoardDetail;
   layout: TreeLayout;
   view: RefObject<HTMLElement | null>;
   covered: CoveredEdges;
   newCardTags: ReadonlySet<string>;
+  mode: TreeMode;
+  onModeChange: (mode: TreeMode) => void;
 }) {
   const { editCard } = useCardActions();
   const centerOn = useCenterOnCard(view, covered);
@@ -263,8 +274,8 @@ const DependencyTree = memo(function DependencyTree({
           }
         }}
         onNodeDragStop={() => void onDrop()}
-        onNodeClick={selection.onNodeClick}
-        selectionOnDrag
+        {...MODE_PROPS[mode]}
+        {...(mode === "select" ? { onNodeClick: selection.onNodeClick } : {})}
         selectionMode={SelectionMode.Partial}
         // Shift extends the selection instead, and boxes start on the background without it.
         selectionKeyCode={null}
@@ -300,7 +311,6 @@ const DependencyTree = memo(function DependencyTree({
           }
         }}
         deleteKeyCode={DELETE_KEYS}
-        panOnDrag={PAN_BUTTONS}
         zoomOnDoubleClick={false}
         onNodeDoubleClick={(_event, { id }) => {
           if (!isPendingCard(id)) {
@@ -312,7 +322,12 @@ const DependencyTree = memo(function DependencyTree({
         {...ZOOM_LIMITS}
       >
         <Background gap={TREE_GRID} />
-        <TreeControls board={board} fitViewOptions={fitViewOptions} />
+        <TreeControls
+          board={board}
+          fitViewOptions={fitViewOptions}
+          mode={mode}
+          onModeChange={onModeChange}
+        />
         <TreeAddCard board={board} tagIds={newCardTags} showNewCard={showNewCard} />
         <TreeHint board={board} graph={graph} />
       </ReactFlow>

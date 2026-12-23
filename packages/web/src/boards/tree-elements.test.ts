@@ -34,7 +34,6 @@ describe("treeNodes", () => {
       position: { x: 10, y: 20 },
       width: 240,
       height: 76,
-      draggable: true,
       deletable: false,
     });
     expect(nodes[0]?.data.column.name).toBe("Done");

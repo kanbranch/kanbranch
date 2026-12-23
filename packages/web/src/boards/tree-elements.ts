@@ -65,7 +65,7 @@ export function treeNodes(board: BoardDetail, layout: TreeLayout): CardNode[] {
           tags: tagsOf(board, card),
         },
         // The API has to know a card before it can keep its place.
-        draggable: !isPendingCard(card.id),
+        ...(isPendingCard(card.id) ? { draggable: false } : {}),
         deletable: false,
       },
     ];

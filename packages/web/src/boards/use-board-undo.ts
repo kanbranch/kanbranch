@@ -136,7 +136,7 @@ export function undoKeyOf(event: KeyboardEvent): UndoDirection | undefined {
 }
 
 /** Whether the press belongs to what has focus: text it edits, or a dialog asking a question. */
-function keepsKeysToItself(target: EventTarget | null): boolean {
+export function keepsKeysToItself(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement &&
     (target.isContentEditable ||

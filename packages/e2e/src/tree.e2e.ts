@@ -294,6 +294,79 @@ test.describe("tree", () => {
     expect((await widthsAfter("Zoom out")).length).toBeLessThanOrEqual(2);
   });
 
+  test("switches between selecting and dragging the tree", async ({ page, api, makeBoard }) => {
+    const board = await makeBoard({
+      cards: [
+        { title: "Design", column: "To do" },
+        { title: "Build", column: "To do" },
+      ],
+    });
+    await page.goto(`/boards/${board.id}/tree`);
+    const design = cardIn(page, board.card("Design"));
+    await waitUntilStill(design);
+    const selectMode = page.getByRole("button", { name: "Select mode" });
+    const dragMode = page.getByRole("button", { name: "Drag mode" });
+    /** The cursor over the middle of the card, or over the background beside it. */
+    const cursorAt = async (where: "card" | "background") => {
+      const { x, y } = await middleOf(design);
+      return page.evaluate(
+        ([left, top]) => {
+          const element = document.elementFromPoint(left, top);
+          return element === null
+            ? ""
+            : getComputedStyle(element, element.matches(".react-flow__pane") ? "::before" : null)
+                .cursor;
+        },
+        [where === "card" ? x : x + 300, y] as const,
+      );
+    };
+    await expect(selectMode).toHaveAttribute("aria-pressed", "true");
+    expect(await cursorAt("background")).toBe("default");
+
+    // The right button pans in both modes, with a closed hand meanwhile.
+    const start = await middleOf(design);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down({ button: "right" });
+    expect(await cursorAt("card")).toBe("grabbing");
+    expect(await cursorAt("background")).toBe("grabbing");
+    await page.mouse.up({ button: "right" });
+    expect(await cursorAt("background")).toBe("default");
+
+    await page.keyboard.press("d");
+    await expect(dragMode).toHaveAttribute("aria-pressed", "true");
+    await expect(selectMode).toHaveAttribute("aria-pressed", "false");
+    expect(await cursorAt("background")).toBe("grab");
+    expect(await cursorAt("card")).toBe("grab");
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 120, start.y + 60, { steps: 8 });
+    expect(await cursorAt("card")).toBe("grabbing");
+    await page.mouse.up();
+    const panned = await middleOf(design);
+    expect(panned.x).toBeCloseTo(start.x + 120, -1);
+    expect((await api.board(board.id)).cards.map(({ treeSpot }) => treeSpot)).toEqual([null, null]);
+    await expect(page.locator(".react-flow__node.selected")).toHaveCount(0);
+
+    await page.keyboard.press("f");
+    await waitUntilStill(design);
+    expect((await middleOf(design)).x).toBeCloseTo(start.x, -1);
+
+    // Cards still open, and the keys are letters in the window's fields.
+    await design.dblclick({ position: { x: 100, y: 40 } });
+    const cardWindow = page.getByRole("dialog");
+    await expect(cardWindow).toBeVisible();
+    await page.keyboard.press("s");
+    await page.keyboard.press("Escape");
+    await expect(cardWindow).toHaveCount(0);
+    await expect(dragMode).toHaveAttribute("aria-pressed", "true");
+
+    // This browser remembers the mode.
+    await page.reload();
+    await expect(dragMode).toHaveAttribute("aria-pressed", "true");
+    await selectMode.click();
+    await expect(selectMode).toHaveAttribute("aria-pressed", "true");
+  });
+
   test("removes a link with its Remove button and with the Delete key", async ({
     page,
     api,
