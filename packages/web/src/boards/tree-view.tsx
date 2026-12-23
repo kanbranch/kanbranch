@@ -20,7 +20,15 @@ import {
   useReactFlow,
 } from "@xyflow/react";
 import { XIcon } from "lucide-react";
-import { type RefObject, useCallback, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  type RefObject,
+  useCallback,
+  useDeferredValue,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { type CoveredEdges, useCoveredEdges } from "@/components/content-area";
@@ -93,6 +101,9 @@ export function TreeView({ board, tagFilter }: { board: BoardDetail; tagFilter: 
     "--tree-covered-left": `${covered.left}px`,
     "--tree-covered-top": `${covered.top}px`,
   };
+  // While the sidebar animates its width, the edges change on every frame: its panels follow them
+  // through the tokens, and the tree itself, which takes longer to render, once they settle.
+  const settledCovered = useDeferredValue(covered);
 
   if (layout.isPending) {
     return <p className="p-6 text-muted-foreground">Laying out the tree...</p>;
@@ -112,7 +123,7 @@ export function TreeView({ board, tagFilter }: { board: BoardDetail; tagFilter: 
           board={board}
           layout={layout.data}
           view={view}
-          covered={covered}
+          covered={settledCovered}
           newCardTags={tagFilter.kept}
         />
       </ReactFlowProvider>
@@ -135,7 +146,7 @@ function useTreeLayout(board: BoardDetail) {
   });
 }
 
-function DependencyTree({
+const DependencyTree = memo(function DependencyTree({
   board,
   layout,
   view,
@@ -275,7 +286,7 @@ function DependencyTree({
       </ReactFlow>
     </ShowCardProvider>
   );
-}
+});
 
 /**
  * Fits the tree into what the sidebar and the bar leave of the screen, never zooming past full
