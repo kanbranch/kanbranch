@@ -3,14 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useRightDragPan } from "./use-right-drag-pan";
 
 function Board() {
-  const { handlers, panning } = useRightDragPan();
+  const handlers = useRightDragPan();
   return (
-    <div
-      data-testid="board"
-      data-panning={panning ? "" : undefined}
-      style={{ overflowX: "auto" }}
-      {...handlers}
-    >
+    <div data-testid="board" style={{ overflowX: "auto" }} {...handlers}>
       <div data-testid="column" style={{ overflowY: "auto" }}>
         <p>A card</p>
         <input aria-label="New card" />

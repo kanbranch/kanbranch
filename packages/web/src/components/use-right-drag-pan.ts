@@ -1,4 +1,4 @@
-import { type MouseEvent, type PointerEvent, useRef, useState } from "react";
+import { type MouseEvent, type PointerEvent, useRef } from "react";
 
 /** How far a right press moves before it pans, so that a right click still opens the menu. */
 const PAN_THRESHOLD = 4;
@@ -40,11 +40,11 @@ export interface PanHandlers {
  * where browsers open it as the button goes down (macOS): there the element offers none, or it
  * would stop the drag. Fields and links keep their menu.
  *
- * Spread `handlers` on the element; `panning` is true while it pans, e.g. for a grabbing cursor.
+ * Spread the handlers on the element. It has `data-panning` while it pans, e.g. for a grabbing
+ * cursor, set on the element itself: rendering a big board again would hold up the drag's start.
  */
-export function useRightDragPan(): { handlers: PanHandlers; panning: boolean } {
+export function useRightDragPan(): PanHandlers {
   const pan = useRef<Pan | undefined>(undefined);
-  const [panning, setPanning] = useState(false);
 
   function end(event: PointerEvent<HTMLElement>): void {
     if (pan.current?.pointerId !== event.pointerId) {
@@ -54,54 +54,51 @@ export function useRightDragPan(): { handlers: PanHandlers; panning: boolean } {
       turnDownNextMenu();
     }
     pan.current = undefined;
-    setPanning(false);
+    event.currentTarget.removeAttribute("data-panning");
   }
 
   return {
-    panning,
-    handlers: {
-      onPointerDown: (event) => {
-        const target = event.target instanceof Element ? event.target : null;
-        if (event.button !== RIGHT_BUTTON || target === null || target.closest(KEEPS_MENU)) {
-          return;
-        }
-        event.currentTarget.setPointerCapture(event.pointerId);
-        pan.current = {
-          pointerId: event.pointerId,
-          x: event.clientX,
-          y: event.clientY,
-          sideways: scrolledAt(target, event.currentTarget, "x"),
-          upright: scrolledAt(target, event.currentTarget, "y"),
-          moved: false,
-        };
-      },
-      onPointerMove: (event) => {
-        const current = pan.current;
-        if (current?.pointerId !== event.pointerId) {
-          return;
-        }
-        const by = { x: event.clientX - current.x, y: event.clientY - current.y };
-        if (!current.moved && Math.hypot(by.x, by.y) < PAN_THRESHOLD) {
-          return;
-        }
-        if (!current.moved) {
-          current.moved = true;
-          setPanning(true);
-        }
-        if (current.sideways !== undefined) {
-          current.sideways.element.scrollLeft = current.sideways.left - by.x;
-        }
-        if (current.upright !== undefined) {
-          current.upright.element.scrollTop = current.upright.top - by.y;
-        }
-      },
-      onPointerUp: end,
-      onPointerCancel: end,
-      onContextMenu: (event) => {
-        if (pan.current !== undefined) {
-          event.preventDefault();
-        }
-      },
+    onPointerDown: (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (event.button !== RIGHT_BUTTON || target === null || target.closest(KEEPS_MENU)) {
+        return;
+      }
+      event.currentTarget.setPointerCapture(event.pointerId);
+      pan.current = {
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        sideways: scrolledAt(target, event.currentTarget, "x"),
+        upright: scrolledAt(target, event.currentTarget, "y"),
+        moved: false,
+      };
+    },
+    onPointerMove: (event) => {
+      const current = pan.current;
+      if (current?.pointerId !== event.pointerId) {
+        return;
+      }
+      const by = { x: event.clientX - current.x, y: event.clientY - current.y };
+      if (!current.moved && Math.hypot(by.x, by.y) < PAN_THRESHOLD) {
+        return;
+      }
+      if (!current.moved) {
+        current.moved = true;
+        event.currentTarget.setAttribute("data-panning", "");
+      }
+      if (current.sideways !== undefined) {
+        current.sideways.element.scrollLeft = current.sideways.left - by.x;
+      }
+      if (current.upright !== undefined) {
+        current.upright.element.scrollTop = current.upright.top - by.y;
+      }
+    },
+    onPointerUp: end,
+    onPointerCancel: end,
+    onContextMenu: (event) => {
+      if (pan.current !== undefined) {
+        event.preventDefault();
+      }
     },
   };
 }

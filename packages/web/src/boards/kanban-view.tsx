@@ -224,7 +224,7 @@ export function KanbanView({
   const coveredTokens: Readonly<Record<`--kanban-covered-${string}`, string>> = {
     "--kanban-covered-left": `${covered.left}px`,
   };
-  const pan = useRightDragPan();
+  const panHandlers = useRightDragPan();
   const showCard = useCallback((cardId: string) => {
     const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
     if (card !== undefined) {
@@ -255,9 +255,8 @@ export function KanbanView({
         <div
           ref={view}
           {...BOARD_VIEW_MARK}
-          {...pan.handlers}
-          data-panning={pan.panning ? "" : undefined}
-          className="kanban-lanes scroll-fade-x flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto py-(--ws-bar-top) pr-(--ws-bar-top) data-panning:cursor-grabbing data-panning:*:pointer-events-none"
+          {...panHandlers}
+          className="kanban-lanes scroll-fade-x flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto py-(--ws-bar-top) pr-(--ws-bar-top) data-panning:cursor-grabbing"
           style={{ ...coveredTokens }}
         >
           {lanes.map((lane) => (
