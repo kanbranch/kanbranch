@@ -493,6 +493,10 @@ export const historyEntrySchema = z
     at: z.iso.datetime(),
     actor: contributorSchema.optional(),
     change: boardChangeSchema,
+    restorable: z.boolean().openapi({
+      description:
+        "Whether the change deleted a card that `POST /cards/{cardId}/restore` can still put back. Only a card's last delete says so.",
+    }),
   })
   .openapi("HistoryEntry", {
     description:
@@ -731,5 +735,6 @@ export function toHistoryEntry(row: HistoryEntryRow): HistoryEntryResponse {
     at: row.createdAt.toISOString(),
     ...(row.actor !== null && { actor: toContributor(row.actor) }),
     change: row.change,
+    restorable: row.restorable,
   };
 }

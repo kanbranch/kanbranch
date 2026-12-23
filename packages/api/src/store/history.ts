@@ -1,6 +1,7 @@
 import type { BoardChange } from "@kanbranch/core";
-import { agents, type Database, historyEntries, users } from "@kanbranch/db";
-import { and, desc, eq, lt } from "drizzle-orm";
+import { agents, type Database, deletedCards, historyEntries, users } from "@kanbranch/db";
+import { and, desc, eq, gt, lt, notExists, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { ContributorRow } from "./cards";
 
 /** An entry of a board's history, with who made the change, if they still exist. */
@@ -9,6 +10,8 @@ export interface HistoryEntryRow {
   readonly createdAt: Date;
   readonly actor: ContributorRow | null;
   readonly change: BoardChange;
+  /** Whether it is the last delete of a card its board still keeps, so it can be restored. */
+  readonly restorable: boolean;
 }
 
 /** Adds `change` to its board's history, made by `actorId` now. */
@@ -32,6 +35,9 @@ export async function listHistory(
   boardId: string,
   { before, limit }: { before?: string | undefined; limit: number },
 ): Promise<HistoryEntryRow[]> {
+  const later = alias(historyEntries, "later_entries");
+  const deletedCardIn = (entries: typeof historyEntries | typeof later) =>
+    sql<string>`case when ${entries.change}->>'kind' = 'cardDeleted' then ${entries.change}->'card'->>'id' end`;
   const rows = await db
     .select({
       id: historyEntries.id,
@@ -40,10 +46,31 @@ export async function listHistory(
       actorId: users.id,
       actorName: users.name,
       agentId: agents.userId,
+      keptCardId: deletedCards.cardId,
     })
     .from(historyEntries)
     .leftJoin(users, eq(users.id, historyEntries.actorId))
     .leftJoin(agents, eq(agents.userId, historyEntries.actorId))
+    .leftJoin(
+      deletedCards,
+      and(
+        eq(deletedCards.boardId, historyEntries.boardId),
+        eq(sql`${deletedCards.cardId}::text`, deletedCardIn(historyEntries)),
+        // A card restored and deleted again has an entry for each delete.
+        notExists(
+          db
+            .select({ id: later.id })
+            .from(later)
+            .where(
+              and(
+                eq(later.boardId, historyEntries.boardId),
+                gt(later.id, historyEntries.id),
+                eq(deletedCardIn(later), deletedCardIn(historyEntries)),
+              ),
+            ),
+        ),
+      ),
+    )
     .where(
       and(
         eq(historyEntries.boardId, boardId),
@@ -52,7 +79,7 @@ export async function listHistory(
     )
     .orderBy(desc(historyEntries.id))
     .limit(limit);
-  return rows.map(({ id, createdAt, change, actorId, actorName, agentId }) => ({
+  return rows.map(({ id, createdAt, change, actorId, actorName, agentId, keptCardId }) => ({
     id,
     createdAt,
     change,
@@ -60,5 +87,6 @@ export async function listHistory(
       actorId === null || actorName === null
         ? null
         : { id: actorId, name: actorName, isAgent: agentId !== null },
+    restorable: keptCardId !== null,
   }));
 }

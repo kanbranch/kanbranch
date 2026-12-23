@@ -11,6 +11,8 @@ import {
   SettingsIcon,
   Trash2Icon,
 } from "lucide-react";
+import { toast } from "sonner";
+import { errorMessage } from "@/api/client";
 import { boardHistoryQuery, boardQuery } from "@/api/queries";
 import type { WindowTokens } from "@/components/content-area";
 import { ErrorMessage } from "@/components/error-message";
@@ -27,10 +29,14 @@ import {
   type HistoryPart,
 } from "./history-text";
 import { SCALE_ICONS } from "./level-icons";
+import { useRestoreCard } from "./use-card-edits";
 
 const WINDOW_TOKENS: WindowTokens = { ...PAGE_BAR_WINDOW_TOKENS, "--win-width": "600px" };
 
-/** The window a board's bar opens on its history: who changed what, newest first. */
+/**
+ * The window a board's bar opens on its history: who changed what, newest first. Cards deleted
+ * that the board still keeps can be restored from their entry.
+ */
 export function BoardHistoryWindow() {
   const windows = useAppWindows();
   const open = boardHistoryWindowOf(windows.open);
@@ -75,7 +81,7 @@ function BoardHistoryContent({ boardId }: { boardId: string }) {
     <div className="flex flex-col gap-4">
       <ol aria-label="Changes, newest first" className="flex flex-col">
         {entries.map((entry) => (
-          <HistoryRow key={entry.id} entry={entry} board={board.data} now={now} />
+          <HistoryRow key={entry.id} entry={entry} boardId={boardId} board={board.data} now={now} />
         ))}
       </ol>
       {history.hasNextPage && (
@@ -95,10 +101,12 @@ function BoardHistoryContent({ boardId }: { boardId: string }) {
 
 function HistoryRow({
   entry,
+  boardId,
   board,
   now,
 }: {
   entry: HistoryEntry;
+  boardId: string;
   board: BoardDetail | undefined;
   now: Date;
 }) {
@@ -124,6 +132,9 @@ function HistoryRow({
             ))}
           </ul>
         )}
+        {entry.restorable && entry.change.kind === "cardDeleted" && (
+          <RestoreButton boardId={boardId} card={entry.change.card} />
+        )}
       </div>
       <time
         dateTime={entry.at}
@@ -133,6 +144,34 @@ function HistoryRow({
         {timeAgo(entry.at, now)}
       </time>
     </li>
+  );
+}
+
+/** Puts a deleted card back on its board. */
+function RestoreButton({ boardId, card }: { boardId: string; card: CardAtChange }) {
+  const restoreCard = useRestoreCard(boardId);
+
+  async function restore(): Promise<void> {
+    try {
+      await restoreCard.mutateAsync(card.id);
+      toast(`Restored "${card.title}".`);
+    } catch (error) {
+      toast.error(`Could not restore "${card.title}".`, { description: errorMessage(error) });
+    }
+  }
+
+  return (
+    <Button
+      variant="outline"
+      size="xs"
+      className="mt-1.5"
+      aria-label={`Restore #${card.number} ${card.title}`}
+      disabled={restoreCard.isPending}
+      onClick={() => void restore()}
+    >
+      <ArchiveRestoreIcon data-icon="inline-start" aria-hidden />
+      {restoreCard.isPending ? "Restoring..." : "Restore"}
+    </Button>
   );
 }
 

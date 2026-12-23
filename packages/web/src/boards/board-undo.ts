@@ -93,6 +93,11 @@ export function addingStep(card: Card): UndoStep {
   };
 }
 
+/** The step that takes back restoring `card`, deleted before, from the board's history. */
+export function restoringStep(card: Card): UndoStep {
+  return { ...addingStep(card), action: `restoring ${cardLabel(card)}` };
+}
+
 /**
  * The step that takes back `edit`, made on `board`, which the API saved as `saved`. Changing
  * prerequisites may change the rule, so the rule comes back with them.

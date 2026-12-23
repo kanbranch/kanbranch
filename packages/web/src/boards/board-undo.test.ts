@@ -13,6 +13,7 @@ import {
   linkingStep,
   movingStep,
   requestFor,
+  restoringStep,
   sortingStep,
   withCardRestored,
 } from "./board-undo";
@@ -157,6 +158,12 @@ describe("adding and deleting", () => {
       kind: "restoreCard",
       card: docs,
     });
+  });
+
+  it("deletes a card restored from the history again", () => {
+    const step = restoringStep(docs);
+    expect(step.action).toBe("restoring #4 Write the docs");
+    expect(requestFor(board, only(step), "undo")).toEqual({ kind: "deleteCard", cardId: "docs" });
   });
 
   it("restores a deleted card with its links, while it stays deleted", () => {

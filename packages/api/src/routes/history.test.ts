@@ -15,6 +15,7 @@ interface HistoryEntryBody {
   readonly at: string;
   readonly actor?: { id: string; name: string; kind: string };
   readonly change: BoardChange;
+  readonly restorable: boolean;
 }
 
 async function history(
@@ -79,6 +80,43 @@ describe.skipIf(!hasTestDatabase)("history routes", () => {
         },
         { kind: "cardAdded", card: { ...build, title: "Build" }, column: "To do" },
         { kind: "cardAdded", card: plan, column: "To do" },
+      ]);
+    });
+  });
+
+  it("says which deleted cards can be restored, on their last delete only", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds } = await seedBoard(client);
+      const [plan = "", build = ""] = await seedCards(client, boardId, columnIds[0], [
+        "Plan",
+        "Build",
+      ]);
+      const restorable = async () =>
+        (await history(client, boardId)).map(({ change, restorable }) => [change.kind, restorable]);
+
+      await client.delete(`/cards/${plan}`);
+      await client.delete(`/cards/${build}`);
+      const added = [
+        ["cardAdded", false],
+        ["cardAdded", false],
+      ];
+      expect(await restorable()).toEqual([["cardDeleted", true], ["cardDeleted", true], ...added]);
+
+      expect((await client.post(`/cards/${plan}/restore`)).status).toBe(201);
+      expect(await restorable()).toEqual([
+        ["cardRestored", false],
+        ["cardDeleted", true],
+        ["cardDeleted", false],
+        ...added,
+      ]);
+
+      await client.delete(`/cards/${plan}`);
+      expect(await restorable()).toEqual([
+        ["cardDeleted", true],
+        ["cardRestored", false],
+        ["cardDeleted", true],
+        ["cardDeleted", false],
+        ...added,
       ]);
     });
   });

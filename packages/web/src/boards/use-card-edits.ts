@@ -1,6 +1,6 @@
 import { ensureOk, unwrap } from "@kanbranch/api-client";
 import { api } from "@/api/client";
-import { addingStep, deletingStep, editingStep } from "./board-undo";
+import { addingStep, deletingStep, editingStep, restoringStep } from "./board-undo";
 import {
   type CardEdit,
   type NewCard,
@@ -53,5 +53,18 @@ export function useDeleteCard(boardId: string) {
       ensureOk(api.DELETE("/api/v1/cards/{cardId}", { params: { path: { cardId } } })),
     expected: withoutCard,
     undoStep: (cardId, _answer, before) => deletingStep(before, cardId),
+  });
+}
+
+/**
+ * Puts a deleted card back on `boardId`. It shows once the API answers, which alone knows what
+ * the card held.
+ */
+export function useRestoreCard(boardId: string) {
+  return useBoardMutation(boardId, {
+    mutationFn: (cardId: string) =>
+      unwrap(api.POST("/api/v1/cards/{cardId}/restore", { params: { path: { cardId } } })),
+    expected: (board) => board,
+    undoStep: (_cardId, restored) => restoringStep(restored),
   });
 }

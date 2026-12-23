@@ -1062,12 +1062,17 @@
           },
           "change": {
             "$ref": "#/components/schemas/BoardChange"
+          },
+          "restorable": {
+            "type": "boolean",
+            "description": "Whether the change deleted a card that `POST /cards/{cardId}/restore` can still put back. Only a card's last delete says so."
           }
         },
         "required": [
           "id",
           "at",
-          "change"
+          "change",
+          "restorable"
         ],
         "description": "A change to a board, and who made it: `actor`, left out when their account is gone."
       },

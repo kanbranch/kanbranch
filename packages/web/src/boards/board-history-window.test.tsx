@@ -8,7 +8,7 @@ import { fixtureBoard } from "./board-fixture";
 const ADA: Contributor = { id: "ada", name: "Ada", kind: "person" };
 
 function entry(id: string, change: HistoryEntry["change"], actor = ADA): HistoryEntry {
-  return { id, at: new Date().toISOString(), actor, change };
+  return { id, at: new Date().toISOString(), actor, change, restorable: false };
 }
 
 function apiWithHistory(...pages: HistoryEntry[][]): FakeApi {
@@ -77,6 +77,30 @@ describe("BoardHistoryWindow", () => {
     const card = document.querySelector('[data-board-view] [data-card-id="spec"]');
     await waitFor(() => expect(card?.hasAttribute("data-shown")).toBe(true));
     expect(scrollIntoView.mock.contexts.at(-1)).toBe(card);
+  });
+
+  it("restores deleted cards the board still keeps", async () => {
+    const old = { id: "gone", number: 9, title: "Old idea" };
+    const deleted = entry("2", { kind: "cardDeleted", card: old });
+    const expired = entry("1", {
+      kind: "cardDeleted",
+      card: { id: "older", number: 8, title: "Older idea" },
+    });
+    const restored = entry("3", { kind: "cardRestored", card: old, column: "To do" });
+    const api = apiWithHistory(
+      [{ ...deleted, restorable: true }, expired],
+      [restored, deleted, expired],
+    ).on("POST /api/v1/cards/gone/restore", () =>
+      json({ ...fixtureBoard().cards[0], ...old }, 201),
+    );
+    renderApp("/boards/board", api);
+    const window = within(await openHistory());
+
+    fireEvent.click(await window.findByRole("button", { name: "Restore #9 Old idea" }));
+
+    expect(await window.findByText(/restored/)).toBeDefined();
+    expect(window.queryByRole("button", { name: /^Restore/ })).toBeNull();
+    expect(api.sent("POST").map(({ path }) => path)).toEqual(["/api/v1/cards/gone/restore"]);
   });
 
   it("says when there is nothing yet", async () => {

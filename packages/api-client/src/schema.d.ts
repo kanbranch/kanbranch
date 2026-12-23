@@ -3610,6 +3610,8 @@ export interface components {
             at: string;
             actor?: components["schemas"]["Contributor"];
             change: components["schemas"]["BoardChange"];
+            /** @description Whether the change deleted a card that `POST /cards/{cardId}/restore` can still put back. Only a card's last delete says so. */
+            restorable: boolean;
         };
         /** @description A change to a board, with names as they were then, so it reads the same after later renames and deletions. Columns go by name. */
         BoardChange: {
