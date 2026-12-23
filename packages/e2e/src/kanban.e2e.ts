@@ -112,6 +112,48 @@ test.describe("kanban", () => {
     expect(columnOf(await api.board(board.id), "Build")).toBe("To do");
   });
 
+  test("shows a card where a column sorted by changes will have it, while dragged and after", async ({
+    page,
+    api,
+    makeBoard,
+  }) => {
+    const board = await makeBoard({
+      cards: [
+        { title: "Oldest", column: "To do" },
+        { title: "Older", column: "In progress" },
+        { title: "Newer", column: "In progress" },
+      ],
+    });
+    await page.goto(`/boards/${board.id}`);
+    await page.getByRole("button", { name: "Sort column In progress: Custom order" }).click();
+    await page
+      .getByText(/modifi/i)
+      .first()
+      .click();
+    await page.keyboard.press("Escape");
+    const oldest = cardIn(page, board.card("Oldest"));
+    const newer = cardIn(page, board.card("Newer"));
+    const older = cardIn(page, board.card("Older"));
+    const heights = async () => {
+      const boxes = await Promise.all([newer, older].map((card) => card.boundingBox()));
+      return boxes.map((box) => box?.y ?? 0);
+    };
+    const [firstPlace] = await heights();
+
+    // Over the lower card: the moved card goes first all the same, pushing both down.
+    await dragOver(page, oldest, older);
+    await expect.poll(async () => (await heights())[0]).toBeGreaterThan((firstPlace ?? 0) + 30);
+    await page.mouse.up();
+    await waitForDrop(oldest);
+
+    await expect
+      .poll(async () => columnOf(await api.board(board.id), "Oldest"))
+      .toBe("In progress");
+    const top = (await oldest.boundingBox())?.y ?? Number.NaN;
+    expect(top).toBeCloseTo(firstPlace ?? 0, 0);
+    expect(Math.min(...(await heights()))).toBeGreaterThan(top);
+  });
+
   test("scrolls sideways with a horizontal wheel, over cards too", async ({ page, makeBoard }) => {
     const board = await makeBoard({
       cards: Array.from({ length: 20 }, (_, index) => ({

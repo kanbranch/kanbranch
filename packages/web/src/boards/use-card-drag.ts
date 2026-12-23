@@ -60,9 +60,12 @@ export function useCardDrag(
   }
 
   /** `order` with the columns sorted, but for the one `draft` was dragged from. */
-  function sortedDuring(order: CardOrder, { from }: Draft): CardOrder {
+  function sortedDuring(order: CardOrder, { cardId, from }: Draft): CardOrder {
     const others = Object.fromEntries(Object.entries(sorts).filter(([id]) => id !== from));
-    return shownOrder(board, order, others);
+    // Dropped in another column, the card counts as changed then: it shows where that puts it.
+    const updatedAt = new Date().toISOString();
+    const cards = board.cards.map((card) => (card.id === cardId ? { ...card, updatedAt } : card));
+    return shownOrder({ ...board, cards }, order, others);
   }
 
   /** `draft`'s order put on the latest board, as the lanes show it. */

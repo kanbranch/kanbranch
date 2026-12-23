@@ -156,6 +156,15 @@ describe("useCardDrag", () => {
     });
   });
 
+  it("shows a card dragged into a column sorted by changes as changed now", async () => {
+    // Until now, every card was last changed at the same time.
+    const drag = setUp(fixtureBoard(), { todo: { key: "modified", order: "desc" } });
+
+    drag.start("api");
+    drag.over("api", "launch");
+    expect(drag.order().todo?.[0]).toBe("api");
+  });
+
   it("rearranges the sorted column a card is dragged in, keeping it where it was dropped", async () => {
     const drag = setUp(madeOn({ repo: 1, launch: 3, docs: 5 }), NEWEST_FIRST);
     const answered = Promise.withResolvers<void>();
