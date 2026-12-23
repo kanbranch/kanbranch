@@ -109,6 +109,19 @@ export async function lockBoard(db: Database, id: string): Promise<BoardRow | un
   return row;
 }
 
+/**
+ * Locks every board of the workspace as `lockBoard` does, for changes to what they share that
+ * reach their cards. Always in the same order, so two of them can't wait for each other.
+ */
+export async function lockWorkspaceBoards(db: Database, workspaceId: string): Promise<void> {
+  await db
+    .select({ id: boards.id })
+    .from(boards)
+    .where(eq(boards.workspaceId, workspaceId))
+    .orderBy(asc(boards.id))
+    .for("update");
+}
+
 export async function loadBoardContents(db: Database, boardId: string): Promise<BoardContents> {
   const [columns, boardCards, boardDependencies, tagIdsByCard] = await Promise.all([
     db

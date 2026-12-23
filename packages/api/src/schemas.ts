@@ -514,10 +514,47 @@ export const boardChangeSchema = z
           "True when the board got levels of its own, false when it went back to its workspace's.",
       }),
     }),
+    z.object({ kind: z.literal("levelAdded"), scale: cardScaleSchema, level: z.string() }),
+    z.object({
+      kind: z.literal("levelEdited"),
+      scale: cardScaleSchema,
+      level: z.string(),
+      name: valueChangeOf(z.string()).optional(),
+      color: valueChangeOf(levelColorSchema).optional(),
+    }),
+    z.object({
+      kind: z.literal("levelMoved"),
+      scale: cardScaleSchema,
+      level: z.string(),
+      before: z.string().nullable().openapi({
+        description: "The level right above it now, or null for the highest.",
+      }),
+    }),
+    z.object({
+      kind: z.literal("levelDeleted"),
+      scale: cardScaleSchema,
+      level: z.string(),
+      own: z.boolean().openapi({
+        description: "Whether it was the board's own level, not its workspace's.",
+      }),
+      cardCount: z.int().nonnegative().openapi({
+        description: "How many of the board's cards were rated with it.",
+      }),
+      cardsMovedTo: z.string().nullable().openapi({
+        description: "The level those cards are rated with now, or null for none.",
+      }),
+    }),
+    z.object({
+      kind: z.literal("tagDeleted"),
+      tag: z.string(),
+      cardCount: z.int().positive().openapi({
+        description: "How many of the board's cards had it.",
+      }),
+    }),
   ])
   .openapi("BoardChange", {
     description:
-      "A change to a board, with names as they were then, so it reads the same after later renames and deletions. Columns go by name.",
+      "A change to a board, with names as they were then, so it reads the same after later renames and deletions. Columns, levels and tags go by name.",
   });
 
 export const historyEntrySchema = z

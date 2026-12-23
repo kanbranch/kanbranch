@@ -18,6 +18,11 @@ interface HistoryEntryBody {
   readonly restorable: boolean;
 }
 
+interface ScaleBody {
+  readonly id: string;
+  readonly levels: { id: string }[];
+}
+
 async function history(
   client: InProcessClient,
   boardId: string,
@@ -193,6 +198,91 @@ describe.skipIf(!hasTestDatabase)("history routes", () => {
         },
         { kind: "columnAdded", column: "Review", category: "active" },
       ]);
+    });
+  });
+
+  it("records changes to a board's own levels, but not to the workspace's", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds } = await seedBoard(client);
+      const own = await client.put<ScaleBody>(`/boards/${boardId}/scales/priority`, {});
+      const [low = "", medium = "", high = ""] = own.body.levels.map(({ id }) => id);
+      const added = await client.post<Ids>(`/scales/${own.body.id}/levels`, { name: "Someday" });
+      await client.patch(`/levels/${low}`, { name: "Minor", color: "blue" });
+      await client.patch(`/levels/${low}`, { name: "Minor" });
+      await client.post(`/levels/${added.body.id}/move`, { beforeId: low });
+      await client.post(`/levels/${added.body.id}/move`, { beforeId: low });
+      await client.post(`/levels/${medium}/move`, {});
+      const [card] = await seedCards(client, boardId, columnIds[0], ["Plan"]);
+      await client.patch(`/cards/${card}`, { priorityId: high });
+      await client.delete(`/levels/${high}`);
+      await client.delete(`/levels/${medium}?moveCardsTo=${low}`);
+      const board = await client.get<{ scales: { complexity: ScaleBody } }>(`/boards/${boardId}`);
+      const shared = board.body.scales.complexity;
+      await client.post(`/scales/${shared.id}/levels`, { name: "XXL" });
+      await client.patch(`/levels/${shared.levels[0]?.id}`, { name: "Tiny" });
+
+      const levels = (await changes(client, boardId)).filter(({ kind }) =>
+        kind.startsWith("level"),
+      );
+      const scale = "priority";
+      expect(levels).toEqual([
+        {
+          kind: "levelDeleted",
+          scale,
+          level: "Medium",
+          own: true,
+          cardCount: 0,
+          cardsMovedTo: "Minor",
+        },
+        {
+          kind: "levelDeleted",
+          scale,
+          level: "High",
+          own: true,
+          cardCount: 1,
+          cardsMovedTo: null,
+        },
+        { kind: "levelMoved", scale, level: "Medium", before: null },
+        { kind: "levelMoved", scale, level: "Someday", before: "Minor" },
+        {
+          kind: "levelEdited",
+          scale,
+          level: "Minor",
+          name: { from: "Low", to: "Minor" },
+          color: { from: "gray", to: "blue" },
+        },
+        { kind: "levelAdded", scale, level: "Someday" },
+      ]);
+    });
+  });
+
+  it("records the workspace's levels and tags deleted on the boards whose cards had them", async () => {
+    await withClient(async (client) => {
+      const { workspaceId, boardId, columnIds } = await seedBoard(client);
+      const other = await client.post<Ids>(`/workspaces/${workspaceId}/boards`, { name: "Other" });
+      const board = await client.get<{ scales: { priority: ScaleBody } }>(`/boards/${boardId}`);
+      const [low, medium] = board.body.scales.priority.levels.map(({ id }) => id);
+      const tag = await client.post<Ids>(`/workspaces/${workspaceId}/tags`, { name: "ui" });
+      const cards = await seedCards(client, boardId, columnIds[0], ["Plan", "Build", "Ship"]);
+      for (const card of cards.slice(0, 2)) {
+        await client.patch(`/cards/${card}`, { priorityId: low, tagIds: [tag.body.id] });
+      }
+
+      expect((await client.delete(`/levels/${low}?moveCardsTo=${medium}`)).status).toBe(204);
+      expect((await client.delete(`/tags/${tag.body.id}`)).status).toBe(204);
+
+      expect((await changes(client, boardId)).slice(0, 2)).toEqual([
+        { kind: "tagDeleted", tag: "ui", cardCount: 2 },
+        {
+          kind: "levelDeleted",
+          scale: "priority",
+          level: "Low",
+          own: false,
+          cardCount: 2,
+          cardsMovedTo: "Medium",
+        },
+      ]);
+      expect(await changes(client, other.body.id)).toEqual([]);
     });
   });
 

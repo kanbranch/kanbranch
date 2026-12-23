@@ -1458,9 +1458,178 @@
               "scale",
               "own"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "levelAdded"
+                ]
+              },
+              "scale": {
+                "$ref": "#/components/schemas/CardScale"
+              },
+              "level": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "scale",
+              "level"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "levelEdited"
+                ]
+              },
+              "scale": {
+                "$ref": "#/components/schemas/CardScale"
+              },
+              "level": {
+                "type": "string"
+              },
+              "name": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ]
+              },
+              "color": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "$ref": "#/components/schemas/LevelColor"
+                  },
+                  "to": {
+                    "$ref": "#/components/schemas/LevelColor"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "scale",
+              "level"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "levelMoved"
+                ]
+              },
+              "scale": {
+                "$ref": "#/components/schemas/CardScale"
+              },
+              "level": {
+                "type": "string"
+              },
+              "before": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The level right above it now, or null for the highest."
+              }
+            },
+            "required": [
+              "kind",
+              "scale",
+              "level",
+              "before"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "levelDeleted"
+                ]
+              },
+              "scale": {
+                "$ref": "#/components/schemas/CardScale"
+              },
+              "level": {
+                "type": "string"
+              },
+              "own": {
+                "type": "boolean",
+                "description": "Whether it was the board's own level, not its workspace's."
+              },
+              "cardCount": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "How many of the board's cards were rated with it."
+              },
+              "cardsMovedTo": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The level those cards are rated with now, or null for none."
+              }
+            },
+            "required": [
+              "kind",
+              "scale",
+              "level",
+              "own",
+              "cardCount",
+              "cardsMovedTo"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "tagDeleted"
+                ]
+              },
+              "tag": {
+                "type": "string"
+              },
+              "cardCount": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "description": "How many of the board's cards had it."
+              }
+            },
+            "required": [
+              "kind",
+              "tag",
+              "cardCount"
+            ]
           }
         ],
-        "description": "A change to a board, with names as they were then, so it reads the same after later renames and deletions. Columns go by name."
+        "description": "A change to a board, with names as they were then, so it reads the same after later renames and deletions. Columns, levels and tags go by name."
       },
       "CardAtChange": {
         "type": "object",
@@ -5172,7 +5341,7 @@
           "Tags"
         ],
         "summary": "Delete a tag",
-        "description": "Any member may. The cards that had it lose it.",
+        "description": "Any member may. The cards that had it lose it, which their boards' histories record.",
         "parameters": [
           {
             "schema": {

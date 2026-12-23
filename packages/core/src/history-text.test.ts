@@ -105,4 +105,42 @@ describe("changeHeadline and changeDetails", () => {
       "put the board back on the workspace's complexity levels",
     );
   });
+
+  it("word changes to levels and tags", () => {
+    const scale = "priority";
+    expect(headline({ kind: "levelAdded", scale, level: "Someday" })).toBe(
+      "added the priority level Someday",
+    );
+    const renamed: BoardChange = {
+      kind: "levelEdited",
+      scale,
+      level: "Later",
+      name: { from: "Someday", to: "Later" },
+    };
+    expect(headline(renamed)).toBe("renamed the priority level Someday to Later");
+    expect(details(renamed)).toEqual([]);
+    const recolored: BoardChange = { ...renamed, color: { from: "gray", to: "blue" } };
+    expect(headline(recolored)).toBe("changed the priority level Later");
+    expect(details(recolored)).toEqual(["Name: Someday → Later", "Color: Gray → Blue"]);
+    expect(headline({ kind: "levelMoved", scale, level: "Later", before: "High" })).toBe(
+      "moved the priority level Later below High",
+    );
+    expect(headline({ kind: "levelMoved", scale, level: "Later", before: null })).toBe(
+      "moved the priority level Later above the others",
+    );
+
+    const deleted = { kind: "levelDeleted", scale, level: "High", own: false } as const;
+    const moved: BoardChange = { ...deleted, cardCount: 2, cardsMovedTo: "Urgent" };
+    expect(headline(moved)).toBe("deleted the workspace's priority level High");
+    expect(headline({ ...moved, own: true })).toBe("deleted the priority level High");
+    expect(details(moved)).toEqual(["2 cards moved to Urgent"]);
+    expect(details({ ...deleted, cardCount: 1, cardsMovedTo: null })).toEqual([
+      "1 card left without a priority",
+    ]);
+    expect(details({ ...deleted, cardCount: 0, cardsMovedTo: null })).toEqual([]);
+
+    const untagged: BoardChange = { kind: "tagDeleted", tag: "ui", cardCount: 3 };
+    expect(headline(untagged)).toBe("deleted the workspace's tag ui");
+    expect(details(untagged)).toEqual(["Taken off 3 cards"]);
+  });
 });

@@ -1,5 +1,5 @@
 import type { LevelColor } from "@kanbranch/api-client";
-import { LEVEL_COLORS } from "@kanbranch/core";
+import { LEVEL_COLOR_NAMES, LEVEL_COLORS } from "@kanbranch/core";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -10,19 +10,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { choiceOf } from "@/lib/choice";
 import { cn } from "@/lib/utils";
-
-/** What each level color is called, for people. */
-export const LEVEL_COLOR_NAMES: Readonly<Record<LevelColor, string>> = {
-  gray: "Gray",
-  red: "Red",
-  orange: "Orange",
-  yellow: "Yellow",
-  green: "Green",
-  teal: "Teal",
-  blue: "Blue",
-  purple: "Purple",
-  pink: "Pink",
-};
 
 /** Icons in each level color. Whole class names, so Tailwind finds them. */
 export const LEVEL_TEXT_CLASSES: Readonly<Record<LevelColor, string>> = {

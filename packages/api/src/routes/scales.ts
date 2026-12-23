@@ -1,5 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import type { BoardChange } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
+import { changesAnything, valueChange, withoutUnchanged } from "../history";
 import { positionBefore } from "../positions";
 import { type AppEnv, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
@@ -18,7 +20,7 @@ import {
   toLevel,
   toScale,
 } from "../schemas";
-import { findBoard, lockBoard } from "../store/boards";
+import { findBoard, lockBoard, lockWorkspaceBoards } from "../store/boards";
 import { remapLevels, replaceLevel } from "../store/cards";
 import { recordChange } from "../store/history";
 import {
@@ -30,7 +32,7 @@ import {
   insertBoardScale,
   insertLevel,
   listBoardScales,
-  listLevelPositions,
+  listLevels,
   listWorkspaceScales,
   type ScaleWithLevels,
   updateLevel,
@@ -181,17 +183,48 @@ const sharedScaleRoute = createRoute({
 
 export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
   /**
-   * The level, if the caller may change it.
+   * The level, if the caller may change it. The board whose own it is, or every board of the
+   * workspace that shares it when `reachesCards`, stays locked until the transaction ends.
    *
    * @throws ProblemError 404 when it doesn't exist or is in another workspace, 403 for members.
    */
-  async function levelToChange(tx: Database, levelId: string, userId: string) {
+  async function levelToChange(
+    tx: Database,
+    levelId: string,
+    userId: string,
+    { reachesCards = false }: { reachesCards?: boolean } = {},
+  ) {
+    const found = await findLevel(tx, levelId, userId);
+    if (found === undefined) {
+      throw notFound("Level", levelId);
+    }
+    await requireWorkspace(tx, found.workspaceId, userId, "manageScales");
+    if (found.boardId !== null) {
+      await lockBoard(tx, found.boardId);
+    } else if (reachesCards) {
+      await lockWorkspaceBoards(tx, found.workspaceId);
+    } else {
+      return found;
+    }
+    // Again, as it may have changed while this waited for the lock.
     const level = await findLevel(tx, levelId, userId);
     if (level === undefined) {
       throw notFound("Level", levelId);
     }
-    await requireWorkspace(tx, level.workspaceId, userId, "manageScales");
     return level;
+  }
+
+  /** Records a change to a level in the history of the board whose own it is, if it is one's. */
+  async function recordOwnLevelChange(
+    tx: Database,
+    scale: { boardId: string | null; workspaceId: string },
+    userId: string,
+    change: BoardChange,
+  ): Promise<void> {
+    if (scale.boardId !== null) {
+      const board = { id: scale.boardId, workspaceId: scale.workspaceId };
+      await recordChange(tx, board, userId, change);
+    }
   }
 
   async function checkNameIsFree(
@@ -232,54 +265,90 @@ export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       const { scaleId } = c.req.valid("param");
       const { name, color, beforeId } = c.req.valid("json");
       const { userId } = principalOf(c);
-      const scale = await findScale(db, scaleId, userId);
-      if (scale === undefined) {
-        throw notFound("Scale", scaleId);
-      }
-      await requireWorkspace(db, scale.workspaceId, userId, "manageScales");
-      await checkNameIsFree(db, scaleId, name);
-      const position = positionBefore(await listLevelPositions(db, scaleId), beforeId);
-      if (position === undefined) {
-        throw invalidField("beforeId", BEFORE_ID_MESSAGE);
-      }
-      const level = await insertLevel(db, {
-        workspaceId: scale.workspaceId,
-        scaleId,
-        name,
-        color,
-        position,
+      const level = await db.transaction(async (tx) => {
+        const scale = await findScale(tx, scaleId, userId);
+        if (scale === undefined) {
+          throw notFound("Scale", scaleId);
+        }
+        await requireWorkspace(tx, scale.workspaceId, userId, "manageScales");
+        await checkNameIsFree(tx, scaleId, name);
+        const position = positionBefore(await listLevels(tx, scaleId), beforeId);
+        if (position === undefined) {
+          throw invalidField("beforeId", BEFORE_ID_MESSAGE);
+        }
+        const created = await insertLevel(tx, {
+          workspaceId: scale.workspaceId,
+          scaleId,
+          name,
+          color,
+          position,
+        });
+        await recordOwnLevelChange(tx, scale, userId, {
+          kind: "levelAdded",
+          scale: scale.kind,
+          level: created.name,
+        });
+        return created;
       });
       return c.json(toLevel(level), 201);
     })
     .openapi(updateLevelRoute, async (c) => {
       const { levelId } = c.req.valid("param");
       const changes = c.req.valid("json");
-      const level = await levelToChange(db, levelId, principalOf(c).userId);
-      if (changes.name !== undefined) {
-        await checkNameIsFree(db, level.scaleId, changes.name, levelId);
-      }
-      const updated = await updateLevel(db, levelId, changes);
-      if (updated === undefined) {
-        throw notFound("Level", levelId);
-      }
+      const { userId } = principalOf(c);
+      const updated = await db.transaction(async (tx) => {
+        const before = await levelToChange(tx, levelId, userId);
+        if (changes.name !== undefined) {
+          await checkNameIsFree(tx, before.scaleId, changes.name, levelId);
+        }
+        const after = await updateLevel(tx, levelId, changes);
+        if (after === undefined) {
+          throw notFound("Level", levelId);
+        }
+        const edits = withoutUnchanged({
+          name: valueChange(before.name, after.name),
+          color: valueChange(before.color, after.color),
+        });
+        if (changesAnything(edits)) {
+          await recordOwnLevelChange(tx, before, userId, {
+            kind: "levelEdited",
+            scale: before.kind,
+            level: after.name,
+            ...edits,
+          });
+        }
+        return after;
+      });
       return c.json(toLevel(updated), 200);
     })
     .openapi(moveLevelRoute, async (c) => {
       const { levelId } = c.req.valid("param");
       const { beforeId } = c.req.valid("json");
-      const level = await levelToChange(db, levelId, principalOf(c).userId);
-      const siblings = await listLevelPositions(db, level.scaleId);
-      const position = positionBefore(
-        siblings.filter((sibling) => sibling.id !== levelId),
-        beforeId,
-      );
-      if (position === undefined) {
-        throw invalidField("beforeId", BEFORE_ID_MESSAGE);
-      }
-      const moved = await updateLevel(db, levelId, { position });
-      if (moved === undefined) {
-        throw notFound("Level", levelId);
-      }
+      const { userId } = principalOf(c);
+      const moved = await db.transaction(async (tx) => {
+        const level = await levelToChange(tx, levelId, userId);
+        const levels = await listLevels(tx, level.scaleId);
+        const siblings = levels.filter((sibling) => sibling.id !== levelId);
+        const position = positionBefore(siblings, beforeId);
+        if (position === undefined) {
+          throw invalidField("beforeId", BEFORE_ID_MESSAGE);
+        }
+        const after = await updateLevel(tx, levelId, { position });
+        if (after === undefined) {
+          throw notFound("Level", levelId);
+        }
+        const next = siblings.find((sibling) => sibling.id === beforeId);
+        const nextBefore = levels[levels.findIndex(({ id }) => id === levelId) + 1];
+        if (next?.id !== nextBefore?.id) {
+          await recordOwnLevelChange(tx, level, userId, {
+            kind: "levelMoved",
+            scale: level.kind,
+            level: level.name,
+            before: next?.name ?? null,
+          });
+        }
+        return after;
+      });
       return c.json(toLevel(moved), 200);
     })
     .openapi(ownScaleRoute, async (c) => {
@@ -327,15 +396,32 @@ export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       const { moveCardsTo } = c.req.valid("query");
       const { userId } = principalOf(c);
       await db.transaction(async (tx) => {
-        const level = await levelToChange(tx, levelId, userId);
-        if (moveCardsTo !== undefined) {
-          const siblings = await listLevelPositions(tx, level.scaleId);
-          if (moveCardsTo === levelId || !siblings.some(({ id }) => id === moveCardsTo)) {
-            throw invalidField("moveCardsTo", BEFORE_ID_MESSAGE, "query");
-          }
+        const level = await levelToChange(tx, levelId, userId, { reachesCards: true });
+        const replacement = (await listLevels(tx, level.scaleId)).find(
+          ({ id }) => id === moveCardsTo && id !== levelId,
+        );
+        if (moveCardsTo !== undefined && replacement === undefined) {
+          throw invalidField("moveCardsTo", BEFORE_ID_MESSAGE, "query");
         }
-        await replaceLevel(tx, level.kind, levelId, moveCardsTo ?? null, userId);
+        const cardCounts = await replaceLevel(
+          tx,
+          level.kind,
+          levelId,
+          replacement?.id ?? null,
+          userId,
+        );
         await deleteLevel(tx, levelId);
+        const boardIds = level.boardId === null ? cardCounts.keys() : [level.boardId];
+        for (const boardId of boardIds) {
+          await recordChange(tx, { id: boardId, workspaceId: level.workspaceId }, userId, {
+            kind: "levelDeleted",
+            scale: level.kind,
+            level: level.name,
+            own: level.boardId !== null,
+            cardCount: cardCounts.get(boardId) ?? 0,
+            cardsMovedTo: replacement?.name ?? null,
+          });
+        }
       });
       return c.body(null, 204);
     });

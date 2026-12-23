@@ -1,6 +1,6 @@
 import type { LevelColor } from "@kanbranch/core";
 import { cardTags, type Database, tags } from "@kanbranch/db";
-import { and, asc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import { singleRow } from "./rows";
 import { inWorkspacesOf } from "./workspaces";
 
@@ -68,6 +68,19 @@ export async function updateTag(
 export async function deleteTag(db: Database, id: string): Promise<boolean> {
   const deleted = await db.delete(tags).where(eq(tags.id, id)).returning({ id: tags.id });
   return deleted.length > 0;
+}
+
+/** How many cards have the tag on each board, by its id, boards without any left out. */
+export async function countTaggedCards(
+  db: Database,
+  tagId: string,
+): Promise<ReadonlyMap<string, number>> {
+  const rows = await db
+    .select({ boardId: cardTags.boardId, cardCount: count() })
+    .from(cardTags)
+    .where(eq(cardTags.tagId, tagId))
+    .groupBy(cardTags.boardId);
+  return new Map(rows.map(({ boardId, cardCount }) => [boardId, cardCount]));
 }
 
 /** Each of a board's cards with tags, and their tags' ids, by tag name. */

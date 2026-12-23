@@ -8,7 +8,13 @@ export type {
 export type { CardRating, LevelPlace, RatingKey, RatingScales } from "./card-ranking";
 export { RATING_KEYS, rankByRating, ratingOn } from "./card-ranking";
 export type { CardScale, DefaultLevel, LevelColor } from "./card-scales";
-export { CARD_SCALES, DEFAULT_LEVELS, LEVEL_COLORS, SCALE_NAMES } from "./card-scales";
+export {
+  CARD_SCALES,
+  DEFAULT_LEVELS,
+  LEVEL_COLOR_NAMES,
+  LEVEL_COLORS,
+  SCALE_NAMES,
+} from "./card-scales";
 export type { ColumnCategory } from "./column-category";
 export { advancesCategory, CATEGORY_TEXT, COLUMN_CATEGORIES } from "./column-category";
 export type { ColumnPreset } from "./column-presets";

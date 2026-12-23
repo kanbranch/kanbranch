@@ -1,4 +1,4 @@
-import type { CardScale } from "./card-scales";
+import type { CardScale, LevelColor } from "./card-scales";
 import type { ColumnCategory } from "./column-category";
 import type { LockPolicy } from "./lock-policy";
 import type { UnlockCondition } from "./unlock-condition";
@@ -68,4 +68,33 @@ export type BoardChange =
       readonly scale: CardScale;
       /** True when the board got levels of its own, false when it went back to the workspace's. */
       readonly own: boolean;
-    };
+    }
+  // Levels added, edited and moved are the board's own: the workspace's are not the board's doing.
+  | { readonly kind: "levelAdded"; readonly scale: CardScale; readonly level: string }
+  | {
+      readonly kind: "levelEdited";
+      readonly scale: CardScale;
+      readonly level: string;
+      readonly name?: ValueChange<string>;
+      readonly color?: ValueChange<LevelColor>;
+    }
+  | {
+      readonly kind: "levelMoved";
+      readonly scale: CardScale;
+      readonly level: string;
+      /** The level right above it now, or null for the highest. */
+      readonly before: string | null;
+    }
+  | {
+      readonly kind: "levelDeleted";
+      readonly scale: CardScale;
+      readonly level: string;
+      /** False for a level of the workspace, which only boards with cards rated with it record. */
+      readonly own: boolean;
+      /** How many of the board's cards were rated with it. */
+      readonly cardCount: number;
+      /** The level those cards are rated with now, or null for none. */
+      readonly cardsMovedTo: string | null;
+    }
+  /** A tag of the workspace, which only boards with cards that had it record. */
+  | { readonly kind: "tagDeleted"; readonly tag: string; readonly cardCount: number };

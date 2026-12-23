@@ -288,6 +288,8 @@ export async function touchCard(
 /**
  * Rates every card rated `levelId` on the `kind` scale with `replacementId`, or none, as
  * `changedBy`.
+ *
+ * @returns How many cards that changed on each board, by its id, boards without any left out.
  */
 export async function replaceLevel(
   db: Database,
@@ -295,15 +297,21 @@ export async function replaceLevel(
   levelId: string,
   replacementId: string | null,
   changedBy: string,
-): Promise<void> {
+): Promise<ReadonlyMap<string, number>> {
   const [changes, column] =
     kind === "priority"
       ? [{ priorityId: replacementId }, cards.priorityId]
       : [{ complexityId: replacementId }, cards.complexityId];
-  await db
+  const changed = await db
     .update(cards)
     .set({ ...changes, updatedBy: changedBy })
-    .where(eq(column, levelId));
+    .where(eq(column, levelId))
+    .returning({ boardId: cards.boardId });
+  const counts = new Map<string, number>();
+  for (const { boardId } of changed) {
+    counts.set(boardId, (counts.get(boardId) ?? 0) + 1);
+  }
+  return counts;
 }
 
 /**

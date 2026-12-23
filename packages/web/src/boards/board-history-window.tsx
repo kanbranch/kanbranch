@@ -16,6 +16,7 @@ import {
   PencilIcon,
   PlusIcon,
   SettingsIcon,
+  TagIcon,
   Trash2Icon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -233,7 +234,13 @@ function changeIcon(change: BoardChange): LucideIcon {
       return Columns3Icon;
     case "boardEdited":
       return SettingsIcon;
+    case "tagDeleted":
+      return TagIcon;
     case "boardLevelsChanged":
+    case "levelAdded":
+    case "levelEdited":
+    case "levelMoved":
+    case "levelDeleted":
       return SCALE_ICONS[change.scale];
   }
 }

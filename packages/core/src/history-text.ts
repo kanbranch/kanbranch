@@ -1,5 +1,5 @@
 import type { BoardChange, CardAtChange, CardEdits } from "./board-history";
-import { SCALE_NAMES } from "./card-scales";
+import { type CardScale, LEVEL_COLOR_NAMES, SCALE_NAMES } from "./card-scales";
 import { CATEGORY_TEXT } from "./column-category";
 import { LOCK_POLICY_TEXT } from "./lock-policy";
 import type { UnlockCondition } from "./unlock-condition";
@@ -72,11 +72,35 @@ export function changeHeadline(change: BoardChange): HistoryLine {
         ? ["renamed the board to ", { name: change.name.to }]
         : ["changed the board's settings"];
     case "boardLevelsChanged": {
-      const scale = SCALE_NAMES[change.scale].toLowerCase();
+      const scale = scaleText(change.scale);
       return change.own
         ? [`gave the board ${scale} levels of its own`]
         : [`put the board back on the workspace's ${scale} levels`];
     }
+    case "levelAdded":
+      return [`added the ${scaleText(change.scale)} level `, { name: change.level }];
+    case "levelEdited":
+      return change.name !== undefined && change.color === undefined
+        ? [
+            `renamed the ${scaleText(change.scale)} level `,
+            { name: change.name.from },
+            " to ",
+            { name: change.name.to },
+          ]
+        : [`changed the ${scaleText(change.scale)} level `, { name: change.level }];
+    case "levelMoved":
+      return [
+        `moved the ${scaleText(change.scale)} level `,
+        { name: change.level },
+        ...(change.before === null ? [" above the others"] : [" below ", { name: change.before }]),
+      ];
+    case "levelDeleted":
+      return [
+        `deleted the ${change.own ? "" : "workspace's "}${scaleText(change.scale)} level `,
+        { name: change.level },
+      ];
+    case "tagDeleted":
+      return ["deleted the workspace's tag ", { name: change.tag }];
   }
 }
 
@@ -109,9 +133,39 @@ export function changeDetails(change: BoardChange): HistoryLine[] {
               LOCK_POLICY_TEXT[change.lockPolicy.to].label,
             ),
           ];
+    case "levelEdited":
+      return change.color === undefined
+        ? []
+        : [
+            ...nameLines(change.name),
+            fromTo(
+              "Color",
+              LEVEL_COLOR_NAMES[change.color.from],
+              LEVEL_COLOR_NAMES[change.color.to],
+            ),
+          ];
+    case "levelDeleted":
+      return change.cardCount === 0
+        ? []
+        : [
+            change.cardsMovedTo === null
+              ? [`${cardsText(change.cardCount)} left without a ${scaleText(change.scale)}`]
+              : [`${cardsText(change.cardCount)} moved to `, { name: change.cardsMovedTo }],
+          ];
+    case "tagDeleted":
+      return [[`Taken off ${cardsText(change.cardCount)}`]];
     default:
       return [];
   }
+}
+
+/** What a scale is called within a sentence. */
+function scaleText(scale: CardScale): string {
+  return SCALE_NAMES[scale].toLowerCase();
+}
+
+function cardsText(count: number): string {
+  return count === 1 ? "1 card" : `${count} cards`;
 }
 
 /** A rename as a line of details, when the headline doesn't already say it. */

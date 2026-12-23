@@ -30,6 +30,19 @@ export const LEVEL_COLORS = [
 
 export type LevelColor = (typeof LEVEL_COLORS)[number];
 
+/** What each level color is called, for people. */
+export const LEVEL_COLOR_NAMES: Readonly<Record<LevelColor, string>> = {
+  gray: "Gray",
+  red: "Red",
+  orange: "Orange",
+  yellow: "Yellow",
+  green: "Green",
+  teal: "Teal",
+  blue: "Blue",
+  purple: "Purple",
+  pink: "Pink",
+};
+
 /** A level as a new workspace gets it. */
 export interface DefaultLevel {
   readonly name: string;

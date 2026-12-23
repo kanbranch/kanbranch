@@ -14,7 +14,10 @@ import {
   tagSchema,
   toTag,
 } from "../schemas";
+import { lockWorkspaceBoards } from "../store/boards";
+import { recordChange } from "../store/history";
 import {
+  countTaggedCards,
   deleteTag,
   findTag,
   hasTagNamed,
@@ -95,7 +98,8 @@ const deleteTagRoute = createRoute({
   path: "/tags/{tagId}",
   tags,
   summary: "Delete a tag",
-  description: "Any member may. The cards that had it lose it.",
+  description:
+    "Any member may. The cards that had it lose it, which their boards' histories record.",
   request: { params: tagParams },
   responses: {
     204: { description: "The tag is gone." },
@@ -105,8 +109,8 @@ const deleteTagRoute = createRoute({
 
 export function tagRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
   /** @throws ProblemError 404 when the tag doesn't exist or is in another workspace. */
-  async function tagOf(tagId: string, userId: string): Promise<TagRow> {
-    const tag = await findTag(db, tagId, userId);
+  async function tagOf(tx: Database, tagId: string, userId: string): Promise<TagRow> {
+    const tag = await findTag(tx, tagId, userId);
     if (tag === undefined) {
       throw notFound("Tag", tagId);
     }
@@ -143,7 +147,7 @@ export function tagRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     .openapi(updateTagRoute, async (c) => {
       const { tagId } = c.req.valid("param");
       const changes = c.req.valid("json");
-      const tag = await tagOf(tagId, principalOf(c).userId);
+      const tag = await tagOf(db, tagId, principalOf(c).userId);
       if (changes.name !== undefined) {
         await checkNameIsFree(tag.workspaceId, changes.name, tagId);
       }
@@ -155,10 +159,24 @@ export function tagRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     })
     .openapi(deleteTagRoute, async (c) => {
       const { tagId } = c.req.valid("param");
-      await tagOf(tagId, principalOf(c).userId);
-      if (!(await deleteTag(db, tagId))) {
-        throw notFound("Tag", tagId);
-      }
+      const { userId } = principalOf(c);
+      await db.transaction(async (tx) => {
+        const { workspaceId } = await tagOf(tx, tagId, userId);
+        await lockWorkspaceBoards(tx, workspaceId);
+        // Again, as it may have been renamed or deleted while this waited.
+        const tag = await tagOf(tx, tagId, userId);
+        const cardCounts = await countTaggedCards(tx, tagId);
+        if (!(await deleteTag(tx, tagId))) {
+          throw notFound("Tag", tagId);
+        }
+        for (const [boardId, cardCount] of cardCounts) {
+          await recordChange(tx, { id: boardId, workspaceId }, userId, {
+            kind: "tagDeleted",
+            tag: tag.name,
+            cardCount,
+          });
+        }
+      });
       return c.body(null, 204);
     });
 }

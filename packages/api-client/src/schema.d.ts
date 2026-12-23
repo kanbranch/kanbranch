@@ -2964,7 +2964,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a tag
-         * @description Any member may. The cards that had it lose it.
+         * @description Any member may. The cards that had it lose it, which their boards' histories record.
          */
         delete: {
             parameters: {
@@ -3699,7 +3699,7 @@ export interface components {
             /** @description Whether the change deleted a card that `POST /cards/{cardId}/restore` can still put back. Only a card's last delete says so. */
             restorable: boolean;
         };
-        /** @description A change to a board, with names as they were then, so it reads the same after later renames and deletions. Columns go by name. */
+        /** @description A change to a board, with names as they were then, so it reads the same after later renames and deletions. Columns, levels and tags go by name. */
         BoardChange: {
             /** @enum {string} */
             kind: "cardAdded";
@@ -3774,6 +3774,48 @@ export interface components {
             scale: components["schemas"]["CardScale"];
             /** @description True when the board got levels of its own, false when it went back to its workspace's. */
             own: boolean;
+        } | {
+            /** @enum {string} */
+            kind: "levelAdded";
+            scale: components["schemas"]["CardScale"];
+            level: string;
+        } | {
+            /** @enum {string} */
+            kind: "levelEdited";
+            scale: components["schemas"]["CardScale"];
+            level: string;
+            name?: {
+                from: string;
+                to: string;
+            };
+            color?: {
+                from: components["schemas"]["LevelColor"];
+                to: components["schemas"]["LevelColor"];
+            };
+        } | {
+            /** @enum {string} */
+            kind: "levelMoved";
+            scale: components["schemas"]["CardScale"];
+            level: string;
+            /** @description The level right above it now, or null for the highest. */
+            before: string | null;
+        } | {
+            /** @enum {string} */
+            kind: "levelDeleted";
+            scale: components["schemas"]["CardScale"];
+            level: string;
+            /** @description Whether it was the board's own level, not its workspace's. */
+            own: boolean;
+            /** @description How many of the board's cards were rated with it. */
+            cardCount: number;
+            /** @description The level those cards are rated with now, or null for none. */
+            cardsMovedTo: string | null;
+        } | {
+            /** @enum {string} */
+            kind: "tagDeleted";
+            tag: string;
+            /** @description How many of the board's cards had it. */
+            cardCount: number;
         };
         /** @description A card as a change found it, with its title then. */
         CardAtChange: {

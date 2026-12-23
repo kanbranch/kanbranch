@@ -1,7 +1,7 @@
 import { CARD_SCALES, type CardScale, DEFAULT_LEVELS, type LevelColor } from "@kanbranch/core";
 import { type Database, scaleLevels, scales } from "@kanbranch/db";
 import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
-import { type Positioned, withSequentialPositions } from "../positions";
+import { withSequentialPositions } from "../positions";
 import { singleRow } from "./rows";
 import { inWorkspacesOf } from "./workspaces";
 
@@ -16,6 +16,8 @@ export interface ScaleWithLevels extends ScaleRow {
 /** A level with what its scale says about it. */
 export interface PlacedLevelRow extends LevelRow {
   readonly kind: CardScale;
+  /** The board whose own scale it is on, or null for its workspace's. */
+  readonly boardId: string | null;
 }
 
 /** The scales a board's cards are rated on, one per kind. */
@@ -97,24 +99,24 @@ export async function findScale(
   return row;
 }
 
-/** The level with its scale's kind, if `userId` is a member of its workspace. */
+/** The level with its scale's kind and board, if `userId` is a member of its workspace. */
 export async function findLevel(
   db: Database,
   id: string,
   userId: string,
 ): Promise<PlacedLevelRow | undefined> {
   const [row] = await db
-    .select({ level: scaleLevels, kind: scales.kind })
+    .select({ level: scaleLevels, kind: scales.kind, boardId: scales.boardId })
     .from(scaleLevels)
     .innerJoin(scales, eq(scales.id, scaleLevels.scaleId))
     .where(and(eq(scaleLevels.id, id), inWorkspacesOf(db, scaleLevels.workspaceId, userId)));
-  return row && { ...row.level, kind: row.kind };
+  return row && { ...row.level, kind: row.kind, boardId: row.boardId };
 }
 
-/** The scale's levels as `{ id, position }`, lowest first. */
-export async function listLevelPositions(db: Database, scaleId: string): Promise<Positioned[]> {
+/** The scale's levels, lowest first. */
+export async function listLevels(db: Database, scaleId: string): Promise<LevelRow[]> {
   return db
-    .select({ id: scaleLevels.id, position: scaleLevels.position })
+    .select()
     .from(scaleLevels)
     .where(eq(scaleLevels.scaleId, scaleId))
     .orderBy(asc(scaleLevels.position));
