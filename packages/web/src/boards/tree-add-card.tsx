@@ -49,7 +49,14 @@ export function TreeAddCard({
     );
   } else {
     content = (
-      <Button ref={addButton} variant="outline" size="sm" onClick={() => setAdding(true)}>
+      <Button
+        ref={addButton}
+        variant="outline"
+        size="sm"
+        // Opaque, over the dots and the cards that pass under it.
+        className="bg-card shadow-xs hover:bg-accent dark:bg-card dark:hover:bg-accent"
+        onClick={() => setAdding(true)}
+      >
         <PlusIcon data-icon="inline-start" aria-hidden />
         Add card
       </Button>
