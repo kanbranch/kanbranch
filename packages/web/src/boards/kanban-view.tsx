@@ -42,6 +42,7 @@ import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
 import { boardLanes, type CardTile, type Lane, placedCard, titleOf } from "./board-lanes";
 import { sortingStep, sortingTransition } from "./board-undo";
 import { EditCardButton, ShowCardProvider, useEditCard } from "./card-actions";
+import { cardCollision, columnCollision } from "./card-collisions";
 import { isPendingCard, MAX_TITLE_LENGTH, pendingCardId } from "./card-edits";
 import { type CardPlacement, hasCard, mayDropInto } from "./card-moves";
 import { CardNumber } from "./card-number";
@@ -382,6 +383,7 @@ function LaneView({
     id: column.id,
     type: "column",
     accept: (source) => source.type === CARD && accepts(String(source.id)),
+    collisionDetector: columnCollision,
     collisionPriority: CollisionPriority.Low,
   });
   const { source } = useDragOperation();
@@ -678,6 +680,7 @@ function CardTileView({
     index,
     group: columnId,
     type: CARD,
+    collisionDetector: cardCollision,
     accept: (source) => {
       const cardId = String(source.id);
       return source.type === CARD && accepts(cardId) && (!sorted || holds(cardId));

@@ -1,4 +1,4 @@
-import { dragOver, waitForDrop } from "./drag";
+import { dragOver, middleOf, waitForDrop } from "./drag";
 import { cardIn, columnOf, expect, test } from "./fixtures";
 
 const lane = (page: import("@playwright/test").Page, name: string) =>
@@ -17,6 +17,38 @@ test.describe("kanban", () => {
     await waitForDrop(card);
 
     await expect(lane(page, "In progress").locator(card)).toBeVisible();
+    await expect.poll(async () => columnOf(await api.board(board.id), "Write")).toBe("In progress");
+  });
+
+  test("takes a card into the column under the pointer", async ({ page, api, makeBoard }) => {
+    const board = await makeBoard({
+      cards: [
+        { title: "Plan", column: "To do" },
+        { title: "Write", column: "To do" },
+        { title: "Test", column: "To do" },
+        { title: "Review", column: "In progress" },
+      ],
+    });
+    await page.goto(`/boards/${board.id}`);
+    const card = cardIn(page, board.card("Write"));
+    const start = await middleOf(card);
+    const target = await lane(page, "In progress").boundingBox();
+    if (target === null) {
+      throw new Error("In progress is not on the screen.");
+    }
+
+    // Just inside the column, below its card, while most of the dragged card is still over
+    // the cards of the column it leaves.
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 12, start.y + 12, { steps: 4 });
+    await page.mouse.move(target.x + 24, start.y, { steps: 20 });
+    // The card and the stand-in dnd-kit lifts it from, both in the column now.
+    await expect(lane(page, "To do").locator(card)).toHaveCount(0);
+    await expect(lane(page, "In progress").locator(card)).toHaveCount(2);
+    await page.mouse.up();
+    await waitForDrop(card);
+
     await expect.poll(async () => columnOf(await api.board(board.id), "Write")).toBe("In progress");
   });
 
