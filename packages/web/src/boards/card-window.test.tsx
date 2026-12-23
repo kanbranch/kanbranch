@@ -753,3 +753,47 @@ describe("prerequisites in the card's window", () => {
     expect(sent[0]).toMatchObject({ prerequisiteIds: ["spec", "api", "repo", "docs"] });
   });
 });
+
+describe("its card on the board", () => {
+  /** Waits a frame, after which a view shows the card of a window that is open. */
+  const nextFrame = () => act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+
+  it("stays where it is when the window opens on the board", async () => {
+    renderApp("/boards/board", apiFor(fixtureBoard()));
+
+    await editCard("Write the docs");
+    await nextFrame();
+    const card = document.querySelector('[data-board-view] [data-card-id="docs"]');
+    expect(card?.hasAttribute("data-shown")).toBe(false);
+  });
+
+  it("shows in the view switched to while the window is open, outlined until it closes", async () => {
+    stubReactFlowApis();
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+    onTestFinished(() => scrollIntoView.mockRestore());
+    renderApp("/boards/board", apiFor(fixtureBoard()));
+    const dialog = await editCard("Write the docs");
+
+    fireEvent.click(screen.getByRole("link", { name: "Tree" }));
+    const node = await waitFor(() => {
+      const found = document.querySelector(
+        '[data-board-view] .react-flow__node [data-card-id="docs"]',
+      );
+      expect(found?.getAttribute("data-shown")).toBe("held");
+      return found;
+    });
+
+    fireEvent.click(screen.getByRole("link", { name: "Kanban" }));
+    await waitFor(() => {
+      const tile = document.querySelector('[data-board-view] li [data-card-id="docs"]');
+      expect(tile?.getAttribute("data-shown")).toBe("held");
+    });
+    expect(node?.isConnected).toBe(false);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(
+      document.querySelector('[data-board-view] [data-card-id="docs"]')?.getAttribute("data-shown"),
+    ).toBe("");
+  });
+});

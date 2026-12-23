@@ -59,7 +59,7 @@ import { LevelChips } from "./level-chips";
 import { ColorDot } from "./level-colors";
 import { LockMark } from "./lock-mark";
 import { useRevealMatch, useSearchMark, useShownOrder } from "./search-marks";
-import { clearSpot, motionAllowed, outlineCard, pointOutCard } from "./show-card";
+import { motionAllowed, outlineCard, pointOutCard, revealSpot, revealZoom } from "./show-card";
 import { TreeAddCard } from "./tree-add-card";
 import {
   type LaneKind,
@@ -256,6 +256,7 @@ const DependencyTree = memo(function DependencyTree({
   }>();
   useTreeScroll(view, useTreeWheel());
   const centerOn = useCenterOnCard(view, covered);
+  const { getZoom } = useReactFlow();
   const inLanes = arrangement.kind === "lanes";
   const fitViewOptions = useMemo(() => fitViewOptionsFor(covered, inLanes), [covered, inLanes]);
   const fit = useFitTree(fitViewOptions);
@@ -303,16 +304,21 @@ const DependencyTree = memo(function DependencyTree({
         width: box.right - covered.left,
         height: box.bottom - covered.top,
       };
-      const spot = clearSpot(area, windowRect, card.getBoundingClientRect());
+      const zoom = getZoom();
+      const shownZoom = revealZoom(area, windowRect, CARD_NODE_SIZE.width, zoom);
+      const spot = revealSpot(area, windowRect, card.getBoundingClientRect(), shownZoom / zoom);
       if (spot !== undefined) {
-        centerOn(cardId, spot);
+        centerOn(cardId, spot, shownZoom);
       }
       return card;
     },
-    [centerOn, view, covered],
+    [centerOn, getZoom, view, covered],
   );
   useRevealMatch(centerOn);
-  useRevealOpenedCard(board.id, revealCard);
+  const revealing = useRevealOpenedCard(board.id, revealCard);
+  // A card shown as the tree opens decides where it looks, at a zoom to read it at, instead of
+  // fitting the whole tree, which React Flow would do after it and far out on a big tree.
+  const [fitsFirst] = useState(() => revealing === undefined || !(revealing in layout.cards));
   const addDependency = useAddDependency(board.id);
   const removeDependency = useRemoveDependency(board.id);
   const graph = useMemo(() => graphOf(board), [board]);
@@ -436,7 +442,7 @@ const DependencyTree = memo(function DependencyTree({
             editCard(id);
           }
         }}
-        fitView
+        fitView={fitsFirst}
         fitViewOptions={fitViewOptions}
         {...ZOOM_LIMITS}
       >
@@ -557,17 +563,18 @@ function fitViewOptionsFor(covered: CoveredEdges, inLanes: boolean): FitViewOpti
 }
 
 /**
- * Pans the tree in `view` to a laid out card, keeping the zoom: its middle goes to `at`, a spot on
- * the screen, by default the middle of the part of the view the sidebar and the bar leave
- * (`covered`). Returns the card's element, or undefined when the tree doesn't show the card (yet).
+ * Pans the tree in `view` to a laid out card, at `zoomTo` or keeping the zoom: its middle goes to
+ * `at`, a spot on the screen, by default the middle of the part of the view the sidebar and the bar
+ * leave (`covered`). Returns the card's element, or undefined when the tree doesn't show the card
+ * (yet).
  */
 function useCenterOnCard(
   view: RefObject<HTMLElement | null>,
   covered: CoveredEdges,
-): (cardId: string, at?: Point) => HTMLElement | undefined {
+): (cardId: string, at?: Point, zoomTo?: number) => HTMLElement | undefined {
   const { getInternalNode, getZoom, setCenter } = useReactFlow();
   return useCallback(
-    (cardId: string, at?: Point) => {
+    (cardId: string, at?: Point, zoomTo?: number) => {
       const node = getInternalNode(cardId);
       const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
       if (view.current === null || node === undefined || card === undefined) {
@@ -576,7 +583,7 @@ function useCenterOnCard(
       const box = view.current.getBoundingClientRect();
       const spot = at ?? { x: (covered.left + box.right) / 2, y: (covered.top + box.bottom) / 2 };
       const { x, y } = node.internals.positionAbsolute;
-      const zoom = getZoom();
+      const zoom = zoomTo ?? getZoom();
       // React Flow centers on the middle of the whole view.
       void setCenter(
         x + CARD_NODE_SIZE.width / 2 + (box.x + box.width / 2 - spot.x) / zoom,

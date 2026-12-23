@@ -444,6 +444,31 @@ test.describe("tree", () => {
     await expect.poll(async () => (await api.board(board.id)).dependencies).toEqual([]);
   });
 
+  test("shows the card whose window is open when switching to it, close enough to read", async ({
+    page,
+    makeBoard,
+  }) => {
+    // A long chain, which the tree fits far out.
+    const titles = Array.from({ length: 12 }, (_, index) => `Step ${index + 1}`);
+    const board = await makeBoard({
+      cards: titles.map((title) => ({ title, column: "To do" })),
+      links: titles.slice(1).map((title, index) => [titles[index] ?? "", title] as const),
+    });
+    await page.goto(`/boards/${board.id}`);
+    await cardIn(page, board.card("Step 6")).getByRole("button", { name: 'Edit "Step 6"' }).click();
+    const dialog = page.getByRole("dialog", { name: /Step 6/ });
+    await expect(dialog).toBeVisible();
+
+    await page.getByRole("link", { name: "Tree" }).click();
+    const card = cardIn(page, board.card("Step 6"));
+    await expect(card).toHaveAttribute("data-shown", "held");
+    await waitUntilStill(card);
+    const [shown, window] = await Promise.all([card.boundingBox(), dialog.boundingBox()]);
+    if (shown === null || window === null) throw new Error("The card or its window is not shown.");
+    expect(shown.width).toBeGreaterThan(150);
+    expect(shown.x + shown.width <= window.x || shown.x >= window.x + window.width).toBe(true);
+  });
+
   test("follows a selected link to the card at either end", async ({ page, api, makeBoard }) => {
     const board = await makeBoard({
       cards: [

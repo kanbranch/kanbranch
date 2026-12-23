@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clearShift, clearSpot } from "./show-card";
+import { clearShift, clearSpot, revealSpot, revealZoom } from "./show-card";
 
 const AREA = { x: 200, y: 50, width: 1000, height: 700 };
 // A window in the middle of the area, leaving 200px on its left and right and 100px above and below.
@@ -36,6 +36,47 @@ describe("clearSpot", () => {
   it("takes the whole area beside a window that is elsewhere", () => {
     const aside = { x: 0, y: 150, width: 150, height: 500 };
     expect(clearSpot(AREA, aside, { x: 1500, y: 400, ...CARD })).toEqual({ x: 700, y: 400 });
+  });
+});
+
+describe("revealSpot", () => {
+  it("leaves a card that shows clear and keeps its size where it is", () => {
+    expect(revealSpot(AREA, WINDOW, { x: 220, y: 300, ...CARD }, 1)).toBeUndefined();
+  });
+
+  it("grows a card where it is while it still shows clear", () => {
+    expect(revealSpot(AREA, WINDOW, { x: 1050, y: 300, ...CARD }, 1.5)).toEqual({
+      x: 1110,
+      y: 320,
+    });
+  });
+
+  it("moves a card that would grow under the window as clearSpot does its grown box", () => {
+    const grown = { x: 950, y: 380, width: 240, height: 80 };
+    const spot = revealSpot(AREA, WINDOW, { x: 1010, y: 400, ...CARD }, 2);
+    expect(spot).toEqual(clearSpot(AREA, WINDOW, grown));
+    expect(spot).not.toEqual({ x: 1070, y: 420 });
+  });
+});
+
+describe("revealZoom", () => {
+  it("zooms in on a card to read it, as far as it fits beside the window", () => {
+    expect(revealZoom(AREA, undefined, 240, 0.2)).toBe(0.9);
+    expect(revealZoom(AREA, { ...WINDOW, x: 500, width: 200 }, 240, 0.2)).toBe(0.9);
+    // 200 beside the window, less 16 on each side of the card.
+    expect(revealZoom(AREA, WINDOW, 240, 0.2)).toBe(0.7);
+  });
+
+  it("keeps a closer zoom while the card fits, and zooms out for it to fit", () => {
+    expect(revealZoom(AREA, undefined, 240, 1.5)).toBe(1.5);
+    expect(revealZoom(AREA, { ...WINDOW, x: 500, width: 200 }, 240, 1.2)).toBe(1.2);
+    expect(revealZoom(AREA, WINDOW, 240, 1.5)).toBe(0.7);
+  });
+
+  it("zooms out no further than half for a window that leaves no room beside it", () => {
+    const wide = { ...WINDOW, x: 220, width: 960 };
+    expect(revealZoom(AREA, wide, 240, 1)).toBe(0.5);
+    expect(revealZoom(AREA, wide, 240, 0.2)).toBe(0.2);
   });
 });
 

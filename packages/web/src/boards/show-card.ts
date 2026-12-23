@@ -68,6 +68,50 @@ export function clearSpot(area: Rect, windowBox: Rect | undefined, card: Rect): 
 }
 
 /**
+ * Where to move the middle of `card`, about to show `scale` times as big around its middle, so
+ * that it shows in `area` clear of `windowBox`, as `clearSpot` says: where it is when only its size
+ * changes, and undefined when neither does.
+ */
+export function revealSpot(
+  area: Rect,
+  windowBox: Rect | undefined,
+  card: Rect,
+  scale: number,
+): Point | undefined {
+  const middle = middleOf(card);
+  const width = card.width * scale;
+  const height = card.height * scale;
+  const grown = { x: middle.x - width / 2, y: middle.y - height / 2, width, height };
+  return clearSpot(area, windowBox, grown) ?? (scale === 1 ? undefined : middle);
+}
+
+/** The least zoom at which a zoomable view shows a card for reading, room allowing. */
+const READING_ZOOM = 0.9;
+/** The least zoom at which a zoomable view shows a card, to fit it beside a window. */
+const LEAST_REVEAL_ZOOM = 0.5;
+/** The room a card keeps on each side of the part beside a window it shows in. */
+const REVEAL_MARGIN_PX = 16;
+
+/**
+ * The zoom at which a zoomable view, now at `zoom`, shows a card `cardWidth` wide at a zoom of 1 in
+ * `area` beside `windowBox`: close enough to read it, and far enough for it to fit beside the
+ * window, the second winning down to a zoom of `LEAST_REVEAL_ZOOM`, and else the one it has.
+ */
+export function revealZoom(
+  area: Rect,
+  windowBox: Rect | undefined,
+  cardWidth: number,
+  zoom: number,
+): number {
+  const room =
+    windowBox === undefined
+      ? Number.POSITIVE_INFINITY
+      : Math.max(...sidesOf(area, windowBox).map(({ width }) => width)) - 2 * REVEAL_MARGIN_PX;
+  const fitting = Math.max(room, 0) / cardWidth;
+  return clamp(zoom, Math.min(READING_ZOOM, fitting), Math.max(fitting, LEAST_REVEAL_ZOOM));
+}
+
+/**
  * How far to move `card` sideways, for views that only scroll that way, so that it shows in
  * `area` clear of `windowBox`, as `clearSpot` does: 0 when it already does, and to the left or
  * right of the window otherwise.
