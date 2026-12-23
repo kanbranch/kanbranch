@@ -8,7 +8,7 @@ import { workspaceQuery, workspacesQuery } from "@/api/queries";
 // id once the API has made it.
 
 /** Refreshes the list of the viewer's workspaces, leaving each workspace's own queries be. */
-function refreshWorkspaces(queryClient: QueryClient): Promise<void> {
+export function refreshWorkspaces(queryClient: QueryClient): Promise<void> {
   return queryClient.invalidateQueries({ queryKey: workspacesQuery().queryKey, exact: true });
 }
 

@@ -1,6 +1,5 @@
 import type { CardScale, UnlockCondition } from "@kanbranch/core";
 import {
-  agents,
   boardColumns,
   boards,
   cards,
@@ -11,6 +10,7 @@ import {
   workspaces,
 } from "@kanbranch/db";
 import { and, asc, desc, eq, exists, ilike, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
+import { type AuthorRow, selectAuthors } from "./authors";
 import { singleRow } from "./rows";
 import { inWorkspacesOf } from "./workspaces";
 
@@ -366,30 +366,16 @@ export async function giveRatingsBack(
   return count;
 }
 
-/** Someone who added or last changed one of a board's cards. */
-export interface ContributorRow {
-  readonly id: string;
-  readonly name: string;
-  readonly isAgent: boolean;
-}
-
 /**
  * The people and agents who added or last changed the board's cards, by name, whether or not
  * they are still members of its workspace.
  */
-export async function listCardContributors(
-  db: Database,
-  boardId: string,
-): Promise<ContributorRow[]> {
-  const rows = await db
-    .select({ id: users.id, name: users.name, agentId: agents.userId })
-    .from(users)
-    .leftJoin(agents, eq(agents.userId, users.id))
+export async function listCardContributors(db: Database, boardId: string): Promise<AuthorRow[]> {
+  return selectAuthors(db)
     .where(
       sql`${users.id} in (select ${cards.createdBy} from ${cards} where ${cards.boardId} = ${boardId} union select ${cards.updatedBy} from ${cards} where ${cards.boardId} = ${boardId})`,
     )
     .orderBy(asc(users.name), asc(users.id));
-  return rows.map(({ id, name, agentId }) => ({ id, name, isAgent: agentId !== null }));
 }
 
 /** Deletes the card and its dependencies. False if it did not exist. */

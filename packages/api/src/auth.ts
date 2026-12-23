@@ -13,7 +13,7 @@ import {
 import { CLIENT_ADDRESS_HEADER } from "./client-address";
 import type { Logger } from "./log";
 import type { Mail, Mailer } from "./mail";
-import { isAgentUser } from "./store/agents";
+import { isUserWithoutSignIn } from "./store/agents";
 
 /** Where Better Auth's endpoints live: sign-up, sign-in, sign-out, sessions, password resets. */
 export const AUTH_PREFIX = "/api/auth";
@@ -106,9 +106,9 @@ export function createAuth(
     databaseHooks: {
       verification: {
         create: {
-          // Better Auth answers as if it sent a link, so this tells nobody who is an agent.
+          // Better Auth answers as if it sent a link, so this tells nobody who can't sign in.
           before: async ({ identifier, value }) =>
-            !(identifier.startsWith(RESET_TOKEN_PREFIX) && (await isAgentUser(db, value))),
+            !(identifier.startsWith(RESET_TOKEN_PREFIX) && (await isUserWithoutSignIn(db, value))),
         },
       },
     },

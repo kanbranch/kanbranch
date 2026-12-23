@@ -1,14 +1,21 @@
 import type { BoardChange } from "@kanbranch/core";
-import { agents, type Database, deletedCards, historyEntries, users } from "@kanbranch/db";
+import {
+  agents,
+  type Database,
+  deletedCards,
+  historyEntries,
+  importedAuthors,
+  users,
+} from "@kanbranch/db";
 import { and, desc, eq, gt, lt, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { ContributorRow } from "./cards";
+import { type AuthorRow, authorIsAgent } from "./authors";
 
 /** An entry of a board's history, with who made the change, if they still exist. */
 export interface HistoryEntryRow {
   readonly id: string;
   readonly createdAt: Date;
-  readonly actor: ContributorRow | null;
+  readonly actor: AuthorRow | null;
   readonly change: BoardChange;
   /** Whether it is the last delete of a card its board still keeps, so it can be restored. */
   readonly restorable: boolean;
@@ -45,12 +52,13 @@ export async function listHistory(
       change: historyEntries.change,
       actorId: users.id,
       actorName: users.name,
-      agentId: agents.userId,
+      actorIsAgent: authorIsAgent(),
       keptCardId: deletedCards.cardId,
     })
     .from(historyEntries)
     .leftJoin(users, eq(users.id, historyEntries.actorId))
     .leftJoin(agents, eq(agents.userId, historyEntries.actorId))
+    .leftJoin(importedAuthors, eq(importedAuthors.userId, historyEntries.actorId))
     .leftJoin(
       deletedCards,
       and(
@@ -79,14 +87,14 @@ export async function listHistory(
     )
     .orderBy(desc(historyEntries.id))
     .limit(limit);
-  return rows.map(({ id, createdAt, change, actorId, actorName, agentId, keptCardId }) => ({
+  return rows.map(({ id, createdAt, change, actorId, actorName, actorIsAgent, keptCardId }) => ({
     id,
     createdAt,
     change,
     actor:
       actorId === null || actorName === null
         ? null
-        : { id: actorId, name: actorName, isAgent: agentId !== null },
+        : { id: actorId, name: actorName, isAgent: actorIsAgent },
     restorable: keptCardId !== null,
   }));
 }

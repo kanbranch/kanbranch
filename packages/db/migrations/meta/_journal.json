@@ -218,6 +218,13 @@
       "when": 1798046564250,
       "tag": "0030_shared_places_dropped",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798069369029,
+      "tag": "0031_imported_authors",
+      "breakpoints": true
     }
   ]
 }

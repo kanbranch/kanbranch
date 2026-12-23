@@ -12,10 +12,15 @@ import {
   boardChangeSchemaOf,
   cardEditsSchemaOf,
   categorySchema,
-  columnPresetSchema,
   contributorSchema,
+  descriptionSchema,
   levelColorSchema,
+  levelNameSchema,
   lockPolicySchema,
+  nameSchema,
+  newBoardColumnsSchema,
+  tagNameSchema,
+  titleSchema,
   unlockConditionField,
 } from "./schemas";
 import type { BoardRow } from "./store/boards";
@@ -23,25 +28,31 @@ import type { CardRow } from "./store/cards";
 import type { WorkspaceContents } from "./store/workspace-contents";
 
 // The file a workspace is exported to. It outlives the server that wrote it, so its shape is its
-// own: things go by name or number, never by database id. A change that older readers would get
-// wrong raises the version.
+// own: things go by name or number, never by database id. Imports read it with the same schema,
+// which refuses what it doesn't know, so any change to it raises the version.
 
 export const EXPORT_FORMAT = "kanbranch-workspace";
 export const EXPORT_VERSION = 1;
 
-const cardNumberSchema = z.int().positive();
+const MAX_CARD_NUMBER = 2_147_483_647;
+const cardNumberSchema = z.int().positive().max(MAX_CARD_NUMBER);
 
 const exportedAuthorSchema = contributorSchema
   .omit({ id: true })
+  .strict()
   .nullable()
   .openapi({ description: "Null when unknown, such as when their account is gone." });
 
-const namedColorSchema = z
-  .object({ name: z.string(), color: levelColorSchema })
-  .openapi("ExportedLabel", { description: "A level or a tag, which cards name." });
+const exportedLevelSchema = z
+  .strictObject({ name: levelNameSchema, color: levelColorSchema })
+  .openapi("ExportedLevel", { description: "A level, which cards name." });
+
+const exportedTagSchema = z
+  .strictObject({ name: tagNameSchema, color: levelColorSchema })
+  .openapi("ExportedTag", { description: "A tag, which cards name." });
 
 const exportedCardAtChangeSchema = z
-  .object({ number: cardNumberSchema, title: z.string() })
+  .strictObject({ number: cardNumberSchema, title: z.string() })
   .openapi("ExportedCardAtChange", {
     description: "A card as a change found it, with its title then. It may be gone since.",
   });
@@ -54,10 +65,10 @@ const exportedChangeSchema = boardChangeSchemaOf(
 });
 
 const exportedCardSchema = z
-  .object({
+  .strictObject({
     number: cardNumberSchema,
-    title: z.string(),
-    description: z.string(),
+    title: titleSchema,
+    description: descriptionSchema,
     prerequisites: z.array(cardNumberSchema).openapi({
       description: "The numbers of the cards of its board it requires, oldest link first.",
     }),
@@ -79,8 +90,8 @@ const exportedCardSchema = z
   .openapi("ExportedCard");
 
 const exportedColumnSchema = z
-  .object({
-    name: z.string(),
+  .strictObject({
+    name: nameSchema,
     category: categorySchema,
     cards: z.array(exportedCardSchema).openapi({
       description: "Newest to the column first. Each person's own order is not included.",
@@ -88,45 +99,51 @@ const exportedColumnSchema = z
   })
   .openapi("ExportedColumn");
 
-const levelsSchema = z.array(namedColorSchema);
+const levelsSchema = z.array(exportedLevelSchema);
 const boardLevelsSchema = levelsSchema.nullable().openapi({
   description: "Its own levels, lowest first, or null while it uses the workspace's.",
 });
 
 const exportedBoardSchema = z
-  .object({
-    name: z.string(),
+  .strictObject({
+    name: nameSchema,
     lockPolicy: lockPolicySchema,
     createdAt: z.iso.datetime(),
-    levels: z.object({ priority: boardLevelsSchema, complexity: boardLevelsSchema }),
+    levels: z.strictObject({ priority: boardLevelsSchema, complexity: boardLevelsSchema }),
     columns: z.array(exportedColumnSchema).openapi({ description: "In display order." }),
     history: z
       .array(
-        z.object({ at: z.iso.datetime(), by: exportedAuthorSchema, change: exportedChangeSchema }),
+        z.strictObject({
+          at: z.iso.datetime(),
+          by: exportedAuthorSchema,
+          change: exportedChangeSchema,
+        }),
       )
       .openapi({ description: "Its changes, oldest first." }),
   })
   .openapi("ExportedBoard");
 
 export const workspaceExportSchema = z
-  .object({
-    format: z.literal(EXPORT_FORMAT),
-    version: z.literal(EXPORT_VERSION),
+  .strictObject({
+    format: z.literal(EXPORT_FORMAT, { error: "This is not a workspace exported by KanBranch." }),
+    version: z.literal(EXPORT_VERSION, {
+      error: "This version of KanBranch can't read the file. It may come from a newer one.",
+    }),
     exportedAt: z.iso.datetime(),
-    workspace: z.object({
-      name: z.string(),
-      description: z.string().openapi({ description: "Markdown." }),
+    workspace: z.strictObject({
+      name: nameSchema,
+      description: descriptionSchema.openapi({ description: "Markdown." }),
       createdAt: z.iso.datetime(),
-      lastCardNumber: z.int().nonnegative().openapi({
+      lastCardNumber: z.int().nonnegative().max(MAX_CARD_NUMBER).openapi({
         description: "The number its newest card got, deleted cards included.",
       }),
-      newBoardColumns: z.array(columnPresetSchema).nullable().openapi({
+      newBoardColumns: newBoardColumnsSchema.openapi({
         description: "The columns its new boards start with, or null for the default ones.",
       }),
       levels: z
-        .object({ priority: levelsSchema, complexity: levelsSchema })
+        .strictObject({ priority: levelsSchema, complexity: levelsSchema })
         .openapi({ description: "Lowest first." }),
-      tags: z.array(namedColorSchema),
+      tags: z.array(exportedTagSchema),
     }),
     boards: z.array(exportedBoardSchema).openapi({ description: "Oldest first." }),
   })
@@ -136,9 +153,10 @@ export const workspaceExportSchema = z
   });
 
 export type WorkspaceExport = z.infer<typeof workspaceExportSchema>;
-type ExportedCard = z.infer<typeof exportedCardSchema>;
-type ExportedAuthor = z.infer<typeof exportedAuthorSchema>;
-type ExportedChange = z.infer<typeof exportedChangeSchema>;
+export type ExportedBoard = z.infer<typeof exportedBoardSchema>;
+export type ExportedCard = z.infer<typeof exportedCardSchema>;
+export type ExportedAuthor = z.infer<typeof exportedAuthorSchema>;
+export type ExportedChange = z.infer<typeof exportedChangeSchema>;
 type ExportedCardEdits = Extract<ExportedChange, { kind: "cardEdited" }>["edits"];
 
 /** The file that holds `contents`, exported at `exportedAt`. */

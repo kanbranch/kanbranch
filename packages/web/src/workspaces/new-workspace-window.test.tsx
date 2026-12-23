@@ -18,6 +18,15 @@ function sidebarButton(): HTMLElement {
   });
 }
 
+/** Opens the window and picks a file holding `text` to import. */
+async function pickFile(text: string): Promise<void> {
+  await screen.findByRole("main");
+  fireEvent.click(sidebarButton());
+  fireEvent.change(await screen.findByLabelText("Exported workspace"), {
+    target: { files: [new File([text], "acme.json", { type: "application/json" })] },
+  });
+}
+
 describe("NewWorkspaceWindow", () => {
   it("opens from the home page, and opens the workspace it makes", async () => {
     const workspaces: Workspace[] = [];
@@ -66,6 +75,47 @@ describe("NewWorkspaceWindow", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(sidebarButton().getAttribute("aria-expanded")).toBe("false");
     expect(router.state.location.pathname).toBe("/workspaces/labs");
+  });
+
+  it("makes a workspace from an exported file, and opens it", async () => {
+    const data = { format: "kanbranch-workspace", version: 1 };
+    const api = apiWithLabs().on("POST /api/v1/workspaces/import", () => json(LABS, 201));
+    const router = renderApp("/", api);
+
+    await pickFile(JSON.stringify(data));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/workspaces/labs"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.sent("POST")).toEqual([
+      { method: "POST", path: "/api/v1/workspaces/import", body: data },
+    ]);
+  });
+
+  it("says what is wrong with a file it can't import, and stays open", async () => {
+    const issues = [
+      { path: "boards.0", message: "Card #1 requires #2, which is not on its board." },
+      { path: "boards.1", message: "Another." },
+    ];
+    const api = apiWithLabs().on("POST /api/v1/workspaces/import", () =>
+      json({ type: "about:blank", title: "Bad Request", status: 400, issues }, 400),
+    );
+    renderApp("/", api);
+
+    await pickFile("not json");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "acme.json is not a workspace exported by KanBranch.",
+    );
+    expect(api.sent("POST")).toEqual([]);
+
+    fireEvent.change(screen.getByLabelText("Exported workspace"), {
+      target: { files: [new File(["{}"], "acme.json")] },
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(
+        "Card #1 requires #2, which is not on its board. (in boards.0) More problems: 1.",
+      ),
+    );
+    expect(screen.getByRole("dialog", { name: "New workspace" })).toBeDefined();
   });
 
   it("takes the place of the settings window", async () => {

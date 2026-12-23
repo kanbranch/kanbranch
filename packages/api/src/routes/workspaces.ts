@@ -1,6 +1,6 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Database } from "@kanbranch/db";
-import { type AppEnv, principalOf } from "../principal";
+import { type AppEnv, type Principal, principalOf } from "../principal";
 import { createRouter, notFound, ProblemError, problemContent } from "../problem";
 import {
   descriptionSchema,
@@ -15,14 +15,17 @@ import {
   workspaceSchema,
 } from "../schemas";
 import { loadWorkspaceContents } from "../store/workspace-contents";
+import { importWorkspace } from "../store/workspace-import";
 import {
   deleteWorkspace,
+  findWorkspace,
   insertWorkspace,
   listWorkspaces,
   updateWorkspace,
 } from "../store/workspaces";
 import { requireWorkspace } from "../workspace-access";
 import { toWorkspaceExport, workspaceExportSchema } from "../workspace-export";
+import { importIssues } from "../workspace-import";
 
 const tags = ["Workspaces"];
 const workspaceParams = z.object({ workspaceId: z.uuid() });
@@ -38,6 +41,25 @@ const createWorkspaceRoute = createRoute({
     201: jsonResponse("The new workspace.", workspaceSchema),
     400: problemContent("The body is invalid."),
     403: problemContent("Agents can't create workspaces."),
+  },
+});
+
+/** Relative to the API's prefix. Its bodies have a limit of their own, set in `createApp`. */
+export const IMPORT_PATH = "/workspaces/import";
+
+const importWorkspaceRoute = createRoute({
+  method: "post",
+  path: IMPORT_PATH,
+  tags,
+  summary: "Make a workspace from an exported one, with you as its owner",
+  description:
+    "Always a new workspace, saved whole or not at all. Cards keep their numbers. People and agents it names show as authors of what they did, by name only: they are not members, nor linked to accounts here. People only, as when creating a workspace.",
+  request: { body: jsonBody(workspaceExportSchema) },
+  responses: {
+    201: jsonResponse("The new workspace.", workspaceSchema),
+    400: problemContent("It is not an exported workspace, or its parts don't fit together."),
+    403: problemContent("Agents can't create workspaces."),
+    413: problemContent("The body is too big."),
   },
 });
 
@@ -122,14 +144,23 @@ export function workspaceRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
   return createRouter()
     .openapi(createWorkspaceRoute, async (c) => {
       const { name } = c.req.valid("json");
-      const principal = principalOf(c);
-      if (principal.kind === "agent") {
-        throw new ProblemError(
-          403,
-          "Agents work in the one workspace they were made in and can't create others.",
-        );
+      const workspace = await insertWorkspace(db, { name, ownerId: newOwner(principalOf(c)) });
+      return c.json(toWorkspace(workspace), 201);
+    })
+    .openapi(importWorkspaceRoute, async (c) => {
+      const file = c.req.valid("json");
+      const ownerId = newOwner(principalOf(c));
+      const issues = importIssues(file);
+      if (issues.length > 0) {
+        throw new ProblemError(400, "The exported workspace's parts don't fit together.", {
+          issues,
+        });
       }
-      const workspace = await insertWorkspace(db, { name, ownerId: principal.userId });
+      const workspaceId = await importWorkspace(db, file, ownerId);
+      const workspace = await findWorkspace(db, workspaceId, ownerId);
+      if (workspace === undefined) {
+        throw notFound("Workspace", workspaceId);
+      }
       return c.json(toWorkspace(workspace), 201);
     })
     .openapi(listWorkspacesRoute, async (c) => {
@@ -172,4 +203,19 @@ export function workspaceRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       }
       return c.body(null, 204);
     });
+}
+
+/**
+ * The id of the person a new workspace is to belong to.
+ *
+ * @throws ProblemError 403 for agents, which work in one workspace.
+ */
+function newOwner(principal: Principal): string {
+  if (principal.kind === "agent") {
+    throw new ProblemError(
+      403,
+      "Agents work in the one workspace they were made in and can't create others.",
+    );
+  }
+  return principal.userId;
 }

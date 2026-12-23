@@ -2,7 +2,11 @@ import { readFile } from "node:fs/promises";
 import type { WorkspaceExport } from "@kanbranch/api-client";
 import { expect, test } from "./fixtures";
 
-test("downloads a workspace from its settings", async ({ page, api, makeBoard }) => {
+test("downloads a workspace from its settings, and makes another from the file", async ({
+  page,
+  api,
+  makeBoard,
+}) => {
   const board = await makeBoard({
     cards: [
       { title: "Plan", column: "To do" },
@@ -25,4 +29,17 @@ test("downloads a workspace from its settings", async ({ page, api, makeBoard })
     ["Build", [1]],
     ["Plan", []],
   ]);
+
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "New workspace" }).click();
+  await page.getByLabel("Exported workspace").setInputFiles(await download.path());
+  await expect(page).not.toHaveURL(new RegExp(workspaceId));
+  await page.getByRole("main").getByRole("link", { name: "Board" }).click();
+  await expect(page.getByText("Plan", { exact: true })).toBeVisible();
+
+  const importedId = (await api.board(page.url().split("/").at(-1) ?? "")).workspaceId;
+  expect(importedId).not.toBe(workspaceId);
+  // Away from its board first, which would fail to load once it is gone.
+  await page.goto("/");
+  await api.call("DELETE", `/api/v1/workspaces/${importedId}`);
 });

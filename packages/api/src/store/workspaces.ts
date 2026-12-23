@@ -1,6 +1,13 @@
 import type { ColumnPreset, WorkspaceRole } from "@kanbranch/core";
-import { agents, type Database, users, workspaceMembers, workspaces } from "@kanbranch/db";
-import { and, asc, eq, getTableColumns, inArray, type SQL } from "drizzle-orm";
+import {
+  agents,
+  type Database,
+  importedAuthors,
+  users,
+  workspaceMembers,
+  workspaces,
+} from "@kanbranch/db";
+import { and, asc, eq, getTableColumns, inArray, or, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { singleRow } from "./rows";
 import { insertDefaultScales } from "./scales";
@@ -104,13 +111,23 @@ export function inWorkspacesOf(db: Database, workspaceId: PgColumn, userId: stri
 /** Deletes the workspace with its members, agents and boards. False if it did not exist. */
 export async function deleteWorkspace(db: Database, id: string): Promise<boolean> {
   return db.transaction(async (tx) => {
-    // Agents' users exist only for this workspace. The membership cascade would leave them behind.
+    // Agents' users and imported authors exist only for this workspace. Its cascades would leave
+    // them behind.
     await tx
       .delete(users)
       .where(
-        inArray(
-          users.id,
-          tx.select({ id: agents.userId }).from(agents).where(eq(agents.workspaceId, id)),
+        or(
+          inArray(
+            users.id,
+            tx.select({ id: agents.userId }).from(agents).where(eq(agents.workspaceId, id)),
+          ),
+          inArray(
+            users.id,
+            tx
+              .select({ id: importedAuthors.userId })
+              .from(importedAuthors)
+              .where(eq(importedAuthors.workspaceId, id)),
+          ),
         ),
       );
     const deleted = await tx

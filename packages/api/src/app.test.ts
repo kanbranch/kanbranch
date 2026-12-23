@@ -91,7 +91,7 @@ describe("app without a reachable database", () => {
     const document = JSON.parse(text) as { components: { schemas: Record<string, unknown> } };
 
     expect(Object.keys(document.components.schemas)).toContain("UnlockCondition");
-    expect(text.length).toBeLessThan(100_000);
+    expect(text.length).toBeLessThan(150_000);
   });
 
   it("serves the web app beside the API, with security headers on both", async () => {

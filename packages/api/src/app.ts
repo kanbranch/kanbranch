@@ -29,7 +29,7 @@ import { memberRoutes } from "./routes/members";
 import { preferenceRoutes } from "./routes/preferences";
 import { scaleRoutes } from "./routes/scales";
 import { tagRoutes } from "./routes/tags";
-import { workspaceRoutes } from "./routes/workspaces";
+import { IMPORT_PATH, workspaceRoutes } from "./routes/workspaces";
 import { UNLOCK_CONDITION_COMPONENT } from "./schemas";
 import { webApp } from "./web-app";
 
@@ -48,6 +48,8 @@ const UNLOGGED_PATHS: ReadonlySet<string> = new Set(["/health"]);
 
 /** Far above any real board edit; stops oversized bodies before they are parsed. */
 const MAX_BODY_BYTES = 1024 * 1024;
+/** For importing workspaces: around twenty thousand cards. */
+const MAX_IMPORT_BYTES = 20 * MAX_BODY_BYTES;
 
 /**
  * Pages may only load the server's own scripts, styles, fonts and images, and only talk to it,
@@ -147,13 +149,9 @@ export function createApp({
       contentSecurityPolicy: CONTENT_SECURITY_POLICY,
     }),
   );
-  app.use(
-    "/api/*",
-    bodyLimit({
-      maxSize: MAX_BODY_BYTES,
-      onError: (c) =>
-        problemResponse(c, 413, `Request bodies are limited to ${MAX_BODY_BYTES} bytes.`),
-    }),
+  const usualLimit = bodiesUpTo(MAX_BODY_BYTES);
+  app.use("/api/*", (c, next) =>
+    c.req.path === `${API_PREFIX}${IMPORT_PATH}` ? next() : usualLimit(c, next),
   );
   const clientAddressOf = clientAddresses(proxyHops, (message) => log.warn(message));
   app.on(["GET", "POST"], `${AUTH_PREFIX}/*`, (c) => {
@@ -163,6 +161,8 @@ export function createApp({
   app.use(`${API_PREFIX}/*`, (c, next) =>
     PUBLIC_PATHS.has(c.req.path) ? next() : requirePrincipal(c, next),
   );
+  // Only once signed in, as reading so much from anyone would be too generous.
+  app.use(`${API_PREFIX}${IMPORT_PATH}`, bodiesUpTo(MAX_IMPORT_BYTES));
 
   const mcp = createKanbranchHttpHandler(
     async (request) => app.request(request),
@@ -258,4 +258,13 @@ function mcpAgent(c: Context<AppEnv>): Agent {
     throw new Error(`${MCP_PATH} ran without authenticateAgent().`);
   }
   return { agentId: principalOf(c).userId, token };
+}
+
+/** Middleware that answers 413 to requests with a body over `maxSize` bytes. */
+function bodiesUpTo(maxSize: number) {
+  return bodyLimit({
+    maxSize,
+    onError: (c) =>
+      problemResponse(c, 413, `This request's body is limited to ${maxSize / 1024 / 1024} MB.`),
+  });
 }

@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { AgentRole, WorkspaceRole } from "@kanbranch/core";
-import { agents, type Database, users, workspaceMembers } from "@kanbranch/db";
-import { and, asc, eq, exists, notExists, type SQL } from "drizzle-orm";
+import { agents, type Database, importedAuthors, users, workspaceMembers } from "@kanbranch/db";
+import { and, asc, eq, exists, notExists, or, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
+import { selectAuthors } from "./authors";
 import { singleRow } from "./rows";
 import { inWorkspacesOf } from "./workspaces";
 
@@ -51,13 +52,11 @@ export function isPerson(db: Database, userId: PgColumn): SQL {
   return notExists(agentWithUserId(db, userId));
 }
 
-/** Whether the user `userId` is an agent. */
-export async function isAgentUser(db: Database, userId: string): Promise<boolean> {
-  const rows = await db
-    .select({ id: agents.userId })
-    .from(agents)
-    .where(eq(agents.userId, userId))
-    .limit(1);
+/** Whether nobody may ever sign in as the user `userId`: an agent, or an author of an import. */
+export async function isUserWithoutSignIn(db: Database, userId: string): Promise<boolean> {
+  const rows = await selectAuthors(db).where(
+    or(eq(agents.userId, userId), eq(importedAuthors.userId, userId)),
+  );
   return rows.length > 0;
 }
 

@@ -18,9 +18,10 @@ import {
 import { cardRevision } from "./card-revision";
 import type { AgentRow } from "./store/agents";
 import type { ApiTokenRow } from "./store/api-tokens";
+import type { AuthorRow } from "./store/authors";
 import type { BoardContents, BoardRow, BoardSummaryRow } from "./store/boards";
 import type { ViewedCardRow } from "./store/card-places";
-import type { ContributorRow, WorkspaceCardRow } from "./store/cards";
+import type { WorkspaceCardRow } from "./store/cards";
 import type { ColumnRow } from "./store/columns";
 import type { DeletedCardRow } from "./store/deleted-cards";
 import type { HistoryEntryRow } from "./store/history";
@@ -825,7 +826,7 @@ export interface BoardDetailParts {
   readonly scales: BoardScales;
   /** Its workspace's tags. */
   readonly tags: readonly TagRow[];
-  readonly contributors: readonly ContributorRow[];
+  readonly contributors: readonly AuthorRow[];
 }
 
 export function toBoardDetail(
@@ -845,7 +846,7 @@ export function toBoardDetail(
   };
 }
 
-function toContributor({ id, name, isAgent }: ContributorRow): ContributorResponse {
+function toContributor({ id, name, isAgent }: AuthorRow): ContributorResponse {
   return { id, name, kind: isAgent ? "agent" : "person" };
 }
 

@@ -170,6 +170,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a workspace from an exported one, with you as its owner
+         * @description Always a new workspace, saved whole or not at all. Cards keep their numbers. People and agents it names show as authors of what they did, by name only: they are not members, nor linked to accounts here. People only, as when creating a workspace.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WorkspaceExport"];
+                };
+            };
+            responses: {
+                /** @description The new workspace. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Workspace"];
+                    };
+                };
+                /** @description It is not an exported workspace, or its parts don't fit together. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Agents can't create workspaces. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description The body is too big. */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspaceId}": {
         parameters: {
             query?: never;
@@ -3741,19 +3811,24 @@ export interface components {
                 /** @description The number its newest card got, deleted cards included. */
                 lastCardNumber: number;
                 /** @description The columns its new boards start with, or null for the default ones. */
-                newBoardColumns: components["schemas"]["ColumnPreset"][] | null;
+                newBoardColumns: {
+                    name: string;
+                    /** @enum {string} */
+                    category: "not_started" | "active" | "done";
+                }[] | null;
                 /** @description Lowest first. */
                 levels: {
-                    priority: components["schemas"]["ExportedLabel"][];
-                    complexity: components["schemas"]["ExportedLabel"][];
+                    priority: components["schemas"]["ExportedLevel"][];
+                    complexity: components["schemas"]["ExportedLevel"][];
                 };
-                tags: components["schemas"]["ExportedLabel"][];
+                tags: components["schemas"]["ExportedTag"][];
             };
             /** @description Oldest first. */
             boards: components["schemas"]["ExportedBoard"][];
         };
-        /** @description A level or a tag, which cards name. */
-        ExportedLabel: {
+        /** @description A level, which cards name. */
+        ExportedLevel: {
+            /** @description Unique in its scale, whatever its case. */
             name: string;
             color: components["schemas"]["LevelColor"];
         };
@@ -3762,6 +3837,12 @@ export interface components {
          * @enum {string}
          */
         LevelColor: "gray" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink";
+        /** @description A tag, which cards name. */
+        ExportedTag: {
+            /** @description Unique in its workspace, whatever its case. Without commas. */
+            name: string;
+            color: components["schemas"]["LevelColor"];
+        };
         ExportedBoard: {
             name: string;
             /**
@@ -3773,9 +3854,9 @@ export interface components {
             createdAt: string;
             levels: {
                 /** @description Its own levels, lowest first, or null while it uses the workspace's. */
-                priority: components["schemas"]["ExportedLabel"][] | null;
+                priority: components["schemas"]["ExportedLevel"][] | null;
                 /** @description Its own levels, lowest first, or null while it uses the workspace's. */
-                complexity: components["schemas"]["ExportedLabel"][] | null;
+                complexity: components["schemas"]["ExportedLevel"][] | null;
             };
             /** @description In display order. */
             columns: components["schemas"]["ExportedColumn"][];

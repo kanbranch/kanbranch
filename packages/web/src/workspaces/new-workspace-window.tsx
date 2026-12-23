@@ -1,14 +1,16 @@
+import type { Workspace } from "@kanbranch/api-client";
 import { useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import type { WindowTokens } from "@/components/content-area";
 import { FloatingWindow } from "@/components/floating-window";
 import { NameForm } from "@/components/name-form";
+import { ImportWorkspace } from "./import-workspace";
 import { useCreateWorkspace } from "./use-workspace-edits";
 
 /** The size of windows that only ask for the name of something new. */
 export const NAMING_WINDOW_TOKENS: WindowTokens = { "--win-width": "480px" };
 
-/** A window that makes a workspace, then opens it. */
+/** A window that makes a workspace, empty or from an exported one, then opens it. */
 export function NewWorkspaceWindow({
   open,
   onOpenChange,
@@ -18,6 +20,11 @@ export function NewWorkspaceWindow({
 }) {
   const createWorkspace = useCreateWorkspace();
   const navigate = useNavigate();
+
+  async function show({ id: workspaceId }: Workspace): Promise<void> {
+    onOpenChange(false);
+    await navigate({ to: "/workspaces/$workspaceId", params: { workspaceId } });
+  }
 
   return (
     <FloatingWindow
@@ -37,15 +44,9 @@ export function NewWorkspaceWindow({
           placeholder="e.g. Acme"
           submitLabel="Create workspace"
           pendingLabel="Creating..."
-          onSubmit={async (name) => {
-            const workspace = await createWorkspace.mutateAsync(name);
-            onOpenChange(false);
-            await navigate({
-              to: "/workspaces/$workspaceId",
-              params: { workspaceId: workspace.id },
-            });
-          }}
+          onSubmit={async (name) => show(await createWorkspace.mutateAsync(name))}
         />
+        <ImportWorkspace onImported={show} />
       </div>
     </FloatingWindow>
   );

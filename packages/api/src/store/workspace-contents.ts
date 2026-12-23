@@ -1,6 +1,5 @@
 import type { BoardChange, Dependency } from "@kanbranch/core";
 import {
-  agents,
   boardColumns,
   boards,
   cards,
@@ -16,8 +15,9 @@ import {
   workspaces,
 } from "@kanbranch/db";
 import { asc, desc, eq, sql } from "drizzle-orm";
+import { type AuthorRow, selectAuthors } from "./authors";
 import type { BoardRow } from "./boards";
-import type { CardRow, ContributorRow } from "./cards";
+import type { CardRow } from "./cards";
 import type { ColumnRow } from "./columns";
 import type { LevelRow, ScaleRow } from "./scales";
 import { listTags, type TagRow } from "./tags";
@@ -54,7 +54,7 @@ export interface WorkspaceContents {
   /** The numbers of deleted cards their boards still keep, which old rules may name. */
   readonly deletedCards: readonly { readonly id: string; readonly number: number }[];
   /** Everyone who added or changed something, by id. */
-  readonly contributors: ReadonlyMap<string, ContributorRow>;
+  readonly contributors: ReadonlyMap<string, AuthorRow>;
 }
 
 /**
@@ -132,17 +132,13 @@ export async function loadWorkspaceContents(
           .select({ id: deletedCards.cardId, number: deletedCards.number })
           .from(deletedCards)
           .where(eq(deletedCards.workspaceId, workspaceId)),
-        tx
-          .select({ id: users.id, name: users.name, agentId: agents.userId })
-          .from(users)
-          .leftJoin(agents, eq(agents.userId, users.id))
-          .where(
-            sql`${users.id} in (
+        selectAuthors(tx).where(
+          sql`${users.id} in (
               select ${cards.createdBy} from ${cards} where ${cards.workspaceId} = ${workspaceId}
               union select ${cards.updatedBy} from ${cards} where ${cards.workspaceId} = ${workspaceId}
               union select ${historyEntries.actorId} from ${historyEntries} where ${historyEntries.workspaceId} = ${workspaceId}
             )`,
-          ),
+        ),
       ]);
       return {
         workspace,
@@ -156,12 +152,7 @@ export async function loadWorkspaceContents(
         cardTags: cardTagRows,
         changes: changeRows,
         deletedCards: deletedCardRows,
-        contributors: new Map(
-          contributorRows.map(({ id, name, agentId }) => [
-            id,
-            { id, name, isAgent: agentId !== null },
-          ]),
-        ),
+        contributors: new Map(contributorRows.map((author) => [author.id, author])),
       };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },

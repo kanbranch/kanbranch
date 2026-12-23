@@ -329,10 +329,13 @@
             "type": "object",
             "properties": {
               "name": {
-                "type": "string"
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
               },
               "description": {
                 "type": "string",
+                "maxLength": 20000,
                 "description": "Markdown."
               },
               "createdAt": {
@@ -342,6 +345,7 @@
               "lastCardNumber": {
                 "type": "integer",
                 "minimum": 0,
+                "maximum": 2147483647,
                 "description": "The number its newest card got, deleted cards included."
               },
               "newBoardColumns": {
@@ -350,8 +354,30 @@
                   "null"
                 ],
                 "items": {
-                  "$ref": "#/components/schemas/ColumnPreset"
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "category": {
+                      "type": "string",
+                      "enum": [
+                        "not_started",
+                        "active",
+                        "done"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "category"
+                  ],
+                  "additionalProperties": false
                 },
+                "minItems": 1,
+                "maxItems": 20,
                 "description": "The columns its new boards start with, or null for the default ones."
               },
               "levels": {
@@ -360,13 +386,13 @@
                   "priority": {
                     "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/ExportedLabel"
+                      "$ref": "#/components/schemas/ExportedLevel"
                     }
                   },
                   "complexity": {
                     "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/ExportedLabel"
+                      "$ref": "#/components/schemas/ExportedLevel"
                     }
                   }
                 },
@@ -374,12 +400,13 @@
                   "priority",
                   "complexity"
                 ],
+                "additionalProperties": false,
                 "description": "Lowest first."
               },
               "tags": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/ExportedLabel"
+                  "$ref": "#/components/schemas/ExportedTag"
                 }
               }
             },
@@ -391,7 +418,8 @@
               "newBoardColumns",
               "levels",
               "tags"
-            ]
+            ],
+            "additionalProperties": false
           },
           "boards": {
             "type": "array",
@@ -408,13 +436,17 @@
           "workspace",
           "boards"
         ],
+        "additionalProperties": false,
         "description": "All of a workspace's data, with things named by name or number instead of by id. It leaves out its members, its agents and their tokens, each person's own order of cards, places in the tree and preferences, and deleted cards that can still be restored."
       },
-      "ExportedLabel": {
+      "ExportedLevel": {
         "type": "object",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Unique in its scale, whatever its case."
           },
           "color": {
             "$ref": "#/components/schemas/LevelColor"
@@ -424,7 +456,8 @@
           "name",
           "color"
         ],
-        "description": "A level or a tag, which cards name."
+        "additionalProperties": false,
+        "description": "A level, which cards name."
       },
       "LevelColor": {
         "type": "string",
@@ -441,11 +474,32 @@
         ],
         "description": "How a level or a tag stands out, by name; each theme picks its shade. Gray is the quiet one."
       },
+      "ExportedTag": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "Unique in its workspace, whatever its case. Without commas."
+          },
+          "color": {
+            "$ref": "#/components/schemas/LevelColor"
+          }
+        },
+        "required": [
+          "name",
+          "color"
+        ],
+        "additionalProperties": false,
+        "description": "A tag, which cards name."
+      },
       "ExportedBoard": {
         "type": "object",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
           },
           "lockPolicy": {
             "type": "string",
@@ -468,7 +522,7 @@
                   "null"
                 ],
                 "items": {
-                  "$ref": "#/components/schemas/ExportedLabel"
+                  "$ref": "#/components/schemas/ExportedLevel"
                 },
                 "description": "Its own levels, lowest first, or null while it uses the workspace's."
               },
@@ -478,7 +532,7 @@
                   "null"
                 ],
                 "items": {
-                  "$ref": "#/components/schemas/ExportedLabel"
+                  "$ref": "#/components/schemas/ExportedLevel"
                 },
                 "description": "Its own levels, lowest first, or null while it uses the workspace's."
               }
@@ -486,7 +540,8 @@
             "required": [
               "priority",
               "complexity"
-            ]
+            ],
+            "additionalProperties": false
           },
           "columns": {
             "type": "array",
@@ -525,6 +580,7 @@
                     "name",
                     "kind"
                   ],
+                  "additionalProperties": false,
                   "description": "Null when unknown, such as when their account is gone."
                 },
                 "change": {
@@ -535,7 +591,8 @@
                 "at",
                 "by",
                 "change"
-              ]
+              ],
+              "additionalProperties": false
             },
             "description": "Its changes, oldest first."
           }
@@ -547,13 +604,16 @@
           "levels",
           "columns",
           "history"
-        ]
+        ],
+        "additionalProperties": false
       },
       "ExportedColumn": {
         "type": "object",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
           },
           "category": {
             "type": "string",
@@ -575,26 +635,32 @@
           "name",
           "category",
           "cards"
-        ]
+        ],
+        "additionalProperties": false
       },
       "ExportedCard": {
         "type": "object",
         "properties": {
           "number": {
             "type": "integer",
-            "exclusiveMinimum": 0
+            "exclusiveMinimum": 0,
+            "maximum": 2147483647
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
           },
           "description": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 20000
           },
           "prerequisites": {
             "type": "array",
             "items": {
               "type": "integer",
-              "exclusiveMinimum": 0
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647
             },
             "description": "The numbers of the cards of its board it requires, oldest link first."
           },
@@ -658,6 +724,7 @@
               "name",
               "kind"
             ],
+            "additionalProperties": false,
             "description": "Null when unknown, such as when their account is gone."
           },
           "updatedAt": {
@@ -685,6 +752,7 @@
               "name",
               "kind"
             ],
+            "additionalProperties": false,
             "description": "Null when unknown, such as when their account is gone."
           },
           "arrivedAt": {
@@ -707,7 +775,8 @@
           "updatedAt",
           "updatedBy",
           "arrivedAt"
-        ]
+        ],
+        "additionalProperties": false
       },
       "ExportedBoardChange": {
         "oneOf": [
@@ -1224,7 +1293,8 @@
         "properties": {
           "number": {
             "type": "integer",
-            "exclusiveMinimum": 0
+            "exclusiveMinimum": 0,
+            "maximum": 2147483647
           },
           "title": {
             "type": "string"
@@ -1234,6 +1304,7 @@
           "number",
           "title"
         ],
+        "additionalProperties": false,
         "description": "A card as a change found it, with its title then. It may be gone since."
       },
       "ExportedCardEdits": {
@@ -3180,6 +3251,67 @@
                   "required": [
                     "items"
                   ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/import": {
+      "post": {
+        "tags": [
+          "Workspaces"
+        ],
+        "summary": "Make a workspace from an exported one, with you as its owner",
+        "description": "Always a new workspace, saved whole or not at all. Cards keep their numbers. People and agents it names show as authors of what they did, by name only: they are not members, nor linked to accounts here. People only, as when creating a workspace.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceExport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "It is not an exported workspace, or its parts don't fit together.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agents can't create workspaces.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too big.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }

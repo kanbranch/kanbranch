@@ -27,6 +27,7 @@ export {
   deletedParts,
   dependencies,
   historyEntries,
+  importedAuthors,
   type LostRating,
   preferences,
   scaleLevels,

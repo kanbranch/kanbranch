@@ -210,6 +210,26 @@ export const agents = pgTable(
   ],
 );
 
+/**
+ * The names a workspace's imported cards and history came with: users nobody can sign in as,
+ * belonging to nothing else, so that whatever names an author reads the same for them. They are
+ * never matched to accounts here, which may share a name with someone else.
+ */
+export const importedAuthors = pgTable(
+  "imported_authors",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    /** Whether it was an agent where the workspace came from. */
+    isAgent: boolean("is_agent").notNull(),
+  },
+  (table) => [index("imported_authors_workspace_idx").on(table.workspaceId)],
+);
+
 /** Bearer tokens agents call the API with. Only a hash is kept; the token is shown once. */
 export const apiTokens = pgTable(
   "api_tokens",
