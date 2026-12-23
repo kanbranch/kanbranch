@@ -148,6 +148,80 @@ test.describe("tree", () => {
     expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(10);
   });
 
+  test("selects cards like files, and moves them together", async ({ page, api, makeBoard }) => {
+    const board = await makeBoard({
+      cards: ["Design", "Build", "Test", "Ship"].map((title) => ({ title, column: "To do" })),
+      links: [
+        ["Design", "Build"],
+        ["Build", "Test"],
+      ],
+    });
+    await page.goto(`/boards/${board.id}/tree`);
+    const cards = ["Design", "Build", "Test", "Ship"].map((title) =>
+      cardIn(page, board.card(title)),
+    ) as [Locator, Locator, Locator, Locator];
+    const [design, build, tested, ship] = cards;
+    const selected = page.locator(".react-flow__node.selected");
+    await waitUntilStill(ship);
+    const titles = async () =>
+      (await selected.locator("p").allInnerTexts()).map((text) => text.split(/\s/)[0]).toSorted();
+
+    await design.click({ position: { x: 100, y: 40 } });
+    await tested.click({ position: { x: 100, y: 40 }, modifiers: ["Control"] });
+    expect(await titles()).toEqual(["Design", "Test"]);
+    await tested.click({ position: { x: 100, y: 40 }, modifiers: ["Control"] });
+    expect(await titles()).toEqual(["Design"]);
+    await design.click({ position: { x: 100, y: 40 } });
+    await tested.click({ position: { x: 100, y: 40 }, modifiers: ["Shift"] });
+    expect(await titles()).toEqual(["Build", "Design", "Test"]);
+    await build.click({ position: { x: 100, y: 40 } });
+    expect(await titles()).toEqual(["Build"]);
+
+    // A box around everything, whose links Delete must leave alone.
+    const boxes = await Promise.all(cards.map((card) => card.boundingBox()));
+    const left = Math.min(...boxes.map((box) => box?.x ?? 0)) - 12;
+    const top = Math.min(...boxes.map((box) => box?.y ?? 0)) - 30;
+    const right = Math.max(...boxes.map((box) => (box?.x ?? 0) + (box?.width ?? 0)));
+    const bottom = Math.max(...boxes.map((box) => (box?.y ?? 0) + (box?.height ?? 0)));
+    await page.mouse.move(left, top);
+    await page.mouse.down();
+    await page.mouse.move(right - 60, bottom - 20, { steps: 15 });
+    await page.mouse.up();
+    await expect(selected).toHaveCount(4);
+    await page.keyboard.press("Delete");
+    await expect(page.locator(".react-flow__edge")).toHaveCount(2);
+
+    // Dragging one of them takes the others along.
+    const before = await Promise.all(cards.map(middleOf));
+    const from = before[0] ?? { x: 0, y: 0 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 40, from.y + 120, { steps: 15 });
+    await page.mouse.up();
+    await waitUntilStill(ship);
+    const after = await Promise.all(cards.map(middleOf));
+    for (const [index, { y }] of after.entries()) {
+      expect(Math.abs(y - (before[index]?.y ?? 0) - 120)).toBeLessThanOrEqual(20);
+    }
+    const spots = async () => (await api.board(board.id)).cards.map(({ treeSpot }) => treeSpot);
+    await expect.poll(async () => (await spots()).includes(null)).toBe(false);
+    const dragged = await spots();
+
+    // Several presses of an arrow key are one move.
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect
+      .poll(spots)
+      .toEqual(dragged.map((spot) => ({ x: spot?.x, y: (spot?.y ?? 0) + 40 })));
+    await page.keyboard.press("Control+z");
+    await expect(page.getByText("Undid moving 4 cards in the tree.")).toBeVisible();
+    expect(await spots()).toEqual(dragged);
+
+    // The background's left button no longer pans, and a click there unselects all.
+    await page.mouse.click(right - 5, bottom + 150);
+    await expect(selected).toHaveCount(0);
+  });
+
   test("removes a link with its Remove button and with the Delete key", async ({
     page,
     api,

@@ -17,19 +17,12 @@ import {
   Position,
   ReactFlow,
   ReactFlowProvider,
+  SelectionMode,
   useConnection,
   useReactFlow,
 } from "@xyflow/react";
 import { NetworkIcon, XIcon } from "lucide-react";
-import {
-  memo,
-  type RefObject,
-  useCallback,
-  useDeferredValue,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { memo, type RefObject, useCallback, useDeferredValue, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { type CoveredEdges, useCoveredEdges } from "@/components/content-area";
@@ -42,7 +35,7 @@ import type { TagFilter } from "@/tags/tags";
 import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
 import { titleOf } from "./board-lanes";
 import { EditCardButton, ShowCardProvider, useCardActions } from "./card-actions";
-import { cardLabel, isPendingCard } from "./card-edits";
+import { isPendingCard } from "./card-edits";
 import { CardNumber } from "./card-number";
 import { CategoryDot } from "./category-dot";
 import { graphOf, judgeLink, linkErrorMessage } from "./dependency-edits";
@@ -64,13 +57,15 @@ import {
   treeNodes,
   withNodesMoved,
   withRoutesDropped,
-  withSelections,
 } from "./tree-elements";
 import { treeLayoutQuery } from "./tree-queries";
+import { withNodesSelected } from "./tree-selection";
 import { CARD_NODE_SIZE, type Point, type TreeLayout } from "./tree-shape";
-import { isArranged, snapped, spotsToKeep, TREE_GRID } from "./tree-spots";
+import { isArranged, TREE_GRID } from "./tree-spots";
+import { useCardMoves } from "./use-card-moves";
 import { useAddDependency, useRemoveDependency } from "./use-dependency-edits";
 import { useRevealOpenedCard } from "./use-reveal-opened-card";
+import { useTreeSelection } from "./use-tree-selection";
 import { usePlaceCards } from "./use-tree-spots";
 
 const NODE_TYPES = { card: CardNodeView };
@@ -84,27 +79,36 @@ const SNAP_GRID: [number, number] = [TREE_GRID, TREE_GRID];
  * from them.
  */
 const NO_PAN_CLASS = "nopan:not(.react-flow__node)";
-/** The mouse buttons that pan the tree: the left one, and the right one, as on the kanban. */
-const PAN_BUTTONS = [0, 2];
+/** The mouse button that pans the tree, as on the kanban: the left one selects. */
+const PAN_BUTTONS = [2];
+const CARD_KEYS =
+  "Press Enter or Space to select the card, the arrow keys to move the selected cards, and Escape to unselect it.";
+const ARIA_LABELS = {
+  "node.a11yDescription.default": CARD_KEYS,
+  "node.a11yDescription.keyboardDisabled": CARD_KEYS,
+};
 /** How long the tree takes to pan to a card. */
 const PAN_DURATION_MS = 300;
 /** How far fitting the view keeps the cards from the edges of what the bars leave. */
 const FIT_MARGIN_PX = 32;
 const HANDLE_CLASS = "nopan size-3 border-2 border-muted-foreground bg-background";
 const HELP =
-  "Drag a card to move it, or from its right edge to the card that should require it. Select a link and press Delete to remove it.";
+  "Drag a card to move it, or from its right edge to the card that should require it. Drag the background to select cards, or with the right button to pan. Press a link to remove it.";
 
 /**
  * The board as a dependency tree, each card left of the cards that require it.
  *
  * Dragging from one card to another adds a dependency; selecting a link and pressing Delete,
  * or its Remove button, drops it. Dragging a card moves it, from one dot of the grid to the
- * next, and from then on every card keeps its place, until the button beside the zoom ones lets
+ * next, with the others selected, and from then on every card keeps its place, until the button beside the zoom ones lets
  * the tree lay itself out again. Changing links keeps the cards where they are too. A link that
  * would close a loop is refused while dragging, with the check the API runs. New cards are added
  * from a panel in the corner, and a double click on a card edits it, so it doesn't zoom. While
  * the page searches, the cards it doesn't find fade, and the tree pans to the match it is on,
  * which is outlined. Cards `tagFilter` doesn't show fade too, and new cards get the tags it keeps.
+ *
+ * Cards are selected as files are in a file explorer: by clicks, with Ctrl and Shift, and by
+ * drawing a box from the background. The arrow keys move them too. The right button pans.
  *
  * It spans the screen behind the sidebar and the page's bar, so cards pass under their glass,
  * while its panels, fitting the view and panning to a card keep to the part they leave.
@@ -200,15 +204,19 @@ const DependencyTree = memo(function DependencyTree({
   useRevealOpenedCard(board.id, revealCard);
   const addDependency = useAddDependency(board.id);
   const removeDependency = useRemoveDependency(board.id);
-  const [selectedEdgeIds, setSelectedEdgeIds] = useState<ReadonlySet<string>>(() => new Set());
   const graph = useMemo(() => graphOf(board), [board]);
   const placedNodes = useMemo(() => treeNodes(board, layout), [board, layout]);
   useShownOrder(useMemo(() => readingOrder(placedNodes), [placedNodes]));
   const { moved, onMove, onDrop } = useCardMoves(board, layout);
-  const nodes = useMemo(() => withNodesMoved(placedNodes, moved), [placedNodes, moved]);
+  const movedNodes = useMemo(() => withNodesMoved(placedNodes, moved), [placedNodes, moved]);
+  const selection = useTreeSelection(movedNodes);
+  const nodes = useMemo(
+    () => withNodesSelected(movedNodes, selection.cards.ids),
+    [movedNodes, selection.cards.ids],
+  );
   const placedEdges = useMemo(
-    () => treeEdges(board, layout, selectedEdgeIds),
-    [board, layout, selectedEdgeIds],
+    () => treeEdges(board, layout, selection.edgeIds),
+    [board, layout, selection.edgeIds],
   );
   const edges = useMemo(() => withRoutesDropped(placedEdges, moved), [placedEdges, moved]);
 
@@ -246,8 +254,20 @@ const DependencyTree = memo(function DependencyTree({
           if (positions.length > 0) {
             onMove(positions);
           }
+          const selections = changes.getByType("select");
+          if (selections.length > 0) {
+            selection.selectCards(selections);
+          }
         }}
-        onNodeDragStop={(_event, _node, dragged) => void onDrop(dragged)}
+        onNodeDragStop={() => void onDrop()}
+        onNodeClick={selection.onNodeClick}
+        selectionOnDrag
+        selectionMode={SelectionMode.Partial}
+        // Shift extends the selection instead, and boxes start on the background without it.
+        selectionKeyCode={null}
+        onSelectionStart={selection.onSelectionStart}
+        onSelectionEnd={selection.onSelectionEnd}
+        ariaLabelConfig={ARIA_LABELS}
         // A click that slips a little is no move.
         nodeDragThreshold={5}
         snapToGrid
@@ -256,7 +276,7 @@ const DependencyTree = memo(function DependencyTree({
         onEdgesChange={(changes) => {
           const selections = changes.getByType("select");
           if (selections.length > 0) {
-            setSelectedEdgeIds((current) => withSelections(current, selections));
+            selection.selectEdges(selections);
           }
         }}
         isValidConnection={(connection) =>
@@ -298,62 +318,6 @@ const DependencyTree = memo(function DependencyTree({
     </ShowCardProvider>
   );
 });
-
-/** Where cards are while they are dragged, and until the API has taken their new places. */
-function useCardMoves(board: BoardDetail, layout: TreeLayout) {
-  const placeCards = usePlaceCards(board.id);
-  const [moved, setMoved] = useState<Readonly<Record<string, Point>>>({});
-
-  function onMove(changes: Iterable<{ readonly id: string; readonly position?: Point }>): void {
-    setMoved((current) => ({
-      ...current,
-      ...Object.fromEntries(
-        [...changes].flatMap(({ id, position }) =>
-          position === undefined ? [] : [[id, position]],
-        ),
-      ),
-    }));
-  }
-
-  async function onDrop(dragged: readonly CardNode[]): Promise<void> {
-    const places = Object.fromEntries(dragged.map(({ id, position }) => [id, snapped(position)]));
-    const isMoved = Object.entries(places).some(([id, { x, y }]) => {
-      const before = layout.cards[id];
-      return before?.x !== x || before.y !== y;
-    });
-    try {
-      if (isMoved) {
-        await placeCards.mutateAsync({
-          action: `moving ${movedText(dragged)} in the tree`,
-          // The others stay where they are, instead of the tree laying them out around these.
-          spots: { ...spotsToKeep(board, layout), ...places },
-        });
-      }
-    } catch (error) {
-      toast.error(`Could not move ${movedText(dragged)}.`, { description: errorMessage(error) });
-    } finally {
-      // Unless they are on the move again.
-      setMoved((current) =>
-        Object.fromEntries(
-          Object.entries(current).filter(([id, spot]) => {
-            const place = places[id];
-            return place === undefined || place.x !== spot.x || place.y !== spot.y;
-          }),
-        ),
-      );
-    }
-  }
-
-  return { moved, onMove, onDrop };
-}
-
-/** What moved, for a sentence: a card by its label, or how many. */
-function movedText(nodes: readonly CardNode[]): string {
-  const [first] = nodes;
-  return first !== undefined && nodes.length === 1
-    ? cardLabel(first.data.card)
-    : `${nodes.length} cards`;
-}
 
 /** Lets the tree lay itself out again, forgetting where people put its cards. */
 function ArrangeButton({ board }: { board: BoardDetail }) {
@@ -470,7 +434,10 @@ function TreeHint({ board, graph }: { board: BoardDetail; graph: DependencyGraph
   );
 }
 
-function CardNodeView({ data: { card, column, blockers, levels, tags } }: NodeProps<CardNode>) {
+function CardNodeView({
+  selected,
+  data: { card, column, blockers, levels, tags },
+}: NodeProps<CardNode>) {
   const searchMark = useSearchMark(card.id);
   return (
     <div
@@ -483,11 +450,15 @@ function CardNodeView({ data: { card, column, blockers, levels, tags } }: NodePr
           ? "border-emerald-500/60"
           : "border-border dark:border-muted-foreground/40",
         card.locked ? "border-dashed bg-muted text-muted-foreground dark:bg-background" : "bg-card",
+        selected && "border-primary ring-1 ring-primary",
       )}
     >
       <Handle type="target" position={Position.Left} className={HANDLE_CLASS} />
       <div className="flex items-start gap-1">
-        <p className="line-clamp-2 flex-1 font-medium text-sm leading-snug">{card.title}</p>
+        <p className="line-clamp-2 flex-1 font-medium text-sm leading-snug">
+          {card.title}
+          {selected && <span className="sr-only"> (selected)</span>}
+        </p>
         <div className="nodrag nopan -mt-0.5 -mr-1.5 flex">
           <EditCardButton card={card} />
         </div>
