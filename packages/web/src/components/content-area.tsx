@@ -58,6 +58,10 @@ const BarSlotContext = createContext<HTMLElement | null>(null);
  * The part of the app beside the sidebar, where pages go. Floating windows open over its center
  * and dim the page, but not under them. The sidebar stays in use above the dim, and so does a
  * page's `ContentBar`, whose height it gives pages as `--content-bar-height` (`h-below-bar`).
+ * What spans the screen behind them finds where they end, on the screen, in
+ * `--content-covered-left` and `--content-covered-top`. They change on every frame of the
+ * sidebar's animation, making whatever inherits them recompute its styles: big parts of a page
+ * that don't need them, such as a board's cards, set them to `initial`.
  */
 export function ContentArea({ children }: { children: ReactNode }) {
   const areaRef = useRef<HTMLDivElement>(null);
@@ -112,6 +116,21 @@ export function ContentArea({ children }: { children: ReactNode }) {
     [],
   );
   const covered = covers > 0;
+
+  // Written to the element, not rendered: they change on every frame of the sidebar's animation.
+  useLayoutEffect(() => {
+    const area = areaRef.current;
+    if (area === null || barSlot === null) {
+      return;
+    }
+    const write = () => {
+      const edges = handle.coveredEdges();
+      area.style.setProperty("--content-covered-left", `${edges.left}px`);
+      area.style.setProperty("--content-covered-top", `${edges.top}px`);
+    };
+    write();
+    return handle.onResize(write);
+  }, [handle, barSlot]);
 
   return (
     <ContentAreaContext value={handle}>
@@ -217,6 +236,18 @@ export function useContentArea(
 }
 
 /**
+ * Returns a function telling where the sidebar and the page's bar end on the screen now, for code
+ * that needs it now and then, such as when scrolling, without rendering again as they move.
+ */
+export function useReadCoveredEdges(): () => CoveredEdges {
+  return useContext(ContentAreaContext)?.coveredEdges ?? nothingCovered;
+}
+
+function nothingCovered(): CoveredEdges {
+  return NOTHING_COVERED;
+}
+
+/**
  * Returns a function telling where the window open over the content area is on the screen, if
  * one is, as it last reported it. Outside a ContentArea none is.
  */
@@ -231,6 +262,11 @@ function noWindow(): undefined {
 /**
  * For what spans the screen behind the sidebar and the page's bar, such as the tree: where they
  * end, kept current as they change size. Outside a ContentArea nothing covers the screen.
+ *
+ * They change on every frame of the sidebar's animation, rendering the caller again each time:
+ * styles read `--content-covered-left` and `--content-covered-top` instead, code that only needs
+ * them now and then `useReadCoveredEdges`, and what is slow to render takes them through
+ * `useDeferredValue`.
  */
 export function useCoveredEdges(): CoveredEdges {
   const area = useContext(ContentAreaContext);

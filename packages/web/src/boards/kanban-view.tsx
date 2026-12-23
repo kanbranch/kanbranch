@@ -24,6 +24,7 @@ import {
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-button";
+import { type CoveredEdges, useReadCoveredEdges } from "@/components/content-area";
 import { useDragAnnouncements } from "@/components/drag-announcements";
 import { Markdown } from "@/components/markdown";
 import { NameForm } from "@/components/name-form";
@@ -219,6 +220,7 @@ export function KanbanView({
     storedLaneWidths,
   );
   const view = useRef<HTMLDivElement>(null);
+  const readCoveredEdges = useReadCoveredEdges();
   const panHandlers = useRightDragPan();
   const showCard = useCallback((cardId: string) => {
     const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
@@ -240,7 +242,7 @@ export function KanbanView({
     const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
     if (view.current !== null && card !== undefined) {
       outlineCard(card);
-      scrollBeside(view.current, card, windowRect);
+      scrollBeside(view.current, card, readCoveredEdges(), windowRect);
     }
   });
 
@@ -251,7 +253,7 @@ export function KanbanView({
           ref={view}
           {...BOARD_VIEW_MARK}
           {...panHandlers}
-          className="kanban-lanes scroll-fade-x flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto p-(--ws-bar-top) data-panning:cursor-grabbing"
+          className="kanban-lanes scroll-fade-x flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto py-(--ws-bar-top) pr-(--ws-bar-top) data-panning:cursor-grabbing"
         >
           {lanes.map((lane) => (
             <LaneView
@@ -325,8 +327,15 @@ function scrollIntoSight(card: HTMLElement): void {
  * Scrolls the kanban `board` and the column of `card`, a card on it, to bring the card into sight
  * clear of the window at `windowRect`, as far as the board scrolls.
  */
-function scrollBeside(board: HTMLElement, card: HTMLElement, windowRect: Rect | undefined): void {
-  const area = board.getBoundingClientRect();
+function scrollBeside(
+  board: HTMLElement,
+  card: HTMLElement,
+  covered: CoveredEdges,
+  windowRect: Rect | undefined,
+): void {
+  const boardBox = board.getBoundingClientRect();
+  const left = Math.max(boardBox.left, covered.left);
+  const area = { x: left, y: boardBox.top, width: boardBox.right - left, height: boardBox.height };
   const cardBox = card.getBoundingClientRect();
   // Where scrolling it into sight, as little as it takes, leaves it.
   const inSight = {

@@ -96,14 +96,9 @@ const HELP =
 export function TreeView({ board, tagFilter }: { board: BoardDetail; tagFilter: TagFilter }) {
   const layout = useTreeLayout(board);
   const view = useRef<HTMLDivElement>(null);
-  const covered = useCoveredEdges();
-  const coveredTokens: Readonly<Record<`--tree-covered-${string}`, string>> = {
-    "--tree-covered-left": `${covered.left}px`,
-    "--tree-covered-top": `${covered.top}px`,
-  };
   // While the sidebar animates its width, the edges change on every frame: its panels follow them
-  // through the tokens, and the tree itself, which takes longer to render, once they settle.
-  const settledCovered = useDeferredValue(covered);
+  // through `--content-covered-*`, and the tree itself, slower to render, once they settle.
+  const covered = useDeferredValue(useCoveredEdges());
 
   if (layout.isPending) {
     return <p className="p-6 text-muted-foreground">Laying out the tree...</p>;
@@ -112,18 +107,13 @@ export function TreeView({ board, tagFilter }: { board: BoardDetail; tagFilter: 
     return <ErrorMessage title="Could not lay out the tree." error={layout.error} />;
   }
   return (
-    <div
-      ref={view}
-      {...BOARD_VIEW_MARK}
-      className="tree-view fixed inset-0"
-      style={{ ...coveredTokens }}
-    >
+    <div ref={view} {...BOARD_VIEW_MARK} className="tree-view fixed inset-0">
       <ReactFlowProvider>
         <DependencyTree
           board={board}
           layout={layout.data}
           view={view}
-          covered={settledCovered}
+          covered={covered}
           newCardTags={tagFilter.kept}
         />
       </ReactFlowProvider>
