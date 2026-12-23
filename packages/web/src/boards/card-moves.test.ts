@@ -4,6 +4,7 @@ import { cardOrder } from "./board-lanes";
 import {
   applyPlacement,
   changedPlacement,
+  closedColumns,
   mayDropInto,
   moveVerdict,
   withArrangement,
@@ -118,6 +119,15 @@ describe("mayDropInto", () => {
 
   it("lets a card that is no longer on the board pass", () => {
     expect(mayDropInto(fixtureBoard(), "gone", "done")).toBe(true);
+  });
+});
+
+describe("closedColumns", () => {
+  it("names the columns of later categories a locked card can't go to on a blocking board", () => {
+    const board = fixtureBoard();
+    expect(closedColumns(board, "api")).toEqual(new Set(["done", "archive"]));
+    expect(closedColumns(board, "docs")).toEqual(new Set());
+    expect(closedColumns({ ...board, lockPolicy: "warn" }, "api")).toEqual(new Set());
   });
 });
 

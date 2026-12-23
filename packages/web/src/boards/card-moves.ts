@@ -75,6 +75,19 @@ export function mayDropInto(board: BoardDetail, cardId: string, columnId: string
 }
 
 /**
+ * The columns the board's lock policy keeps `cardId` out of, as it is on `board`.
+ *
+ * @throws Error if the card is not on the board.
+ */
+export function closedColumns(board: BoardDetail, cardId: string): ReadonlySet<string> {
+  return new Set(
+    board.columns
+      .filter(({ id }) => moveVerdict(board, cardId, id) === "blocked")
+      .map(({ id }) => id),
+  );
+}
+
+/**
  * What the board's lock policy says about moving `cardId` into `columnId`, judged the same
  * way the API judges it.
  *

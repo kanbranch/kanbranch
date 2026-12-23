@@ -34,6 +34,10 @@ function apiFor(board: BoardDetail, release: Promise<void> = Promise.resolve()):
     .on("PATCH /api/v1/cards/launch", (body) =>
       json(Object.assign(cardOf(board, "launch"), body as Partial<Card>)),
     )
+    .on("POST /api/v1/cards/docs/move", (body) => {
+      const { columnId } = body as Pick<Card, "columnId">;
+      return json({ ...Object.assign(cardOf(board, "docs"), { columnId }), warnings: [] });
+    })
     .on("DELETE /api/v1/cards/docs", () => {
       board.cards = board.cards.filter((card) => card.id !== "docs");
       board.dependencies = board.dependencies.filter(
@@ -298,6 +302,43 @@ describe("CardWindow", () => {
     ).toEqual(["Priority: High", "Complexity: S"]);
     const unrated = cardIn(screen.getByRole("region", { name: "To do" }), "Launch");
     expect(within(unrated).queryAllByRole("listitem")).toEqual([]);
+  });
+
+  it("moves a card to another column after saving what else the form changed", async () => {
+    const api = apiFor(fixtureBoard());
+    renderApp("/boards/board", api);
+
+    const dialog = await editCard("Write the docs");
+    retitle(dialog, "Write the docs", "Write the guide");
+    await choose(within(dialog).getByRole("combobox", { name: "Column" }), "In progress");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.sent("PATCH").map(({ body }) => body)).toEqual([{ title: "Write the guide" }]);
+    expect(api.sent("POST")).toEqual([
+      { method: "POST", path: "/api/v1/cards/docs/move", body: { columnId: "doing" } },
+    ]);
+    await waitFor(() =>
+      expect(titlesIn("In progress")).toEqual(["Build the API", "Write the guide"]),
+    );
+  });
+
+  it("keeps a locked card out of the columns the lock policy closes to it", async () => {
+    renderApp("/boards/board", apiFor(fixtureBoard()));
+
+    const dialog = await editCard("Launch");
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Column" }));
+
+    expect(
+      within(await screen.findByRole("listbox"))
+        .getAllByRole("option")
+        .map((option) => [option.textContent, option.getAttribute("aria-disabled")]),
+    ).toEqual([
+      ["To do", null],
+      ["In progressLocked", "true"],
+      ["DoneLocked", "true"],
+      ["ArchiveLocked", "true"],
+    ]);
   });
 
   it("tags a card with the workspace's tags or a new one, and shows them on it", async () => {

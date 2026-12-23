@@ -1,6 +1,13 @@
-import { ensureOk, unwrap } from "@kanbranch/api-client";
+import { type Card, ensureOk, type MovedCard, unwrap } from "@kanbranch/api-client";
 import { api } from "@/api/client";
-import { addingStep, deletingStep, editingStep, restoringStep } from "./board-undo";
+import {
+  addingStep,
+  deletingStep,
+  editingStep,
+  movingStep,
+  restoringStep,
+  type UndoStep,
+} from "./board-undo";
 import {
   type CardEdit,
   type NewCard,
@@ -8,7 +15,29 @@ import {
   withCardEdited,
   withoutCard,
 } from "./card-edits";
+import { applyPlacement, type CardPlacement } from "./card-moves";
 import { useBoardMutation } from "./use-board-mutation";
+import { sendMove } from "./use-move-card";
+
+/** What saving a card's form does: an update of the card, then a move, each if it changes. */
+export interface CardSave {
+  readonly edit: CardEdit | undefined;
+  readonly placement: CardPlacement | undefined;
+}
+
+/** What the API answered a card's save with: the card updated and the move, as far as each ran. */
+export interface SavedCard {
+  readonly saved: Card | undefined;
+  readonly moved: MovedCard | undefined;
+}
+
+/** A save whose update of the card went through, but whose move the API refused. */
+export class CardNotMoved extends Error {
+  constructor(cause: unknown) {
+    super("The card was saved, but not moved.", { cause });
+    this.name = "CardNotMoved";
+  }
+}
 
 /** Adds a card last in its column on `boardId`, showing it at once. */
 export function useCreateCard(boardId: string) {
@@ -26,25 +55,60 @@ export function useCreateCard(boardId: string) {
 }
 
 /**
- * Saves a card's form on `boardId` in one request, its links included, so it is saved whole or
- * not at all, showing the card and the new locks at once.
+ * Saves a card's form on `boardId`, showing the card, its column and the new locks at once: its
+ * fields in one request, links included, so they save whole or not at all, and then its move to
+ * another column, judged on the card as saved, so a form that drops what kept it locked can move
+ * it forward. One undo takes both back.
+ *
+ * @throws CardNotMoved when the API took the update but refused the move.
  */
-export function useUpdateCard(boardId: string) {
+export function useSaveCard(boardId: string) {
   return useBoardMutation(boardId, {
-    mutationFn: ({ cardId, changes, revision }: CardEdit) =>
-      unwrap(
-        api.PATCH("/api/v1/cards/{cardId}", {
-          params: {
-            path: { cardId },
-            header: revision === undefined ? {} : { "if-match": `"${revision}"` },
-          },
-          body: changes,
-        }),
+    mutationFn: async ({ edit, placement }: CardSave): Promise<SavedCard> => {
+      const saved = edit === undefined ? undefined : await updateCard(edit);
+      if (placement === undefined) {
+        return { saved, moved: undefined };
+      }
+      try {
+        return { saved, moved: await sendMove(placement) };
+      } catch (error) {
+        throw saved === undefined ? error : new CardNotMoved(error);
+      }
+    },
+    expected: (board, { edit, placement }) => {
+      const edited = edit === undefined ? board : withCardEdited(board, edit);
+      return placement === undefined ? edited : applyPlacement(edited, placement);
+    },
+    undoStep: ({ edit, placement }, { saved }, before) =>
+      joinedSteps(
+        edit === undefined || saved === undefined ? undefined : editingStep(before, edit, saved),
+        placement === undefined ? undefined : movingStep(before, placement),
       ),
-    expected: withCardEdited,
-    undoStep: (edit, saved, before) => editingStep(before, edit, saved),
-    keepsTree: ({ changes }) => changes.prerequisiteIds !== undefined,
+    keepsTree: ({ edit }) => edit?.changes.prerequisiteIds !== undefined,
   });
+}
+
+function updateCard({ cardId, changes, revision }: CardEdit): Promise<Card> {
+  return unwrap(
+    api.PATCH("/api/v1/cards/{cardId}", {
+      params: {
+        path: { cardId },
+        header: revision === undefined ? {} : { "if-match": `"${revision}"` },
+      },
+      body: changes,
+    }),
+  );
+}
+
+/** One step taking back both, named after the first, or the one there is. */
+function joinedSteps(
+  first: UndoStep | undefined,
+  second: UndoStep | undefined,
+): UndoStep | undefined {
+  if (first === undefined || second === undefined) {
+    return first ?? second;
+  }
+  return { ...first, transitions: [...first.transitions, ...second.transitions] };
 }
 
 /** Deletes a card on `boardId` with its dependencies, showing the new locks at once. */

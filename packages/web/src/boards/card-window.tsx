@@ -19,15 +19,20 @@ import { authorshipText } from "./card-authors";
 import {
   cardDraftOf,
   cardEdit,
+  cardPlacement,
   dependentCount,
   keptRule,
   MAX_TITLE_LENGTH,
+  shownColumnId,
   shownLevels,
+  withCardEdited,
   withPrerequisiteAdded,
   withPrerequisiteRemoved,
 } from "./card-edits";
+import { closedColumns } from "./card-moves";
 import { CardNumber } from "./card-number";
 import { CardNumberLink, type LinkedCard } from "./card-number-link";
+import { ColumnField } from "./column-field";
 import { linkErrorMessage } from "./dependency-edits";
 import { DescriptionField } from "./description-field";
 import { LevelFields } from "./level-fields";
@@ -37,14 +42,15 @@ import { leftOutOf, ruleDraftProblems } from "./rule-draft";
 import { RuleFields } from "./rule-fields";
 import { motionAllowed } from "./show-card";
 import { TagFields } from "./tag-fields";
-import { useDeleteCard, useUpdateCard } from "./use-card-edits";
+import { CardNotMoved, useDeleteCard, useSaveCard } from "./use-card-edits";
+import { LOCKED_MOVE_TEXT, warnStillLocked } from "./use-move-card";
 
 /** Without the bar's grip, which a long title would run into. */
 const WINDOW_TOKENS: WindowTokens = { "--win-width": "600px", "--win-grip-opacity": "0" };
 
 /**
- * The window that edits the title, description, levels, tags, prerequisites and unlock rule of
- * the card a board opens it on, or deletes it. Its form starts afresh each time it opens. It
+ * The window that edits the title, description, column, levels, tags, prerequisites and unlock
+ * rule of the card a board opens it on, or deletes it. Its form starts afresh each time it opens. It
  * closes by itself if the card disappears, e.g. deleted by someone else.
  */
 export function CardWindow() {
@@ -126,7 +132,7 @@ function CardEditor({
   const [saveError, setSaveError] = useState<string | undefined>(undefined);
   // The card's revision when a save found it changed by someone else, to save over it anyway.
   const [conflict, setConflict] = useState<string | undefined>(undefined);
-  const updateCard = useUpdateCard(board.id);
+  const saveCard = useSaveCard(board.id);
   const windows = useAppWindows();
   const navigate = useNavigate();
   // A card a link in the description leads to, while the viewer is asked about unsaved changes.
@@ -136,6 +142,11 @@ function CardEditor({
     () => prerequisiteIdsWith(board, card.id, draft.prerequisites),
     [board, card.id, draft.prerequisites],
   );
+  // Judged on the card as saving leaves it, since it saves before it moves.
+  const closed = useMemo(() => {
+    const edit = cardEdit(board, card.id, opened, draft);
+    return closedColumns(edit === undefined ? board : withCardEdited(board, edit), card.id);
+  }, [board, card.id, opened, draft]);
 
   /** Shows `linked` in this window's place, on its own board's page. */
   function showLinked(linked: LinkedCard): void {
@@ -150,7 +161,10 @@ function CardEditor({
     if (linked.cardId === card.id) {
       return;
     }
-    if (cardEdit(board, card.id, opened, draft) === undefined) {
+    const unchanged =
+      cardEdit(board, card.id, opened, draft) === undefined &&
+      cardPlacement(board, card, opened, draft) === undefined;
+    if (unchanged) {
       showLinked(linked);
     } else {
       setLeaving({ linked, open: true });
@@ -160,16 +174,29 @@ function CardEditor({
   /** @param revision The card's revision the save may replace. */
   async function save(revision: string): Promise<void> {
     const edit = cardEdit(board, card.id, opened, draft, revision);
+    const placement = cardPlacement(board, card, opened, draft);
+    const title = draft.title.trim();
     setSaveError(undefined);
     setConflict(undefined);
     try {
-      if (edit !== undefined) {
-        await updateCard.mutateAsync(edit);
+      if (edit !== undefined || placement !== undefined) {
+        const { moved } = await saveCard.mutateAsync({ edit, placement });
+        if (moved !== undefined && moved.warnings.length > 0) {
+          warnStillLocked(title);
+        }
       }
       onClose();
     } catch (error) {
-      if (error instanceof ApiError && error.problem?.type === PROBLEM_TYPES.cardChanged) {
+      if (error instanceof CardNotMoved) {
+        onClose();
+        const column = board.columns.find(({ id }) => id === placement?.columnId);
+        toast.error(`Saved "${title}", but could not move it to ${column?.name}.`, {
+          description: moveFailureText(error.cause),
+        });
+      } else if (error instanceof ApiError && error.problem?.type === PROBLEM_TYPES.cardChanged) {
         setConflict(error.problem.revision ?? card.revision);
+      } else if (isLockedRefusal(error)) {
+        setSaveError(LOCKED_MOVE_TEXT);
       } else {
         setSaveError(linkErrorMessage(board, error));
       }
@@ -200,9 +227,9 @@ function CardEditor({
           <Button
             type="submit"
             form={formId}
-            disabled={draft.title.trim() === "" || ruleProblems.length > 0 || updateCard.isPending}
+            disabled={draft.title.trim() === "" || ruleProblems.length > 0 || saveCard.isPending}
           >
-            {updateCard.isPending ? "Saving..." : "Save"}
+            {saveCard.isPending ? "Saving..." : "Save"}
           </Button>
         </>
       }
@@ -226,8 +253,15 @@ function CardEditor({
             </CardNumberLink>
           )}
         />
-        {/* Levels and tags share a row, tags taking more of it and the next line when narrow. */}
+        {/* The column, levels and tags share a row, tags taking more of it and the next line. */}
         <div className="flex flex-wrap gap-3 border-t pt-4">
+          <ColumnField
+            board={board}
+            columnId={shownColumnId(board, opened, draft, card)}
+            closed={closed}
+            onChange={(columnId) => setDraft((current) => ({ ...current, columnId }))}
+            className="flex-1 basis-32"
+          />
           <LevelFields
             board={board}
             levels={shownLevels(opened, draft, card)}
@@ -286,7 +320,7 @@ function CardEditor({
             <Button
               type="button"
               variant="outline"
-              disabled={updateCard.isPending}
+              disabled={saveCard.isPending}
               onClick={() => void save(conflict)}
             >
               Save anyway
@@ -306,6 +340,16 @@ function CardEditor({
       )}
     </FloatingWindow>
   );
+}
+
+/** Whether `error` is the API refusing to move a locked card forward. */
+function isLockedRefusal(error: unknown): boolean {
+  return error instanceof ApiError && error.problem?.type === PROBLEM_TYPES.cardLocked;
+}
+
+/** Why a move failed, in words. */
+function moveFailureText(error: unknown): string {
+  return isLockedRefusal(error) ? LOCKED_MOVE_TEXT : errorMessage(error);
 }
 
 /** Scrolls the form, as little as it needs, to show why a save failed below its fields. */

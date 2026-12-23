@@ -76,7 +76,7 @@ import { clearShift, motionAllowed, outlineCard, pointOutCard } from "./show-car
 import { useUndoHistory } from "./undo-history";
 import { useCardDrag } from "./use-card-drag";
 import { useCreateCard } from "./use-card-edits";
-import { useArrangeCards, useMoveCard } from "./use-move-card";
+import { useArrangeCards, useMoveCard, warnStillLocked } from "./use-move-card";
 import { useRevealOpenedCard } from "./use-reveal-opened-card";
 
 /** Draggable type of cards, so lanes only take cards. */
@@ -146,9 +146,7 @@ export function KanbanView({
     try {
       const moved = await moveCard.mutateAsync(placement);
       if (moved.warnings.length > 0) {
-        toast.warning(`"${title}" is still locked.`, {
-          description: "Its unlock rule is not met yet. This board lets it move anyway.",
-        });
+        warnStillLocked(title);
       }
     } catch (error) {
       if (error instanceof ApiError && error.problem?.type === PROBLEM_TYPES.cardLocked) {

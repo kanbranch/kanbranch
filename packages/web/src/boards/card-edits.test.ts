@@ -9,10 +9,12 @@ import {
   cardEdit,
   cardLabel,
   cardNumberText,
+  cardPlacement,
   columnForNewCard,
   dependentCount,
   isPendingCard,
   pendingCardId,
+  shownColumnId,
   shownLevels,
   withCardAdded,
   withCardChanged,
@@ -180,6 +182,39 @@ describe("shownLevels", () => {
     const now = { ...cardOf(board, "spec"), priorityId: "high" };
 
     expect(shownLevels(opened, draft, now)).toEqual({ priority: "low", complexity: "xs" });
+  });
+});
+
+describe("cardPlacement", () => {
+  const board = fixtureBoard();
+  const card = cardOf(board, "docs");
+  const opened = cardDraftOf(board, card);
+
+  it("moves the card last into the column chosen in the form", () => {
+    const draft = { ...opened, columnId: "doing" };
+
+    expect(shownColumnId(board, opened, draft, card)).toBe("doing");
+    expect(cardPlacement(board, card, opened, draft)).toEqual({
+      cardId: "docs",
+      columnId: "doing",
+      beforeId: undefined,
+    });
+  });
+
+  it("shows where others moved the card meanwhile, and leaves it there, unless the form chose", () => {
+    const movedOn = { ...card, columnId: "done" };
+
+    expect(shownColumnId(board, opened, opened, movedOn)).toBe("done");
+    expect(cardPlacement(board, movedOn, opened, opened)).toBeUndefined();
+  });
+
+  it("leaves the card where it is when the column chosen is gone or already holds it", () => {
+    const gone = { ...opened, columnId: "deleted" };
+    const there = { ...opened, columnId: "doing" };
+
+    expect(shownColumnId(board, opened, gone, card)).toBe("todo");
+    expect(cardPlacement(board, card, opened, gone)).toBeUndefined();
+    expect(cardPlacement(board, { ...card, columnId: "doing" }, opened, there)).toBeUndefined();
   });
 });
 

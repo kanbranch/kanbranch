@@ -10,6 +10,7 @@ import { referencedCards, removeCard } from "@kanbranch/core";
 import { NO_TAG_CHANGES, sameTags, type TagChanges, tagIdsWith } from "@/tags/tags";
 import { withLocks } from "./board-locks";
 import { levelIdsOf } from "./card-levels";
+import type { CardPlacement } from "./card-moves";
 import { withDependency, withoutDependency } from "./dependency-edits";
 import {
   NO_PREREQUISITE_CHANGES,
@@ -39,6 +40,8 @@ export const MAX_DESCRIPTION_LENGTH = 20_000;
 export interface CardDraft {
   readonly title: string;
   readonly description: string;
+  /** The column it is to be in. */
+  readonly columnId: string;
   /** Its level id for each scale, or null for none. */
   readonly levels: Readonly<Record<CardScale, string | null>>;
   readonly prerequisites: PrerequisiteChanges;
@@ -122,11 +125,44 @@ export function cardDraftOf(board: BoardDetail, card: Card): CardDraft {
   return {
     title: card.title,
     description: card.description,
+    columnId: card.columnId,
     levels: levelIdsOf(card),
     prerequisites: NO_PREREQUISITE_CHANGES,
     rule: ruleDraftOf(card.unlockCondition, prerequisiteIdsOf(board, card.id)),
     tags: NO_TAG_CHANGES,
   };
+}
+
+/**
+ * The column the form shows: the one chosen in it, while it is still on the board, or else the
+ * card's own now, so a move by others meanwhile shows.
+ */
+export function shownColumnId(
+  board: BoardDetail,
+  opened: CardDraft,
+  draft: CardDraft,
+  card: Card,
+): string {
+  const chosen = draft.columnId !== opened.columnId;
+  return chosen && board.columns.some(({ id }) => id === draft.columnId)
+    ? draft.columnId
+    : card.columnId;
+}
+
+/**
+ * Where saving the form moves its card: last in the column chosen in it, in the viewer's order,
+ * or undefined when it chose none, or the card is in it already.
+ */
+export function cardPlacement(
+  board: BoardDetail,
+  card: Card,
+  opened: CardDraft,
+  draft: CardDraft,
+): CardPlacement | undefined {
+  const columnId = shownColumnId(board, opened, draft, card);
+  return columnId === card.columnId
+    ? undefined
+    : { cardId: card.id, columnId, beforeId: undefined };
 }
 
 /**
