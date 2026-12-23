@@ -252,6 +252,48 @@ test.describe("tree", () => {
     expect(await opensMenu(0)).toBe(true);
   });
 
+  test("glides when its buttons zoom and fit the view", async ({ page, makeBoard }) => {
+    const board = await makeBoard({ cards: [{ title: "Design", column: "To do" }] });
+    await page.goto(`/boards/${board.id}/tree`);
+    const design = cardIn(page, board.card("Design"));
+    await waitUntilStill(design);
+    const width = async () => (await design.boundingBox())?.width ?? 0;
+    const full = await width();
+    /** The different widths the card shows at, frame by frame, after pressing a button. */
+    const widthsAfter = async (name: string, presses = 1) => {
+      const button = page.getByRole("button", { name, exact: true });
+      return design.evaluate(
+        async (card, { element, times }) => {
+          for (let press = 0; press < times; press += 1) {
+            (element as HTMLElement).click();
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          }
+          const widths = new Set<number>();
+          const end = performance.now() + 500;
+          while (performance.now() < end) {
+            widths.add(card.getBoundingClientRect().width);
+            await new Promise(requestAnimationFrame);
+          }
+          return [...widths];
+        },
+        { element: await button.elementHandle(), times: presses },
+      );
+    };
+
+    // Quick presses add up, though each cuts the last one's animation short.
+    const zoomed = await widthsAfter("Zoom in", 3);
+    expect(zoomed.length).toBeGreaterThan(3);
+    expect(zoomed.at(-1)).toBeCloseTo(full * 1.2 ** 3, 0);
+    // The next one starts from there.
+    expect((await widthsAfter("Zoom out")).at(-1)).toBeCloseTo(full * 1.2 ** 2, 0);
+    const fitted = await widthsAfter("Fit view");
+    expect(fitted.length).toBeGreaterThan(3);
+    expect(fitted.at(-1)).toBeCloseTo(full, 0);
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    expect((await widthsAfter("Zoom out")).length).toBeLessThanOrEqual(2);
+  });
+
   test("removes a link with its Remove button and with the Delete key", async ({
     page,
     api,

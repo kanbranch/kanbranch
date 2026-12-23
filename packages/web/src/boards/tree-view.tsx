@@ -4,8 +4,6 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   Background,
   BaseEdge,
-  ControlButton,
-  Controls,
   type EdgeProps,
   EdgeToolbar,
   type FitViewOptions,
@@ -21,7 +19,7 @@ import {
   useConnection,
   useReactFlow,
 } from "@xyflow/react";
-import { NetworkIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { memo, type RefObject, useCallback, useDeferredValue, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
@@ -46,6 +44,7 @@ import { LockMark } from "./lock-mark";
 import { useRevealMatch, useSearchMark, useShownOrder } from "./search-marks";
 import { clearSpot, motionAllowed, outlineCard, pointOutCard } from "./show-card";
 import { TreeAddCard } from "./tree-add-card";
+import { TreeControls, ZOOM_LIMITS } from "./tree-controls";
 import {
   type CardNode,
   type DependencyEdge,
@@ -63,12 +62,11 @@ import { TreeHelp } from "./tree-help";
 import { treeLayoutQuery } from "./tree-queries";
 import { withNodesSelected } from "./tree-selection";
 import { CARD_NODE_SIZE, type Point, type TreeLayout } from "./tree-shape";
-import { isArranged, TREE_GRID } from "./tree-spots";
+import { TREE_GRID } from "./tree-spots";
 import { useCardMoves } from "./use-card-moves";
 import { useAddDependency, useRemoveDependency } from "./use-dependency-edits";
 import { useRevealOpenedCard } from "./use-reveal-opened-card";
 import { useTreeSelection } from "./use-tree-selection";
-import { usePlaceCards } from "./use-tree-spots";
 
 const NODE_TYPES = { card: CardNodeView };
 const EDGE_TYPES = { dependency: DependencyEdgeView };
@@ -311,47 +309,16 @@ const DependencyTree = memo(function DependencyTree({
         }}
         fitView
         fitViewOptions={fitViewOptions}
-        minZoom={0.2}
+        {...ZOOM_LIMITS}
       >
         <Background gap={TREE_GRID} />
-        <Controls showInteractive={false} fitViewOptions={fitViewOptions}>
-          {isArranged(board) && <ArrangeButton board={board} />}
-        </Controls>
+        <TreeControls board={board} fitViewOptions={fitViewOptions} />
         <TreeAddCard board={board} tagIds={newCardTags} showNewCard={showNewCard} />
         <TreeHint board={board} graph={graph} />
       </ReactFlow>
     </ShowCardProvider>
   );
 });
-
-/** Lets the tree lay itself out again, forgetting where people put its cards. */
-function ArrangeButton({ board }: { board: BoardDetail }) {
-  const placeCards = usePlaceCards(board.id);
-
-  async function arrange(): Promise<void> {
-    try {
-      await placeCards.mutateAsync({
-        action: "arranging the tree",
-        spots: Object.fromEntries(
-          board.cards.flatMap(({ id, treeSpot }) => (treeSpot === null ? [] : [[id, null]])),
-        ),
-      });
-    } catch (error) {
-      toast.error("Could not arrange the tree.", { description: errorMessage(error) });
-    }
-  }
-
-  return (
-    <ControlButton
-      aria-label="Arrange cards automatically"
-      title="Arrange cards automatically"
-      disabled={placeCards.isPending}
-      onClick={() => void arrange()}
-    >
-      <NetworkIcon aria-hidden className="fill-none" />
-    </ControlButton>
-  );
-}
 
 /**
  * Fits the tree into what the sidebar and the bar leave of the screen, never zooming past full
