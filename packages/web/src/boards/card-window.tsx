@@ -41,6 +41,7 @@ import { PrerequisiteFields } from "./prerequisite-fields";
 import { leftOutOf, ruleDraftProblems } from "./rule-draft";
 import { RuleFields } from "./rule-fields";
 import { motionAllowed } from "./show-card";
+import { useShownBoardView } from "./shown-board-view";
 import { TagFields } from "./tag-fields";
 import { CardNotMoved, useDeleteCard, useSaveCard } from "./use-card-edits";
 import { LOCKED_MOVE_TEXT, warnStillLocked } from "./use-move-card";
@@ -133,6 +134,8 @@ function CardEditor({
   // The card's revision when a save found it changed by someone else, to save over it anyway.
   const [conflict, setConflict] = useState<string | undefined>(undefined);
   const saveCard = useSaveCard(board.id);
+  // The kanban moves cards between columns by dragging them; the tree has no columns to drag to.
+  const choosesColumn = useShownBoardView() === "tree";
   const windows = useAppWindows();
   const navigate = useNavigate();
   // A card a link in the description leads to, while the viewer is asked about unsaved changes.
@@ -255,13 +258,15 @@ function CardEditor({
         />
         {/* The column, levels and tags share a row, tags taking more of it and the next line. */}
         <div className="flex flex-wrap gap-3 border-t pt-4">
-          <ColumnField
-            board={board}
-            columnId={shownColumnId(board, opened, draft, card)}
-            closed={closed}
-            onChange={(columnId) => setDraft((current) => ({ ...current, columnId }))}
-            className="flex-1 basis-32"
-          />
+          {choosesColumn && (
+            <ColumnField
+              board={board}
+              columnId={shownColumnId(board, opened, draft, card)}
+              closed={closed}
+              onChange={(columnId) => setDraft((current) => ({ ...current, columnId }))}
+              className="flex-1 basis-32"
+            />
+          )}
           <LevelFields
             board={board}
             levels={shownLevels(opened, draft, card)}

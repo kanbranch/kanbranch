@@ -2,7 +2,7 @@ import type { BoardDetail, Card } from "@kanbranch/api-client";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { boardQuery } from "@/api/queries";
-import { type FakeApi, fakeApi, json, problem, renderApp } from "@/testing";
+import { type FakeApi, fakeApi, json, problem, renderApp, stubReactFlowApis } from "@/testing";
 import { fixtureBoard } from "./board-fixture";
 import { type CardChanges, pendingCardId, withCardEdited, withoutCard } from "./card-edits";
 
@@ -304,9 +304,18 @@ describe("CardWindow", () => {
     expect(within(unrated).queryAllByRole("listitem")).toEqual([]);
   });
 
+  it("leaves the column to dragging in the kanban", async () => {
+    renderApp("/boards/board", apiFor(fixtureBoard()));
+
+    const dialog = await editCard("Write the docs");
+    expect(within(dialog).queryByRole("combobox", { name: "Column" })).toBeNull();
+    expect(within(dialog).getByRole("combobox", { name: "Priority" })).toBeDefined();
+  });
+
   it("moves a card to another column after saving what else the form changed", async () => {
+    stubReactFlowApis();
     const api = apiFor(fixtureBoard());
-    renderApp("/boards/board", api);
+    renderApp("/boards/board/tree", api);
 
     const dialog = await editCard("Write the docs");
     retitle(dialog, "Write the docs", "Write the guide");
@@ -318,13 +327,11 @@ describe("CardWindow", () => {
     expect(api.sent("POST")).toEqual([
       { method: "POST", path: "/api/v1/cards/docs/move", body: { columnId: "doing" } },
     ]);
-    await waitFor(() =>
-      expect(titlesIn("In progress")).toEqual(["Build the API", "Write the guide"]),
-    );
   });
 
   it("keeps a locked card out of the columns the lock policy closes to it", async () => {
-    renderApp("/boards/board", apiFor(fixtureBoard()));
+    stubReactFlowApis();
+    renderApp("/boards/board/tree", apiFor(fixtureBoard()));
 
     const dialog = await editCard("Launch");
     fireEvent.click(within(dialog).getByRole("combobox", { name: "Column" }));

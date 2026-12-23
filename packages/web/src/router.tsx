@@ -16,7 +16,7 @@ import { RESET_PASSWORD_PATH } from "@/auth/password-reset-forms";
 import { ForgotPasswordPage, ResetPasswordPage } from "@/auth/password-reset-pages";
 import { safeRedirect } from "@/auth/redirect";
 import { SignInPage } from "@/auth/sign-in-page";
-import { BoardPage, type BoardSearchChanges } from "@/boards/board-page";
+import { BoardPage, type BoardSearchChanges, type BoardViewName } from "@/boards/board-page";
 import { HomePage } from "@/home/home-page";
 import { AppLayout } from "@/layout/app-layout";
 import { WorkspaceBoardsPage } from "@/workspaces/workspace-boards-page";
@@ -219,7 +219,7 @@ const boardRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/boards/$boardId",
   validateSearch: validateBoardSearch,
-  staticData: { dots: false },
+  staticData: { dots: false, boardView: "kanban" },
   component: BoardRoute,
 });
 
@@ -244,6 +244,7 @@ const boardTreeRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/boards/$boardId/tree",
   validateSearch: validateBoardSearch,
+  staticData: { boardView: "tree" },
   component: BoardTreeRoute,
 });
 
@@ -313,5 +314,7 @@ declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
     /** False for a page drawn on the plain background, without the grid of dots. */
     dots?: boolean;
+    /** The view of a board the page shows, if any. */
+    boardView?: BoardViewName;
   }
 }
