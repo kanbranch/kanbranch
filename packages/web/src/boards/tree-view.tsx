@@ -1,4 +1,4 @@
-import type { BoardDetail, Dependency } from "@kanbranch/api-client";
+import type { BoardDetail, Card, Dependency } from "@kanbranch/api-client";
 import type { DependencyGraph } from "@kanbranch/core";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
@@ -52,6 +52,7 @@ import { CardNumber } from "./card-number";
 import { CategoryDot } from "./category-dot";
 import { graphOf, judgeLink, linkErrorMessage } from "./dependency-edits";
 import { midpointOf, roundedPath } from "./edge-path";
+import { cardsIn, type HiddenColumns, leftOutColumns } from "./hidden-columns";
 import { LevelChips } from "./level-chips";
 import { ColorDot } from "./level-colors";
 import { LockMark } from "./lock-mark";
@@ -133,6 +134,10 @@ const HANDLE_CLASS = "nopan size-3 border-2 border-muted-foreground bg-backgroun
  * cards it doesn't find fade, and the tree pans to the match it is on, which is outlined. Cards
  * `tagFilter` doesn't show fade too, and new cards get the tags it keeps.
  *
+ * The cards of the columns the viewer hides (`hidden`) fade too, or the tree leaves them out, as
+ * they choose. Left out, they make no room in an automatic arrangement; in custom they keep their
+ * places, which show as outlines while cards move, and cards dropped there move off them.
+ *
  * Cards are selected as files are in a file explorer: by clicks, with Ctrl and Shift, and by
  * drawing a box from the background. The arrow keys move them too. The right button pans, and so
  * does the left one in drag mode, where cards only open.
@@ -140,11 +145,20 @@ const HANDLE_CLASS = "nopan size-3 border-2 border-muted-foreground bg-backgroun
  * It spans the screen behind the sidebar and the page's bar, so cards pass under their glass,
  * while its panels, fitting the view and panning to a card keep to the part they leave.
  */
-export function TreeView({ board, tagFilter }: { board: BoardDetail; tagFilter: TagFilter }) {
+export function TreeView({
+  board,
+  tagFilter,
+  hidden,
+}: {
+  board: BoardDetail;
+  tagFilter: TagFilter;
+  hidden: HiddenColumns;
+}) {
   const [arrangement, setArrangement] = useTreeArrangement(board.id);
   // Laid out as the viewer arranges it, so the tree doesn't move once their preferences come.
   const arranged = usePreferencesLoaded();
-  const layout = useTreeLayout(board, arrangement, arranged);
+  const leftOut = useMemo(() => leftOutColumns(hidden), [hidden]);
+  const layout = useTreeLayout(board, arrangement, leftOut, arranged);
   const view = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useTreeMode();
   // While the sidebar animates its width, the edges change on every frame: its panels follow them
@@ -176,6 +190,8 @@ export function TreeView({ board, tagFilter }: { board: BoardDetail; tagFilter: 
           view={view}
           covered={covered}
           newCardTags={tagFilter.kept}
+          hidden={hidden}
+          leftOut={leftOut}
           mode={mode}
           onModeChange={setMode}
           arrangement={arrangement}
@@ -186,9 +202,14 @@ export function TreeView({ board, tagFilter }: { board: BoardDetail; tagFilter: 
   );
 }
 
-function useTreeLayout(board: BoardDetail, arrangement: TreeArrangement, enabled: boolean) {
+function useTreeLayout(
+  board: BoardDetail,
+  arrangement: TreeArrangement,
+  leftOut: ReadonlySet<string>,
+  enabled: boolean,
+) {
   return useQuery({
-    ...treeLayoutQuery(board, arrangement),
+    ...treeLayoutQuery(board, arrangement, leftOut),
     enabled,
     placeholderData: keepPreviousData,
   });
@@ -201,6 +222,8 @@ const DependencyTree = memo(function DependencyTree({
   view,
   covered,
   newCardTags,
+  hidden,
+  leftOut,
   mode,
   onModeChange,
   arrangement,
@@ -213,6 +236,9 @@ const DependencyTree = memo(function DependencyTree({
   view: RefObject<HTMLElement | null>;
   covered: CoveredEdges;
   newCardTags: ReadonlySet<string>;
+  hidden: HiddenColumns;
+  /** The columns whose cards `layout` leaves out. */
+  leftOut: ReadonlySet<string>;
   mode: TreeMode;
   onModeChange: (mode: TreeMode) => void;
   arrangement: TreeArrangement;
@@ -244,9 +270,12 @@ const DependencyTree = memo(function DependencyTree({
       const card = centerOn(cardId);
       if (card !== undefined) {
         pointOutCard(card, card.closest<HTMLElement>(".react-flow__node") ?? card);
+      } else if (cardsIn(board, leftOut).some(({ id }) => id === cardId)) {
+        // Nowhere in the tree to show it.
+        editCard(cardId);
       }
     },
-    [centerOn],
+    [centerOn, board, leftOut, editCard],
   );
   const showNewCard = useCallback(
     (cardId: string) => {
@@ -285,7 +314,7 @@ const DependencyTree = memo(function DependencyTree({
   const graph = useMemo(() => graphOf(board), [board]);
   const placedNodes = useMemo(() => treeNodes(board, layout), [board, layout]);
   useShownOrder(useMemo(() => readingOrder(placedNodes), [placedNodes]));
-  const { moved, onMove, onDrop } = useCardMoves(board, layout, {
+  const { moved, onMove, onDrop } = useCardMoves(board, layout, leftOut, {
     arrangement,
     onArrange: (next) => {
       fittedTo.current = storedArrangement(next);
@@ -311,6 +340,14 @@ const DependencyTree = memo(function DependencyTree({
     [board, layout, selection.edgeIds],
   );
   const edges = useMemo(() => withRoutesDropped(placedEdges, moved), [placedEdges, moved]);
+  const moving = Object.keys(moved).length > 0;
+  const leftOutPlaced = useMemo(
+    () =>
+      arrangement.kind === "custom"
+        ? cardsIn(board, leftOut).filter(({ treeSpot }) => treeSpot !== null)
+        : [],
+    [arrangement.kind, board, leftOut],
+  );
 
   async function link(dependency: Dependency): Promise<void> {
     try {
@@ -405,6 +442,11 @@ const DependencyTree = memo(function DependencyTree({
             <TreeLanes board={board} by={arrangement.by} lanes={layout.lanes} />
           </ViewportPortal>
         )}
+        {moving && leftOutPlaced.length > 0 && (
+          <ViewportPortal>
+            <LeftOutOutlines cards={leftOutPlaced} />
+          </ViewportPortal>
+        )}
         <TreeControls
           board={board}
           fitViewOptions={fitViewOptions}
@@ -413,7 +455,7 @@ const DependencyTree = memo(function DependencyTree({
           arrangement={arrangement}
           onArrangementChange={arrange}
         />
-        <TreeAddCard board={board} tagIds={newCardTags} showNewCard={showNewCard} />
+        <TreeAddCard board={board} tagIds={newCardTags} hidden={hidden} showNewCard={showNewCard} />
         <TreeHint board={board} graph={graph} />
       </ReactFlow>
       {replacing !== undefined && (
@@ -471,6 +513,25 @@ function TreeLanes({
       </section>
     );
   });
+}
+
+/**
+ * Outlines of the cards the tree leaves out, at the places the viewer gave them, so cards on the
+ * move can keep clear of them.
+ */
+function LeftOutOutlines({ cards }: { cards: readonly Card[] }) {
+  return cards.map(({ id, title, treeSpot }) =>
+    treeSpot === null ? null : (
+      <div
+        key={id}
+        aria-hidden
+        className="absolute top-0 left-0 rounded-lg border border-muted-foreground/50 border-dashed px-3 py-2 text-muted-foreground/70 text-sm"
+        style={{ transform: `translate(${treeSpot.x}px, ${treeSpot.y}px)`, ...CARD_NODE_SIZE }}
+      >
+        <p className="line-clamp-2 leading-snug">{title}</p>
+      </div>
+    ),
+  );
 }
 
 /**

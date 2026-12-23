@@ -1,4 +1,5 @@
 import type { BoardDetail, Dependency } from "@kanbranch/api-client";
+import { cardsIn, NO_COLUMNS, withoutColumns } from "./hidden-columns";
 import { sortedCardIds } from "./lane-sorts";
 import { orderOf, type TreeArrangement, treeOrderSort } from "./tree-arrangement";
 import { lanesOf, type TreeLanes } from "./tree-lane-groups";
@@ -27,6 +28,11 @@ export interface TreeShape {
    * tree orders them otherwise than by links.
    */
   readonly ranked?: readonly string[];
+  /**
+   * The places the viewer gave the cards the tree leaves out, which the cards it places itself
+   * keep clear of, so none covers them when they show again.
+   */
+  readonly reserved?: readonly Point[];
 }
 
 /** Where the cards of a tree go, and the links between them. */
@@ -50,20 +56,23 @@ export function edgeIdOf({ prerequisiteId, dependentId }: Dependency): string {
 /**
  * What the layout of `board`'s tree, arranged as `arrangement` says, depends on: only the custom
  * arrangement has the viewer's places, only lanes their lanes, and only an order other than by
- * links the cards in that order.
+ * links the cards in that order. The cards of the columns `leftOut` are left out, with their
+ * links, and in custom, their places are kept clear.
  */
-export function treeShape(board: BoardDetail, arrangement: TreeArrangement): TreeShape {
-  const spots =
-    arrangement.kind === "custom"
-      ? Object.fromEntries(
-          board.cards.flatMap(({ id, treeSpot }) => (treeSpot === null ? [] : [[id, treeSpot]])),
-        )
-      : {};
-  const cardIds = board.cards.map((card) => card.id).toSorted();
+export function treeShape(
+  board: BoardDetail,
+  arrangement: TreeArrangement,
+  leftOut: ReadonlySet<string> = NO_COLUMNS,
+): TreeShape {
+  const shown = withoutColumns(board, leftOut);
+  const custom = arrangement.kind === "custom";
+  const spots = custom ? spotsOf(shown) : {};
+  const reserved = custom ? Object.values(spotsOf({ cards: cardsIn(board, leftOut) })) : [];
+  const cardIds = shown.cards.map((card) => card.id).toSorted();
   const sort = treeOrderSort(orderOf(arrangement));
   return {
     cardIds,
-    dependencies: board.dependencies
+    dependencies: shown.dependencies
       .map(({ prerequisiteId, dependentId }) => ({ prerequisiteId, dependentId }))
       .toSorted(
         (a, b) =>
@@ -71,9 +80,19 @@ export function treeShape(board: BoardDetail, arrangement: TreeArrangement): Tre
           compareIds(a.dependentId, b.dependentId),
       ),
     spots,
-    ...(arrangement.kind === "lanes" && { lanes: lanesOf(board, arrangement.by) }),
-    ...(sort !== undefined && { ranked: sortedCardIds(board, cardIds, sort) }),
+    ...(arrangement.kind === "lanes" && { lanes: lanesOf(shown, arrangement.by) }),
+    ...(sort !== undefined && { ranked: sortedCardIds(shown, cardIds, sort) }),
+    ...(reserved.length > 0 && { reserved }),
   };
+}
+
+/** The places the viewer gave the cards `cards`, by card id, in the order of their ids. */
+function spotsOf({ cards }: Pick<BoardDetail, "cards">): Record<string, Point> {
+  return Object.fromEntries(
+    cards
+      .flatMap(({ id, treeSpot }) => (treeSpot === null ? [] : [[id, treeSpot] as const]))
+      .toSorted(([a], [b]) => compareIds(a, b)),
+  );
 }
 
 function compareIds(a: string, b: string): number {

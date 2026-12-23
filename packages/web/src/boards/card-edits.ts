@@ -110,12 +110,19 @@ export function cardLabel(card: Card): string {
 
 /**
  * Where a new card goes when no lane says: the column `chosenId` while it is still on the
- * board, else the first not-started column, else the first. Undefined on a board without
- * columns.
+ * board, else the first not-started column, else the first, those the view hides (`hidden`)
+ * last. Undefined on a board without columns.
  */
-export function columnForNewCard(board: BoardDetail, chosenId?: string): Column | undefined {
+export function columnForNewCard(
+  board: BoardDetail,
+  chosenId?: string,
+  hidden: ReadonlySet<string> = new Set(),
+): Column | undefined {
+  const shown = board.columns.filter(({ id }) => !hidden.has(id));
   return (
     board.columns.find((column) => column.id === chosenId) ??
+    shown.find((column) => column.category === "not_started") ??
+    shown[0] ??
     board.columns.find((column) => column.category === "not_started") ??
     board.columns[0]
   );

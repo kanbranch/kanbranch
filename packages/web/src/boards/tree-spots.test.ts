@@ -12,6 +12,7 @@ import { withCardAdded } from "./card-edits";
 import { CUSTOM_ARRANGEMENT } from "./tree-arrangement";
 import { CARD_NODE_SIZE, type Point, treeShape } from "./tree-shape";
 import {
+  clearOfReserved,
   everyCardPlaced,
   isArranged,
   snapped,
@@ -85,6 +86,45 @@ describe("everyCardPlaced", () => {
     const unlinked = placesOf({ ...board, dependencies: [] });
     expect(unlinked.repo?.x).toBe(400);
     expect(unlinked.repo?.y).toBeGreaterThanOrEqual(100 + CARD_NODE_SIZE.height);
+  });
+});
+
+describe("keeping clear of the cards the tree leaves out", () => {
+  const hidden = { x: 400, y: 100 };
+
+  it("places cards without a place of their own where none of them is", () => {
+    const board = withTreeSpots(fixtureBoard(), { api: { x: 400, y: 300 } });
+    const shape = treeShape(board, CUSTOM_ARRANGEMENT);
+    // "launch" requires "api", so it goes right of it, where a card left out sits.
+    const leftOut = { x: 740, y: 300 };
+    const places = everyCardPlaced({ ...shape, reserved: [leftOut] });
+
+    expect(overlap(places.launch ?? leftOut, leftOut)).toBe(false);
+  });
+
+  it("leaves cards dropped clear of them where they are", () => {
+    const places = { api: { x: 400, y: 200 } };
+
+    expect(clearOfReserved(places, [hidden])).toEqual(places);
+  });
+
+  it("moves cards dropped on one off it, as little as it takes, down first", () => {
+    expect(clearOfReserved({ api: { x: 420, y: 120 } }, [hidden])).toEqual({
+      api: { x: 420, y: 180 },
+    });
+    expect(clearOfReserved({ api: { x: 420, y: 80 } }, [hidden])).toEqual({
+      api: { x: 420, y: 20 },
+    });
+    // Down is taken too.
+    expect(clearOfReserved({ api: { x: 400, y: 120 } }, [hidden, { x: 400, y: 180 }])).toEqual({
+      api: { x: 400, y: 20 },
+    });
+  });
+
+  it("moves cards dropped together as one", () => {
+    const moved = clearOfReserved({ api: { x: 400, y: 100 }, docs: { x: 100, y: 100 } }, [hidden]);
+
+    expect(moved).toEqual({ api: { x: 400, y: 180 }, docs: { x: 100, y: 180 } });
   });
 });
 

@@ -5,14 +5,20 @@ import type { TreeArrangement } from "./tree-arrangement";
 import { layoutTree } from "./tree-layout";
 import { type Point, type TreeLayout, treeShape } from "./tree-shape";
 import { spotsToKeep, type TreeSpots } from "./tree-spots";
+import { leftOutColumnsNow } from "./use-hidden-columns";
 import { arrangementNow } from "./use-tree-arrangement";
 
 /**
- * The layout of the board's tree arranged as `arrangement` says, computed once per tree shape.
- * Through the query cache, the last layout stays on screen while a changed shape is laid out.
+ * The layout of the board's tree arranged as `arrangement` says, without the cards of the columns
+ * `leftOut`, computed once per tree shape. Through the query cache, the last layout stays on
+ * screen while a changed shape is laid out.
  */
-export function treeLayoutQuery(board: BoardDetail, arrangement: TreeArrangement) {
-  const shape = treeShape(board, arrangement);
+export function treeLayoutQuery(
+  board: BoardDetail,
+  arrangement: TreeArrangement,
+  leftOut?: ReadonlySet<string>,
+) {
+  const shape = treeShape(board, arrangement, leftOut);
   return queryOptions({
     queryKey: ["tree-layout", shape],
     queryFn: () => layoutTree(shape),
@@ -44,6 +50,7 @@ export function shownSpotsToKeep(
   if (arrangement.kind !== "custom") {
     return {};
   }
-  const layout = queryClient.getQueryData<TreeLayout>(treeLayoutQuery(board, arrangement).queryKey);
+  const { queryKey } = treeLayoutQuery(board, arrangement, leftOutColumnsNow(queryClient, board));
+  const layout = queryClient.getQueryData<TreeLayout>(queryKey);
   return layout === undefined ? {} : spotsToKeep(board, layout);
 }

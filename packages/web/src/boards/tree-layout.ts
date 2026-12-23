@@ -39,12 +39,12 @@ const CARD_PORTS = {
 /**
  * Where the cards of `shape` and their links go: laid out by ELK while the viewer placed no card,
  * or put in its lanes from there, and else where the viewer put them, with the links routed
- * around them.
+ * around them, the cards it leaves out included.
  *
  * @throws Error as `laidOutByElk` does.
  */
 export async function layoutTree(shape: TreeShape): Promise<TreeLayout> {
-  if (Object.keys(shape.spots).length > 0) {
+  if (Object.keys(shape.spots).length > 0 || shape.reserved !== undefined) {
     const cards = everyCardPlaced(shape);
     return { cards, routes: routeLinks(cards, shape.dependencies) };
   }

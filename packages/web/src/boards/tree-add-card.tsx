@@ -2,26 +2,31 @@ import type { BoardDetail, Column } from "@kanbranch/api-client";
 import { Panel, useInternalNode } from "@xyflow/react";
 import { PlusIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
+import { toast } from "sonner";
 import { NameForm } from "@/components/name-form";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useReturnFocus } from "@/components/use-return-focus";
 import { columnForNewCard, MAX_TITLE_LENGTH } from "./card-edits";
+import { type HiddenColumns, leftOutColumns } from "./hidden-columns";
 import { useCreateCard } from "./use-card-edits";
 
 /**
- * Adds cards from the tree view, by default to the board's first not-started column, each with
- * the tags `tagIds`. Once a new card is laid out, `showNewCard` brings it into sight. Renders
- * inside React Flow, whose nodes it waits for.
+ * Adds cards from the tree view, by default to the board's first not-started column outside the
+ * columns it hides (`hidden`), each with the tags `tagIds`. Once a new card is laid out,
+ * `showNewCard` brings it into sight, unless the tree leaves out its column, which a toast says
+ * instead. Renders inside React Flow, whose nodes it waits for.
  */
 export function TreeAddCard({
   board,
   tagIds,
+  hidden,
   showNewCard,
 }: {
   board: BoardDetail;
   tagIds: ReadonlySet<string>;
+  hidden: HiddenColumns;
   /** Brings a laid out card into sight and outlines it, leaving the focus in the form. */
   showNewCard: (cardId: string) => void;
 }) {
@@ -29,7 +34,7 @@ export function TreeAddCard({
   const [chosenColumnId, setChosenColumnId] = useState<string | undefined>(undefined);
   const [arrivingCardId, setArrivingCardId] = useState<string | undefined>(undefined);
   const addButton = useReturnFocus<HTMLButtonElement>(adding);
-  const column = columnForNewCard(board, chosenColumnId);
+  const column = columnForNewCard(board, chosenColumnId, hidden.ids);
 
   let content: ReactNode;
   if (column === undefined) {
@@ -42,6 +47,7 @@ export function TreeAddCard({
         board={board}
         column={column}
         tagIds={tagIds}
+        hidden={hidden}
         onChooseColumn={setChosenColumnId}
         onAdded={setArrivingCardId}
         onClose={() => setAdding(false)}
@@ -82,6 +88,7 @@ function NewCardForm({
   board,
   column,
   tagIds,
+  hidden,
   onChooseColumn,
   onAdded,
   onClose,
@@ -89,8 +96,9 @@ function NewCardForm({
   board: BoardDetail;
   column: Column;
   tagIds: ReadonlySet<string>;
+  hidden: HiddenColumns;
   onChooseColumn: (columnId: string) => void;
-  /** Called with the id the API gave each new card. */
+  /** Called with the id the API gave each new card the tree shows. */
   onAdded: (cardId: string) => void;
   onClose: () => void;
 }) {
@@ -103,7 +111,11 @@ function NewCardForm({
       title,
       ...(tagIds.size > 0 && { tagIds: [...tagIds] }),
     });
-    onAdded(card.id);
+    if (leftOutColumns(hidden).has(column.id)) {
+      toast.info(`Added "${title}" to ${column.name}, which the tree hides.`);
+    } else {
+      onAdded(card.id);
+    }
   }
 
   return (
@@ -121,7 +133,7 @@ function NewCardForm({
         >
           {board.columns.map((option) => (
             <NativeSelectOption key={option.id} value={option.id}>
-              {option.name}
+              {hidden.ids.has(option.id) ? `${option.name} (hidden)` : option.name}
             </NativeSelectOption>
           ))}
         </NativeSelect>

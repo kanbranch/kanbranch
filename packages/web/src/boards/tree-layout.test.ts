@@ -65,6 +65,28 @@ describe("treeShape", () => {
     expect(treeShape(rated, CUSTOM_ARRANGEMENT).ranked).toBeUndefined();
   });
 
+  it("leaves out the cards of the columns given, keeping their places clear in custom", () => {
+    const board = withTreeSpots(fixtureBoard(), {
+      spec: { x: 0, y: 0 },
+      api: { x: 400, y: 100 },
+    });
+    const leftOut = new Set(["done"]);
+    const custom = treeShape(board, CUSTOM_ARRANGEMENT, leftOut);
+
+    expect(custom.cardIds).toEqual(["api", "docs", "launch", "repo"]);
+    expect(custom.dependencies).toEqual([
+      { prerequisiteId: "api", dependentId: "launch" },
+      { prerequisiteId: "docs", dependentId: "launch" },
+      { prerequisiteId: "repo", dependentId: "api" },
+    ]);
+    expect(custom.spots).toEqual({ api: { x: 400, y: 100 } });
+    expect(custom.reserved).toEqual([{ x: 0, y: 0 }]);
+    const byColumn = { kind: "lanes", by: "column", order: LINKS_ORDER } as const;
+    const lanes = treeShape(board, byColumn, leftOut);
+    expect(lanes.reserved).toBeUndefined();
+    expect(Object.keys(lanes.lanes?.of ?? {}).toSorted()).toEqual(custom.cardIds);
+  });
+
   it("stays the same when cards move between columns", () => {
     const board = fixtureBoard();
     const moved = applyPlacement(board, { cardId: "repo", columnId: "done", beforeId: "spec" });
@@ -147,6 +169,18 @@ describe("layoutTree", () => {
       }
     },
   );
+
+  it("places the cards around the places of those it leaves out", async () => {
+    const board = withTreeSpots(fixtureBoard(), { spec: { x: 0, y: 0 } });
+    const layout = await layoutTree(treeShape(board, CUSTOM_ARRANGEMENT, new Set(["done"])));
+
+    expect(Object.keys(layout.cards).toSorted()).toEqual(["api", "docs", "launch", "repo"]);
+    for (const spot of Object.values(layout.cards)) {
+      expect(
+        Math.abs(spot.x) < CARD_NODE_SIZE.width && Math.abs(spot.y) < CARD_NODE_SIZE.height,
+      ).toBe(false);
+    }
+  });
 
   it("puts cards in lanes, one under the other, still left of what requires them", async () => {
     const board = fixtureBoard();

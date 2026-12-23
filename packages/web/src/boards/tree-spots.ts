@@ -70,15 +70,18 @@ export function spotsShown(board: BoardDetail, layout: TreeLayout): Record<strin
 
 /**
  * Every card of `shape` with its place: its own, or for a card without one, right of the cards
- * it requires, else left of those that require it, else below them all, where no card is. The
- * same cards always get the same places, so the tree looks the same each time.
+ * it requires, else left of those that require it, else below them all, where no card is, nor a
+ * card it leaves out (`reserved`). The same cards always get the same places, so the tree looks
+ * the same each time.
  */
 export function everyCardPlaced({
   cardIds,
   dependencies,
   spots,
+  reserved = [],
 }: TreeShape): Record<string, Point> {
   const placed = new Map<string, Point>(Object.entries(spots));
+  const taken = () => [...placed.values(), ...reserved];
   let waiting = cardIds.filter((id) => !placed.has(id));
   while (waiting.length > 0) {
     // Cards beside others first, so chains of new cards grow from the ones placed.
@@ -87,10 +90,43 @@ export function everyCardPlaced({
     if (id === undefined) {
       break;
     }
-    placed.set(id, freeSpot(spotBeside(id, dependencies, placed) ?? spotBelow(placed), placed));
+    placed.set(id, freeSpot(spotBeside(id, dependencies, placed) ?? spotBelow(taken()), taken()));
     waiting = waiting.filter((other) => other !== id);
   }
   return Object.fromEntries(placed);
+}
+
+/**
+ * `places` moved together, as little as it takes up or down the grid, down first, for none of
+ * them to cover any of `reserved`, the places of cards the tree leaves out, which would show
+ * under them again.
+ */
+export function clearOfReserved(
+  places: Readonly<Record<string, Point>>,
+  reserved: readonly Point[],
+): Record<string, Point> {
+  const spots = Object.values(places);
+  const covers = (offset: number) =>
+    spots.some((spot) =>
+      reserved.some((other) => overlap({ x: spot.x, y: spot.y + offset }, other)),
+    );
+  let step = 0;
+  let offset = 0;
+  while (covers(offset)) {
+    // 0, then 1 down, 1 up, 2 down, 2 up...
+    step += 1;
+    offset = (step % 2 === 1 ? 1 : -1) * Math.ceil(step / 2) * TREE_GRID;
+  }
+  return Object.fromEntries(
+    Object.entries(places).map(([id, { x, y }]) => [id, { x, y: y + offset }]),
+  );
+}
+
+function overlap(one: Point, other: Point): boolean {
+  return (
+    Math.abs(one.x - other.x) < CARD_NODE_SIZE.width &&
+    Math.abs(one.y - other.y) < CARD_NODE_SIZE.height
+  );
 }
 
 /** Where a card goes for its links to the cards already placed, or undefined without any. */
@@ -125,9 +161,8 @@ function spotBeside(
       });
 }
 
-/** Under the lowest card, in line with the leftmost. */
-function spotBelow(placed: ReadonlyMap<string, Point>): Point {
-  const spots = [...placed.values()];
+/** Under the lowest of `spots`, in line with the leftmost. */
+function spotBelow(spots: readonly Point[]): Point {
   if (spots.length === 0) {
     return { x: 0, y: 0 };
   }
@@ -137,11 +172,11 @@ function spotBelow(placed: ReadonlyMap<string, Point>): Point {
   });
 }
 
-/** The first place from `spot` down that no card covers. */
-function freeSpot(spot: Point, placed: ReadonlyMap<string, Point>): Point {
+/** The first place from `spot` down that none of the cards at `taken` covers. */
+function freeSpot(spot: Point, taken: readonly Point[]): Point {
   let { y } = spot;
   const isTaken = () =>
-    [...placed.values()].some(
+    taken.some(
       (other) =>
         Math.abs(other.x - spot.x) < CARD_NODE_SIZE.width + CARD_GAP &&
         Math.abs(other.y - y) < CARD_NODE_SIZE.height + CARD_GAP,

@@ -47,6 +47,15 @@ describe("columnForNewCard", () => {
     expect(columnForNewCard({ ...board, columns })?.id).toBe("doing");
     expect(columnForNewCard({ ...board, columns: [] })).toBe(undefined);
   });
+
+  it("passes over the columns the view hides, unless chosen or all hidden", () => {
+    const board = fixtureBoard();
+
+    expect(columnForNewCard(board, undefined, new Set(["todo"]))?.id).toBe("doing");
+    expect(columnForNewCard(board, "todo", new Set(["todo"]))?.id).toBe("todo");
+    const all = new Set(board.columns.map(({ id }) => id));
+    expect(columnForNewCard(board, undefined, all)?.id).toBe("todo");
+  });
 });
 
 describe("cardChanges", () => {

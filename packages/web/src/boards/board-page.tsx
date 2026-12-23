@@ -1,4 +1,4 @@
-import type { Card, Tag } from "@kanbranch/api-client";
+import type { Card, Column, Tag } from "@kanbranch/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { HistoryIcon, SettingsIcon } from "lucide-react";
 import { lazy, Suspense, useMemo } from "react";
@@ -15,14 +15,18 @@ import {
 } from "@/layout/app-windows";
 import { cn } from "@/lib/utils";
 import { usePreferencesLoaded } from "@/preferences/use-preference";
+import { useHiddenCardLook } from "@/settings/tree-hidden-cards";
 import { TagFilterMenu } from "@/tags/tag-filter-menu";
 import { type TagFilterParams, tagFilterOf, tagFilterParams } from "@/tags/tags";
 import { WorkspacePath } from "@/workspaces/workspace-path";
 import { BoardViewSwitch } from "./board-view-switch";
 import { type CardActions, CardActionsProvider } from "./card-actions";
+import { ColumnFilterMenu } from "./column-filter-menu";
+import { type HiddenColumns, NO_HIDDEN_COLUMNS } from "./hidden-columns";
 import { KanbanView } from "./kanban-view";
 import { SearchMarksProvider, useBoardSearch } from "./search-marks";
 import { useBoardUndo } from "./use-board-undo";
+import { useHiddenColumns } from "./use-hidden-columns";
 
 // React Flow and ELK only download when someone opens a tree.
 const TreeView = lazy(() => import("./tree-view").then(({ TreeView }) => ({ default: TreeView })));
@@ -36,12 +40,14 @@ export interface BoardSearchChanges extends Partial<TagFilterParams> {
 }
 
 const NO_CARDS: readonly Card[] = [];
+const NO_COLUMNS: readonly Column[] = [];
 const NO_TAGS: readonly Tag[] = [];
 
 /**
  * A board in one of its views, under a bar with its path, a search of its cards, a filter by
- * tags, its views and its settings. The search's `query` and the names of the tags the filter
- * keeps and hides, `tagFilter` (e.g. "bug,UI"), live in the URL, which `onSearchChange` updates.
+ * tags, its views and its settings, and in the tree, the columns it hides. The search's `query`
+ * and the names of the tags the filter keeps and hides, `tagFilter` (e.g. "bug,UI"), live in the
+ * URL, which `onSearchChange` updates; the hidden columns on the viewer's account.
  */
 export function BoardPage({
   boardId,
@@ -63,7 +69,16 @@ export function BoardPage({
     () => tagFilterOf(tags, { tags: keptNames, withoutTags: hiddenNames }),
     [tags, keptNames, hiddenNames],
   );
-  const search = useBoardSearch(board.data?.cards ?? NO_CARDS, query, filter);
+  const [hiddenColumnIds, setHiddenColumnIds] = useHiddenColumns(
+    boardId,
+    board.data?.columns ?? NO_COLUMNS,
+  );
+  const [hiddenLook] = useHiddenCardLook();
+  const hidden = useMemo<HiddenColumns>(
+    () => (view === "tree" ? { ids: hiddenColumnIds, look: hiddenLook } : NO_HIDDEN_COLUMNS),
+    [view, hiddenColumnIds, hiddenLook],
+  );
+  const search = useBoardSearch(board.data?.cards ?? NO_CARDS, query, filter, hidden);
   const workspaces = useQuery(workspacesQuery());
   useBoardUndo(boardId);
   const windows = useAppWindows();
@@ -128,6 +143,14 @@ export function BoardPage({
             filter={filter}
             onFilterChange={(changed) => onSearchChange(tagFilterParams(tags, changed))}
           />
+          {view === "tree" && (
+            <ColumnFilterMenu
+              columns={board.data.columns}
+              hidden={hiddenColumnIds}
+              look={hiddenLook}
+              onHiddenChange={setHiddenColumnIds}
+            />
+          )}
           <IconButton
             label="Board history"
             variant="ghost"
@@ -160,7 +183,7 @@ export function BoardPage({
             />
           ) : (
             <Suspense fallback={<p className="p-6 text-muted-foreground">Loading the tree...</p>}>
-              <TreeView board={board.data} tagFilter={filter} />
+              <TreeView board={board.data} tagFilter={filter} hidden={hidden} />
             </Suspense>
           )}
         </SearchMarksProvider>

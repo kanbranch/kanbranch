@@ -29,6 +29,7 @@ import {
   useGlass,
   useGlassBlur,
 } from "./glass";
+import { HiddenCardsSetting } from "./hidden-cards-setting";
 import {
   chooseTheme,
   chooseThemeColor,
@@ -104,6 +105,7 @@ export function SettingsWindow({
           {theme === "custom" && <ThemeColorSetting />}
           <GlassSetting />
           <GlassBlurSetting />
+          <HiddenCardsSetting />
         </TabsContent>
         <TabsContent value="about">
           <SettingRow label="KanBranch" detail="Free software under the GNU AGPL, version 3.">
