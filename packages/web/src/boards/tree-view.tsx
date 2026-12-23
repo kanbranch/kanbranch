@@ -28,6 +28,7 @@ import { errorMessage } from "@/api/client";
 import { type CoveredEdges, useCoveredEdges } from "@/components/content-area";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
+import { withoutMenuAfterDrag } from "@/components/use-right-drag-pan";
 import type { Rect } from "@/components/window-position";
 import { cn } from "@/lib/utils";
 import { TagChips } from "@/tags/tag-chips";
@@ -126,7 +127,12 @@ export function TreeView({ board, tagFilter }: { board: BoardDetail; tagFilter: 
     return <ErrorMessage title="Could not lay out the tree." error={layout.error} />;
   }
   return (
-    <div ref={view} {...BOARD_VIEW_MARK} className="tree-view fixed inset-0">
+    <div
+      ref={view}
+      {...BOARD_VIEW_MARK}
+      className="tree-view fixed inset-0"
+      onPointerDownCapture={withoutMenuAfterDrag}
+    >
       <ReactFlowProvider>
         <DependencyTree
           board={board}

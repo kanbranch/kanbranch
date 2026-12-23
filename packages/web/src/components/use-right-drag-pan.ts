@@ -104,6 +104,46 @@ export function useRightDragPan(): PanHandlers {
 }
 
 /**
+ * Keeps the browser's menu closed after drags with the right button, for elements that something
+ * else pans, such as React Flow: give it to their `onPointerDownCapture`. As with
+ * `useRightDragPan`, a right click that doesn't move still opens the menu where browsers open it
+ * on release, and fields and links keep theirs.
+ */
+export function withoutMenuAfterDrag(press: PointerEvent<HTMLElement>): void {
+  const { button, pointerId, clientX, clientY, target } = press;
+  if (button !== RIGHT_BUTTON || !(target instanceof Element) || target.closest(KEEPS_MENU)) {
+    return;
+  }
+  const listening = new AbortController();
+  const options = { capture: true, signal: listening.signal };
+  let moved = false;
+
+  function end(event: globalThis.PointerEvent): void {
+    if (event.pointerId !== pointerId) {
+      return;
+    }
+    listening.abort();
+    if (moved) {
+      turnDownNextMenu();
+    }
+  }
+
+  window.addEventListener(
+    "pointermove",
+    (event) => {
+      if (event.pointerId === pointerId) {
+        moved ||= Math.hypot(event.clientX - clientX, event.clientY - clientY) >= PAN_THRESHOLD;
+      }
+    },
+    options,
+  );
+  window.addEventListener("pointerup", end, options);
+  window.addEventListener("pointercancel", end, options);
+  // One that opens while the button is down would stop the drag.
+  window.addEventListener("contextmenu", (event) => event.preventDefault(), options);
+}
+
+/**
  * Turns down the menu that the release of a pan opens, wherever the pointer ended up, until the
  * next press.
  */

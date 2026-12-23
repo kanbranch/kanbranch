@@ -222,6 +222,36 @@ test.describe("tree", () => {
     await expect(selected).toHaveCount(0);
   });
 
+  test("opens the browser's menu on a card's right click, but not after panning from it", async ({
+    page,
+    makeBoard,
+  }) => {
+    const board = await makeBoard({ cards: [{ title: "Design", column: "To do" }] });
+    await page.goto(`/boards/${board.id}/tree`);
+    const design = cardIn(page, board.card("Design"));
+    await waitUntilStill(design);
+    /** Whether the menu opens after a right press that moves `by` pixels. */
+    const opensMenu = async (by: number) => {
+      const opened = page.evaluate(
+        () =>
+          new Promise<boolean>((resolve) => {
+            window.addEventListener("contextmenu", (event) => resolve(!event.defaultPrevented), {
+              once: true,
+            });
+          }),
+      );
+      const { x, y } = await middleOf(design);
+      await page.mouse.move(x, y);
+      await page.mouse.down({ button: "right" });
+      await page.mouse.move(x + by, y, { steps: 8 });
+      await page.mouse.up({ button: "right" });
+      return opened;
+    };
+
+    expect(await opensMenu(80)).toBe(false);
+    expect(await opensMenu(0)).toBe(true);
+  });
+
   test("removes a link with its Remove button and with the Delete key", async ({
     page,
     api,
