@@ -294,7 +294,7 @@ const DependencyTree = memo(function DependencyTree({
     (cardId: string, windowRect: Rect | undefined) => {
       const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
       if (view.current === null || card === undefined) {
-        return;
+        return undefined;
       }
       const box = view.current.getBoundingClientRect();
       const area = {
@@ -307,7 +307,7 @@ const DependencyTree = memo(function DependencyTree({
       if (spot !== undefined) {
         centerOn(cardId, spot);
       }
-      outlineCard(card);
+      return card;
     },
     [centerOn, view, covered],
   );

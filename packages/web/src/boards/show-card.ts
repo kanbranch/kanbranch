@@ -20,6 +20,23 @@ export function pointOutCard(card: HTMLElement, focusTarget: HTMLElement): void 
 }
 
 /**
+ * Outlines `card` until the returned function is called, which lets the outline fade as
+ * `outlineCard`'s does, e.g. while the window that showed the card stays open.
+ */
+export function holdOutline(card: HTMLElement): () => void {
+  window.clearTimeout(shownTimers.get(card));
+  card.setAttribute("data-shown", HELD);
+  return () => {
+    if (card.getAttribute("data-shown") === HELD) {
+      outlineCard(card);
+    }
+  };
+}
+
+/** The `data-shown` of a card outlined until let go, which index.css keeps from fading. */
+const HELD = "held";
+
+/**
  * Outlines `card` for a moment, through its `data-shown` attribute, which index.css styles, and
  * leaves the focus where it is, e.g. in the field a new card was typed in.
  */

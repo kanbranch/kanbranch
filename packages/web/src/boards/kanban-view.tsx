@@ -239,9 +239,9 @@ export function KanbanView({
   useRevealOpenedCard(board.id, (cardId, windowRect) => {
     const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
     if (view.current !== null && card !== undefined) {
-      outlineCard(card);
       scrollBeside(view.current, card, readCoveredEdges(), windowRect);
     }
+    return card;
   });
 
   return (

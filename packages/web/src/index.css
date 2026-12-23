@@ -566,6 +566,11 @@
   [data-shown] {
     animation: card-shown 1.6s ease-in forwards;
   }
+
+  /* Until let go, e.g. while the window that showed it stays open. */
+  [data-shown="held"] {
+    animation: none;
+  }
 }
 
 @keyframes card-shown {

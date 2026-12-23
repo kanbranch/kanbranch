@@ -57,7 +57,7 @@ describe("BoardHistoryWindow", () => {
     expect(await screen.findByRole("dialog", { name: /Write the spec/ })).toBeDefined();
   });
 
-  it("shows the card it opens on the board too", async () => {
+  it("shows the card it opens on the board too, outlined until its window closes", async () => {
     const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
     onTestFinished(() => scrollIntoView.mockRestore());
     renderApp(
@@ -73,10 +73,15 @@ describe("BoardHistoryWindow", () => {
     const window = within(await openHistory());
 
     fireEvent.click(await window.findByRole("button", { name: "#1 Write the spec" }));
-    await screen.findByRole("dialog", { name: /Write the spec/ });
+    const dialog = await screen.findByRole("dialog", { name: /Write the spec/ });
     const card = document.querySelector('[data-board-view] [data-card-id="spec"]');
-    await waitFor(() => expect(card?.hasAttribute("data-shown")).toBe(true));
+    await waitFor(() => expect(card?.getAttribute("data-shown")).toBe("held"));
     expect(scrollIntoView.mock.contexts.at(-1)).toBe(card);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Fading, as cards shown elsewhere do.
+    expect(card?.getAttribute("data-shown")).toBe("");
   });
 
   it("restores deleted cards the board still keeps", async () => {
