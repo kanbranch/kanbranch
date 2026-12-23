@@ -718,11 +718,11 @@ const EDGE_CORNER_RADIUS = 8;
 /** How far out from its cards a link that steps to them turns, as React Flow's smooth steps. */
 const STEP_OFFSET = 20;
 /**
- * Opaque, so the link doesn't show through, and small, so all three fit between cards side by
- * side.
+ * Round and opaque, so the link doesn't show through, and small, so all three fit between cards
+ * side by side.
  */
 const LINK_BUTTON_CLASS =
-  "size-5 bg-card shadow-xs hover:bg-muted dark:bg-card dark:hover:bg-muted";
+  "size-5 rounded-full bg-card shadow-xs hover:bg-muted dark:bg-card dark:hover:bg-muted";
 /** How far along a link from its card the arrow at that end sits, on the screen. */
 const ARROW_REACH = 22;
 /** How long a link has to be on the screen for its arrows to sit near its ends. */
@@ -781,7 +781,7 @@ function LinkToolbar({
     <Button
       size="icon-xs"
       variant="outline"
-      className={cn(LINK_BUTTON_CLASS, "rounded-full")}
+      className={LINK_BUTTON_CLASS}
       aria-label="Remove link"
       title="Remove link"
       onClick={() => void deleteElements({ edges: [{ id: edgeId }] })}
