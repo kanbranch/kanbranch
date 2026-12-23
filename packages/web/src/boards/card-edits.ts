@@ -272,6 +272,7 @@ export function withCardAdded(board: BoardDetail, card: NewCard): BoardDetail {
     priorityId: null,
     complexityId: null,
     tagIds: board.tags.filter(({ id }) => card.tagIds?.includes(id)).map(({ id }) => id),
+    treeSpot: null,
     // The API names who added it once it answers.
     createdBy: null,
     updatedBy: null,

@@ -42,6 +42,7 @@ function apiFor(board: BoardDetail): FakeApi {
         priorityId: null,
         complexityId: null,
         tagIds: [],
+        treeSpot: null,
         createdBy: null,
         updatedBy: null,
         createdAt: board.createdAt,
@@ -87,7 +88,9 @@ describe("TreeView", () => {
   it("explains how to edit links", async () => {
     renderTree();
 
-    expect((await screen.findByRole("status")).textContent).toMatch(/^Drag from a card's right/);
+    expect((await screen.findByRole("status")).textContent).toMatch(
+      /^Drag a card to move it, or from its right/,
+    );
   });
 });
 

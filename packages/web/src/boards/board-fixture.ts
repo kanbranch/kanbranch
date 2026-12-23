@@ -53,6 +53,7 @@ function card(
     priorityId: null,
     complexityId: null,
     tagIds: [],
+    treeSpot: null,
     createdBy: null,
     updatedBy: null,
     ...TIMESTAMPS,

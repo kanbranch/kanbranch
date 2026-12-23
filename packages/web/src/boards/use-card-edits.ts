@@ -43,6 +43,7 @@ export function useUpdateCard(boardId: string) {
       ),
     expected: withCardEdited,
     undoStep: (edit, saved, before) => editingStep(before, edit, saved),
+    keepsTree: ({ changes }) => changes.prerequisiteIds !== undefined,
   });
 }
 

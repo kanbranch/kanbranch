@@ -37,6 +37,7 @@ import {
 import { withDependency, withoutDependency } from "./dependency-edits";
 import { type LaneSort, type LaneSorts, laneSortOf } from "./lane-sorts";
 import { hasValues, type LevelChanges, nextOf } from "./setup-undo";
+import { type TreeSpots, withTreeSpots } from "./tree-spots";
 import { prerequisiteIdsOf } from "./unlock-rules";
 
 /** Which way a step is replayed. */
@@ -87,6 +88,12 @@ export type BoardTransition =
       readonly columnId: string;
       readonly before: LaneSort;
       readonly after: LaneSort;
+    }
+  | {
+      /** Where cards are in the tree view, or null where the tree places them itself. */
+      readonly kind: "treeSpots";
+      readonly before: TreeSpots;
+      readonly after: TreeSpots;
     }
   | {
       readonly kind: "columnFields";
@@ -165,6 +172,7 @@ export type BoardRequest =
   | { readonly kind: "deleteCard"; readonly cardId: string }
   | { readonly kind: "restoreCard"; readonly card: Card; readonly links: readonly Dependency[] }
   | { readonly kind: "arrangeCards"; readonly arrangement: ColumnArrangement }
+  | { readonly kind: "placeCards"; readonly spots: TreeSpots }
   | { readonly kind: "editColumn"; readonly columnId: string; readonly changes: ColumnChanges }
   | { readonly kind: "moveColumn"; readonly placement: ColumnPlacement }
   | { readonly kind: "deleteColumn"; readonly columnId: string }
@@ -277,6 +285,22 @@ export function arrangingStep(board: BoardDetail, arrangement: ColumnArrangement
   };
 }
 
+/** The change of cards' places in the tree of `board` to `spots`. */
+export function placingTransition(board: BoardDetail, spots: TreeSpots): BoardTransition {
+  return {
+    kind: "treeSpots",
+    before: Object.fromEntries(
+      board.cards.flatMap(({ id, treeSpot }) => (id in spots ? [[id, treeSpot]] : [])),
+    ),
+    after: spots,
+  };
+}
+
+/** The step that takes back `action`, which put cards of `board` at `spots` in its tree. */
+export function placingStep(board: BoardDetail, action: string, spots: TreeSpots): UndoStep {
+  return { action, transitions: [placingTransition(board, spots)] };
+}
+
 /** The change of how the viewer sorts a column, from `before` to `after`. */
 export function sortingTransition(
   columnId: string,
@@ -365,6 +389,13 @@ export function isUnchangedFor(
     }
     case "laneSort":
       return sameSort(laneSortOf(sorts, transition.columnId), startOf(transition, direction));
+    case "treeSpots": {
+      const start = startOf(transition, direction);
+      return board.cards.every(({ id, treeSpot }) => {
+        const spot = start[id];
+        return spot === undefined || (spot?.x === treeSpot?.x && spot?.y === treeSpot?.y);
+      });
+    }
     case "columnFields": {
       const column = board.columns.find(({ id }) => id === transition.columnId);
       return column !== undefined && hasValues(column, startOf(transition, direction));
@@ -413,7 +444,8 @@ export function isUnchangedFor(
 
 /**
  * The write that replays `transition` going `direction`, worked out on `board` as it is now, or
- * undefined for the viewer's sorts, which this browser keeps.
+ * undefined when there is none: for the viewer's sorts, which this browser keeps, and for places
+ * in the tree of cards that are all gone.
  */
 export function requestFor(
   board: BoardDetail,
@@ -466,6 +498,15 @@ export function requestFor(
     }
     case "laneSort":
       return undefined;
+    case "treeSpots": {
+      const onBoard = new Set(board.cards.map(({ id }) => id));
+      const spots = Object.entries(targetOf(transition, direction)).filter(([id]) =>
+        onBoard.has(id),
+      );
+      return spots.length === 0
+        ? undefined
+        : { kind: "placeCards", spots: Object.fromEntries(spots) };
+    }
     case "columnFields": {
       const { columnId } = transition;
       return { kind: "editColumn", columnId, changes: targetOf(transition, direction) };
@@ -516,6 +557,8 @@ export function expectedAfter(board: BoardDetail, request: BoardRequest): BoardD
       return withCardRestored(board, request.card, request.links);
     case "arrangeCards":
       return withArrangement(board, request.arrangement);
+    case "placeCards":
+      return withTreeSpots(board, request.spots);
     case "editColumn":
       return withColumnChanged(board, request.columnId, request.changes);
     case "moveColumn":

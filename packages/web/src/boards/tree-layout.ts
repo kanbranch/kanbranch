@@ -1,33 +1,9 @@
-import type { BoardDetail, Dependency } from "@kanbranch/api-client";
+import type { Dependency } from "@kanbranch/api-client";
 import type { ELK, ElkNode } from "elkjs/lib/elk-api";
 import elkWorkerUrl from "elkjs/lib/elk-worker.min.js?url";
-
-/** Size of every card in the tree. Fixed, so ELK can lay the tree out before anything renders. */
-export const CARD_NODE_SIZE = { width: 240, height: 76 } as const;
-
-/** What a board's tree layout depends on, and nothing else, so other changes keep the layout. */
-export interface TreeShape {
-  /** Sorted by id, which follows creation order, so moving cards around keeps the layout. */
-  readonly cardIds: readonly string[];
-  /** Sorted by prerequisite, then dependent. */
-  readonly dependencies: readonly Dependency[];
-}
-
-export interface Point {
-  readonly x: number;
-  readonly y: number;
-}
-
-/** Where the cards of a tree go, and the links between them. */
-export interface TreeLayout {
-  /** Top-left corner of each card, by card id. */
-  readonly cards: Readonly<Record<string, Point>>;
-  /**
-   * The path of each link, by `edgeIdOf`: from the prerequisite's right side to the dependent's
-   * left, in horizontal and vertical segments that go around cards.
-   */
-  readonly routes: Readonly<Record<string, readonly Point[]>>;
-}
+import { routeLinks } from "./link-routes";
+import { CARD_NODE_SIZE, edgeIdOf, type TreeLayout, type TreeShape } from "./tree-shape";
+import { everyCardPlaced } from "./tree-spots";
 
 // Prerequisites to the left of what they unlock, like a tech tree. Links bend in the gaps
 // between layers, away from the cards.
@@ -52,21 +28,18 @@ const CARD_PORTS = {
   "elk.spacing.portPort": "10",
 };
 
-export function edgeIdOf({ prerequisiteId, dependentId }: Dependency): string {
-  return `${prerequisiteId}->${dependentId}`;
-}
-
-export function treeShape(board: BoardDetail): TreeShape {
-  return {
-    cardIds: board.cards.map((card) => card.id).toSorted(),
-    dependencies: board.dependencies
-      .map(({ prerequisiteId, dependentId }) => ({ prerequisiteId, dependentId }))
-      .toSorted(
-        (a, b) =>
-          compareIds(a.prerequisiteId, b.prerequisiteId) ||
-          compareIds(a.dependentId, b.dependentId),
-      ),
-  };
+/**
+ * Where the cards of `shape` and their links go: laid out by ELK while nobody placed a card, and
+ * else where people put them, with the links routed around them.
+ *
+ * @throws Error as `laidOutByElk` does.
+ */
+export async function layoutTree(shape: TreeShape): Promise<TreeLayout> {
+  if (Object.keys(shape.spots).length === 0) {
+    return laidOutByElk(shape);
+  }
+  const cards = everyCardPlaced(shape);
+  return { cards, routes: routeLinks(cards, shape.dependencies) };
 }
 
 /**
@@ -78,7 +51,7 @@ export function treeShape(board: BoardDetail): TreeShape {
  * @throws Error if ELK fails to load, or rejects the graph (a dependency names a card
  *   that is not in `shape`).
  */
-export async function layoutTree(shape: TreeShape): Promise<TreeLayout> {
+async function laidOutByElk(shape: TreeShape): Promise<TreeLayout> {
   const elk = await loadElk();
   const { width, height } = CARD_NODE_SIZE;
   const graph = await elk.layout<ElkNode>({
@@ -135,11 +108,4 @@ function loadElk(): Promise<ELK> {
     },
   );
   return elkInstance;
-}
-
-function compareIds(a: string, b: string): number {
-  if (a === b) {
-    return 0;
-  }
-  return a < b ? -1 : 1;
 }

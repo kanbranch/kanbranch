@@ -376,6 +376,9 @@ export const cards = pgTable(
     priorityId: uuid("priority_id"),
     /** A level of the complexity scale the card's board uses, or null for none. */
     complexityId: uuid("complexity_id"),
+    /** Where people put the card in the tree view, or null where the tree places it itself. */
+    treeX: integer("tree_x"),
+    treeY: integer("tree_y"),
     /** The person or agent who added the card; null once they are deleted. */
     createdBy: uuid("created_by"),
     /** Who made the change that last set `updatedAt`; null once they are deleted. */
@@ -417,6 +420,7 @@ export const cards = pgTable(
       columns: [table.updatedBy],
       foreignColumns: [users.id],
     }).onDelete("set null"),
+    check("cards_tree_spot_whole", sql`(${table.treeX} is null) = (${table.treeY} is null)`),
     unique("cards_id_board_unique").on(table.id, table.boardId),
     // Also serves lookups by number.
     unique("cards_workspace_number_unique").on(table.workspaceId, table.number),
@@ -594,6 +598,9 @@ export interface DeletedCardContents {
   readonly tagIds: readonly string[];
   readonly prerequisiteIds: readonly string[];
   readonly dependents: readonly DeletedCardDependent[];
+  /** Left out for cards deleted before the tree kept places. */
+  readonly treeX?: number | null;
+  readonly treeY?: number | null;
   readonly createdBy: string | null;
   /** ISO 8601. */
   readonly createdAt: string;

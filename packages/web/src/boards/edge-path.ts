@@ -1,4 +1,4 @@
-import type { Point } from "./tree-layout";
+import type { Point } from "./tree-shape";
 
 /**
  * An SVG path through `points`, with each corner rounded to `radius`, or less where a segment

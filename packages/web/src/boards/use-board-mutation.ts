@@ -1,7 +1,10 @@
 import type { BoardDetail } from "@kanbranch/api-client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
 import { boardQuery } from "@/api/queries";
-import type { UndoStep } from "./board-undo";
+import { placingTransition, type UndoStep } from "./board-undo";
+import { putTreeSpots, shownSpotsToKeep } from "./tree-queries";
+import { type TreeSpots, withTreeSpots } from "./tree-spots";
 import { useUndoHistory } from "./undo-history";
 
 export interface BoardMutationOptions<Variables, Data> {
@@ -20,6 +23,11 @@ export interface BoardMutationOptions<Variables, Data> {
     data: Data,
     before: BoardDetail,
   ) => UndoStep | undefined;
+  /**
+   * Whether the change leaves every card where the viewer saw it in the tree, instead of the
+   * tree laying itself out again for it. Their places are saved first, and undone with it.
+   */
+  readonly keepsTree?: (variables: Variables) => boolean;
 }
 
 /**
@@ -31,29 +39,49 @@ export interface BoardMutationOptions<Variables, Data> {
  */
 export function useBoardMutation<Variables, Data>(
   boardId: string,
-  { mutationFn, expected, onSuccess, undoStep }: BoardMutationOptions<Variables, Data>,
+  { mutationFn, expected, onSuccess, undoStep, keepsTree }: BoardMutationOptions<Variables, Data>,
 ) {
   const queryClient = useQueryClient();
   const history = useUndoHistory();
   const { queryKey } = boardQuery(boardId);
+  // The places each write in progress saves first, by its variables, as the call isn't told what
+  // `onMutate` worked out.
+  const spotsToSave = useRef(new Map<Variables, TreeSpots>());
 
   return useMutation({
     // Shares the board's key, so live updates can tell a write is in progress.
     mutationKey: queryKey,
-    mutationFn,
+    mutationFn: async (variables: Variables) => {
+      const spots = spotsToSave.current.get(variables);
+      if (spots !== undefined) {
+        await putTreeSpots(boardId, spots);
+      }
+      return mutationFn(variables);
+    },
     onMutate: async (variables: Variables) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData(queryKey);
-      if (previous !== undefined) {
-        queryClient.setQueryData(queryKey, expected(previous, variables));
+      if (previous === undefined) {
+        return { previous };
       }
-      return { previous };
+      const spots = keepsTree?.(variables) ? shownSpotsToKeep(queryClient, previous) : {};
+      if (Object.keys(spots).length === 0) {
+        queryClient.setQueryData(queryKey, expected(previous, variables));
+        return { previous };
+      }
+      spotsToSave.current.set(variables, spots);
+      queryClient.setQueryData(queryKey, expected(withTreeSpots(previous, spots), variables));
+      return { previous, placing: placingTransition(previous, spots) };
     },
     onSuccess: (data, variables, context) => {
       const step =
         context?.previous === undefined ? undefined : undoStep?.(variables, data, context.previous);
       if (step !== undefined) {
-        history?.record(boardId, step);
+        const { placing } = context ?? {};
+        history?.record(
+          boardId,
+          placing === undefined ? step : { ...step, transitions: [placing, ...step.transitions] },
+        );
       }
       return onSuccess?.(data, variables);
     },
@@ -62,6 +90,9 @@ export function useBoardMutation<Variables, Data>(
         queryClient.setQueryData(queryKey, context.previous);
       }
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey }),
+    onSettled: (_data, _error, variables) => {
+      spotsToSave.current.delete(variables);
+      return queryClient.invalidateQueries({ queryKey });
+    },
   });
 }

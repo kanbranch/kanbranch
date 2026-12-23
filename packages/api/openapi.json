@@ -654,6 +654,29 @@
             },
             "description": "Its tags, of its workspace's, by name. Its board lists them in `tags`."
           },
+          "treeSpot": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "x": {
+                "type": "integer",
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "y": {
+                "type": "integer",
+                "minimum": -1000000,
+                "maximum": 1000000
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "description": "The top left corner of the place people gave it in the tree view, in pixels at full size, or null while the tree places it itself."
+          },
           "createdBy": {
             "type": [
               "string",
@@ -693,6 +716,7 @@
           "priorityId",
           "complexityId",
           "tagIds",
+          "treeSpot",
           "createdBy",
           "updatedBy",
           "createdAt",
@@ -920,6 +944,43 @@
             ]
           }
         ]
+      },
+      "CardTreeSpot": {
+        "type": "object",
+        "properties": {
+          "cardId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "spot": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "x": {
+                "type": "integer",
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "y": {
+                "type": "integer",
+                "minimum": -1000000,
+                "maximum": 1000000
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "description": "Null lets the tree place the card itself."
+          }
+        },
+        "required": [
+          "cardId",
+          "spot"
+        ],
+        "additionalProperties": false
       },
       "UpdatedColumn": {
         "allOf": [
@@ -3222,6 +3283,92 @@
         "responses": {
           "204": {
             "description": "The board is gone."
+          },
+          "404": {
+            "description": "No such board.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/boards/{boardId}/tree-spots": {
+      "put": {
+        "tags": [
+          "Boards"
+        ],
+        "summary": "Place cards in the tree view",
+        "description": "Cards not named keep their places. Once any card of a board has one, the web app's tree keeps every card where it is, instead of laying the board out again when it changes. Placing cards changes none of their `updatedAt`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "boardId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "spots": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/CardTreeSpot"
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "spots"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The cards placed, without those that are no longer on the board.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CardTreeSpot"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "404": {
             "description": "No such board.",

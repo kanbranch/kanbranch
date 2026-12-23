@@ -3,9 +3,10 @@ import { type DependencyGraph, referencedCards } from "@kanbranch/core";
 import type { Edge, HandleType, Node } from "@xyflow/react";
 import { tagsOf } from "@/tags/tags";
 import { type Blockers, blockersOf, titleOf } from "./board-lanes";
+import { isPendingCard } from "./card-edits";
 import { type CardLevel, cardLevels } from "./card-levels";
 import { judgeLink, refusalOf } from "./dependency-edits";
-import { CARD_NODE_SIZE, edgeIdOf, type Point, type TreeLayout } from "./tree-layout";
+import { CARD_NODE_SIZE, edgeIdOf, type Point, type TreeLayout } from "./tree-shape";
 
 // React Flow wants node and edge data as object types, not interfaces.
 
@@ -63,7 +64,8 @@ export function treeNodes(board: BoardDetail, layout: TreeLayout): CardNode[] {
           levels: cardLevels(board, card),
           tags: tagsOf(board, card),
         },
-        draggable: false,
+        // The API has to know a card before it can keep its place.
+        draggable: !isPendingCard(card.id),
         selectable: false,
         deletable: false,
       },
@@ -127,6 +129,34 @@ export function treeEdges(
         },
       },
     ];
+  });
+}
+
+/** The nodes with the `moved` ones where they are being dragged, the others as they were. */
+export function withNodesMoved(
+  nodes: readonly CardNode[],
+  moved: Readonly<Record<string, Point>>,
+): CardNode[] {
+  return nodes.map((node) => {
+    const position = moved[node.id];
+    return position === undefined ? node : { ...node, position };
+  });
+}
+
+/**
+ * The edges without the routes of those of the `moved` cards, which no longer lead to them:
+ * they are drawn straight to their cards until the cards settle.
+ */
+export function withRoutesDropped(
+  edges: readonly DependencyEdge[],
+  moved: Readonly<Record<string, Point>>,
+): DependencyEdge[] {
+  return edges.map((edge) => {
+    if (edge.data === undefined || !(edge.source in moved || edge.target in moved)) {
+      return edge;
+    }
+    const { route: _route, ...data } = edge.data;
+    return { ...edge, data };
   });
 }
 

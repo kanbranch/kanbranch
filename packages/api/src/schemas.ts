@@ -332,6 +332,19 @@ export const cardLevelsSchema = {
   complexityId: levelField("complexity"),
 } satisfies Record<(typeof LEVEL_FIELDS)[CardScale], z.ZodType>;
 
+/** How far from the tree's origin a card may go, in its pixels. */
+const MAX_TREE_COORDINATE = 1_000_000;
+const treeCoordinate = z.int().min(-MAX_TREE_COORDINATE).max(MAX_TREE_COORDINATE);
+
+export const treeSpotSchema = z.object({ x: treeCoordinate, y: treeCoordinate }).nullable();
+
+export const cardTreeSpotSchema = z
+  .strictObject({
+    cardId: z.uuid(),
+    spot: treeSpotSchema.openapi({ description: "Null lets the tree place the card itself." }),
+  })
+  .openapi("CardTreeSpot");
+
 export const cardSchema = z
   .object({
     id: z.uuid(),
@@ -360,6 +373,10 @@ export const cardSchema = z
     }),
     tagIds: z.array(z.uuid()).openapi({
       description: "Its tags, of its workspace's, by name. Its board lists them in `tags`.",
+    }),
+    treeSpot: treeSpotSchema.openapi({
+      description:
+        "The top left corner of the place people gave it in the tree view, in pixels at full size, or null while the tree places it itself.",
     }),
     createdBy: z.uuid().nullable().openapi({
       description:
@@ -725,6 +742,7 @@ export function toCard(row: CardRow, locked: boolean, tagIds: readonly string[])
     priorityId: row.priorityId,
     complexityId: row.complexityId,
     tagIds: [...tagIds],
+    treeSpot: row.treeX === null || row.treeY === null ? null : { x: row.treeX, y: row.treeY },
     createdBy: row.createdBy,
     updatedBy: row.updatedBy,
     ...timestampsOf(row),

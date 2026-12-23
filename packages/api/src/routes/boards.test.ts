@@ -125,6 +125,49 @@ describe.skipIf(!hasTestDatabase)("board routes", () => {
     });
   });
 
+  it("places cards in its tree, which a restored card gets back", async () => {
+    await withClient(async (client) => {
+      const { boardId, columnIds } = await seedBoard(client);
+      const [plan = "", build = ""] = await seedCards(client, boardId, columnIds[0], [
+        "Plan",
+        "Build",
+      ]);
+      const other = await seedBoard(client, "Other");
+      const [stranger = ""] = await seedCards(client, other.boardId, other.columnIds[0], ["Else"]);
+      const card = async (id: string) =>
+        (await client.get<{ treeSpot: unknown; updatedAt: string }>(`/cards/${id}`)).body;
+      const before = await card(plan);
+      expect(before.treeSpot).toBeNull();
+
+      const placed = await client.put(`/boards/${boardId}/tree-spots`, {
+        spots: [
+          { cardId: plan, spot: { x: -40, y: 120 } },
+          { cardId: stranger, spot: { x: 0, y: 0 } },
+        ],
+      });
+      expect(placed).toMatchObject({
+        status: 200,
+        body: { items: [{ cardId: plan, spot: { x: -40, y: 120 } }] },
+      });
+      expect(await card(plan)).toEqual({ ...before, treeSpot: { x: -40, y: 120 } });
+      expect((await card(build)).treeSpot).toBeNull();
+      expect((await card(stranger)).treeSpot).toBeNull();
+
+      await client.delete(`/cards/${plan}`);
+      await client.post(`/cards/${plan}/restore`);
+      expect((await card(plan)).treeSpot).toEqual({ x: -40, y: 120 });
+      await client.put(`/boards/${boardId}/tree-spots`, { spots: [{ cardId: plan, spot: null }] });
+      expect((await card(plan)).treeSpot).toBeNull();
+
+      const twice = [
+        { cardId: plan, spot: null },
+        { cardId: plan, spot: { x: 0, y: 0 } },
+      ];
+      const refused = await client.put(`/boards/${boardId}/tree-spots`, { spots: twice });
+      expect(refused.status).toBe(400);
+    });
+  });
+
   it("deletes a board with everything on it", async () => {
     await withClient(async (client) => {
       const { boardId, columnIds } = await seedBoard(client);

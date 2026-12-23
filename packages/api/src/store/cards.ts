@@ -80,6 +80,8 @@ export async function restoreCard(
     unlockCondition: UnlockCondition | null;
     priorityId: string | null;
     complexityId: string | null;
+    treeX: number | null;
+    treeY: number | null;
     createdBy: string | null;
     createdAt: Date;
     restoredBy: string;
@@ -243,6 +245,39 @@ export async function setCardPositions(
   await db.execute(
     sql`update ${cards} set position = arranged.position from (values ${rows}) as arranged(id, position) where ${cards.id} = arranged.id`,
   );
+}
+
+/** Where a card goes in the tree view, or null to let the tree place it. */
+export interface TreeSpotRow {
+  readonly cardId: string;
+  readonly spot: { readonly x: number; readonly y: number } | null;
+}
+
+/**
+ * Puts cards of the board in new places in its tree, leaving their `updatedAt` alone, as ordering
+ * them does. Cards that are not on the board are passed over.
+ *
+ * @returns The ids of the cards placed.
+ */
+export async function setTreeSpots(
+  db: Database,
+  boardId: string,
+  spots: readonly TreeSpotRow[],
+): Promise<string[]> {
+  if (spots.length === 0) {
+    return [];
+  }
+  const rows = sql.join(
+    spots.map(
+      ({ cardId, spot }) =>
+        sql`(${cardId}::uuid, ${spot?.x ?? null}::int, ${spot?.y ?? null}::int)`,
+    ),
+    sql`, `,
+  );
+  const placed = await db.execute<{ id: string }>(
+    sql`update ${cards} set tree_x = placed.x, tree_y = placed.y from (values ${rows}) as placed(id, x, y) where ${cards.id} = placed.id and ${cards.boardId} = ${boardId} returning ${cards.id}`,
+  );
+  return placed.map(({ id }) => id);
 }
 
 /** Changes the card as `changedBy`, the person or agent it then names as its last editor. */

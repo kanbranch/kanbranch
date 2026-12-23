@@ -29,6 +29,7 @@ export function useAddDependency(boardId: string) {
     mutationFn: putDependency,
     expected: withDependency,
     undoStep: (link, _answer, before) => linkingStep(before, link, true),
+    keepsTree: () => true,
   });
 }
 
@@ -38,5 +39,6 @@ export function useRemoveDependency(boardId: string) {
     mutationFn: deleteDependency,
     expected: withoutDependency,
     undoStep: (link, _answer, before) => linkingStep(before, link, false),
+    keepsTree: () => true,
   });
 }

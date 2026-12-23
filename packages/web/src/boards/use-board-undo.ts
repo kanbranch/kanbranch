@@ -14,6 +14,7 @@ import {
   type UndoDirection,
 } from "./board-undo";
 import { laneSortsFromStorage, laneSortsKey, storedLaneSorts, withLaneSort } from "./lane-sorts";
+import { putTreeSpots } from "./tree-queries";
 import { useUndoHistory } from "./undo-history";
 import { useBoardMutation } from "./use-board-mutation";
 
@@ -185,6 +186,8 @@ async function sendRequest(boardId: string, request: BoardRequest): Promise<unkn
         }),
       );
     }
+    case "placeCards":
+      return putTreeSpots(boardId, request.spots);
     case "editColumn":
       return unwrap(
         api.PATCH("/api/v1/columns/{columnId}", {

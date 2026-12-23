@@ -49,6 +49,7 @@ function card(
     revision: `revision-${number}`,
     priorityId: null,
     complexityId: null,
+    treeSpot: null,
     tagIds: [],
     createdBy: null,
     updatedBy: null,

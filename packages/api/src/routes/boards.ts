@@ -9,6 +9,7 @@ import {
   boardDetailSchema,
   boardSchema,
   boardSummarySchema,
+  cardTreeSpotSchema,
   EMPTY_PATCH_MESSAGE,
   hasAnyField,
   jsonBody,
@@ -29,7 +30,7 @@ import {
   lockBoard,
   updateBoard,
 } from "../store/boards";
-import { listCardContributors } from "../store/cards";
+import { listCardContributors, setTreeSpots } from "../store/cards";
 import { recordChange } from "../store/history";
 import { listBoardScales } from "../store/scales";
 import { listTags } from "../store/tags";
@@ -119,6 +120,37 @@ const deleteBoardRoute = createRoute({
   },
 });
 
+const placeCardsRoute = createRoute({
+  method: "put",
+  path: "/boards/{boardId}/tree-spots",
+  tags,
+  summary: "Place cards in the tree view",
+  description:
+    "Cards not named keep their places. Once any card of a board has one, the web app's tree keeps every card where it is, instead of laying the board out again when it changes. Placing cards changes none of their `updatedAt`.",
+  request: {
+    params: boardParams,
+    body: jsonBody(
+      z.strictObject({
+        spots: z
+          .array(cardTreeSpotSchema)
+          .min(1)
+          .refine(
+            (spots) => new Set(spots.map(({ cardId }) => cardId)).size === spots.length,
+            "Must name each card once.",
+          ),
+      }),
+    ),
+  },
+  responses: {
+    200: jsonResponse(
+      "The cards placed, without those that are no longer on the board.",
+      listOf(cardTreeSpotSchema),
+    ),
+    400: problemContent("The body is invalid."),
+    404: problemContent("No such board."),
+  },
+});
+
 export function boardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
   return createRouter()
     .openapi(createBoardRoute, async (c) => {
@@ -192,5 +224,17 @@ export function boardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         throw notFound("Board", boardId);
       }
       return c.body(null, 204);
+    })
+    .openapi(placeCardsRoute, async (c) => {
+      const { boardId } = c.req.valid("param");
+      const { spots } = c.req.valid("json");
+      const placedIds = await db.transaction(async (tx) => {
+        const board = await findBoard(tx, boardId, principalOf(c).userId);
+        if (board === undefined || (await lockBoard(tx, boardId)) === undefined) {
+          throw notFound("Board", boardId);
+        }
+        return new Set(await setTreeSpots(tx, boardId, spots));
+      });
+      return c.json({ items: spots.filter(({ cardId }) => placedIds.has(cardId)) }, 200);
     });
 }

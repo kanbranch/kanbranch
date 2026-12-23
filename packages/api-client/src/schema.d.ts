@@ -1171,6 +1171,73 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/v1/boards/{boardId}/tree-spots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Place cards in the tree view
+         * @description Cards not named keep their places. Once any card of a board has one, the web app's tree keeps every card where it is, instead of laying the board out again when it changes. Placing cards changes none of their `updatedAt`.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    boardId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        spots: components["schemas"]["CardTreeSpot"][];
+                    };
+                };
+            };
+            responses: {
+                /** @description The cards placed, without those that are no longer on the board. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["CardTreeSpot"][];
+                        };
+                    };
+                };
+                /** @description The body is invalid. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such board. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/boards/{boardId}/events": {
         parameters: {
             query?: never;
@@ -3721,6 +3788,11 @@ export interface components {
             complexityId: string | null;
             /** @description Its tags, of its workspace's, by name. Its board lists them in `tags`. */
             tagIds: string[];
+            /** @description The top left corner of the place people gave it in the tree view, in pixels at full size, or null while the tree places it itself. */
+            treeSpot: {
+                x: number;
+                y: number;
+            } | null;
             /**
              * Format: uuid
              * @description The person or agent who added it, whom its board lists in `contributors`. Null when unknown, such as for cards added before this was kept, or when they were deleted.
@@ -3817,6 +3889,15 @@ export interface components {
             cardCount: number;
             /** @description Cards in columns of the `done` category. */
             doneCardCount: number;
+        };
+        CardTreeSpot: {
+            /** Format: uuid */
+            cardId: string;
+            /** @description Null lets the tree place the card itself. */
+            spot: {
+                x: number;
+                y: number;
+            } | null;
         };
         UpdatedColumn: components["schemas"]["Column"] & {
             /** @description Empty when all is well. */

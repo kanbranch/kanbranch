@@ -1,14 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { fixtureBoard } from "./board-fixture";
 import { applyPlacement } from "./card-moves";
-import {
-  CARD_NODE_SIZE,
-  edgeIdOf,
-  layoutTree,
-  type Point,
-  type TreeShape,
-  treeShape,
-} from "./tree-layout";
+import { layoutTree } from "./tree-layout";
+import { CARD_NODE_SIZE, edgeIdOf, type Point, type TreeShape, treeShape } from "./tree-shape";
 
 describe("treeShape", () => {
   it("lists cards and dependencies in a fixed order", () => {
@@ -21,6 +15,7 @@ describe("treeShape", () => {
         { prerequisiteId: "spec", dependentId: "api" },
         { prerequisiteId: "spec", dependentId: "docs" },
       ],
+      spots: {},
     });
   });
 
@@ -54,6 +49,7 @@ const SPANNING_SHAPE: TreeShape = (() => {
   return {
     cardIds: [...new Set(links.flat())].toSorted(),
     dependencies: links.map(([prerequisiteId, dependentId]) => ({ prerequisiteId, dependentId })),
+    spots: {},
   };
 })();
 
@@ -107,7 +103,10 @@ describe("layoutTree", () => {
   );
 
   it("lays out an empty board", async () => {
-    expect(await layoutTree({ cardIds: [], dependencies: [] })).toEqual({ cards: {}, routes: {} });
+    expect(await layoutTree({ cardIds: [], dependencies: [], spots: {} })).toEqual({
+      cards: {},
+      routes: {},
+    });
   });
 });
 

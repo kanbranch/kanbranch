@@ -7,9 +7,11 @@ import {
   readingOrder,
   treeEdges,
   treeNodes,
+  withNodesMoved,
+  withRoutesDropped,
   withSelections,
 } from "./tree-elements";
-import type { TreeLayout } from "./tree-layout";
+import type { TreeLayout } from "./tree-shape";
 
 /** Every fixture card placed, one per row. */
 function fullLayout(): TreeLayout {
@@ -32,10 +34,33 @@ describe("treeNodes", () => {
       position: { x: 10, y: 20 },
       width: 240,
       height: 76,
-      draggable: false,
+      draggable: true,
       deletable: false,
     });
     expect(nodes[0]?.data.column.name).toBe("Done");
+  });
+});
+
+describe("cards on the move", () => {
+  it("shows the moved cards where they are, and their links without their old routes", () => {
+    const board = fixtureBoard();
+    const route = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+    ];
+    const layout = {
+      ...fullLayout(),
+      routes: { "spec->docs": route, "repo->api": route },
+    };
+    const moved = { spec: { x: 40, y: 60 } };
+
+    const nodes = withNodesMoved(treeNodes(board, layout), moved);
+    expect(nodes.find(({ id }) => id === "spec")?.position).toEqual({ x: 40, y: 60 });
+    expect(nodes.find(({ id }) => id === "repo")?.position).toEqual(layout.cards.repo);
+
+    const edges = withRoutesDropped(treeEdges(board, layout, new Set()), moved);
+    expect(edges.find(({ id }) => id === "spec->docs")?.data?.route).toBeUndefined();
+    expect(edges.find(({ id }) => id === "repo->api")?.data?.route).toEqual(route);
   });
 });
 
