@@ -110,6 +110,33 @@ test.describe("tree arrangements", () => {
     await expect.poll(async () => (await spotsOf(api, board.id)).includes(null)).toBe(false);
   });
 
+  test("opens a tree the viewer placed fitted beside the sidebar", async ({
+    page,
+    api,
+    makeBoard,
+  }) => {
+    const board = await makeBoard({
+      cards: [
+        { title: "Design", column: "To do" },
+        { title: "Build", column: "To do" },
+      ],
+    });
+    await api.call("PUT", `/api/v1/boards/${board.id}/tree-spots`, {
+      spots: [
+        { cardId: board.card("Design").id, spot: { x: 0, y: 0 } },
+        { cardId: board.card("Build").id, spot: { x: 600, y: 0 } },
+      ],
+    });
+    await page.goto(`/boards/${board.id}/tree`);
+    const design = cardIn(page, board.card("Design"));
+    await waitUntilStill(design);
+
+    const sidebar = await page.locator('[data-slot="sidebar"]').boundingBox();
+    const card = await design.boundingBox();
+    if (sidebar === null || card === null) throw new Error("The sidebar or the card is not shown.");
+    expect(card.x).toBeGreaterThan(sidebar.x + sidebar.width);
+  });
+
   test("orders the cards of each column of links", async ({ page, makeBoard }) => {
     const titles = ["Build", "Docs", "Tests"];
     const board = await makeBoard({

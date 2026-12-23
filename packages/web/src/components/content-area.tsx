@@ -270,7 +270,9 @@ function noWindow(): undefined {
  */
 export function useCoveredEdges(): CoveredEdges {
   const area = useContext(ContentAreaContext);
-  const [edges, setEdges] = useState(NOTHING_COVERED);
+  // Measured from the start once the area is on the page, so what renders first with them, such
+  // as the tree's first fit, already keeps clear of the sidebar.
+  const [edges, setEdges] = useState(() => area?.coveredEdges() ?? NOTHING_COVERED);
   useLayoutEffect(() => {
     if (area === null) {
       return;
