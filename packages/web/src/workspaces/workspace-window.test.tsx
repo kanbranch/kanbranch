@@ -240,6 +240,15 @@ describe("WorkspaceWindow", () => {
     ]);
   });
 
+  it("focuses itself when it opens on the settings, not the name", async () => {
+    renderApp(PAGE, apiFor());
+
+    const window = await openPanel("Workspace settings");
+
+    await waitFor(() => expect(document.activeElement).toBe(window));
+    expect(within(window).getByRole("textbox", { name: "Name" })).toBeDefined();
+  });
+
   it("undoes an edit of the name on Escape, and closes on the next", async () => {
     renderApp(PAGE, apiFor());
 

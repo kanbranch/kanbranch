@@ -67,6 +67,8 @@ export function WorkspaceWindow({ tabs = true }: { tabs?: boolean }) {
       title={PANEL_TITLES[panel]}
       icon={PANEL_ICONS[panel]}
       tokens={PAGE_BAR_WINDOW_TOKENS}
+      // The settings start with the name, which people rarely come to change.
+      focusesField={panel !== "settings"}
       toolbar={tabs ? <PanelTabs /> : undefined}
     >
       {tabs ? (
