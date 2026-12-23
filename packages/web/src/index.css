@@ -387,17 +387,19 @@
 }
 
 /*
- * The kanban's row of columns, which spans the screen behind the sidebar, so columns scrolled past
- * it pass under its glass instead of being cut off at its edge. The first starts where the sidebar
- * ends (`--kanban-covered-left`), and so do what scrolls into sight and the scrollbar.
+ * The kanban's row of columns, which reaches behind the sidebar, from its left edge, so columns
+ * scrolled past pass under its glass instead of being cut off where it ends, and go no further
+ * left. The first starts where the sidebar ends (`--kanban-covered-left`), and so do what scrolls
+ * into sight and the scrollbar.
  */
 @utility kanban-lanes {
-  margin-left: calc(-1 * var(--kanban-covered-left, 0px));
-  padding-left: calc(var(--kanban-covered-left, 0px) + var(--ws-bar-top));
-  scroll-padding-left: calc(var(--kanban-covered-left, 0px) + var(--ws-bar-top));
+  --kanban-behind: max(0px, var(--kanban-covered-left, 0px) - var(--sidebar-inset));
+  margin-left: calc(-1 * var(--kanban-behind));
+  padding-left: calc(var(--kanban-behind) + var(--ws-bar-top));
+  scroll-padding-left: calc(var(--kanban-behind) + var(--ws-bar-top));
 
   &::-webkit-scrollbar-track {
-    margin-left: var(--kanban-covered-left, 0px);
+    margin-left: var(--kanban-behind);
   }
 }
 
