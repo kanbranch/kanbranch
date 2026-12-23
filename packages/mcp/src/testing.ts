@@ -28,17 +28,8 @@ export interface RecordedRequest {
 /** Answers one route. `body` is the parsed request body, if any. */
 export type Answer = (body: unknown) => Response;
 
-/** A fake KanBranch API over the fixture board, recording every request. */
-export interface FakeApi {
-  /** The board it serves. Routes change it to show a write's effect. */
-  readonly board: BoardDetail;
-  readonly requests: RecordedRequest[];
-  /** Answers `route`, e.g. `POST /api/v1/cards/{id}/move`, replacing any default. */
-  readonly on: (route: string, answer: Answer) => FakeApi;
-  readonly send: Send;
-}
-
-const workspace: Workspace = {
+/** The agent's only workspace, as the fake API lists it. */
+export const fixtureWorkspace: Workspace = {
   id: IDS.workspace,
   name: "Acme",
   description: "Our **product** work. Tag bugs `bug`.",
@@ -48,6 +39,16 @@ const workspace: Workspace = {
   lastActivityAt: "2026-12-06T00:00:00.000Z",
   newBoardColumns: [],
 };
+
+/** A fake KanBranch API over the fixture board, recording every request. */
+export interface FakeApi {
+  /** The board it serves. Routes change it to show a write's effect. */
+  readonly board: BoardDetail;
+  readonly requests: RecordedRequest[];
+  /** Answers `route`, e.g. `POST /api/v1/cards/{id}/move`, replacing any default. */
+  readonly on: (route: string, answer: Answer) => FakeApi;
+  readonly send: Send;
+}
 
 export function json(body: unknown, status = 200): Response {
   return Response.json(body, { status });
@@ -68,7 +69,7 @@ export function fakeApi(): FakeApi {
   const board = fixtureBoard();
   const requests: RecordedRequest[] = [];
   const routes = new Map<string, Answer>([
-    ["GET /api/v1/workspaces", () => json({ items: [workspace] })],
+    ["GET /api/v1/workspaces", () => json({ items: [fixtureWorkspace] })],
     [
       `GET /api/v1/workspaces/${IDS.workspace}/boards`,
       () =>

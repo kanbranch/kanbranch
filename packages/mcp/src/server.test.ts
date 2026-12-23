@@ -27,6 +27,7 @@ describe("KanBranch MCP server", () => {
       "set_unlock_rule",
       "update_tag",
       "delete_tag",
+      "create_board",
     ]);
     const readOnly = tools.filter((tool) => tool.annotations?.readOnlyHint === true);
     expect(readOnly.map((tool) => tool.name)).toEqual(tools.slice(0, 7).map((tool) => tool.name));

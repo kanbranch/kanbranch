@@ -1,4 +1,4 @@
-import { type ApiClient, unwrap } from "@kanbranch/api-client";
+import { type ApiClient, unwrap, type Workspace } from "@kanbranch/api-client";
 import type { UnlockCondition } from "@kanbranch/core";
 import { z } from "zod";
 
@@ -71,14 +71,22 @@ export class CardRefs {
    * @throws Error if the caller can use several workspaces, or none.
    */
   workspaceId(): Promise<string> {
-    this.#workspaceId ??= this.#onlyWorkspace().catch((error: unknown) => {
-      this.#workspaceId = undefined;
-      throw error;
-    });
+    this.#workspaceId ??= this.workspace().then(
+      ({ id }) => id,
+      (error: unknown) => {
+        this.#workspaceId = undefined;
+        throw error;
+      },
+    );
     return this.#workspaceId;
   }
 
-  async #onlyWorkspace(): Promise<string> {
+  /**
+   * The only workspace the caller can use, as it is now, with the caller's role in it.
+   *
+   * @throws Error if the caller can use several workspaces, or none.
+   */
+  async workspace(): Promise<Workspace> {
     const { items } = await unwrap(this.#api.GET("/api/v1/workspaces"));
     const [only] = items;
     if (only === undefined || items.length > 1) {
@@ -86,6 +94,6 @@ export class CardRefs {
         `Card numbers and searches count per workspace, and you can use ${items.length} workspaces: give cards by id instead.`,
       );
     }
-    return only.id;
+    return only;
   }
 }

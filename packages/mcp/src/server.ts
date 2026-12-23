@@ -1,5 +1,6 @@
 import type { ApiClient } from "@kanbranch/api-client";
 import { McpServer } from "@modelcontextprotocol/server";
+import { registerBoardTools } from "./board-tools";
 import { CardRefs } from "./card-refs";
 import { registerReadTools } from "./read-tools";
 import { registerTagTools } from "./tag-tools";
@@ -12,6 +13,7 @@ Cards have numbers, unique in their workspace, which people use to name them (#1
 Cards may have a priority and a complexity, each a level of its board named in get_board's levels, lowest first.
 Cards may have tags, which go by name: create_card and update_card set a card's, making the ones the workspace lacks, update_tag and delete_tag change the workspace's, and find_cards finds cards by them.
 Start with list_boards, then get_board for the whole board or list_ready_cards for what can be worked on now. get_card explains one card in full, and find_cards finds cards by words in their title or description across the workspace's boards. To follow a board others work on, call wait_for_change with get_board's lastActivityAt, instead of get_board over and over; get_board_history says what changed and who did it.
+Agents with the admin role make boards with create_board.
 To plan work, create a card per step with create_card, link steps with add_prerequisite, and use set_unlock_rule when a step needs only some of its prerequisites. Move cards between columns with move_card as work progresses. To change part of a description, give edit_card the old and new text instead of sending it all with update_card. Write tools answer with the card as it is afterwards, as get_card gives it.`;
 
 /**
@@ -27,5 +29,6 @@ export function createKanbranchServer(api: ApiClient): McpServer {
   registerReadTools(server, api, cards);
   registerWriteTools(server, api, cards);
   registerTagTools(server, api, cards);
+  registerBoardTools(server, api, cards);
   return server;
 }

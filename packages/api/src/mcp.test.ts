@@ -77,6 +77,31 @@ describe.skipIf(!hasTestDatabase)("MCP endpoint", () => {
       }
     }));
 
+  it("lets admin agents make boards", () =>
+    withClient(async (ada, session) => {
+      const { workspaceId } = await seedBoard(ada, "Launch");
+      const agent = await addAgent(ada, workspaceId, "admin");
+      const client = await connectAgent(session, agent.secret);
+      try {
+        const made = await client.callTool({
+          name: "create_board",
+          arguments: { name: "Next", lockPolicy: "warn" },
+        });
+
+        expect(made.structuredContent, JSON.stringify(made)).toMatchObject({
+          name: "Next",
+          lockPolicy: "warn",
+          columns: [{ name: "To do" }, { name: "In progress" }, { name: "Done" }],
+        });
+        const boards = await ada.get<{ items: { name: string }[] }>(
+          `/workspaces/${workspaceId}/boards`,
+        );
+        expect(boards.body.items.map(({ name }) => name).toSorted()).toEqual(["Launch", "Next"]);
+      } finally {
+        await client.close();
+      }
+    }));
+
   it("lets an agent wait for a change to a board, then leaves its stream", () =>
     withClient(async (ada, session) => {
       const { workspaceId, boardId } = await seedBoard(ada, "Launch");
