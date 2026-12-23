@@ -167,7 +167,9 @@ function CardText({ card, board }: { card: CardAtChange; board: BoardDetail | un
     <button
       type="button"
       className="rounded-sm font-medium text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-      onClick={() => windows.show({ kind: "card", boardId: board.id, cardId: card.id })}
+      onClick={() =>
+        windows.show({ kind: "card", boardId: board.id, cardId: card.id, reveal: true })
+      }
     >
       {text}
     </button>

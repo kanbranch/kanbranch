@@ -1,6 +1,6 @@
 import type { Contributor, HistoryEntry } from "@kanbranch/api-client";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { HISTORY_PAGE_SIZE } from "@/api/queries";
 import { type FakeApi, fakeApi, fixtureWorkspace, json, renderApp } from "@/testing";
 import { fixtureBoard } from "./board-fixture";
@@ -55,6 +55,28 @@ describe("BoardHistoryWindow", () => {
 
     fireEvent.click(window.getByRole("button", { name: "#1 Write the spec" }));
     expect(await screen.findByRole("dialog", { name: /Write the spec/ })).toBeDefined();
+  });
+
+  it("shows the card it opens on the board too", async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+    onTestFinished(() => scrollIntoView.mockRestore());
+    renderApp(
+      "/boards/board",
+      apiWithHistory([
+        entry("1", {
+          kind: "cardAdded",
+          card: { id: "spec", number: 1, title: "Write the spec" },
+          column: "Done",
+        }),
+      ]),
+    );
+    const window = within(await openHistory());
+
+    fireEvent.click(await window.findByRole("button", { name: "#1 Write the spec" }));
+    await screen.findByRole("dialog", { name: /Write the spec/ });
+    const card = document.querySelector('[data-board-view] [data-card-id="spec"]');
+    await waitFor(() => expect(card?.hasAttribute("data-shown")).toBe(true));
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(card);
   });
 
   it("says when there is nothing yet", async () => {

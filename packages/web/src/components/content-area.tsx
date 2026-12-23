@@ -25,6 +25,8 @@ interface ContentAreaHandle {
    * returns is called.
    */
   readonly clearUnder: (rect: Rect) => () => void;
+  /** The box `clearUnder` leaves out of the dim, the open window's, if one is open. */
+  readonly windowRect: () => Rect | undefined;
   /**
    * Gives the dim a window's own values for its tokens, such as `--win-backdrop-dim`, until the
    * function it returns is called.
@@ -71,6 +73,7 @@ export function ContentArea({ children }: { children: ReactNode }) {
   };
   const [covers, setCovers] = useState(0);
   const [clearRect, setClearRect] = useState<Rect | undefined>(undefined);
+  const clearRectRef = useRef<Rect | undefined>(undefined);
   const [dimTokens, setDimTokens] = useState<WindowTokens | undefined>(undefined);
   const handle = useMemo<ContentAreaHandle>(
     () => ({
@@ -80,9 +83,14 @@ export function ContentArea({ children }: { children: ReactNode }) {
         return () => setCovers((count) => count - 1);
       },
       clearUnder: (rect) => {
+        clearRectRef.current = rect;
         setClearRect((current) => (sameRect(current, rect) ? current : rect));
-        return () => setClearRect(undefined);
+        return () => {
+          clearRectRef.current = undefined;
+          setClearRect(undefined);
+        };
       },
+      windowRect: () => clearRectRef.current,
       dimWith: (tokens) => {
         setDimTokens(tokens);
         return () => setDimTokens(undefined);
@@ -206,6 +214,18 @@ export function useContentArea(
   }
   useLayoutEffect(() => (covered ? area.cover() : undefined), [area, covered]);
   return area;
+}
+
+/**
+ * Returns a function telling where the window open over the content area is on the screen, if
+ * one is, as it last reported it. Outside a ContentArea none is.
+ */
+export function useOpenWindowRect(): () => Rect | undefined {
+  return useContext(ContentAreaContext)?.windowRect ?? noWindow;
+}
+
+function noWindow(): undefined {
+  return undefined;
 }
 
 /**

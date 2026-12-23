@@ -50,6 +50,8 @@ export interface CardWindowState {
   readonly kind: "card";
   readonly boardId: string;
   readonly cardId: string;
+  /** Also shows the card on the board behind, when it opens from elsewhere, such as the history. */
+  readonly reveal?: boolean;
 }
 
 /** The windows that open over any page, from the sidebar or a page. */

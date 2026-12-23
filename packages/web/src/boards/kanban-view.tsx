@@ -24,7 +24,7 @@ import {
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-button";
-import { useCoveredEdges } from "@/components/content-area";
+import { type CoveredEdges, useCoveredEdges } from "@/components/content-area";
 import { useDragAnnouncements } from "@/components/drag-announcements";
 import { Markdown } from "@/components/markdown";
 import { NameForm } from "@/components/name-form";
@@ -34,6 +34,7 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { useReturnFocus } from "@/components/use-return-focus";
 import { useRightDragPan } from "@/components/use-right-drag-pan";
 import { useStoredValue } from "@/components/use-stored-value";
+import type { Rect } from "@/components/window-position";
 import { cn } from "@/lib/utils";
 import { usePreference } from "@/preferences/use-preference";
 import { TagChips } from "@/tags/tag-chips";
@@ -71,11 +72,12 @@ import {
 import { LevelChips } from "./level-chips";
 import { LockMark } from "./lock-mark";
 import { useRevealMatch, useSearchMark, useShownOrder } from "./search-marks";
-import { motionAllowed, outlineCard, pointOutCard } from "./show-card";
+import { clearShift, motionAllowed, outlineCard, pointOutCard } from "./show-card";
 import { useUndoHistory } from "./undo-history";
 import { useCardDrag } from "./use-card-drag";
 import { useCreateCard } from "./use-card-edits";
 import { useArrangeCards, useMoveCard } from "./use-move-card";
+import { useRevealOpenedCard } from "./use-reveal-opened-card";
 
 /** Draggable type of cards, so lanes only take cards. */
 const CARD = "card";
@@ -239,6 +241,13 @@ export function KanbanView({
       scrollIntoSight(card);
     }
   });
+  useRevealOpenedCard(board.id, (cardId, windowRect) => {
+    const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
+    if (view.current !== null && card !== undefined) {
+      outlineCard(card);
+      scrollBeside(view.current, card, covered, windowRect);
+    }
+  });
 
   return (
     <DragDropProvider {...handlers} sensors={CARD_SENSORS} plugins={plugins}>
@@ -317,6 +326,41 @@ function scrollIntoSight(card: HTMLElement): void {
     inline: "nearest",
     behavior: motionAllowed() ? "smooth" : "instant",
   });
+}
+
+/**
+ * Scrolls the kanban `board` and the column of `card`, a card on it, to bring the card into sight
+ * clear of the window at `windowRect`, as far as the board scrolls.
+ */
+function scrollBeside(
+  board: HTMLElement,
+  card: HTMLElement,
+  covered: CoveredEdges,
+  windowRect: Rect | undefined,
+): void {
+  const boardBox = board.getBoundingClientRect();
+  const left = Math.max(boardBox.left, covered.left);
+  const area = { x: left, y: boardBox.top, width: boardBox.right - left, height: boardBox.height };
+  const cardBox = card.getBoundingClientRect();
+  // Where scrolling it into sight, as little as it takes, leaves it.
+  const inSight = {
+    x: clamp(cardBox.x, area.x, area.x + area.width - cardBox.width),
+    y: clamp(cardBox.y, area.y, area.y + area.height - cardBox.height),
+    width: cardBox.width,
+    height: cardBox.height,
+  };
+  const shift = clearShift(area, windowRect, inSight);
+  scrollIntoSight(card);
+  if (shift !== 0) {
+    board.scrollTo({
+      left: board.scrollLeft + cardBox.x - inSight.x - shift,
+      behavior: motionAllowed() ? "smooth" : "instant",
+    });
+  }
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
 }
 
 /**

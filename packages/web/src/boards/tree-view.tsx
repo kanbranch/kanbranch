@@ -26,6 +26,7 @@ import { errorMessage } from "@/api/client";
 import { type CoveredEdges, useCoveredEdges } from "@/components/content-area";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
+import type { Rect } from "@/components/window-position";
 import { cn } from "@/lib/utils";
 import { TagChips } from "@/tags/tag-chips";
 import type { TagFilter } from "@/tags/tags";
@@ -40,7 +41,7 @@ import { midpointOf, roundedPath } from "./edge-path";
 import { LevelChips } from "./level-chips";
 import { LockMark } from "./lock-mark";
 import { useRevealMatch, useSearchMark, useShownOrder } from "./search-marks";
-import { motionAllowed, outlineCard, pointOutCard } from "./show-card";
+import { clearSpot, motionAllowed, outlineCard, pointOutCard } from "./show-card";
 import { TreeAddCard } from "./tree-add-card";
 import {
   type CardNode,
@@ -56,6 +57,7 @@ import {
 } from "./tree-elements";
 import { CARD_NODE_SIZE, layoutTree, type Point, type TreeLayout, treeShape } from "./tree-layout";
 import { useAddDependency, useRemoveDependency } from "./use-dependency-edits";
+import { useRevealOpenedCard } from "./use-reveal-opened-card";
 
 const NODE_TYPES = { card: CardNodeView };
 const EDGE_TYPES = { dependency: DependencyEdgeView };
@@ -167,7 +169,29 @@ function DependencyTree({
     },
     [centerOn],
   );
+  const revealCard = useCallback(
+    (cardId: string, windowRect: Rect | undefined) => {
+      const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
+      if (view.current === null || card === undefined) {
+        return;
+      }
+      const box = view.current.getBoundingClientRect();
+      const area = {
+        x: covered.left,
+        y: covered.top,
+        width: box.right - covered.left,
+        height: box.bottom - covered.top,
+      };
+      const spot = clearSpot(area, windowRect, card.getBoundingClientRect());
+      if (spot !== undefined) {
+        centerOn(cardId, spot);
+      }
+      outlineCard(card);
+    },
+    [centerOn, view, covered],
+  );
   useRevealMatch(centerOn);
+  useRevealOpenedCard(board.id, revealCard);
   const addDependency = useAddDependency(board.id);
   const removeDependency = useRemoveDependency(board.id);
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -270,28 +294,30 @@ function fitViewOptionsFor(covered: CoveredEdges): FitViewOptions {
 }
 
 /**
- * Centers the tree in `view` on a laid out card, keeping the zoom, in the part of it the sidebar
- * and the bar leave (`covered`). Returns the card's element, or undefined when the tree doesn't
- * show the card (yet).
+ * Pans the tree in `view` to a laid out card, keeping the zoom: its middle goes to `at`, a spot on
+ * the screen, by default the middle of the part of the view the sidebar and the bar leave
+ * (`covered`). Returns the card's element, or undefined when the tree doesn't show the card (yet).
  */
 function useCenterOnCard(
   view: RefObject<HTMLElement | null>,
   covered: CoveredEdges,
-): (cardId: string) => HTMLElement | undefined {
+): (cardId: string, at?: Point) => HTMLElement | undefined {
   const { getInternalNode, getZoom, setCenter } = useReactFlow();
   return useCallback(
-    (cardId: string) => {
+    (cardId: string, at?: Point) => {
       const node = getInternalNode(cardId);
       const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
-      if (node === undefined || card === undefined) {
+      if (view.current === null || node === undefined || card === undefined) {
         return undefined;
       }
+      const box = view.current.getBoundingClientRect();
+      const spot = at ?? { x: (covered.left + box.right) / 2, y: (covered.top + box.bottom) / 2 };
       const { x, y } = node.internals.positionAbsolute;
       const zoom = getZoom();
-      // React Flow centers on the middle of the whole view, half the covered edges from theirs.
+      // React Flow centers on the middle of the whole view.
       void setCenter(
-        x + CARD_NODE_SIZE.width / 2 - covered.left / 2 / zoom,
-        y + CARD_NODE_SIZE.height / 2 - covered.top / 2 / zoom,
+        x + CARD_NODE_SIZE.width / 2 + (box.x + box.width / 2 - spot.x) / zoom,
+        y + CARD_NODE_SIZE.height / 2 + (box.y + box.height / 2 - spot.y) / zoom,
         { zoom, duration: motionAllowed() ? PAN_DURATION_MS : 0 },
       );
       return card;

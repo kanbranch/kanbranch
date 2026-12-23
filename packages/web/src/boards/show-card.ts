@@ -1,3 +1,5 @@
+import type { Point, Rect } from "@/components/window-position";
+
 /** How long a card that was just shown stays outlined, for the eye to find it. */
 const SHOWN_MS = 1600;
 
@@ -31,4 +33,107 @@ export function outlineCard(card: HTMLElement): void {
     card,
     window.setTimeout(() => card.removeAttribute("data-shown"), SHOWN_MS),
   );
+}
+
+/**
+ * Where to move the middle of `card` so that it shows in `area` clear of `windowBox`, all boxes
+ * on the screen: undefined when it already does. It goes to the middle of a part of `area` beside
+ * the window, the nearest to it among those it fits in, else the roomiest. Without a window it
+ * goes to the middle of `area`.
+ */
+export function clearSpot(area: Rect, windowBox: Rect | undefined, card: Rect): Point | undefined {
+  if (showsClear(area, windowBox, card)) {
+    return undefined;
+  }
+  const parts =
+    windowBox === undefined ? [area] : [...sidesOf(area, windowBox), ...endsOf(area, windowBox)];
+  return middleOf(bestPart(parts, card));
+}
+
+/**
+ * How far to move `card` sideways, for views that only scroll that way, so that it shows in
+ * `area` clear of `windowBox`, as `clearSpot` does: 0 when it already does, and to the left or
+ * right of the window otherwise.
+ */
+export function clearShift(area: Rect, windowBox: Rect | undefined, card: Rect): number {
+  if (showsClear(area, windowBox, card)) {
+    return 0;
+  }
+  const parts = windowBox === undefined ? [area] : sidesOf(area, windowBox);
+  return middleOf(bestPart(parts, card)).x - middleOf(card).x;
+}
+
+function showsClear(area: Rect, windowBox: Rect | undefined, card: Rect): boolean {
+  return holds(area, card) && (windowBox === undefined || !overlap(windowBox, card));
+}
+
+/** The parts of `area` left and right of `windowBox`, maybe empty. */
+function sidesOf(area: Rect, windowBox: Rect): Rect[] {
+  const right = area.x + area.width;
+  const windowLeft = clamp(windowBox.x, area.x, right);
+  const windowRight = clamp(windowBox.x + windowBox.width, area.x, right);
+  return [
+    { x: area.x, y: area.y, width: windowLeft - area.x, height: area.height },
+    { x: windowRight, y: area.y, width: right - windowRight, height: area.height },
+  ];
+}
+
+/** The parts of `area` above and below `windowBox`, maybe empty. */
+function endsOf(area: Rect, windowBox: Rect): Rect[] {
+  const bottom = area.y + area.height;
+  const windowTop = clamp(windowBox.y, area.y, bottom);
+  const windowBottom = clamp(windowBox.y + windowBox.height, area.y, bottom);
+  return [
+    { x: area.x, y: area.y, width: area.width, height: windowTop - area.y },
+    { x: area.x, y: windowBottom, width: area.width, height: bottom - windowBottom },
+  ];
+}
+
+/** The part `card` fits in nearest to it, else the one with the most room for it. */
+function bestPart(parts: readonly Rect[], card: Rect): Rect {
+  const fitting = parts.filter((part) => roomFor(card, part) >= 0);
+  if (fitting.length === 0) {
+    return parts.reduce((chosen, part) =>
+      roomFor(card, part) > roomFor(card, chosen) ? part : chosen,
+    );
+  }
+  const spot = middleOf(card);
+  return fitting.reduce((chosen, part) =>
+    distance(middleOf(part), spot) < distance(middleOf(chosen), spot) ? part : chosen,
+  );
+}
+
+/** How much room `part` leaves around `card` in its tightest direction, below 0 when too small. */
+function roomFor(card: Rect, part: Rect): number {
+  return Math.min(part.width - card.width, part.height - card.height);
+}
+
+function holds(outer: Rect, inner: Rect): boolean {
+  return (
+    inner.x >= outer.x &&
+    inner.y >= outer.y &&
+    inner.x + inner.width <= outer.x + outer.width &&
+    inner.y + inner.height <= outer.y + outer.height
+  );
+}
+
+function overlap(one: Rect, other: Rect): boolean {
+  return (
+    one.x < other.x + other.width &&
+    other.x < one.x + one.width &&
+    one.y < other.y + other.height &&
+    other.y < one.y + one.height
+  );
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+function middleOf(box: Rect): Point {
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+function distance(from: Point, to: Point): number {
+  return Math.hypot(to.x - from.x, to.y - from.y);
 }
