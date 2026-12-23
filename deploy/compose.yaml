@@ -41,5 +41,25 @@ services:
       retries: 12
     restart: unless-stopped
 
+  # Backs up the database into the backups folder beside this file.
+  backup:
+    # The same version as the database: pg_dump can't read a newer one.
+    image: postgres:19.0-alpine
+    entrypoint: ["sh", "/backup.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: kanbranch
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      PGDATABASE: kanbranch
+      BACKUP_EVERY_HOURS: ${BACKUP_EVERY_HOURS:-24}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   postgres-data:

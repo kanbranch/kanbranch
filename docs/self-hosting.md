@@ -1,6 +1,6 @@
 # Self-hosting KanBranch
 
-KanBranch runs as two containers: one serving the web app and its API, one running PostgreSQL. You need Docker with Compose v2.
+KanBranch runs as three containers: one serving the web app and its API, one running PostgreSQL, and one backing it up. You need Docker with Compose v2.
 
 ## Start
 
@@ -81,6 +81,8 @@ Every line has `time`, `level` (`info`, `warn` or `error`) and `message`. Reques
 
 ## Upgrade
 
+[Make a backup](#back-up-and-restore) first: an upgrade may change the database.
+
 ```sh
 git pull
 docker compose up --detach --build
@@ -88,19 +90,25 @@ docker compose up --detach --build
 
 ## Back up and restore
 
-The database is in the `postgres-data` volume. To copy it to a file:
+Everything is in the database, in the `postgres-data` volume. The `backup` service copies it once a day into `deploy/backups`, one file per backup named by its time in UTC, such as `kanbranch-20261223T030000Z.dump`, and deletes backups older than 14 days once a new one is made. Change both in `.env` with `BACKUP_EVERY_HOURS` and `BACKUP_KEEP_DAYS`. `docker compose logs backup` shows each backup, and any that failed, which it tries again every minute.
+
+Backups on the same machine are lost with it, so copy the folder elsewhere too, as root, who owns the files. They hold everything in KanBranch, so keep them private. They don't hold `.env`.
+
+To make a backup right now, such as before an upgrade:
 
 ```sh
-docker compose exec postgres pg_dump --username=kanbranch kanbranch > kanbranch.sql
+docker compose run --rm backup now
 ```
 
-To restore into a fresh install, start only the database, load the file, then start everything:
+To restore one, into a fresh install or over what is there, put its file in `deploy/backups` and run these. **This replaces everything in the database with what the backup holds:**
 
 ```sh
-docker compose up --detach postgres
-docker compose exec -T postgres psql --username=kanbranch kanbranch < kanbranch.sql
+docker compose stop kanbranch backup
+docker compose run --rm backup restore kanbranch-20261223T030000Z.dump
 docker compose up --detach
 ```
+
+To go back to an older version of KanBranch, restore a backup made with it, and start that version instead of the newer one.
 
 ## Agents
 
