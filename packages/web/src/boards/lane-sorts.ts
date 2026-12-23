@@ -20,6 +20,15 @@ export const LANE_SORT_KEYS = [
 export type LaneSortKey = (typeof LANE_SORT_KEYS)[number];
 export type LaneSort = Sort<LaneSortKey>;
 
+export const LANE_SORT_LABELS: Readonly<Record<LaneSortKey, string>> = {
+  created: "Creation date",
+  modified: "Modification date",
+  priority: "Priority",
+  complexity: "Complexity",
+  score: "Priority and complexity",
+  manual: "Custom order",
+};
+
 /**
  * The order everyone shares, which drags change. A sort chosen after it goes highest first:
  * newest, most urgent, most complex, or best score.
@@ -64,6 +73,25 @@ export function withLaneSort(
  * @throws Error if a sorted column in `order` names a card that is not on the board.
  */
 export function shownOrder(board: BoardDetail, order: CardOrder, sorts: LaneSorts): CardOrder {
+  return Object.fromEntries(
+    Object.entries(order).map(([columnId, ids]) => [
+      columnId,
+      sortedCardIds(board, ids, laneSortOf(sorts, columnId)),
+    ]),
+  );
+}
+
+/**
+ * The cards of `board` with `ids`, in the order `sort` puts them: as they are for the `manual`
+ * order. Cards that compare equal keep their order in `ids`.
+ *
+ * @throws Error if `sort` compares a card that is not on the board.
+ */
+export function sortedCardIds(
+  board: BoardDetail,
+  ids: readonly string[],
+  { key, order: direction }: LaneSort,
+): string[] {
   const cardsById = new Map(board.cards.map((card) => [card.id, card]));
 
   function cardById(id: string): Card {
@@ -74,24 +102,15 @@ export function shownOrder(board: BoardDetail, order: CardOrder, sorts: LaneSort
     return card;
   }
 
-  return Object.fromEntries(
-    Object.entries(order).map(([columnId, ids]) => {
-      const { key, order: direction } = laneSortOf(sorts, columnId);
-      if (key === "manual") {
-        return [columnId, ids];
-      }
-      if (isRatingKey(key)) {
-        return [
-          columnId,
-          rankByRating(ids, key, direction, (id) => cardRating(board, cardById(id))),
-        ];
-      }
-      const sign = direction === "asc" ? 1 : -1;
-      const sorted = ids.toSorted(
-        (first, second) => sign * compareDates(key, cardById(first), cardById(second)),
-      );
-      return [columnId, sorted];
-    }),
+  if (key === "manual") {
+    return [...ids];
+  }
+  if (isRatingKey(key)) {
+    return rankByRating(ids, key, direction, (id) => cardRating(board, cardById(id)));
+  }
+  const sign = direction === "asc" ? 1 : -1;
+  return ids.toSorted(
+    (first, second) => sign * compareDates(key, cardById(first), cardById(second)),
   );
 }
 

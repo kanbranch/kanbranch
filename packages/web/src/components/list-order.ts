@@ -7,6 +7,11 @@ export type SortKey = (typeof SORT_KEYS)[number];
 export const SORT_ORDERS = ["asc", "desc"] as const;
 export type SortOrder = (typeof SORT_ORDERS)[number];
 
+export const SORT_ORDER_LABELS: Readonly<Record<SortOrder, string>> = {
+  asc: "Ascending",
+  desc: "Descending",
+};
+
 /** How a list is ordered: by what, and which way. */
 export interface Sort<Key extends string> {
   readonly key: Key;

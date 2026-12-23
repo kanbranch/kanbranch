@@ -186,6 +186,45 @@ describe("arranging the tree", () => {
     );
   });
 
+  it("orders the cards of an automatic arrangement from its menu", async () => {
+    stubReactFlowApis();
+    const api = apiFor(fixtureBoard());
+    api.preferences.push({
+      name: "tree-arrangement",
+      workspaceId: "workspace",
+      boardId: "board",
+      value: "links",
+      updatedAt: "2026-12-06T10:00:00.000Z",
+    });
+    renderApp("/boards/board/tree", api);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Arrange cards: By links" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitemradio", { name: "Links" })).toHaveProperty(
+      "ariaChecked",
+      "true",
+    );
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Creation date" }));
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Arrange cards: By links, creation date, descending",
+      }),
+    ).toBeDefined();
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Lanes by tag" }));
+    expect(
+      await screen.findByRole("button", {
+        name: "Arrange cards: Lanes by tag, creation date, descending",
+      }),
+    ).toBeDefined();
+    await waitFor(() =>
+      expect(api.sent("PUT").map(({ body }) => body)).toEqual([
+        { value: "links:created-desc" },
+        { value: "lanes-by-tag:created-desc" },
+      ]),
+    );
+  });
+
   it("puts cards with the same tags in a lane named after them", async () => {
     stubReactFlowApis();
     const board = fixtureBoard();

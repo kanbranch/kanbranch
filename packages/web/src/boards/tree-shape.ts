@@ -1,5 +1,6 @@
 import type { BoardDetail, Dependency } from "@kanbranch/api-client";
-import type { TreeArrangement } from "./tree-arrangement";
+import { sortedCardIds } from "./lane-sorts";
+import { orderOf, type TreeArrangement, treeOrderSort } from "./tree-arrangement";
 import { lanesOf, type TreeLanes } from "./tree-lane-groups";
 import type { LaneBand } from "./tree-lanes";
 
@@ -21,6 +22,11 @@ export interface TreeShape {
   readonly spots: Readonly<Record<string, Point>>;
   /** The lanes to put the cards in, when the tree is arranged in lanes. */
   readonly lanes?: TreeLanes;
+  /**
+   * The card ids in the order the cards of each column of links go in, top to bottom, when the
+   * tree orders them otherwise than by links.
+   */
+  readonly ranked?: readonly string[];
 }
 
 /** Where the cards of a tree go, and the links between them. */
@@ -43,7 +49,8 @@ export function edgeIdOf({ prerequisiteId, dependentId }: Dependency): string {
 
 /**
  * What the layout of `board`'s tree, arranged as `arrangement` says, depends on: only the custom
- * arrangement has the viewer's places, and only lanes their lanes.
+ * arrangement has the viewer's places, only lanes their lanes, and only an order other than by
+ * links the cards in that order.
  */
 export function treeShape(board: BoardDetail, arrangement: TreeArrangement): TreeShape {
   const spots =
@@ -52,8 +59,10 @@ export function treeShape(board: BoardDetail, arrangement: TreeArrangement): Tre
           board.cards.flatMap(({ id, treeSpot }) => (treeSpot === null ? [] : [[id, treeSpot]])),
         )
       : {};
+  const cardIds = board.cards.map((card) => card.id).toSorted();
+  const sort = treeOrderSort(orderOf(arrangement));
   return {
-    cardIds: board.cards.map((card) => card.id).toSorted(),
+    cardIds,
     dependencies: board.dependencies
       .map(({ prerequisiteId, dependentId }) => ({ prerequisiteId, dependentId }))
       .toSorted(
@@ -63,6 +72,7 @@ export function treeShape(board: BoardDetail, arrangement: TreeArrangement): Tre
       ),
     spots,
     ...(arrangement.kind === "lanes" && { lanes: lanesOf(board, arrangement.by) }),
+    ...(sort !== undefined && { ranked: sortedCardIds(board, cardIds, sort) }),
   };
 }
 

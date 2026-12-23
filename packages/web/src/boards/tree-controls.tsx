@@ -17,6 +17,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
+import { SortChoices } from "@/components/list-controls";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,10 +33,14 @@ import { cn } from "@/lib/utils";
 import { motionAllowed } from "./show-card";
 import {
   arrangementFromStorage,
+  arrangementName,
   arrangementText,
-  storedArrangement,
+  orderOf,
   TREE_ARRANGEMENTS,
+  TREE_ORDER_KEYS,
+  TREE_ORDER_LABELS,
   type TreeArrangement,
+  withOrder,
 } from "./tree-arrangement";
 import type { TreeMode } from "./tree-mode";
 import { isArranged } from "./tree-spots";
@@ -215,8 +220,9 @@ export function useFitTree(fitViewOptions: FitViewOptions): () => void {
 
 /**
  * The menu that arranges the tree for the viewer: as they put its cards, by its links, or in lanes.
- * Shown pressed while the arrangement is automatic. While it is theirs, it also lays the tree out
- * again, forgetting where they put its cards.
+ * Shown pressed while the arrangement is automatic, when it also orders the cards of each column
+ * of links, an order the other automatic arrangements keep. While the arrangement is the
+ * viewer's own, it lays the tree out again instead, forgetting where they put its cards.
  */
 function ArrangeMenu({
   board,
@@ -260,19 +266,31 @@ function ArrangeMenu({
         <DropdownMenuGroup>
           <DropdownMenuLabel>Arrange cards</DropdownMenuLabel>
           <DropdownMenuRadioGroup
-            value={storedArrangement(arrangement)}
-            onValueChange={(value: string) => onArrangementChange(arrangementFromStorage(value))}
+            value={arrangementName(arrangement)}
+            onValueChange={(name: string) =>
+              onArrangementChange(withOrder(arrangementFromStorage(name), orderOf(arrangement)))
+            }
           >
             {TREE_ARRANGEMENTS.map((choice) => (
-              <DropdownMenuRadioItem
-                key={storedArrangement(choice)}
-                value={storedArrangement(choice)}
-              >
+              <DropdownMenuRadioItem key={arrangementName(choice)} value={arrangementName(choice)}>
                 {arrangementText(choice)}
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
         </DropdownMenuGroup>
+        {arrangement.kind !== "custom" && (
+          <>
+            <DropdownMenuSeparator />
+            <SortChoices
+              keys={TREE_ORDER_KEYS}
+              labels={TREE_ORDER_LABELS}
+              sort={arrangement.order}
+              onSortChange={(order) => onArrangementChange(withOrder(arrangement, order))}
+              title="Order cards by"
+              unordered="links"
+            />
+          </>
+        )}
         {arrangement.kind === "custom" && isArranged(board) && (
           <>
             <DropdownMenuSeparator />

@@ -1,5 +1,6 @@
 import { ArrowUpDownIcon } from "lucide-react";
-import { SORT_ORDER_LABELS, SortChoices } from "@/components/list-controls";
+import { SortChoices } from "@/components/list-controls";
+import { SORT_ORDER_LABELS } from "@/components/list-order";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -7,16 +8,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { isSorted, LANE_SORT_KEYS, type LaneSort, type LaneSortKey } from "./lane-sorts";
-
-const LANE_SORT_LABELS: Readonly<Record<LaneSortKey, string>> = {
-  created: "Creation date",
-  modified: "Modification date",
-  priority: "Priority",
-  complexity: "Complexity",
-  score: "Priority and complexity",
-  manual: "Custom order",
-};
+import {
+  isSorted,
+  LANE_SORT_KEYS,
+  LANE_SORT_LABELS,
+  type LaneSort,
+  type LaneSortKey,
+} from "./lane-sorts";
 
 const SHORT_LABELS: Readonly<Record<LaneSortKey, string>> = {
   created: "Created",

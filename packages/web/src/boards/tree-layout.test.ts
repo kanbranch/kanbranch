@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fixtureBoard } from "./board-fixture";
 import { applyPlacement } from "./card-moves";
-import { CUSTOM_ARRANGEMENT } from "./tree-arrangement";
+import { CUSTOM_ARRANGEMENT, LINKS_ORDER } from "./tree-arrangement";
 import { layoutTree } from "./tree-layout";
 import { CARD_NODE_SIZE, edgeIdOf, type Point, type TreeShape, treeShape } from "./tree-shape";
 import { withTreeSpots } from "./tree-spots";
@@ -25,14 +25,14 @@ describe("treeShape", () => {
     const board = withTreeSpots(fixtureBoard(), { spec: { x: 20, y: 40 } });
 
     expect(treeShape(board, CUSTOM_ARRANGEMENT).spots).toEqual({ spec: { x: 20, y: 40 } });
-    expect(treeShape(board, { kind: "links" }).spots).toEqual({});
-    expect(treeShape(board, { kind: "lanes", by: "column" }).spots).toEqual({});
+    expect(treeShape(board, { kind: "links", order: LINKS_ORDER }).spots).toEqual({});
+    expect(treeShape(board, { kind: "lanes", by: "column", order: LINKS_ORDER }).spots).toEqual({});
   });
 
   it("has each card's lane when in lanes, which moves between columns change", () => {
     const board = fixtureBoard();
     const moved = applyPlacement(board, { cardId: "repo", columnId: "done", beforeId: "spec" });
-    const byCategory = { kind: "lanes", by: "category" } as const;
+    const byCategory = { kind: "lanes", by: "category", order: LINKS_ORDER } as const;
 
     expect(treeShape(board, byCategory).lanes).toEqual({
       order: ["not_started", "active", "done"],
@@ -45,12 +45,24 @@ describe("treeShape", () => {
       },
     });
     expect(treeShape(moved, byCategory)).not.toEqual(treeShape(board, byCategory));
-    expect(treeShape(board, { kind: "lanes", by: "column" }).lanes?.order).toEqual([
-      "todo",
-      "doing",
-      "done",
-      "archive",
-    ]);
+    expect(
+      treeShape(board, { kind: "lanes", by: "column", order: LINKS_ORDER }).lanes?.order,
+    ).toEqual(["todo", "doing", "done", "archive"]);
+  });
+
+  it("has the cards in the arrangement's order, unless it is by links", () => {
+    const board = fixtureBoard();
+    const rated = {
+      ...board,
+      cards: board.cards.map((card) =>
+        card.id === "docs" || card.id === "repo" ? { ...card, priorityId: "high" } : card,
+      ),
+    };
+    const byPriority = { kind: "links", order: { key: "priority", order: "desc" } } as const;
+
+    expect(treeShape(rated, byPriority).ranked).toEqual(["docs", "repo", "api", "launch", "spec"]);
+    expect(treeShape(rated, { kind: "links", order: LINKS_ORDER }).ranked).toBeUndefined();
+    expect(treeShape(rated, CUSTOM_ARRANGEMENT).ranked).toBeUndefined();
   });
 
   it("stays the same when cards move between columns", () => {
@@ -138,7 +150,7 @@ describe("layoutTree", () => {
 
   it("puts cards in lanes, one under the other, still left of what requires them", async () => {
     const board = fixtureBoard();
-    const shape = treeShape(board, { kind: "lanes", by: "category" });
+    const shape = treeShape(board, { kind: "lanes", by: "category", order: LINKS_ORDER });
     const layout = await layoutTree(shape);
     const lanes = layout.lanes ?? [];
 
@@ -167,6 +179,31 @@ describe("layoutTree", () => {
     expect(Object.keys(layout.routes).toSorted()).toEqual(
       shape.dependencies.map(edgeIdOf).toSorted(),
     );
+  });
+
+  it("keeps the cards of each layer in the order it is given", async () => {
+    const dependencies = ["first", "second", "third"].map((dependentId) => ({
+      prerequisiteId: "start",
+      dependentId,
+    }));
+    const shape = { cardIds: ["first", "second", "start", "third"], dependencies, spots: {} };
+    const heights = async (ranked: readonly string[]) => {
+      const { cards } = await layoutTree({ ...shape, ranked });
+      return ["first", "second", "third"].toSorted(
+        (one, other) => (cards[one]?.y ?? 0) - (cards[other]?.y ?? 0),
+      );
+    };
+
+    expect(await heights(["start", "third", "first", "second"])).toEqual([
+      "third",
+      "first",
+      "second",
+    ]);
+    expect(await heights(["second", "start", "first", "third"])).toEqual([
+      "second",
+      "first",
+      "third",
+    ]);
   });
 
   it("lays out an empty board", async () => {

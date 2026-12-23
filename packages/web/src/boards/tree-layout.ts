@@ -20,6 +20,13 @@ const LAYOUT_OPTIONS = {
   "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
 };
 
+// Keeps the cards of each layer in the order they are given, instead of the one with the fewest
+// crossings.
+const IN_GIVEN_ORDER = {
+  ...LAYOUT_OPTIONS,
+  "elk.layered.crossingMinimization.forceNodeModelOrder": "true",
+};
+
 // Each link leaves its prerequisite's right side and enters its dependent's left side at a
 // point of its own, near the middle where the handles are, so links never share a line and
 // each can be followed.
@@ -51,9 +58,9 @@ export async function layoutTree(shape: TreeShape): Promise<TreeLayout> {
 
 /**
  * Places every card of `shape` with ELK's layered algorithm, prerequisites left of their
- * dependents, and routes the links between them around the cards. ELK runs in a web worker,
- * so big boards don't hold the page up, which starts on first use, so pages without a tree
- * don't download it.
+ * dependents, the cards of each layer in the order of `shape.ranked` if it has one, and routes
+ * the links between them around the cards. ELK runs in a web worker, so big boards don't hold
+ * the page up, which starts on first use, so pages without a tree don't download it.
  *
  * @throws Error if ELK fails to load, or rejects the graph (a dependency names a card
  *   that is not in `shape`).
@@ -63,8 +70,8 @@ async function laidOutByElk(shape: TreeShape): Promise<TreeLayout> {
   const { width, height } = CARD_NODE_SIZE;
   const graph = await elk.layout<ElkNode>({
     id: "board",
-    layoutOptions: LAYOUT_OPTIONS,
-    children: shape.cardIds.map((id) => ({
+    layoutOptions: shape.ranked === undefined ? LAYOUT_OPTIONS : IN_GIVEN_ORDER,
+    children: (shape.ranked ?? shape.cardIds).map((id) => ({
       id,
       width,
       height,

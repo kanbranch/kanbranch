@@ -22,7 +22,7 @@ import {
 import { withCardEdited, withoutCard } from "./card-edits";
 import { applyPlacement } from "./card-moves";
 import { CUSTOM_ORDER } from "./lane-sorts";
-import { CUSTOM_ARRANGEMENT } from "./tree-arrangement";
+import { CUSTOM_ARRANGEMENT, LINKS_ORDER } from "./tree-arrangement";
 
 const CHOICES: ViewerChoices = { laneSorts: {}, treeArrangement: CUSTOM_ARRANGEMENT };
 
@@ -261,7 +261,7 @@ describe("sorting", () => {
 
 describe("arranging the tree", () => {
   it("is changed once the viewer arranges the tree another way", () => {
-    const byLinks = { kind: "links" } as const;
+    const byLinks = { kind: "links", order: LINKS_ORDER } as const;
     const step = arrangingTreeStep(CUSTOM_ARRANGEMENT, byLinks);
     const transition = only(step);
     expect(step.action).toBe("showing the tree by links");
@@ -270,6 +270,21 @@ describe("arranging the tree", () => {
     expect(isUnchangedFor(fixtureBoard(), transition, "undo", CHOICES)).toBe(false);
     expect(isUnchangedFor(fixtureBoard(), transition, "redo", CHOICES)).toBe(true);
     expect(requestFor(fixtureBoard(), transition, "undo")).toBeUndefined();
+  });
+
+  it("says how the cards are ordered, unless by links", () => {
+    const byTag = { kind: "lanes", by: "tag", order: LINKS_ORDER } as const;
+    const newestFirst = { ...byTag, order: { key: "created", order: "desc" } } as const;
+
+    expect(arrangingTreeStep(byTag, newestFirst).action).toBe(
+      "showing the tree in lanes by tag, ordered by creation date, descending",
+    );
+    expect(
+      isUnchangedFor(fixtureBoard(), only(arrangingTreeStep(byTag, newestFirst)), "undo", {
+        ...CHOICES,
+        treeArrangement: byTag,
+      }),
+    ).toBe(false);
   });
 });
 

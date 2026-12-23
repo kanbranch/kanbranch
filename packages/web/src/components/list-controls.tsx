@@ -18,10 +18,10 @@ import { CONTROL_SURFACE } from "./control-surface";
 import {
   type ListSort,
   SORT_KEYS,
+  SORT_ORDER_LABELS,
   SORT_ORDERS,
   type Sort,
   type SortKey,
-  type SortOrder,
 } from "./list-order";
 
 export const VIEWS = ["grid", "list"] as const;
@@ -44,11 +44,6 @@ const SORT_KEY_SHORT_LABELS: Record<SortKey, string> = {
   modified: "Modified",
   name: "Name",
   manual: "Custom",
-};
-
-export const SORT_ORDER_LABELS: Readonly<Record<SortOrder, string>> = {
-  asc: "Ascending",
-  desc: "Descending",
 };
 
 /** A menu that orders a list by a date or the names, either way, or as the viewer dragged it. */
@@ -88,24 +83,28 @@ export function SortMenu({
 }
 
 /**
- * The inside of a sort menu: what to sort by, among `keys`, and which way, which the `manual`
- * order has no use for.
+ * The inside of a sort menu, under `title`: what to sort by, among `keys`, and which way, which
+ * the `unordered` key, by default the `manual` order, has no use for.
  */
 export function SortChoices<Key extends string>({
   keys,
   labels,
   sort,
   onSortChange,
+  title = "Sort by",
+  unordered = "manual",
 }: {
   keys: readonly Key[];
   labels: Readonly<Record<Key, string>>;
   sort: Sort<Key>;
   onSortChange: (sort: Sort<Key>) => void;
+  title?: string;
+  unordered?: string;
 }) {
   return (
     <>
       <DropdownMenuGroup>
-        <DropdownMenuLabel>Sort by</DropdownMenuLabel>
+        <DropdownMenuLabel>{title}</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={sort.key}
           onValueChange={(key: string) => onSortChange({ ...sort, key: choiceOf(key, keys) })}
@@ -122,7 +121,7 @@ export function SortChoices<Key extends string>({
         <DropdownMenuLabel>Order</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={sort.order}
-          disabled={sort.key === "manual"}
+          disabled={sort.key === unordered}
           onValueChange={(order: string) =>
             onSortChange({ ...sort, order: choiceOf(order, SORT_ORDERS) })
           }

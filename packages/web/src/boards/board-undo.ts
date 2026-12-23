@@ -37,7 +37,7 @@ import {
 import { withDependency, withoutDependency } from "./dependency-edits";
 import { type LaneSort, type LaneSorts, laneSortOf } from "./lane-sorts";
 import { hasValues, type LevelChanges, nextOf } from "./setup-undo";
-import { sameArrangement, type TreeArrangement } from "./tree-arrangement";
+import { orderOf, sameArrangement, type TreeArrangement, treeOrderText } from "./tree-arrangement";
 import { type TreeSpots, withTreeSpots } from "./tree-spots";
 import { prerequisiteIdsOf } from "./unlock-rules";
 
@@ -324,15 +324,20 @@ export function arrangingTreeStep(before: TreeArrangement, after: TreeArrangemen
   };
 }
 
-/** How the tree shows, to follow "showing the tree": "in lanes by column". */
+/**
+ * How the tree shows, to follow "showing the tree": "in lanes by column", or "by links, ordered
+ * by creation date, descending".
+ */
 function arrangementPhrase(arrangement: TreeArrangement): string {
+  const order = orderOf(arrangement);
+  const ordered = order.key === "links" ? "" : `, ordered by ${treeOrderText(order).toLowerCase()}`;
   switch (arrangement.kind) {
     case "custom":
       return "as you arranged it";
     case "links":
-      return "by links";
+      return `by links${ordered}`;
     case "lanes":
-      return `in lanes by ${arrangement.by}`;
+      return `in lanes by ${arrangement.by}${ordered}`;
   }
 }
 
