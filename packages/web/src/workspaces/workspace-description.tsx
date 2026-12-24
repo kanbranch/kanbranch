@@ -1,14 +1,19 @@
 import type { Workspace } from "@kanbranch/api-client";
 import { roleAllows } from "@kanbranch/core";
-import { PencilIcon, PlusIcon } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { PencilIcon } from "lucide-react";
+import { type FormEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { errorMessage } from "@/api/client";
 import { DescriptionField } from "@/boards/description-field";
 import { IconButton } from "@/components/icon-button";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { useReturnFocus } from "@/components/use-return-focus";
+import { cn } from "@/lib/utils";
 import { useEditWorkspace } from "./use-workspace-edits";
+
+/** A small text button whose label lines up with the text above it. */
+const TEXT_BUTTON =
+  "-ml-2 h-[26px] self-start rounded-md px-2 text-[13px] text-muted-foreground aria-expanded:not-hover:bg-transparent aria-expanded:not-hover:text-muted-foreground";
 
 /**
  * A workspace's description on its page, above its boards, in Markdown. Owners and admins write
@@ -24,38 +29,77 @@ export function WorkspaceDescription({ workspace }: { workspace: Workspace }) {
   }
   if (workspace.description.trim() === "") {
     return canEdit ? (
-      <Button
-        ref={button}
-        variant="ghost"
-        size="sm"
-        className="self-start text-muted-foreground"
-        onClick={() => setEditing(true)}
-      >
-        <PlusIcon data-icon="inline-start" aria-hidden />
+      <Button ref={button} variant="ghost" className={TEXT_BUTTON} onClick={() => setEditing(true)}>
         Add a description
       </Button>
     ) : null;
   }
   return (
-    <section
-      aria-label="Description"
-      className="relative rounded-xl border bg-card py-3 pr-10 pl-4 text-sm"
-    >
-      <div className="scroll-fade-y max-h-72 overflow-y-auto">
-        <Markdown text={workspace.description} />
-      </div>
+    <section aria-label="Description" className="ws-desc relative">
+      <CollapsibleText text={workspace.description} className={cn(canEdit && "mr-7")} />
       {canEdit && (
         <IconButton
           ref={button}
           label="Edit description"
           variant="ghost"
-          className="absolute top-2 right-2 size-7 text-muted-foreground"
+          className="absolute top-0 right-0 size-7 text-muted-foreground"
           onClick={() => setEditing(true)}
         >
           <PencilIcon aria-hidden />
         </IconButton>
       )}
     </section>
+  );
+}
+
+/** Markdown of which only the first lines show, when it is long, until the viewer asks for more. */
+function CollapsibleText({ text, className }: { text: string; className?: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const boxId = useId();
+
+  useLayoutEffect(() => {
+    const element = box.current;
+    // Expanded, nothing is cut off to measure: what it was when collapsed still holds.
+    if (element === null || expanded) {
+      return;
+    }
+    const measure = () => setOverflowing(element.scrollHeight > element.clientHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [expanded]);
+
+  return (
+    <>
+      <div
+        ref={box}
+        id={boxId}
+        data-overflowing={overflowing || undefined}
+        className={cn(!expanded && "ws-desc-collapsed", className)}
+        // Collapsed, only the browser scrolls it, to a focused link or a match of its own search.
+        onScroll={(event) => {
+          if (event.target === box.current && box.current.scrollTop > 0) {
+            setExpanded(true);
+          }
+        }}
+      >
+        <Markdown text={text} />
+      </div>
+      {overflowing && (
+        <Button
+          variant="ghost"
+          className={cn(TEXT_BUTTON, "mt-1")}
+          aria-expanded={expanded}
+          aria-controls={boxId}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "Show less" : "Show more"}
+        </Button>
+      )}
+    </>
   );
 }
 

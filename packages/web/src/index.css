@@ -363,6 +363,28 @@
   --sidebar-glass-blur: var(--ws-bar-blur);
 }
 
+/* The page's own background above a bar of `--ws-bar-width` and on both sides of it, not under it. */
+@utility ws-bar-surround {
+  --ws-bar-side: calc((100% - var(--ws-bar-width)) / 2);
+  --ws-bar-cover: linear-gradient(var(--background), var(--background));
+  background:
+    var(--ws-bar-cover) top / 100% var(--ws-bar-top) no-repeat,
+    var(--ws-bar-cover) left / var(--ws-bar-side) 100% no-repeat,
+    var(--ws-bar-cover) right / var(--ws-bar-side) 100% no-repeat,
+    /* Outside the bar's rounded top corners. */
+    radial-gradient(circle at 100% 100%, transparent var(--ws-bar-radius), var(--background) 0) left
+    top var(--ws-bar-top) / calc(var(--ws-bar-side) + var(--ws-bar-radius)) var(--ws-bar-radius)
+    no-repeat,
+    radial-gradient(circle at 0 100%, transparent var(--ws-bar-radius), var(--background) 0) right
+    top var(--ws-bar-top) / calc(var(--ws-bar-side) + var(--ws-bar-radius)) var(--ws-bar-radius)
+    no-repeat;
+
+  /* As wide as `PageBar` makes it there. */
+  @media (width < 48rem) {
+    --ws-bar-side: 0.5rem;
+  }
+}
+
 /* A kanban column. Its radius and blur follow the sidebar's until they are set here. */
 :root {
   /* Its width until the viewer drags its edge, and how far they can. */
@@ -742,6 +764,92 @@
   }
   &:is([data-side="top right"], [data-side="bottom left"]) {
     cursor: nesw-resize;
+  }
+}
+
+/*
+ * A workspace's description on its page (`WorkspaceDescription`): plain text in the page's column.
+ * A fill, an edge and padding make it a card.
+ */
+:root {
+  --ws-desc-width: 100%;
+  --ws-desc-bg: transparent;
+  --ws-desc-border: transparent;
+  /* Only shows with a fill or an edge. */
+  --ws-desc-radius: 12px;
+  --ws-desc-padding: 0px;
+  --ws-desc-font-size: 14px;
+  --ws-desc-line-height: 1.6;
+  --ws-desc-color: var(--muted-foreground);
+  /* How much of it shows until the viewer asks for more, and how far that fades out. */
+  --ws-desc-max-height: 244px;
+  --ws-desc-fade: 36px;
+}
+
+.dark {
+  /* Muted text, a little brighter for reading at length: #b4b4bc on the app's own background. */
+  --ws-desc-color: color-mix(in srgb, var(--muted-foreground) 78%, var(--foreground));
+}
+
+@utility ws-desc {
+  width: var(--ws-desc-width);
+  padding: var(--ws-desc-padding);
+  border-radius: var(--ws-desc-radius);
+  background: var(--ws-desc-bg);
+  /* A border would push the text in from the page's edge, even a transparent one. */
+  box-shadow: inset 0 0 0 1px var(--ws-desc-border);
+  font-size: var(--ws-desc-font-size);
+  line-height: var(--ws-desc-line-height);
+
+  & .markdown {
+    color: var(--ws-desc-color);
+
+    & > * {
+      margin: 0 0 8px;
+    }
+    & > :is(h1, h2, h3, h4, h5, h6) {
+      margin-top: 12px;
+    }
+    & > hr {
+      margin-block: 10px;
+    }
+    & > :first-child {
+      margin-top: 0;
+    }
+    & > :last-child {
+      margin-bottom: 0;
+    }
+    & :is(h1, h2, h3, h4, h5, h6) {
+      color: var(--foreground);
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 20px;
+    }
+    & :is(h1, h2) {
+      font-size: 16px;
+      line-height: 24px;
+    }
+    & :is(ul, ol) {
+      padding-left: 20px;
+    }
+    & ul:has(> li > input[type="checkbox"]) {
+      padding-left: 0;
+    }
+    & strong:not(a *) {
+      color: var(--foreground);
+    }
+  }
+}
+
+/* The description's text until the viewer asks for more: cut off, and faded when it is longer. */
+@utility ws-desc-collapsed {
+  max-height: var(--ws-desc-max-height);
+  overflow: hidden;
+
+  &[data-overflowing] {
+    --ws-desc-mask: linear-gradient(to bottom, #000 calc(100% - var(--ws-desc-fade)), transparent);
+    -webkit-mask-image: var(--ws-desc-mask);
+    mask-image: var(--ws-desc-mask);
   }
 }
 

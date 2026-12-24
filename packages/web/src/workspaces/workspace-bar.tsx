@@ -35,43 +35,50 @@ export function WorkspaceBar({
   }
 
   return (
-    <PageBar
-      title={
-        <>
-          <PageBarBadge name={workspace.name} />
-          <h1 className="min-w-0 font-bold text-[15px] leading-5 wrap-anywhere">
-            {workspace.name}
-          </h1>
-        </>
-      }
-    >
-      <nav aria-label="Workspace" className="flex items-center gap-1">
-        <PanelButton
-          icon={<UsersIcon aria-hidden />}
-          label="Members"
-          count={memberCount}
-          pressed={open === "members"}
-          onClick={() => toggle("members")}
-        />
-        <PanelButton
-          icon={<BotIcon aria-hidden />}
-          label="Agents"
-          count={agentCount}
-          pressed={open === "agents"}
-          onClick={() => toggle("agents")}
-        />
-        <PageBarDivider />
-        <IconButton
-          label="Workspace settings"
-          variant="ghost"
-          aria-pressed={open === "settings"}
-          className={cn(PAGE_BAR_BUTTON, "size-8")}
-          onClick={() => toggle("settings")}
-        >
-          <SettingsIcon aria-hidden />
-        </IconButton>
-      </nav>
-    </PageBar>
+    <>
+      <PageBar
+        title={
+          <>
+            <PageBarBadge name={workspace.name} />
+            <h1 className="min-w-0 font-bold text-[15px] leading-5 wrap-anywhere">
+              {workspace.name}
+            </h1>
+          </>
+        }
+      >
+        <nav aria-label="Workspace" className="flex items-center gap-1">
+          <PanelButton
+            icon={<UsersIcon aria-hidden />}
+            label="Members"
+            count={memberCount}
+            pressed={open === "members"}
+            onClick={() => toggle("members")}
+          />
+          <PanelButton
+            icon={<BotIcon aria-hidden />}
+            label="Agents"
+            count={agentCount}
+            pressed={open === "agents"}
+            onClick={() => toggle("agents")}
+          />
+          <PageBarDivider />
+          <IconButton
+            label="Workspace settings"
+            variant="ghost"
+            aria-pressed={open === "settings"}
+            className={cn(PAGE_BAR_BUTTON, "size-8")}
+            onClick={() => toggle("settings")}
+          >
+            <SettingsIcon aria-hidden />
+          </IconButton>
+        </nav>
+      </PageBar>
+      {/* Hides the page as it scrolls past above the bar and beside it. */}
+      <div
+        aria-hidden
+        className="ws-bar-surround fixed top-0 right-0 left-(--content-covered-left) z-10 h-(--content-covered-top)"
+      />
+    </>
   );
 }
 

@@ -1,6 +1,6 @@
 import type { BoardSummary } from "@kanbranch/api-client";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fixtureBoard, fixtureBoardSummary } from "@/boards/board-fixture";
 import { type AccountPreference, preferenceValue } from "@/preferences/preferences";
 import { type FakeApi, fakeApi, fixtureWorkspace, json, problem, renderApp } from "@/testing";
@@ -23,6 +23,7 @@ async function createBoard(name: string): Promise<void> {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   localStorage.clear();
 });
 
@@ -68,6 +69,27 @@ describe("WorkspaceBoardsPage", () => {
     const description = await screen.findByRole("region", { name: "Description" });
     expect(within(description).getByText("by Friday").tagName).toBe("STRONG");
     expect(screen.queryByRole("button", { name: "Edit description" })).toBeNull();
+  });
+
+  it("offers to show the rest of a description only when it is cut off", async () => {
+    const scrollHeight = vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(0);
+    const workspace = fixtureWorkspace({ description: "# Acme\n\nOur plans." });
+    const api = () => apiWith([]).on("GET /api/v1/workspaces/workspace", () => json(workspace));
+    renderApp(BOARDS, api());
+    const short = within(await screen.findByRole("region", { name: "Description" }));
+    expect(short.getByRole("heading", { name: "Acme" })).toBeDefined();
+    expect(short.queryByRole("button", { name: "Show more" })).toBeNull();
+    cleanup();
+
+    scrollHeight.mockReturnValue(500);
+    renderApp(BOARDS, api());
+    const more = await screen.findByRole("button", { name: "Show more" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(more);
+    const less = screen.getByRole("button", { name: "Show less" });
+    expect(less.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(less);
+    expect(screen.getByRole("button", { name: "Show more" })).toBeDefined();
   });
 
   it("lets owners add a description in place, and Escape leave it as it was", async () => {
