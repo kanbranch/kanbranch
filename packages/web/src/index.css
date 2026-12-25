@@ -248,6 +248,14 @@
   }
 }
 
+/* Lists that scroll sideways, such as the kanban's row and a window's tabs, get cut off too. */
+@supports not (animation-timeline: scroll()) {
+  .scroll-fade-x {
+    --scroll-fade-s: 0px;
+    --scroll-fade-e: 0px;
+  }
+}
+
 /* The home page's column, and the panel of glass it sits on when its `data-panel` is "on". */
 :root {
   --home-max-width: 846px;
@@ -466,11 +474,6 @@
     --content-covered-left: initial;
     --content-covered-top: initial;
     --kanban-behind: initial;
-  }
-
-  /* Without scroll-driven animations it would fade even with nothing beyond: cut it off instead. */
-  @supports not (animation-timeline: scroll()) {
-    --scroll-fade-e: 0px;
   }
 }
 

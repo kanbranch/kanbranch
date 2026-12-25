@@ -50,4 +50,27 @@ test.describe("phone", () => {
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
   });
+
+  test("scrolls a window's tabs to the one pressed", async ({ page, makeBoard }) => {
+    await makeBoard({ cards: [] });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Account", exact: true }).tap();
+    await page.getByRole("menuitem", { name: "Settings" }).tap();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    const tabs = settings.getByRole("tablist", { name: "Settings" });
+    const last = tabs.getByRole("tab").last();
+
+    const windowBox = await settings.boundingBox();
+    expect((windowBox?.x ?? 0) + (windowBox?.width ?? 0)).toBeLessThanOrEqual(390);
+    await last.tap();
+    await expect(last).toHaveAttribute("aria-selected", "true");
+    const list = await tabs.boundingBox();
+    const tab = await last.boundingBox();
+    if (list === null || tab === null) {
+      throw new Error("The tabs are not on the screen.");
+    }
+    expect(tab.x).toBeGreaterThanOrEqual(list.x);
+    // Scrolling stops at a whole pixel, short of a tab ending inside one.
+    expect(tab.x + tab.width).toBeLessThanOrEqual(list.x + list.width + 1);
+  });
 });
