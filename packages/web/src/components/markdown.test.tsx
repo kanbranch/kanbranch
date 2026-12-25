@@ -63,6 +63,14 @@ describe("Markdown", () => {
     expect(container.textContent).toBe('<b>Bold</b> <img src="x" onerror="alert(1)">');
   });
 
+  it("previews only the start of a long text, in whole words", () => {
+    const { container } = render(<Markdown preview text={"word ".repeat(1000)} />);
+
+    const shown = container.textContent ?? "";
+    expect(shown.length).toBeLessThan(700);
+    expect(shown).toMatch(/^(word )+word$/);
+  });
+
   it("previews as one paragraph with only inline formatting", () => {
     const { container } = render(
       <Markdown preview text={"# Plan\n\n- Write the **spec**\n- [Read](https://example.com)"} />,

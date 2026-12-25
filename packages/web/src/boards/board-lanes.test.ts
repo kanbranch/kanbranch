@@ -1,7 +1,7 @@
 import type { BoardDetail, UnlockCondition } from "@kanbranch/api-client";
 import { describe, expect, it } from "vitest";
 import { fixtureBoard } from "./board-fixture";
-import { type Blockers, blockersOf, boardLanes, cardOrder } from "./board-lanes";
+import { type Blockers, blockersOf, boardLanes, cardOrder, cardTiles } from "./board-lanes";
 
 /** What blocks the fixture's "launch", with `rule` instead of its own. */
 function launchBlockers(rule?: UnlockCondition): Blockers | undefined {
@@ -84,6 +84,15 @@ describe("boardLanes", () => {
       ["spec"],
       ["launch", "repo"],
     ]);
+  });
+
+  it("keeps the tiles it is given, whatever the order", () => {
+    const board = fixtureBoard();
+    const tiles = cardTiles(board);
+    const lanes = boardLanes(board, { ...cardOrder(board), todo: ["docs"], done: ["repo"] }, tiles);
+
+    expect(lanes[0]?.tiles[0]).toBe(tiles.get("docs"));
+    expect(lanes[2]?.tiles[0]).toBe(tiles.get("repo"));
   });
 
   it("says what a locked card waits on, under the default or a custom rule", () => {

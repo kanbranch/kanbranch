@@ -1,4 +1,4 @@
-import { type ComponentProps, createContext, type ReactNode, useContext } from "react";
+import { type ComponentProps, createContext, memo, type ReactNode, useContext } from "react";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,14 @@ const REMARK_PLUGINS_WITH_CARD_NUMBERS = [remarkGfm, remarkCardNumbers];
 
 /** What a preview keeps: inline formatting. Blocks, links and pictures give way to their text. */
 const PREVIEW_ELEMENTS = ["strong", "em", "del", "code"];
+
+/** How much of a text a preview takes: more than its few lines show in the widest column. */
+const PREVIEW_LENGTH = 600;
+
+/** The start of `text`, up to the last whole word that fits, as laying out all of it is slow. */
+function previewOf(text: string): string {
+  return text.length <= PREVIEW_LENGTH ? text : text.slice(0, PREVIEW_LENGTH).replace(/\s\S*$/, "");
+}
 
 /** Shows a card number written in the text, such as `#12`, given as `text`. */
 export type CardNumberRenderer = (number: number, text: ReactNode) => ReactNode;
@@ -47,11 +55,12 @@ const COMPONENTS: Components = {
  * Text written in Markdown, GitHub's flavor, shown formatted: the `markdown` styles in
  * `index.css`. HTML in it shows as text, and links open in a new tab. A `preview`, such as the
  * first lines of a card's description, flows as one paragraph with only its inline formatting.
+ * Memoized, as parsing is slow and a board shows many descriptions.
  *
  * @param cardNumber Shows the card numbers in the text, such as `#12`, outside links and code.
  *   Without it they stay text.
  */
-export function Markdown({
+export const Markdown = memo(function Markdown({
   text,
   preview = false,
   cardNumber,
@@ -72,9 +81,9 @@ export function Markdown({
           components={COMPONENTS}
           {...(preview && { allowedElements: PREVIEW_ELEMENTS, unwrapDisallowed: true })}
         >
-          {text}
+          {preview ? previewOf(text) : text}
         </ReactMarkdown>
       </CardNumberContext>
     </div>
   );
-}
+});

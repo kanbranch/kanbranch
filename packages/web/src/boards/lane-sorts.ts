@@ -92,6 +92,9 @@ export function sortedCardIds(
   ids: readonly string[],
   { key, order: direction }: LaneSort,
 ): string[] {
+  if (key === "manual") {
+    return [...ids];
+  }
   const cardsById = new Map(board.cards.map((card) => [card.id, card]));
 
   function cardById(id: string): Card {
@@ -102,9 +105,6 @@ export function sortedCardIds(
     return card;
   }
 
-  if (key === "manual") {
-    return [...ids];
-  }
   if (isRatingKey(key)) {
     return rankByRating(ids, key, direction, (id) => cardRating(board, cardById(id)));
   }

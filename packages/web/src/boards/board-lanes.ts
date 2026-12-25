@@ -129,40 +129,49 @@ export function cardOrder(board: BoardDetail): CardOrder {
   return order;
 }
 
+/** What a board's cards show, by card id. */
+export type CardTiles = ReadonlyMap<string, CardTile>;
+
+/** What each of the board's cards shows, wherever a drag has them. */
+export function cardTiles(board: BoardDetail): CardTiles {
+  const ruleContext = ruleContextOf(board);
+  return new Map(
+    board.cards.map((card) => [
+      card.id,
+      {
+        card,
+        waitingOn: card.locked ? waitingOnText(effectiveRule(board, card), ruleContext) : undefined,
+        blockers: blockersOf(board, card),
+        levels: cardLevels(board, card),
+        tags: tagsOf(board, card),
+      },
+    ]),
+  );
+}
+
 /**
  * The board as lanes: its columns in display order, each with its cards in `order`.
  *
- * `order` defaults to the board's own; a drag passes the order it is previewing.
+ * `order` defaults to the board's own; a drag passes the order it is previewing. The lanes hold
+ * the very tiles of `tiles`, so cards given the same ones again need not render again.
  *
- * @throws Error if `order` or a rule names a card that is not on the board.
+ * @throws Error if `order` names a card that is not among `tiles`.
  */
-export function boardLanes(board: BoardDetail, order: CardOrder = cardOrder(board)): Lane[] {
-  const cardsById = new Map(board.cards.map((card) => [card.id, card]));
-  const ruleContext = ruleContextOf(board);
-
-  function cardById(id: string): Card {
-    const card = cardsById.get(id);
-    if (card === undefined) {
+export function boardLanes(
+  board: BoardDetail,
+  order: CardOrder = cardOrder(board),
+  tiles: CardTiles = cardTiles(board),
+): Lane[] {
+  function tileOf(id: string): CardTile {
+    const tile = tiles.get(id);
+    if (tile === undefined) {
       throw new Error(`Card ${id} is not on board ${board.id}.`);
     }
-    return card;
-  }
-
-  function waitingOn(card: Card): string | undefined {
-    return card.locked ? waitingOnText(effectiveRule(board, card), ruleContext) : undefined;
+    return tile;
   }
 
   return board.columns.map((column) => ({
     column,
-    tiles: (order[column.id] ?? []).map((id) => {
-      const card = cardById(id);
-      return {
-        card,
-        waitingOn: waitingOn(card),
-        blockers: blockersOf(board, card),
-        levels: cardLevels(board, card),
-        tags: tagsOf(board, card),
-      };
-    }),
+    tiles: (order[column.id] ?? []).map(tileOf),
   }));
 }

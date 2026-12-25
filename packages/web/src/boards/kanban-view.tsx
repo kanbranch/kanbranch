@@ -13,6 +13,7 @@ import { ApiError, PROBLEM_TYPES } from "@kanbranch/api-client";
 import { PlusIcon, Settings2Icon } from "lucide-react";
 import {
   type KeyboardEvent,
+  memo,
   type PointerEvent,
   type RefObject,
   useCallback,
@@ -40,7 +41,14 @@ import { usePreference } from "@/preferences/use-preference";
 import { TagChips } from "@/tags/tag-chips";
 import { type TagFilter, withTagFilter } from "@/tags/tags";
 import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
-import { boardLanes, type CardTile, type Lane, placedCard, titleOf } from "./board-lanes";
+import {
+  boardLanes,
+  type CardTile,
+  cardTiles,
+  type Lane,
+  placedCard,
+  titleOf,
+} from "./board-lanes";
 import { sortingStep, sortingTransition } from "./board-undo";
 import { EditCardButton, ShowCardProvider, useEditCard } from "./card-actions";
 import { cardCollision, columnCollision } from "./card-collisions";
@@ -236,7 +244,8 @@ export function KanbanView({
     }
   }, []);
   const pointOutWhenShown = usePointOutWhenShown(view, board);
-  const lanes = boardLanes(board, order);
+  const tiles = useMemo(() => cardTiles(board), [board]);
+  const lanes = boardLanes(board, order, tiles);
   useShownOrder(lanes.flatMap(({ tiles }) => tiles.map(({ card }) => card.id)));
   useRevealMatch((cardId) => {
     const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
@@ -267,9 +276,8 @@ export function KanbanView({
           {lanes.map((lane) => (
             <LaneView
               key={lane.column.id}
+              board={board}
               lane={lane}
-              accepts={(cardId) => mayDropInto(board, cardId, lane.column.id)}
-              holds={(cardId) => placedCard(board, cardId)?.column.id === lane.column.id}
               sort={laneSortOf(laneSorts, lane.column.id)}
               onSortChange={(sort) => changeSort(lane.column.id, sort)}
               pointOutWhenShown={pointOutWhenShown}
@@ -396,9 +404,8 @@ function usePointOutWhenShown(
 }
 
 function LaneView({
+  board,
   lane: { column, tiles },
-  accepts,
-  holds,
   sort,
   onSortChange,
   pointOutWhenShown,
@@ -407,10 +414,8 @@ function LaneView({
   width,
   onWidthChange,
 }: {
+  board: BoardDetail;
   lane: Lane;
-  accepts: DropCheck;
-  /** Whether the board has a card in this column, wherever a drag shows it. */
-  holds: (cardId: string) => boolean;
   /** How the viewer sorted the column's cards. */
   sort: LaneSort;
   onSortChange: (sort: LaneSort) => void;
@@ -435,6 +440,15 @@ function LaneView({
     }
   }, [memory, column.id]);
   const shownWidth = draggedWidth ?? width;
+  // The same between renders, so a drag only renders the cards it moves again.
+  const accepts = useCallback<DropCheck>(
+    (cardId) => mayDropInto(board, cardId, column.id),
+    [board, column.id],
+  );
+  const holds = useCallback(
+    (cardId: string) => placedCard(board, cardId)?.column.id === column.id,
+    [board, column.id],
+  );
   const { ref } = useDroppable({
     id: column.id,
     type: "column",
@@ -715,8 +729,9 @@ function AddCard({
   );
 }
 
-function CardTileView({
-  tile: { card, waitingOn, blockers, levels, tags },
+/** A card in its lane. Memoized, as a drag renders every lane again each time it moves a card. */
+const CardTileView = memo(function CardTileView({
+  tile,
   index,
   columnId,
   accepts,
@@ -735,6 +750,7 @@ function CardTileView({
    */
   sorted: boolean;
 }) {
+  const { card } = tile;
   const { ref, handleRef, isDragging } = useSortable({
     id: card.id,
     index,
@@ -748,8 +764,6 @@ function CardTileView({
   });
   const edit = useEditCard(card);
   const searchMark = useSearchMark(card.id);
-  const hasContent =
-    card.description !== "" || waitingOn !== undefined || levels.length + tags.length > 0;
 
   // The list item is what dnd-kit lifts while dragging, as it is what React moves when the
   // order changes: dnd-kit only lifts it again when the lifted element itself moved.
@@ -767,39 +781,55 @@ function CardTileView({
         )}
         onDoubleClick={edit}
       >
-        <CardHeader>
-          <CardTitle>{card.title}</CardTitle>
-          <CardAction className="flex items-center gap-1">
-            <CardNumber card={card} className="text-xs" />
-            {blockers !== undefined && (
-              <LockMark
-                card={card}
-                blockers={blockers}
-                className={badgeVariants({ variant: "outline" })}
-              />
-            )}
-            <EditCardButton card={card} />
-          </CardAction>
-        </CardHeader>
-        {hasContent && (
-          <CardContent className="flex flex-col gap-1">
-            {card.description !== "" && (
-              <Markdown
-                preview
-                text={card.description}
-                className="line-clamp-2 text-muted-foreground"
-              />
-            )}
-            {waitingOn !== undefined && <p className="text-xs">Waiting on {waitingOn}</p>}
-            {levels.length + tags.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1 pt-1">
-                <LevelChips levels={levels} />
-                <TagChips tags={tags} />
-              </div>
-            )}
-          </CardContent>
-        )}
+        <CardFace tile={tile} />
       </Card>
     </li>
   );
-}
+});
+
+/** What a card shows. Memoized apart from its place, as its Markdown is slow to render. */
+const CardFace = memo(function CardFace({
+  tile: { card, waitingOn, blockers, levels, tags },
+}: {
+  tile: CardTile;
+}) {
+  const hasContent =
+    card.description !== "" || waitingOn !== undefined || levels.length + tags.length > 0;
+
+  return (
+    <>
+      <CardHeader>
+        <CardTitle>{card.title}</CardTitle>
+        <CardAction className="flex items-center gap-1">
+          <CardNumber card={card} className="text-xs" />
+          {blockers !== undefined && (
+            <LockMark
+              card={card}
+              blockers={blockers}
+              className={badgeVariants({ variant: "outline" })}
+            />
+          )}
+          <EditCardButton card={card} />
+        </CardAction>
+      </CardHeader>
+      {hasContent && (
+        <CardContent className="flex flex-col gap-1">
+          {card.description !== "" && (
+            <Markdown
+              preview
+              text={card.description}
+              className="line-clamp-2 text-muted-foreground"
+            />
+          )}
+          {waitingOn !== undefined && <p className="text-xs">Waiting on {waitingOn}</p>}
+          {levels.length + tags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1 pt-1">
+              <LevelChips levels={levels} />
+              <TagChips tags={tags} />
+            </div>
+          )}
+        </CardContent>
+      )}
+    </>
+  );
+});

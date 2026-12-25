@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { preferencesQuery } from "@/api/queries";
 import { DRAG_INSTRUCTIONS } from "@/components/drag-announcements";
@@ -9,6 +10,17 @@ import { type FakeApi, fakeApi, stubFetch } from "@/testing";
 import { fixtureBoard } from "./board-fixture";
 import { CardActionsProvider } from "./card-actions";
 import { KanbanView } from "./kanban-view";
+
+const parseMarkdown = vi.hoisted(() => vi.fn());
+vi.mock("react-markdown", async (importOriginal) => {
+  const { default: ReactMarkdown } = await importOriginal<typeof import("react-markdown")>();
+  return {
+    default: (props: ComponentProps<typeof ReactMarkdown>) => {
+      parseMarkdown(props.children);
+      return <ReactMarkdown {...props} />;
+    },
+  };
+});
 
 /** Renders the kanban of `board`, with `api` keeping the viewer's preferences. */
 function renderBoard(
@@ -105,6 +117,22 @@ describe("KanbanView", () => {
     expect(card.querySelector(".markdown-preview")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
       "Guide Install it Read on",
     );
+  });
+
+  it("doesn't parse the descriptions again when cards change their order", async () => {
+    const board = datedBoard();
+    for (const card of board.cards) {
+      card.description = `About ${card.title}`;
+    }
+    renderBoard(board);
+    parseMarkdown.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sort column To do: Custom order" }));
+    const menu = await screen.findByRole("menu");
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Creation date" }));
+
+    expect(cardTitles("To do")).toEqual(["Write the docs", "Launch", "Set up the repository"]);
+    expect(parseMarkdown).not.toHaveBeenCalled();
   });
 
   it("marks locked cards and names what they wait on", () => {

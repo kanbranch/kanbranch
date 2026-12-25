@@ -43,6 +43,9 @@ export interface SearchMarks {
   readonly showOrder: (cardIds: readonly string[]) => void;
 }
 
+/** Always the same, so the cards don't render again when their order changes without a search. */
+const NO_MATCHES: readonly string[] = [];
+
 const NO_SEARCH: SearchMarks = {
   searching: false,
   matches: new Set(),
@@ -95,7 +98,7 @@ export function useBoardSearch(
             shownOrder,
             words,
           )
-        : [],
+        : NO_MATCHES,
     [marking, cards, tagFilter, hidden, shownOrder, words],
   );
   const current = searching ? currentMatch(matches, picked?.cardId) : undefined;
