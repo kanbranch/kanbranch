@@ -1,8 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { KanbanIcon, WorkflowIcon } from "lucide-react";
+import { SWITCH_FRAME, SWITCH_OPTION } from "@/components/control-surface";
 
-const VIEW_CLASS =
-  "flex items-center gap-1.5 rounded-[7px] px-2.5 font-semibold text-[13px] text-muted-foreground outline-none ring-ring hover:text-foreground focus-visible:ring-2 aria-[current=page]:bg-active aria-[current=page]:text-foreground [&>svg]:size-3.5";
 /** Narrow bars keep the views' names for screen readers only. */
 const LABEL_CLASS = "sr-only @md/bar:not-sr-only";
 
@@ -12,21 +11,18 @@ const LABEL_CLASS = "sr-only @md/bar:not-sr-only";
  */
 export function BoardViewSwitch({ boardId }: { boardId: string }) {
   return (
-    <nav
-      aria-label="Board views"
-      className="flex h-7 items-stretch rounded-[8px] border bg-(--ws-switch-fill)"
-    >
+    <nav aria-label="Board views" className={SWITCH_FRAME}>
       <Link
         to="/boards/$boardId"
         params={{ boardId }}
         search
         activeOptions={{ exact: true }}
-        className={VIEW_CLASS}
+        className={SWITCH_OPTION}
       >
         <KanbanIcon aria-hidden />
         <span className={LABEL_CLASS}>Kanban</span>
       </Link>
-      <Link to="/boards/$boardId/tree" params={{ boardId }} search className={VIEW_CLASS}>
+      <Link to="/boards/$boardId/tree" params={{ boardId }} search className={SWITCH_OPTION}>
         <WorkflowIcon aria-hidden />
         <span className={LABEL_CLASS}>Tree</span>
       </Link>

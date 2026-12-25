@@ -1011,12 +1011,13 @@
   --xy-connectionline-stroke-width: 2;
   --xy-handle-background-color: var(--background);
   --xy-handle-border-color: var(--muted-foreground);
-  --xy-controls-button-background-color: var(--card);
-  --xy-controls-button-background-color-hover: var(--muted);
-  --xy-controls-button-color: var(--foreground);
-  --xy-controls-button-color-hover: var(--foreground);
-  --xy-controls-button-border-color: var(--border);
   --xy-attribution-background-color: transparent;
+}
+
+/* The tree's buttons, with `glass-sidebar`: the same glass, but under an open window's dim. */
+@utility tree-bar {
+  --sidebar-radius: 13px;
+  --sidebar-glass-behind: transparent;
 }
 
 /* The tree spans the screen behind the sidebar and the page's bar: its panels keep clear of them. */

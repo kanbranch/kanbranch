@@ -11,3 +11,10 @@ export const FIELD_SURFACE = `${CONTROL_SURFACE} flex min-w-0 items-center gap-1
  */
 export const GROWING_INPUT =
   "min-w-0 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground transition-[width] duration-150 ease-out starting:w-0 motion-reduce:transition-none";
+
+/** A frame around a few options in a bar, one of them chosen, such as a board's views. */
+export const SWITCH_FRAME = "flex h-7 items-stretch rounded-[8px] border bg-(--ws-switch-fill)";
+
+/** An option in a `SWITCH_FRAME`, filled while it is the current page or pressed. */
+export const SWITCH_OPTION =
+  "flex items-center gap-1.5 rounded-[7px] px-2.5 font-semibold text-[13px] text-muted-foreground outline-none ring-ring hover:text-foreground focus-visible:ring-2 aria-[current=page]:bg-active aria-[current=page]:text-foreground aria-pressed:bg-active aria-pressed:text-foreground [&>svg]:size-3.5";

@@ -1,23 +1,22 @@
 import type { BoardDetail } from "@kanbranch/api-client";
+import { type FitViewOptions, Panel, useReactFlow, useViewportStore } from "@xyflow/react";
 import {
-  ControlButton,
-  type FitViewOptions,
-  Panel,
-  useReactFlow,
-  useViewportStore,
-} from "@xyflow/react";
-import {
+  ChevronDownIcon,
   HandIcon,
+  type LucideIcon,
   MaximizeIcon,
   MinusIcon,
   MousePointer2Icon,
   NetworkIcon,
   PlusIcon,
 } from "lucide-react";
-import { type ReactNode, useCallback, useRef } from "react";
+import { useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
+import { SWITCH_FRAME, SWITCH_OPTION } from "@/components/control-surface";
 import { SortChoices } from "@/components/list-controls";
+import { PAGE_BAR_BUTTON, PageBarDivider } from "@/components/page-bar";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,7 +29,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { useKeyBindings, withKeys } from "@/settings/key-bindings";
+import {
+  ACTION_LABELS,
+  type ShortcutAction,
+  useKeyBindings,
+  withKeys,
+} from "@/settings/key-bindings";
 import { useShortcut } from "@/settings/use-shortcut";
 import { motionAllowed } from "./show-card";
 import {
@@ -50,15 +54,27 @@ import { usePlaceCards } from "./use-tree-spots";
 
 /** How far the tree zooms out and in. */
 export const ZOOM_LIMITS = { minZoom: 0.2, maxZoom: 2 };
-/** How much a press of a zoom button zooms. */
+/** How much Zoom in and Zoom out zoom. */
 const ZOOM_STEP = 1.2;
+/** The zooms the menu offers by name. */
+const ZOOM_LEVELS = [0.5, 1, 2];
 const ZOOM_DURATION_MS = 200;
 const FIT_DURATION_MS = 300;
 
+const MODES = [
+  { value: "select", action: "selectMode", icon: MousePointer2Icon },
+  { value: "drag", action: "dragMode", icon: HandIcon },
+] as const satisfies readonly {
+  value: TreeMode;
+  action: ShortcutAction;
+  icon: LucideIcon;
+}[];
+
 /**
- * The tree's buttons, and its shortcuts: whether it is for selecting cards or for dragging, and
- * below, zoom in and out, fit the view, and the menu that arranges the cards. React Flow's own zoom
- * and fit without an animation; these glide, unless the viewer asks for less motion.
+ * The tree's buttons, in a bar like the page's, and its shortcuts: its modes, for
+ * selecting cards or for dragging the tree, a button that fits the view and a menu of zooms, and
+ * the menu that arranges the cards. React Flow's own zoom and fit without an animation; these
+ * glide, unless the viewer asks for less motion.
  */
 export function TreeControls({
   board,
@@ -80,22 +96,7 @@ export function TreeControls({
 }) {
   const buttons = useRef<HTMLDivElement>(null);
   const keys = useKeyBindings();
-  const { getZoom, zoomTo } = useReactFlow();
   const fit = useFitTree(fitViewOptions);
-  const isFarthest = useViewportStore(({ transform }) => transform[2] <= ZOOM_LIMITS.minZoom);
-  const isClosest = useViewportStore(({ transform }) => transform[2] >= ZOOM_LIMITS.maxZoom);
-  // Where the zoom in progress ends, so quick presses add up instead of starting from midway.
-  const zoomingTo = useRef<number | undefined>(undefined);
-
-  async function zoomBy(factor: number): Promise<void> {
-    const { minZoom, maxZoom } = ZOOM_LIMITS;
-    const zoom = Math.min(maxZoom, Math.max(minZoom, (zoomingTo.current ?? getZoom()) * factor));
-    zoomingTo.current = zoom;
-    await zoomTo(zoom, { duration: durationOf(ZOOM_DURATION_MS) });
-    if (zoomingTo.current === zoom) {
-      zoomingTo.current = undefined;
-    }
-  }
 
   /** Does what a key asks, unless it is held down or an open window covers the tree. */
   function onKey(event: KeyboardEvent, act: () => void): void {
@@ -110,84 +111,124 @@ export function TreeControls({
   useShortcut("removeLinks", (event) => onKey(event, onRemoveLinks));
 
   return (
-    <Panel ref={buttons} position="bottom-left" className="flex flex-col gap-2">
-      <fieldset aria-label="Mode" className="react-flow__controls">
-        <ModeButton
-          label="Select mode"
-          keys={keys.selectMode}
-          pressed={mode === "select"}
-          onPress={() => onModeChange("select")}
-        >
-          <MousePointer2Icon aria-hidden className="fill-none" />
-        </ModeButton>
-        <ModeButton
-          label="Drag mode"
-          keys={keys.dragMode}
-          pressed={mode === "drag"}
-          onPress={() => onModeChange("drag")}
-        >
-          <HandIcon aria-hidden className="fill-none" />
-        </ModeButton>
-      </fieldset>
-      <fieldset aria-label="View" className="react-flow__controls">
-        <ControlButton
-          aria-label="Zoom in"
-          title="Zoom in"
-          disabled={isClosest}
-          onClick={() => void zoomBy(ZOOM_STEP)}
-        >
-          <PlusIcon aria-hidden className="fill-none" />
-        </ControlButton>
-        <ControlButton
-          aria-label="Zoom out"
-          title="Zoom out"
-          disabled={isFarthest}
-          onClick={() => void zoomBy(1 / ZOOM_STEP)}
-        >
-          <MinusIcon aria-hidden className="fill-none" />
-        </ControlButton>
-        <ControlButton
+    <Panel position="bottom-right">
+      <div
+        ref={buttons}
+        role="toolbar"
+        aria-label="Tree"
+        className="glass-sidebar tree-bar flex items-center p-1"
+      >
+        <ModeSwitch mode={mode} onModeChange={onModeChange} />
+        <PageBarDivider />
+        <Button
+          variant="ghost"
           aria-label="Fit view"
           title={withKeys("Fit view", keys.fitTree)}
+          className={cn(PAGE_BAR_BUTTON, "size-8")}
           onClick={fit}
         >
-          <MaximizeIcon aria-hidden className="fill-none" />
-        </ControlButton>
+          <MaximizeIcon aria-hidden />
+        </Button>
+        <ZoomMenu />
+        <PageBarDivider />
         <ArrangeMenu
           board={board}
           arrangement={arrangement}
           onArrangementChange={onArrangementChange}
         />
-      </fieldset>
+      </div>
     </Panel>
   );
 }
 
-/** One of the modes, shown pressed down while it is the current one. */
-function ModeButton({
-  label,
-  keys,
-  pressed,
-  onPress,
-  children,
+/** The tree's modes in one frame, as a board's views are in its page's bar, the current one filled. */
+function ModeSwitch({
+  mode,
+  onModeChange,
 }: {
-  label: string;
-  /** The viewer's key for it. */
-  keys: string | null;
-  pressed: boolean;
-  onPress: () => void;
-  children: ReactNode;
+  mode: TreeMode;
+  onModeChange: (mode: TreeMode) => void;
 }) {
+  const keys = useKeyBindings();
+
   return (
-    <ControlButton
-      aria-label={label}
-      aria-pressed={pressed}
-      title={withKeys(label, keys)}
-      className={cn(pressed && "bg-active inset-shadow-pressed")}
-      onClick={onPress}
-    >
-      {children}
-    </ControlButton>
+    <fieldset aria-label="Mode" className={cn(SWITCH_FRAME, "mx-0.5")}>
+      {MODES.map(({ value, action, icon: Icon }) => (
+        <button
+          key={value}
+          type="button"
+          aria-label={ACTION_LABELS[action]}
+          aria-pressed={mode === value}
+          title={withKeys(ACTION_LABELS[action], keys[action])}
+          className={SWITCH_OPTION}
+          onClick={() => onModeChange(value)}
+        >
+          <Icon aria-hidden />
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
+/** How far the tree is zoomed, over a menu that changes it, open while zooming step by step. */
+function ZoomMenu() {
+  const { getZoom, zoomTo } = useReactFlow();
+  const percent = useViewportStore(({ transform }) => Math.round(transform[2] * 100));
+  const isFarthest = useViewportStore(({ transform }) => transform[2] <= ZOOM_LIMITS.minZoom);
+  const isClosest = useViewportStore(({ transform }) => transform[2] >= ZOOM_LIMITS.maxZoom);
+  // Where the zoom in progress ends, so quick presses add up instead of starting from midway.
+  const zoomingTo = useRef<number | undefined>(undefined);
+
+  async function glideTo(zoom: number): Promise<void> {
+    zoomingTo.current = zoom;
+    await zoomTo(zoom, { duration: durationOf(ZOOM_DURATION_MS) });
+    if (zoomingTo.current === zoom) {
+      zoomingTo.current = undefined;
+    }
+  }
+
+  function zoomBy(factor: number): void {
+    const { minZoom, maxZoom } = ZOOM_LIMITS;
+    const zoom = (zoomingTo.current ?? getZoom()) * factor;
+    void glideTo(Math.min(maxZoom, Math.max(minZoom, zoom)));
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`Zoom: ${percent}%`}
+        title="Zoom"
+        render={<Button variant="ghost" className={cn(PAGE_BAR_BUTTON, "gap-1 pr-1.5 pl-2")} />}
+      >
+        {/* As wide as 100%, so the bar keeps its width while zooming. */}
+        <span className="min-w-[4ch] text-right tabular-nums">{percent}%</span>
+        <ChevronDownIcon aria-hidden className="size-3.5" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" sideOffset={8} className="w-auto min-w-36">
+        <DropdownMenuItem
+          closeOnClick={false}
+          disabled={isClosest}
+          onClick={() => zoomBy(ZOOM_STEP)}
+        >
+          <PlusIcon aria-hidden />
+          Zoom in
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          closeOnClick={false}
+          disabled={isFarthest}
+          onClick={() => zoomBy(1 / ZOOM_STEP)}
+        >
+          <MinusIcon aria-hidden />
+          Zoom out
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {ZOOM_LEVELS.map((level) => (
+          <DropdownMenuItem key={level} inset onClick={() => void glideTo(level)}>
+            {level * 100}%
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -240,14 +281,19 @@ function ArrangeMenu({
         aria-label={label}
         title={label}
         render={
-          <ControlButton
-            className={cn(arrangement.kind !== "custom" && "bg-active inset-shadow-pressed")}
+          <Button
+            variant="ghost"
+            className={cn(
+              PAGE_BAR_BUTTON,
+              "size-8",
+              arrangement.kind !== "custom" && "bg-active text-foreground",
+            )}
           />
         }
       >
-        <NetworkIcon aria-hidden className="fill-none" />
+        <NetworkIcon aria-hidden />
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="right" align="end" className="w-auto min-w-44">
+      <DropdownMenuContent side="top" align="end" sideOffset={8} className="w-auto min-w-44">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Arrange cards</DropdownMenuLabel>
           <DropdownMenuRadioGroup

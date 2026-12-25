@@ -268,8 +268,12 @@ test.describe("tree", () => {
     const full = await width();
     /** The different widths the card shows at, frame by frame, after pressing a button. */
     const widthsAfter = async (name: string, presses = 1) => {
-      const button = page.getByRole("button", { name, exact: true });
-      return design.evaluate(
+      const zooms = name !== "Fit view";
+      if (zooms) {
+        await page.getByRole("button", { name: /^Zoom: / }).click();
+      }
+      const button = page.getByRole(zooms ? "menuitem" : "button", { name, exact: true });
+      const widths = await design.evaluate(
         async (card, { element, times }) => {
           for (let press = 0; press < times; press += 1) {
             (element as HTMLElement).click();
@@ -285,6 +289,11 @@ test.describe("tree", () => {
         },
         { element: await button.elementHandle(), times: presses },
       );
+      if (zooms) {
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("menu")).toHaveCount(0);
+      }
+      return widths;
     };
 
     // Quick presses add up, though each cuts the last one's animation short.
@@ -299,6 +308,10 @@ test.describe("tree", () => {
 
     await page.emulateMedia({ reducedMotion: "reduce" });
     expect((await widthsAfter("Zoom out")).length).toBeLessThanOrEqual(2);
+
+    await page.getByRole("button", { name: /^Zoom: / }).click();
+    await page.getByRole("menuitem", { name: "50%" }).click();
+    await expect(page.getByRole("button", { name: "Zoom: 50%" })).toBeVisible();
   });
 
   test("switches between selecting and dragging the tree", async ({ page, api, makeBoard }) => {
@@ -341,7 +354,6 @@ test.describe("tree", () => {
 
     await page.keyboard.press("d");
     await expect(dragMode).toHaveAttribute("aria-pressed", "true");
-    await expect(selectMode).toHaveAttribute("aria-pressed", "false");
     expect(await cursorAt("background")).toBe("grab");
     expect(await cursorAt("card")).toBe("grab");
     await page.mouse.move(start.x, start.y);
@@ -532,7 +544,9 @@ test.describe("tree", () => {
     await page.getByRole("link", { name: "Tree" }).click();
     const viewport = page.locator(".react-flow__viewport");
     await waitUntilStill(cardIn(page, board.card("Task 1")));
-    await page.getByRole("button", { name: "Zoom in" }).click();
+    await page.getByRole("button", { name: /^Zoom: / }).click();
+    await page.getByRole("menuitem", { name: "Zoom in" }).click();
+    await page.keyboard.press("Escape");
     await waitUntilStill(cardIn(page, board.card("Task 1")));
     const transform = await viewport.evaluate(
       (element) => (element as HTMLElement).style.transform,

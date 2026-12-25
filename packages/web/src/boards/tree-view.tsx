@@ -467,6 +467,8 @@ const DependencyTree = memo(function DependencyTree({
             editCard(id);
           }
         }}
+        // Away from the buttons of `TreeControls`.
+        attributionPosition="bottom-left"
         fitView={fitsFirst}
         fitViewOptions={fitViewOptions}
         {...(leftAt === undefined ? {} : { defaultViewport: leftAt })}
