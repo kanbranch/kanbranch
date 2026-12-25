@@ -44,7 +44,6 @@ export function WorkspaceNav() {
 /** Opens the new workspace window. */
 function NewWorkspaceItem() {
   const windows = useAppWindows();
-  const { closeOverlay } = useSidebar();
   const open = windows.open === "new-workspace";
 
   return (
@@ -55,11 +54,7 @@ function NewWorkspaceItem() {
       active={open}
       aria-haspopup="dialog"
       aria-expanded={open}
-      onClick={() => {
-        // Over the page, the sidebar would cover the window.
-        closeOverlay();
-        windows.show("new-workspace");
-      }}
+      onClick={() => windows.show("new-workspace")}
     />
   );
 }

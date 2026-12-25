@@ -1,16 +1,11 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, LogOutIcon, SettingsIcon } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
-import { errorMessage } from "@/api/client";
-import { forgetViewer, sessionQuery } from "@/api/queries";
+import { sessionQuery } from "@/api/queries";
 import { NameInitial } from "@/components/name-initial";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useAppWindows } from "@/layout/app-windows";
 import { SidebarItem } from "@/layout/sidebar-item";
-import { useSidebar } from "@/layout/sidebar-state";
-import { authClient, unwrapAuth } from "./auth-client";
+import { useSignOut } from "./use-sign-out";
 
 const RAIL_COLUMN = "flex flex-col gap-0.5 group-data-collapsed/sidebar:gap-2";
 
@@ -57,7 +52,6 @@ export function AccountMenu() {
 }
 
 function SettingsItem() {
-  const { closeOverlay } = useSidebar();
   const windows = useAppWindows();
   const open = windows.open === "settings";
 
@@ -68,33 +62,13 @@ function SettingsItem() {
       active={open}
       aria-haspopup="dialog"
       aria-expanded={open}
-      onClick={() => {
-        // Over the page, the sidebar would cover the window.
-        closeOverlay();
-        windows.show("settings");
-      }}
+      onClick={() => windows.show("settings")}
     />
   );
 }
 
 function SignOutItem() {
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const [pending, setPending] = useState(false);
-
-  async function signOut(): Promise<void> {
-    setPending(true);
-    try {
-      await unwrapAuth(authClient.signOut());
-      queryClient.setQueryData(sessionQuery().queryKey, null);
-      await navigate({ to: "/sign-in", search: { redirect: undefined } });
-      // Only once no page shows what is cached, or it would be fetched again without a session.
-      forgetViewer(queryClient);
-    } catch (error) {
-      toast.error("Could not sign out.", { description: errorMessage(error) });
-      setPending(false);
-    }
-  }
+  const { signOut, pending } = useSignOut();
 
   return (
     <SidebarItem

@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { fixtureBoard, fixtureBoardSummary } from "@/boards/board-fixture";
 import { type FakeApi, fakeApi, fixtureWorkspace, json, renderApp } from "@/testing";
 
@@ -20,17 +20,8 @@ async function workspaceNav() {
   return within(await screen.findByRole("navigation", { name: "Workspaces" }));
 }
 
-/** A screen narrower than Tailwind's `md`. */
-function onNarrowScreen(): void {
-  const matchMedia = window.matchMedia;
-  vi.spyOn(window, "matchMedia").mockImplementation((media) =>
-    Object.assign(matchMedia(media), { matches: media === "(width < 48rem)" }),
-  );
-}
-
 afterEach(() => {
   localStorage.clear();
-  vi.restoreAllMocks();
 });
 
 describe("AppSidebar", () => {
@@ -104,29 +95,5 @@ describe("AppSidebar", () => {
     await waitFor(() =>
       expect(screen.getAllByRole("button", { name: "Expand sidebar" })).toHaveLength(2),
     );
-  });
-
-  it("opens over the page on narrow screens, until the viewer goes somewhere", async () => {
-    onNarrowScreen();
-    const router = renderApp("/", apiWithTwoWorkspaces());
-
-    fireEvent.click(await screen.findByRole("button", { name: "Expand sidebar" }));
-    fireEvent.click(await (await workspaceNav()).findByRole("link", { name: "Launch plan" }));
-
-    await waitFor(() => expect(router.state.location.pathname).toBe("/boards/board"));
-    expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeDefined();
-    expect(localStorage.length).toBe(0);
-  });
-
-  it("goes back to a rail on narrow screens when the viewer presses outside it", async () => {
-    onNarrowScreen();
-    renderApp("/", apiWithTwoWorkspaces());
-
-    fireEvent.click(await screen.findByRole("button", { name: "Expand sidebar" }));
-    fireEvent.pointerDown(screen.getByRole("link", { name: "Home" }));
-    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeDefined();
-
-    fireEvent.pointerDown(await screen.findByRole("heading", { name: "Workspaces", level: 1 }));
-    expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeDefined();
   });
 });

@@ -308,8 +308,8 @@ function useWindowBox(
         // The latest choice may not be on the screen yet, so what is measured can be behind it.
         const size = { width, height, ...current.size };
         const position = current.placed
-          ? keptOnScreen(current.position, size, screenSize())
-          : openingPosition(area, offsetTop, size, screenSize());
+          ? keptOnScreen(current.position, size, screenSize(panel))
+          : openingPosition(area, offsetTop, size, screenSize(panel));
         return { ...current, position, areaWidth: area.width || undefined };
       });
     };
@@ -344,7 +344,8 @@ function useWindowBox(
   }
 
   function moveDrag(event: PointerEvent<HTMLElement>): void {
-    if (drag === undefined) {
+    const panel = panelRef.current;
+    if (drag === undefined || panel === null) {
       return;
     }
     const by = { x: event.clientX - drag.pointer.x, y: event.clientY - drag.pointer.y };
@@ -353,7 +354,7 @@ function useWindowBox(
       return;
     }
     const target = { x: drag.window.x + by.x, y: drag.window.y + by.y };
-    const position = keptOnScreen(target, drag.window, screenSize());
+    const position = keptOnScreen(target, drag.window, screenSize(panel));
     setBox((current) => ({ ...current, position, placed: true }));
   }
 
@@ -363,7 +364,13 @@ function useWindowBox(
     if (panel === null) {
       return;
     }
-    const { x, y, width, height } = resizedRect(from, side, by, minSizeOf(panel), screenSize());
+    const { x, y, width, height } = resizedRect(
+      from,
+      side,
+      by,
+      minSizeOf(panel),
+      screenSize(panel),
+    );
     setBox((current) => ({
       ...current,
       position: {
@@ -438,10 +445,13 @@ function useSize(ref: RefObject<HTMLElement | null>): Size | undefined {
   return size;
 }
 
-/** The screen without the page's scrollbar, which a window would slide under. */
-function screenSize(): Size {
+/**
+ * The screen `panel` has: without the page's scrollbar, which it would slide under, and the bar
+ * at the foot of phones, which it would cover.
+ */
+function screenSize(panel: HTMLElement): Size {
   const { clientWidth, clientHeight } = document.documentElement;
-  return { width: clientWidth, height: clientHeight };
+  return { width: clientWidth, height: clientHeight - pxToken(panel, "--foot-bar-height") };
 }
 
 /** The box of a window at `position`, with the size it has on the screen. */
@@ -458,7 +468,7 @@ function minSizeOf(panel: HTMLElement): Size {
   };
 }
 
-/** What a window's `--win-*` token says, in px. */
-function pxToken(panel: HTMLElement, name: `--win-${string}`): number {
+/** What a token says on a window, in px. */
+function pxToken(panel: HTMLElement, name: `--win-${string}` | "--foot-bar-height"): number {
   return Number.parseFloat(getComputedStyle(panel).getPropertyValue(name)) || 0;
 }

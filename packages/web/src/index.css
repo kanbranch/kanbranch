@@ -310,12 +310,42 @@
   --sidebar-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
 }
 
-/* On narrow screens it opens over the page, whose text would show through clearer glass. */
+/*
+ * Phones have a bar at the foot of the screen in the sidebar's place (`AppFootBar`). Pages, the
+ * tree and windows end above it. The page scrolls under both bars, whose controls take more of a
+ * small screen, so its text shows through less.
+ */
+:root {
+  --foot-bar-height: 0px;
+}
 @media (width < 48rem) {
   :root,
   .dark {
+    --foot-bar-height: 56px;
     --sidebar-glass-opacity: 92%;
   }
+}
+
+@utility app-frame {
+  padding-bottom: var(--foot-bar-height);
+}
+
+@utility foot-bar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 20;
+  display: flex;
+  gap: 4px;
+  height: var(--foot-bar-height);
+  padding: 4px 8px;
+  border-top: 1px solid var(--sidebar-edge);
+  background: color-mix(
+    in srgb,
+    var(--sidebar) var(--sidebar-glass-opacity),
+    var(--sidebar-glass-behind)
+  );
+  -webkit-backdrop-filter: blur(var(--sidebar-glass-blur)) saturate(var(--sidebar-glass-saturate));
+  backdrop-filter: blur(var(--sidebar-glass-blur)) saturate(var(--sidebar-glass-saturate));
 }
 
 @utility glass-sidebar {
@@ -441,6 +471,28 @@
   /* Without scroll-driven animations it would fade even with nothing beyond: cut it off instead. */
   @supports not (animation-timeline: scroll()) {
     --scroll-fade-e: 0px;
+  }
+}
+
+/* On phones each column takes the width of the screen, whatever the viewer gave it, and swiping
+   stops at one, unless a card is being dragged across them. */
+@media (width < 48rem) {
+  .kanban-lanes {
+    --kanban-fade-size: 0px;
+    scroll-padding-inline: var(--ws-bar-top);
+
+    &:not(:has([data-dnd-dragging])) {
+      scroll-snap-type: x mandatory;
+    }
+
+    & > * {
+      width: 100%;
+      max-width: none;
+      scroll-snap-align: start;
+    }
+  }
+  .lane-resizer {
+    display: none;
   }
 }
 
@@ -606,7 +658,7 @@
 
 /* A page as tall as the screen, less the bar above it: `ContentArea` measures that. */
 @utility h-below-bar {
-  height: calc(100dvh - var(--content-bar-height, 0px));
+  height: calc(100dvh - var(--content-bar-height, 0px) - var(--foot-bar-height));
 }
 
 @utility win-backdrop {
@@ -635,9 +687,9 @@
 @utility win-panel {
   display: flex;
   flex-direction: column;
-  /* Within the content area, so it never covers the sidebar, also when it is a rail on phones. */
+  /* Within the content area, so it never covers the sidebar, nor the bar at the foot of phones. */
   width: min(var(--win-width), calc(var(--win-area-width, 100%) - 32px));
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100dvh - 32px - var(--foot-bar-height));
   border: 1px solid var(--win-edge);
   border-radius: var(--win-radius);
   background: color-mix(in srgb, var(--popover) var(--win-glass-opacity), transparent);
@@ -656,7 +708,7 @@
   /* Its viewer may take it up to the edges of the screen. */
   &[data-resized] {
     max-width: 100%;
-    max-height: 100%;
+    max-height: calc(100% - var(--foot-bar-height));
   }
 }
 
@@ -897,6 +949,7 @@
     :is(
       .win-panel,
       .glass-sidebar,
+      .foot-bar,
       .home-panel,
       [data-slot="combobox-content"],
       [data-slot="dropdown-menu-content"],

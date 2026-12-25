@@ -38,6 +38,7 @@ import { ConfirmDialog } from "@/components/confirm-button";
 import { type CoveredEdges, useCoveredEdges } from "@/components/content-area";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
+import { useNarrowScreen } from "@/components/use-narrow-screen";
 import { withoutMenuAfterDrag } from "@/components/use-right-drag-pan";
 import type { Rect } from "@/components/window-position";
 import { cn } from "@/lib/utils";
@@ -179,7 +180,7 @@ export function TreeView({
     <div
       ref={view}
       {...BOARD_VIEW_MARK}
-      className="tree-view fixed inset-0"
+      className="tree-view fixed inset-x-0 top-0 bottom-(--foot-bar-height)"
       data-mode={mode}
       onPointerDownCapture={(event) => {
         withoutMenuAfterDrag(event);
@@ -623,8 +624,12 @@ function hintOf(board: BoardDetail, graph: DependencyGraph, drag: ConnectionDrag
   return dragHint(board, graph, { cardId: drag.fromNode.id, handle: drag.fromHandle.type }, to);
 }
 
-/** How to use the tree, or while a link is dragged, what dropping it would do. */
+/**
+ * How to use the tree, or while a link is dragged, what dropping it would do. Phones only get the
+ * latter: the rest is about the mouse, and would cover their tree.
+ */
 function TreeHint({ board, graph }: { board: BoardDetail; graph: DependencyGraph }) {
+  const narrow = useNarrowScreen();
   const connection = useConnection();
   const hint = connection.inProgress ? hintOf(board, graph, connection) : undefined;
 
@@ -642,7 +647,7 @@ function TreeHint({ board, graph }: { board: BoardDetail; graph: DependencyGraph
       >
         {hint?.text}
       </p>
-      {hint === undefined && <TreeHelp />}
+      {hint === undefined && !narrow && <TreeHelp />}
     </Panel>
   );
 }

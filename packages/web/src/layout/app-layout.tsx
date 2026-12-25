@@ -9,18 +9,20 @@ import { UndoHistory, UndoHistoryContext } from "@/boards/undo-history";
 import { BoardViewMemory, BoardViewMemoryContext } from "@/boards/view-memory";
 import { ContentArea } from "@/components/content-area";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useNarrowScreen } from "@/components/use-narrow-screen";
 import { cn } from "@/lib/utils";
 import { SettingsWindow } from "@/settings/settings-window";
 import { NewBoardWindow } from "@/workspaces/new-board-window";
 import { NewWorkspaceWindow } from "@/workspaces/new-workspace-window";
 import { WorkspaceWindow } from "@/workspaces/workspace-window";
+import { AppFootBar } from "./app-foot-bar";
 import { AppSidebar } from "./app-sidebar";
 import { type AppWindow, type AppWindows, AppWindowsContext, ownerIdOf } from "./app-windows";
 import { useLiveEvents } from "./use-live-events";
 
 /**
- * The frame around every signed-in page: the sidebar beside it, both over a grid of dots, unless
- * the page's route sets `staticData.dots` to false. It holds the app's windows, such as the
+ * The frame around every signed-in page: the sidebar beside it, or on phones a bar at
+ * the foot of the screen, all over a grid of dots, unless the page's route sets `staticData.dots` to false. It holds the app's windows, such as the
  * settings, so that they open over any page and stay open between them. A workspace's or a board's
  * own windows close when its pages are left, but stay open between a board's views. It keeps
  * what the viewer did on each board in this tab, for Ctrl+Z, and where they left its views.
@@ -49,6 +51,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     }),
     [openWindow],
   );
+  const narrow = useNarrowScreen();
   const dots = useMatches({
     select: (matches) => matches.every(({ staticData }) => staticData.dots !== false),
   });
@@ -64,8 +67,11 @@ export function AppLayout({ children }: { children: ReactNode }) {
       <AppWindowsContext value={windows}>
         <UndoHistoryContext value={undoHistory}>
           <BoardViewMemoryContext value={viewMemory}>
-            <div data-slot="app-frame" className={cn("flex min-h-svh", dots && "dot-grid")}>
-              <AppSidebar />
+            <div
+              data-slot="app-frame"
+              className={cn("app-frame flex min-h-svh", dots && "dot-grid")}
+            >
+              {!narrow && <AppSidebar />}
               <ContentArea>
                 {children}
                 <SettingsWindow
@@ -84,6 +90,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <ColumnWindow />
                 <CardWindow />
               </ContentArea>
+              {narrow && <AppFootBar />}
             </div>
           </BoardViewMemoryContext>
         </UndoHistoryContext>

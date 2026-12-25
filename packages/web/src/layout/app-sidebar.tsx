@@ -1,4 +1,4 @@
-import { Link, useLocation, useRouter } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { HouseIcon, PanelLeftIcon } from "lucide-react";
 import { type RefObject, useEffect, useEffectEvent, useRef } from "react";
 import { AccountMenu } from "@/auth/account-menu";
@@ -9,28 +9,22 @@ import { WorkspaceNav } from "./workspace-nav";
 
 /**
  * The way around the app: home, workspaces with their boards, and the account, on a panel of glass
- * beside the page. It collapses to a rail of icons, which a click on any empty part expands; on
- * narrow screens it is a rail whose panel opens over the page. Its sizes are the `--sidebar-*`
- * tokens in `index.css`.
+ * beside the page. It collapses to a rail of icons, which a click on any empty part expands. Its
+ * sizes are the `--sidebar-*` tokens in `index.css`. Phones have `AppFootBar` instead.
  */
 export function AppSidebar() {
   const sidebar = useSidebarState();
   const panelRef = useRef<HTMLDivElement>(null);
-  useCloseOverlay(sidebar, panelRef);
   useExpandFromEmptyPart(sidebar, panelRef);
 
   return (
     <SidebarContext value={sidebar}>
-      <div
-        data-slot="sidebar"
-        className="sticky top-0 z-20 h-dvh flex-none p-(--sidebar-inset) max-md:w-[calc(var(--sidebar-rail-width)+2*var(--sidebar-inset))]"
-      >
+      <div data-slot="sidebar" className="sticky top-0 z-20 h-dvh flex-none p-(--sidebar-inset)">
         <div
           ref={panelRef}
           data-collapsed={sidebar.collapsed ? "" : undefined}
           className={cn(
             "glass-sidebar group/sidebar flex h-full w-(--sidebar-width) flex-col overflow-hidden p-2 [transition:var(--sidebar-transition)] motion-reduce:transition-none",
-            "max-md:absolute max-md:inset-y-(--sidebar-inset) max-md:left-(--sidebar-inset) max-md:h-auto",
             // The rail's padding centers its buttons once closed. They sit at its left, not in its
             // middle, so the icons stay in place while it closes.
             "data-collapsed:w-(--sidebar-rail-width) data-collapsed:cursor-pointer data-collapsed:px-[calc((var(--sidebar-rail-width)-2px-2rem)/2)]",
@@ -112,27 +106,6 @@ function HomeItem() {
       render={<Link to="/" />}
     />
   );
-}
-
-/**
- * Over the page, on narrow screens, the sidebar goes back to a rail when the viewer goes
- * somewhere or presses outside it.
- */
-function useCloseOverlay(sidebar: SidebarState, panelRef: RefObject<HTMLElement | null>): void {
-  const router = useRouter();
-  const close = useEffectEvent(() => sidebar.closeOverlay());
-  const closeFromOutside = useEffectEvent((event: PointerEvent) => {
-    if (sidebar.overlay && !panelRef.current?.contains(event.target as Node)) {
-      sidebar.closeOverlay();
-    }
-  });
-
-  useEffect(() => router.subscribe("onBeforeNavigate", () => close()), [router]);
-  useEffect(() => {
-    const listener = (event: PointerEvent) => closeFromOutside(event);
-    document.addEventListener("pointerdown", listener);
-    return () => document.removeEventListener("pointerdown", listener);
-  }, []);
 }
 
 /**

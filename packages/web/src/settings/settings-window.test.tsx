@@ -85,7 +85,12 @@ describe("SettingsWindow", () => {
 
   beforeEach(() => {
     system = new SystemTheme();
-    vi.spyOn(window, "matchMedia").mockReturnValue(system as unknown as MediaQueryList);
+    const matchMedia = window.matchMedia;
+    vi.spyOn(window, "matchMedia").mockImplementation((media) =>
+      media.includes("prefers-color-scheme")
+        ? (system as unknown as MediaQueryList)
+        : matchMedia(media),
+    );
   });
 
   afterEach(() => {

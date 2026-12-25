@@ -13,6 +13,7 @@ import { FloatingWindow } from "@/components/floating-window";
 import { Button } from "@/components/ui/button";
 import { DialogClose } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useNarrowScreen } from "@/components/use-narrow-screen";
 import { cardWindowOf, useAppWindows, useOpeningCount, useShownWindow } from "@/layout/app-windows";
 import { tagIdsWith, withTagAdded, withTagRemoved } from "@/tags/tags";
 import { authorshipText } from "./card-authors";
@@ -134,8 +135,11 @@ function CardEditor({
   // The card's revision when a save found it changed by someone else, to save over it anyway.
   const [conflict, setConflict] = useState<string | undefined>(undefined);
   const saveCard = useSaveCard(board.id);
-  // The kanban moves cards between columns by dragging them; the tree has no columns to drag to.
-  const choosesColumn = useShownBoardView() === "tree";
+  // The kanban moves cards between columns by dragging them; the tree has no columns to drag to,
+  // and a phone shows one at a time.
+  const inTree = useShownBoardView() === "tree";
+  const narrow = useNarrowScreen();
+  const choosesColumn = inTree || narrow;
   const windows = useAppWindows();
   const navigate = useNavigate();
   // A card a link in the description leads to, while the viewer is asked about unsaved changes.

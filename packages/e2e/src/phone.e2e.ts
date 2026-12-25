@@ -1,0 +1,53 @@
+import { cardIn, columnOf, expect, test } from "./fixtures";
+
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+test.describe("phone", () => {
+  test("shows a column at a time, and moves a card from its window", async ({
+    page,
+    api,
+    makeBoard,
+  }) => {
+    const board = await makeBoard({ cards: [{ title: "Pack", column: "To do" }] });
+    await page.goto(`/boards/${board.id}`);
+    const lanes = page.locator('[data-slot="lane"]');
+    await expect(cardIn(page, board.card("Pack"))).toBeVisible();
+    const footBar = page.locator('[data-slot="foot-bar"]');
+
+    const lane = await lanes.first().boundingBox();
+    const bar = await footBar.boundingBox();
+    if (lane === null || bar === null) {
+      throw new Error("The board or the bar is not on the screen.");
+    }
+    expect(lane.width).toBeGreaterThan(350);
+    expect(lane.x + lane.width).toBeLessThanOrEqual(390);
+    expect(lane.y + lane.height).toBeLessThanOrEqual(bar.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+    await page.getByRole("button", { name: 'Edit "Pack"', exact: true }).tap();
+    const cardWindow = page.locator('[data-slot="floating-window"]');
+    const box = await cardWindow.boundingBox();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(bar.y);
+    await cardWindow.getByRole("combobox", { name: "Column" }).tap();
+    await page.getByRole("option", { name: "Done" }).tap();
+    await cardWindow.getByRole("button", { name: "Save" }).tap();
+    await expect(cardWindow).toHaveCount(0);
+    await expect.poll(async () => columnOf(await api.board(board.id), "Pack")).toBe("Done");
+  });
+
+  test("goes around from the bar at the foot", async ({ page, makeBoard }) => {
+    const board = await makeBoard({ cards: [] });
+    await page.goto("/");
+
+    await page.getByRole("button", { name: "Workspaces", exact: true }).tap();
+    await page.getByRole("menuitem", { name: "Board", exact: true }).tap();
+    await expect(page).toHaveURL(new RegExp(`/boards/${board.id}$`));
+
+    await page.getByRole("button", { name: "Account", exact: true }).tap();
+    await page.getByRole("menuitem", { name: "Settings" }).tap();
+    await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+    await page.getByRole("link", { name: "Home" }).tap();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
+  });
+});

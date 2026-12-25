@@ -1,26 +1,12 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useEffectEvent,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useState } from "react";
 
 /** Where the sidebar keeps whether it is collapsed: per browser, like the theme. */
 const STORAGE_KEY = "kanbranch-sidebar-collapsed";
 
-/** Below Tailwind's `md`, the sidebar is a rail whose panel opens over the page. */
-const NARROW_SCREEN = "(width < 48rem)";
-
 export interface SidebarState {
   /** Shown as a rail of icons. */
   readonly collapsed: boolean;
-  /** Open over the page, as on narrow screens, where it goes back to a rail after each step. */
-  readonly overlay: boolean;
   readonly toggle: () => void;
-  /** Back to the rail when the sidebar is open over the page; nothing otherwise. */
-  readonly closeOverlay: () => void;
 }
 
 export const SidebarContext = createContext<SidebarState | null>(null);
@@ -39,27 +25,15 @@ export function useSidebar(): SidebarState {
 }
 
 /**
- * Whether the sidebar is collapsed. On wide screens it is the viewer's choice, kept for the next
- * visit; on narrow ones it starts as a rail and opens over the page only until the next step.
- * Ctrl+B (Cmd+B) toggles it.
+ * Whether the sidebar is collapsed: the viewer's choice, kept for the next visit. Ctrl+B (Cmd+B)
+ * toggles it.
  */
 export function useSidebarState(): SidebarState {
-  const narrow = useNarrowScreen();
-  const [collapsedWhenWide, setCollapsedWhenWide] = useState(storedCollapsed);
-  const [openWhenNarrow, setOpenWhenNarrow] = useState(false);
-  const [wasNarrow, setWasNarrow] = useState(narrow);
-  if (narrow !== wasNarrow) {
-    setWasNarrow(narrow);
-    setOpenWhenNarrow(false);
-  }
+  const [collapsed, setCollapsed] = useState(storedCollapsed);
 
   function toggle(): void {
-    if (narrow) {
-      setOpenWhenNarrow(!openWhenNarrow);
-    } else {
-      localStorage.setItem(STORAGE_KEY, String(!collapsedWhenWide));
-      setCollapsedWhenWide(!collapsedWhenWide);
-    }
+    localStorage.setItem(STORAGE_KEY, String(!collapsed));
+    setCollapsed(!collapsed);
   }
 
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
@@ -74,24 +48,9 @@ export function useSidebarState(): SidebarState {
     return () => window.removeEventListener("keydown", listener);
   }, []);
 
-  return {
-    collapsed: narrow ? !openWhenNarrow : collapsedWhenWide,
-    overlay: narrow && openWhenNarrow,
-    toggle,
-    closeOverlay: () => setOpenWhenNarrow(false),
-  };
+  return { collapsed, toggle };
 }
 
 function storedCollapsed(): boolean {
   return localStorage.getItem(STORAGE_KEY) === "true";
-}
-
-function useNarrowScreen(): boolean {
-  return useSyncExternalStore(subscribeToScreen, () => window.matchMedia(NARROW_SCREEN).matches);
-}
-
-function subscribeToScreen(onChange: () => void): () => void {
-  const query = window.matchMedia(NARROW_SCREEN);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
 }

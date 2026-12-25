@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { useColorScheme } from "@/settings/theme";
 
 /** Windows made as tall as the screen end in a row of buttons; toasts float clear above it. */
-const WINDOW_FOOTER_CLEARANCE = { bottom: 80 };
+const WINDOW_FOOTER_CLEARANCE = { bottom: "calc(80px + var(--foot-bar-height))" };
 
 /**
  * The app's toasts, at the bottom center and raised above the Save and Cancel buttons at the
