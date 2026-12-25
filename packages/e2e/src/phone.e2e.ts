@@ -51,7 +51,10 @@ test.describe("phone", () => {
     await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
   });
 
-  test("scrolls a window's tabs to the one pressed", async ({ page, makeBoard }) => {
+  test("shows that a window's tabs go on past its edge, and scrolls to them", async ({
+    page,
+    makeBoard,
+  }) => {
     await makeBoard({ cards: [] });
     await page.goto("/");
     await page.getByRole("button", { name: "Account", exact: true }).tap();
@@ -59,9 +62,17 @@ test.describe("phone", () => {
     const settings = page.getByRole("dialog", { name: "Settings" });
     const tabs = settings.getByRole("tablist", { name: "Settings" });
     const last = tabs.getByRole("tab").last();
+    const earlier = settings.getByRole("button", { name: "Earlier tabs" });
+    const more = settings.getByRole("button", { name: "More tabs" });
 
     const windowBox = await settings.boundingBox();
     expect((windowBox?.x ?? 0) + (windowBox?.width ?? 0)).toBeLessThanOrEqual(390);
+    await expect(more).toBeVisible();
+    await expect(earlier).toHaveCount(0);
+
+    await more.tap();
+    await expect(earlier).toBeVisible();
+    await expect(more).toHaveCount(0);
     await last.tap();
     await expect(last).toHaveAttribute("aria-selected", "true");
     const list = await tabs.boundingBox();
@@ -72,5 +83,9 @@ test.describe("phone", () => {
     expect(tab.x).toBeGreaterThanOrEqual(list.x);
     // Scrolling stops at a whole pixel, short of a tab ending inside one.
     expect(tab.x + tab.width).toBeLessThanOrEqual(list.x + list.width + 1);
+
+    await earlier.tap();
+    await expect(more).toBeVisible();
+    await expect(earlier).toHaveCount(0);
   });
 });
