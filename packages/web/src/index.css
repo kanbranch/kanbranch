@@ -1056,8 +1056,8 @@
 .tree-view .react-flow__pane.selection::before {
   cursor: default;
 }
-.tree-view[data-mode="drag"] .react-flow__pane::before,
-.tree-view[data-mode="drag"] :is(.react-flow__node, .react-flow__edge) {
+.tree-view[data-left-pans] .react-flow__pane::before,
+.tree-view[data-left-pans] :is(.react-flow__node, .react-flow__edge) {
   cursor: grab;
 }
 .tree-view[data-panning] .react-flow__renderer *,

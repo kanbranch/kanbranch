@@ -2,25 +2,50 @@ import { XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ACCOUNT, type AccountPreference } from "@/preferences/preferences";
 import { usePreference, usePreferencesLoaded } from "@/preferences/use-preference";
-import { type TreeWheel, useTreeWheel } from "@/settings/tree-wheel";
+import { bindingText, useKeyBindings } from "@/settings/key-bindings";
+import { type TreeWheel, useTreeWheel, type WheelAction } from "@/settings/tree-wheel";
 
-type MouseInput = "left" | "right" | "wheel";
+type MouseInput = "left" | "middle" | "right" | "wheel";
 
 const MOUSE_INPUT_NAMES: Record<MouseInput, string> = {
   left: "Left mouse button",
+  middle: "Middle mouse button",
   right: "Right mouse button",
   wheel: "Mouse wheel",
 };
 
-const WHEEL_HELP: Record<TreeWheel, string> = {
-  zoom: "Scroll to zoom.",
-  scroll: "Scroll to move up and down, and with Ctrl to zoom.",
+const PAN_INPUTS: Readonly<Record<string, MouseInput>> = {
+  "middle-button": "middle",
+  "right-button": "right",
 };
 
-const helpLines = (wheel: TreeWheel): readonly { input: MouseInput; text: string }[] => [
+const WHEEL_HELP: Record<WheelAction, string> = {
+  zoom: "Scroll to zoom.",
+  vertical: "Scroll to move up and down, and with Ctrl to zoom.",
+  horizontal: "Scroll to move sideways, and with Ctrl to zoom.",
+};
+
+interface HelpLine {
+  readonly input: MouseInput;
+  readonly text: string;
+}
+
+/** What drags the tree, by the viewer's `binding` for it, if it has one. */
+function panLine(binding: string | null): HelpLine[] {
+  if (binding === null) {
+    return [];
+  }
+  const input = PAN_INPUTS[binding];
+  return input === undefined
+    ? [{ input: "left", text: `Drag while holding ${bindingText(binding)} to pan.` }]
+    : [{ input, text: "Drag to pan." }];
+}
+
+/** How to use the tree in select mode, with what the viewer chose for the mouse there. */
+const helpLines = (pan: string | null, wheel: TreeWheel): readonly HelpLine[] => [
   { input: "left", text: "Drag a card to move it, or the background to select cards." },
-  { input: "right", text: "Drag to pan." },
-  { input: "wheel", text: WHEEL_HELP[wheel] },
+  ...panLine(pan),
+  { input: "wheel", text: WHEEL_HELP[wheel.plain] },
   {
     input: "left",
     text: "Drag from a card's right dot to another card to link them. A card waits for the cards linked to its left.",
@@ -37,7 +62,8 @@ const HELP_CLOSED: AccountPreference = { owner: ACCOUNT, name: "tree-help-closed
  */
 export function TreeHelp() {
   const loaded = usePreferencesLoaded();
-  const wheel = useTreeWheel();
+  const wheel = useTreeWheel("select");
+  const { panInSelectMode } = useKeyBindings();
   const [closed, setClosed] = usePreference(
     HELP_CLOSED,
     (stored) => stored === "true",
@@ -53,7 +79,7 @@ export function TreeHelp() {
       className="flex items-start gap-2 rounded-md border bg-card/90 py-1.5 pr-1.5 pl-3 text-muted-foreground text-sm shadow-xs"
     >
       <ul className="flex flex-col gap-1 py-0.5">
-        {helpLines(wheel).map(({ input, text }) => {
+        {helpLines(panInSelectMode, wheel).map(({ input, text }) => {
           const name = MOUSE_INPUT_NAMES[input];
           return (
             <li key={text} className="flex items-start gap-2">
@@ -95,7 +121,11 @@ function MouseInputIcon({ input }: { input: MouseInput }) {
       {input === "left" && <path d="M12 3a6 6 0 0 0-6 6v1h6Z" fill="currentColor" />}
       {input === "right" && <path d="M12 3a6 6 0 0 1 6 6v1h-6Z" fill="currentColor" />}
       <rect x="6" y="3" width="12" height="18" rx="6" />
-      {input === "wheel" ? <path d="M12 6v3" strokeWidth={3} /> : <path d="M12 3v7M6 10h12" />}
+      {input === "wheel" || input === "middle" ? (
+        <path d="M12 6v3" strokeWidth={3} />
+      ) : (
+        <path d="M12 3v7M6 10h12" />
+      )}
     </svg>
   );
 }

@@ -14,7 +14,7 @@ import {
   NetworkIcon,
   PlusIcon,
 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef } from "react";
+import { type ReactNode, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { SortChoices } from "@/components/list-controls";
@@ -30,6 +30,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { useKeyBindings, withKeys } from "@/settings/key-bindings";
+import { useShortcut } from "@/settings/use-shortcut";
 import { motionAllowed } from "./show-card";
 import {
   arrangementFromStorage,
@@ -44,7 +46,6 @@ import {
 } from "./tree-arrangement";
 import type { TreeMode } from "./tree-mode";
 import { isArranged } from "./tree-spots";
-import { keepsKeysToItself } from "./use-board-undo";
 import { usePlaceCards } from "./use-tree-spots";
 
 /** How far the tree zooms out and in. */
@@ -54,12 +55,9 @@ const ZOOM_STEP = 1.2;
 const ZOOM_DURATION_MS = 200;
 const FIT_DURATION_MS = 300;
 
-/** The menus and lists whose items typing a letter looks for, and pop-ups over the tree. */
-const TAKES_LETTERS = '[role="menu"], [role="listbox"], [role="dialog"]';
-
 /**
- * The tree's buttons: what the left mouse button does (S selects, D drags the tree), and below,
- * zoom in and out, fit the view (F), and the menu that arranges the cards. React Flow's own zoom
+ * The tree's buttons, and its shortcuts: whether it is for selecting cards or for dragging, and
+ * below, zoom in and out, fit the view, and the menu that arranges the cards. React Flow's own zoom
  * and fit without an animation; these glide, unless the viewer asks for less motion.
  */
 export function TreeControls({
@@ -67,6 +65,7 @@ export function TreeControls({
   fitViewOptions,
   mode,
   onModeChange,
+  onRemoveLinks,
   arrangement,
   onArrangementChange,
 }: {
@@ -74,10 +73,13 @@ export function TreeControls({
   fitViewOptions: FitViewOptions;
   mode: TreeMode;
   onModeChange: (mode: TreeMode) => void;
+  /** Removes the selected links, which only has a key: each link has its own button. */
+  onRemoveLinks: () => void;
   arrangement: TreeArrangement;
   onArrangementChange: (arrangement: TreeArrangement) => void;
 }) {
   const buttons = useRef<HTMLDivElement>(null);
+  const keys = useKeyBindings();
   const { getZoom, zoomTo } = useReactFlow();
   const fit = useFitTree(fitViewOptions);
   const isFarthest = useViewportStore(({ transform }) => transform[2] <= ZOOM_LIMITS.minZoom);
@@ -95,40 +97,24 @@ export function TreeControls({
     }
   }
 
-  const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (
-      event.ctrlKey ||
-      event.metaKey ||
-      event.altKey ||
-      event.repeat ||
-      keepsKeysToItself(event.target) ||
-      (event.target instanceof Element && event.target.closest(TAKES_LETTERS) !== null) ||
-      // An open window covers the tree.
-      buttons.current?.closest("[inert]") !== null
-    ) {
-      return;
+  /** Does what a key asks, unless it is held down or an open window covers the tree. */
+  function onKey(event: KeyboardEvent, act: () => void): void {
+    if (!event.repeat && buttons.current?.closest("[inert]") === null) {
+      event.preventDefault();
+      act();
     }
-    switch (event.key.toLowerCase()) {
-      case "s":
-        return onModeChange("select");
-      case "d":
-        return onModeChange("drag");
-      case "f":
-        return fit();
-    }
-  });
-  useEffect(() => {
-    const listener = (event: KeyboardEvent) => onKey(event);
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, []);
+  }
+  useShortcut("selectMode", (event) => onKey(event, () => onModeChange("select")));
+  useShortcut("dragMode", (event) => onKey(event, () => onModeChange("drag")));
+  useShortcut("fitTree", (event) => onKey(event, fit));
+  useShortcut("removeLinks", (event) => onKey(event, onRemoveLinks));
 
   return (
     <Panel ref={buttons} position="bottom-left" className="flex flex-col gap-2">
-      <fieldset aria-label="Left mouse button" className="react-flow__controls">
+      <fieldset aria-label="Mode" className="react-flow__controls">
         <ModeButton
           label="Select mode"
-          shortcut="S"
+          keys={keys.selectMode}
           pressed={mode === "select"}
           onPress={() => onModeChange("select")}
         >
@@ -136,7 +122,7 @@ export function TreeControls({
         </ModeButton>
         <ModeButton
           label="Drag mode"
-          shortcut="D"
+          keys={keys.dragMode}
           pressed={mode === "drag"}
           onPress={() => onModeChange("drag")}
         >
@@ -162,8 +148,7 @@ export function TreeControls({
         </ControlButton>
         <ControlButton
           aria-label="Fit view"
-          title="Fit view (F)"
-          aria-keyshortcuts="F"
+          title={withKeys("Fit view", keys.fitTree)}
           onClick={fit}
         >
           <MaximizeIcon aria-hidden className="fill-none" />
@@ -181,13 +166,14 @@ export function TreeControls({
 /** One of the modes, shown pressed down while it is the current one. */
 function ModeButton({
   label,
-  shortcut,
+  keys,
   pressed,
   onPress,
   children,
 }: {
   label: string;
-  shortcut: string;
+  /** The viewer's key for it. */
+  keys: string | null;
   pressed: boolean;
   onPress: () => void;
   children: ReactNode;
@@ -196,8 +182,7 @@ function ModeButton({
     <ControlButton
       aria-label={label}
       aria-pressed={pressed}
-      aria-keyshortcuts={shortcut}
-      title={`${label} (${shortcut})`}
+      title={withKeys(label, keys)}
       className={cn(pressed && "bg-active inset-shadow-pressed")}
       onClick={onPress}
     >

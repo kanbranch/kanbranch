@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { scrollOf } from "./tree-scroll";
+import { DEFAULT_TREE_WHEEL, withWheelAction } from "@/settings/tree-wheel";
+import { wheelEffect } from "./tree-scroll";
 
 const TURN = {
   deltaX: 0,
@@ -8,33 +9,43 @@ const TURN = {
   ctrlKey: false,
   metaKey: false,
   shiftKey: false,
+  altKey: false,
 };
+const SCROLLS = withWheelAction(DEFAULT_TREE_WHEEL, "plain", "vertical");
 
-describe("scrollOf", () => {
-  it("zooms up and down, or scrolls when the viewer chose to", () => {
-    const turn = { ...TURN, deltaY: 100 };
-    expect(scrollOf(turn, "zoom")).toBeUndefined();
-    expect(scrollOf(turn, "scroll")).toEqual({ x: 0, y: 100 });
+describe("wheelEffect", () => {
+  it("zooms, or scrolls when the viewer chose to", () => {
+    const turn = { ...TURN, deltaY: 500 };
+    expect(wheelEffect(turn, DEFAULT_TREE_WHEEL)).toEqual({ kind: "zoom", factor: 0.5 });
+    expect(wheelEffect(turn, SCROLLS)).toEqual({ kind: "scroll", x: 0, y: 500 });
   });
 
   it("scrolls sideways by horizontal wheels either way", () => {
     const turn = { ...TURN, deltaX: 100, deltaY: 3 };
-    expect(scrollOf(turn, "zoom")).toEqual({ x: 100, y: 0 });
-    expect(scrollOf(turn, "scroll")).toEqual({ x: 100, y: 3 });
+    expect(wheelEffect(turn, DEFAULT_TREE_WHEEL)).toEqual({ kind: "scroll", x: 100, y: 0 });
+    expect(wheelEffect(turn, SCROLLS)).toEqual({ kind: "scroll", x: 100, y: 3 });
   });
 
-  it("scrolls sideways with Shift, whether or not the browser turned the wheel itself", () => {
+  it("does what the held key says, whether or not the browser turned the wheel itself", () => {
     const shift = { ...TURN, shiftKey: true };
-    expect(scrollOf({ ...shift, deltaY: 100 }, "zoom")).toEqual({ x: 100, y: 0 });
-    expect(scrollOf({ ...shift, deltaX: 100 }, "zoom")).toEqual({ x: 100, y: 0 });
+    const sideways = { kind: "scroll", x: 100, y: 0 };
+    expect(wheelEffect({ ...shift, deltaY: 100 }, DEFAULT_TREE_WHEEL)).toEqual(sideways);
+    expect(wheelEffect({ ...shift, deltaX: 100 }, DEFAULT_TREE_WHEEL)).toEqual(sideways);
+    const zooms = withWheelAction(DEFAULT_TREE_WHEEL, "shift", "zoom");
+    expect(wheelEffect({ ...shift, deltaX: 500 }, zooms)).toEqual({ kind: "zoom", factor: 0.5 });
+    expect(wheelEffect({ ...TURN, altKey: true, deltaY: 100 }, DEFAULT_TREE_WHEEL)).toEqual({
+      kind: "scroll",
+      x: 0,
+      y: 100,
+    });
   });
 
-  it("always zooms with Ctrl", () => {
-    expect(scrollOf({ ...TURN, deltaY: 100, ctrlKey: true }, "scroll")).toBeUndefined();
+  it("leaves Ctrl, which always zooms, to React Flow", () => {
+    expect(wheelEffect({ ...TURN, deltaY: 100, ctrlKey: true }, SCROLLS)).toBeUndefined();
   });
 
   it("takes turns counted in lines", () => {
     const turn = { ...TURN, deltaY: 3, deltaMode: WheelEvent.DOM_DELTA_LINE };
-    expect(scrollOf(turn, "scroll")).toEqual({ x: 0, y: 60 });
+    expect(wheelEffect(turn, SCROLLS)).toEqual({ kind: "scroll", x: 0, y: 60 });
   });
 });

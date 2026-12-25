@@ -6,7 +6,6 @@ import { boardQuery } from "@/api/queries";
 import { AppToaster } from "@/components/app-toaster";
 import { type FakeApi, fakeApi, json, renderApp } from "@/testing";
 import { fixtureBoard } from "./board-fixture";
-import { undoKeyOf } from "./use-board-undo";
 
 function cardOf(board: BoardDetail, cardId: string): Card {
   const card = board.cards.find((candidate) => candidate.id === cardId);
@@ -129,7 +128,7 @@ describe("useBoardUndo", () => {
     expect(api.sent("POST")).toHaveLength(1);
   });
 
-  it("puts an edit back with the card's revision, and redoes it on Ctrl+Shift+Z", async () => {
+  it("puts an edit back with the card's revision, and redoes it", async () => {
     const api = apiFor(fixtureBoard());
     renderBoard(api);
     await renameDocs("Write the guide");
@@ -141,7 +140,7 @@ describe("useBoardUndo", () => {
       ifMatch: '"revision-docs"',
     });
 
-    press("z", { shiftKey: true });
+    press("y");
     expect(await screen.findByText("Redid editing #4 Write the guide.")).toBeDefined();
     expect(api.sent("PATCH").at(-1)).toMatchObject({ body: { title: "Write the guide" } });
   });
@@ -222,25 +221,5 @@ describe("useBoardUndo", () => {
 
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(api.sent("POST")).toEqual([]);
-  });
-});
-
-describe("undoKeyOf", () => {
-  function key(key: string, modifiers: KeyboardEventInit = {}): KeyboardEvent {
-    return new KeyboardEvent("keydown", { key, ...modifiers });
-  }
-
-  it("undoes on Ctrl+Z or Cmd+Z, and redoes on Ctrl+Y or with Shift", () => {
-    expect(undoKeyOf(key("z", { ctrlKey: true }))).toBe("undo");
-    expect(undoKeyOf(key("z", { metaKey: true }))).toBe("undo");
-    expect(undoKeyOf(key("Z", { ctrlKey: true, shiftKey: true }))).toBe("redo");
-    expect(undoKeyOf(key("y", { ctrlKey: true }))).toBe("redo");
-  });
-
-  it("passes over other keys and modifiers", () => {
-    expect(undoKeyOf(key("z"))).toBeUndefined();
-    expect(undoKeyOf(key("z", { ctrlKey: true, altKey: true }))).toBeUndefined();
-    expect(undoKeyOf(key("y", { ctrlKey: true, shiftKey: true }))).toBeUndefined();
-    expect(undoKeyOf(key("x", { ctrlKey: true }))).toBeUndefined();
   });
 });

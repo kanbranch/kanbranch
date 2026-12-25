@@ -30,6 +30,7 @@ import {
   useGlassBlur,
 } from "./glass";
 import { HiddenCardsSetting } from "./hidden-cards-setting";
+import { ShortcutsSettings } from "./shortcuts-settings";
 import {
   chooseTheme,
   chooseThemeColor,
@@ -41,22 +42,14 @@ import {
   useTheme,
   useThemeColor,
 } from "./theme";
-import {
-  chooseTreeWheel,
-  DEFAULT_TREE_WHEEL,
-  resetTreeWheel,
-  TREE_WHEELS,
-  type TreeWheel,
-  useTreeWheel,
-} from "./tree-wheel";
 
-const SETTINGS_TABS = ["account", "appearance", "controls", "about"] as const;
+const SETTINGS_TABS = ["account", "appearance", "shortcuts", "about"] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 const TAB_LABELS: Readonly<Record<SettingsTab, string>> = {
   account: "Account",
   appearance: "Appearance",
-  controls: "Controls",
+  shortcuts: "Shortcuts",
   about: "About",
 };
 
@@ -69,7 +62,7 @@ const THEME_LABELS: Readonly<Record<Theme, string>> = {
 
 /**
  * The viewer's own settings, in a window over whatever page they are on, in tabs: their account,
- * how this browser shows the app and takes the mouse, and where its source code is. It shows the
+ * how this browser shows the app and takes the keyboard and mouse, and where its source code is. It shows the
  * tab it last showed.
  */
 export function SettingsWindow({
@@ -118,8 +111,8 @@ export function SettingsWindow({
           <GlassBlurSetting />
           <HiddenCardsSetting />
         </TabsContent>
-        <TabsContent value="controls">
-          <TreeWheelSetting />
+        <TabsContent value="shortcuts">
+          <ShortcutsSettings />
         </TabsContent>
         <TabsContent value="about">
           <SettingRow label="KanBranch" detail="Free software under the GNU AGPL, version 3.">
@@ -128,48 +121,6 @@ export function SettingsWindow({
         </TabsContent>
       </FloatingWindow>
     </Tabs>
-  );
-}
-
-const TREE_WHEEL_LABELS: Record<TreeWheel, string> = {
-  zoom: "Zoom",
-  scroll: "Scroll",
-};
-
-/** What the mouse wheel does in a board's tree. */
-function TreeWheelSetting() {
-  const wheel = useTreeWheel();
-
-  return (
-    <SettingRow
-      id="tree-wheel"
-      label="Mouse wheel in the tree"
-      detail="Zooms, or scrolls up and down. Ctrl always zooms, and Shift scrolls sideways. For this browser only."
-      onReset={wheel === DEFAULT_TREE_WHEEL ? undefined : resetTreeWheel}
-    >
-      <Select<TreeWheel>
-        items={TREE_WHEEL_LABELS}
-        value={wheel}
-        onValueChange={(choice) => {
-          if (choice !== null) {
-            chooseTreeWheel(choice);
-          }
-        }}
-      >
-        <SelectTrigger id="tree-wheel" aria-describedby="tree-wheel-detail" className="font-medium">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent align="end" sideOffset={6} alignItemWithTrigger={false}>
-          <SelectGroup>
-            {TREE_WHEELS.map((choice) => (
-              <SelectItem key={choice} value={choice}>
-                {TREE_WHEEL_LABELS[choice]}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
-    </SettingRow>
   );
 }
 

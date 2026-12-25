@@ -3,6 +3,7 @@ import { HouseIcon, PanelLeftIcon } from "lucide-react";
 import { type RefObject, useEffect, useEffectEvent, useRef } from "react";
 import { AccountMenu } from "@/auth/account-menu";
 import { cn } from "@/lib/utils";
+import { useKeyBindings, withKeys } from "@/settings/key-bindings";
 import { SidebarItem } from "./sidebar-item";
 import { SidebarContext, type SidebarState, useSidebar, useSidebarState } from "./sidebar-state";
 import { WorkspaceNav } from "./workspace-nav";
@@ -61,6 +62,7 @@ function Logo() {
  */
 function TitleBar() {
   const { collapsed, toggle } = useSidebar();
+  const keys = useKeyBindings();
 
   if (collapsed) {
     return (
@@ -85,7 +87,7 @@ function TitleBar() {
       <button
         type="button"
         aria-label="Collapse sidebar"
-        title="Collapse sidebar (Ctrl+B)"
+        title={withKeys("Collapse sidebar", keys.toggleSidebar)}
         className="grid size-7 place-items-center rounded-md text-muted-foreground outline-none ring-ring hover:bg-accent hover:text-foreground focus-visible:ring-2 [&>svg]:size-4"
         onClick={toggle}
       >

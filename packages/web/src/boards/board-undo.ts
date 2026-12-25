@@ -165,7 +165,7 @@ export type BoardTransition =
       readonly after: boolean;
     };
 
-/** One thing someone did on a board, which one press of Ctrl+Z takes back. */
+/** One thing someone did on a board, which one undo takes back. */
 export interface UndoStep {
   /** What it did, to follow "Undid" and "Redid": "moving #12 Build it to Done". */
   readonly action: string;

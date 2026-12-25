@@ -8,18 +8,23 @@ const handle = (card: Locator, type: "source" | "target") =>
 
 /** Clicks the middle of a link's line, which selects it. */
 async function clickLink(page: Page, link: Locator): Promise<void> {
-  const point = await link.locator("path.react-flow__edge-path").evaluate((path) => {
-    const line = path as SVGPathElement;
-    const middle = line.getPointAtLength(line.getTotalLength() / 2);
-    const matrix = line.getScreenCTM();
-    if (matrix === null) {
-      throw new Error("The link is not drawn.");
-    }
-    return {
-      x: middle.x * matrix.a + middle.y * matrix.c + matrix.e,
-      y: middle.x * matrix.b + middle.y * matrix.d + matrix.f,
-    };
-  });
+  let point = { x: 0, y: 0 };
+  // The tree draws its links again after a new layout, and one just replaced has no place on the
+  // screen: look for it again.
+  await expect(async () => {
+    point = await link.locator("path.react-flow__edge-path").evaluate((path) => {
+      const line = path as SVGPathElement;
+      const middle = line.getPointAtLength(line.getTotalLength() / 2);
+      const matrix = line.getScreenCTM();
+      if (matrix === null || !line.isConnected) {
+        throw new Error("The link is not drawn.");
+      }
+      return {
+        x: middle.x * matrix.a + middle.y * matrix.c + matrix.e,
+        y: middle.x * matrix.b + middle.y * matrix.d + matrix.f,
+      };
+    });
+  }).toPass({ timeout: 5000 });
   await page.mouse.click(point.x, point.y);
 }
 
@@ -325,7 +330,7 @@ test.describe("tree", () => {
     await expect(selectMode).toHaveAttribute("aria-pressed", "true");
     expect(await cursorAt("background")).toBe("default");
 
-    // The right button pans in both modes, with a closed hand meanwhile.
+    // The right button pans, with a closed hand meanwhile.
     const start = await middleOf(design);
     await page.mouse.move(start.x, start.y);
     await page.mouse.down({ button: "right" });
@@ -369,6 +374,56 @@ test.describe("tree", () => {
     await expect(selectMode).toHaveAttribute("aria-pressed", "true");
   });
 
+  test("drags the tree with the key and keeps the shortcuts the viewer chose", async ({
+    page,
+    api,
+    makeBoard,
+  }) => {
+    const board = await makeBoard({ cards: [{ title: "Design", column: "To do" }] });
+    await page.goto(`/boards/${board.id}/tree`);
+    const design = cardIn(page, board.card("Design"));
+    await waitUntilStill(design);
+    const start = await middleOf(design);
+    /** Drags the card, or the tree by it, and says how far the card went. */
+    const dragged = async () => {
+      const from = await middleOf(design);
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x + 104, from.y + 52, { steps: 8 });
+      await page.mouse.up();
+      return Math.round((await middleOf(design)).x - from.x);
+    };
+
+    await page.getByRole("button", { name: "End to end" }).last().click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("tab", { name: "Shortcuts" }).click();
+    const inSelectMode = settings.getByRole("region", { name: "Tree in select mode" });
+    await inSelectMode.getByRole("button", { name: "Drag the tree: Right button" }).click();
+    await page.keyboard.press("Space");
+    await expect(inSelectMode.getByRole("button", { name: "Drag the tree: Space" })).toBeVisible();
+    await settings.getByRole("button", { name: "Fit the tree in view: F" }).click();
+    await page.keyboard.press("g");
+    await page.keyboard.press("Escape");
+    await expect(settings).toHaveCount(0);
+
+    await page.locator(".react-flow__pane").click({ position: { x: 700, y: 600 } });
+    await page.keyboard.down("Space");
+    expect(await dragged()).toBe(104);
+    await page.keyboard.up("Space");
+    expect((await api.board(board.id)).cards[0]?.treeSpot).toBeNull();
+
+    await page.keyboard.press("f");
+    expect((await middleOf(design)).x).toBeCloseTo(start.x + 104, -1);
+    await page.keyboard.press("g");
+    await waitUntilStill(design);
+    expect((await middleOf(design)).x).toBeCloseTo(start.x, -1);
+
+    // Without the key, the left button moves the card again.
+    await dragged();
+    await expect.poll(async () => (await api.board(board.id)).cards[0]?.treeSpot).not.toBeNull();
+  });
+
   test("scrolls or zooms with the wheel, as the settings say", async ({ page, makeBoard }) => {
     const board = await makeBoard({ cards: [{ title: "Design", column: "To do" }] });
     await page.goto(`/boards/${board.id}/tree`);
@@ -399,9 +454,10 @@ test.describe("tree", () => {
     await page.getByRole("button", { name: "End to end" }).last().click();
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     const settings = page.getByRole("dialog", { name: "Settings" });
-    await settings.getByRole("tab", { name: "Controls" }).click();
-    await settings.getByLabel("Mouse wheel in the tree").click();
-    await page.getByRole("option", { name: "Scroll" }).click();
+    await settings.getByRole("tab", { name: "Shortcuts" }).click();
+    const inSelectMode = settings.getByRole("region", { name: "Tree in select mode" });
+    await inSelectMode.getByLabel("Mouse wheel", { exact: true }).click();
+    await page.getByRole("option", { name: "Scroll up and down" }).click();
     await page.keyboard.press("Escape");
     await expect(settings).toHaveCount(0);
 
@@ -410,6 +466,14 @@ test.describe("tree", () => {
     await page.keyboard.down("Control");
     expect((await turned(0, -100)).wider).toBeGreaterThan(0);
     await page.keyboard.up("Control");
+    // Zooming took the place of what the wheel does now.
+    await page.keyboard.down("Alt");
+    expect((await turned(0, 100)).wider).toBeLessThan(0);
+    await page.keyboard.up("Alt");
+
+    // The other mode has a wheel of its own.
+    await page.keyboard.press("d");
+    expect((await turned(0, -100)).wider).toBeGreaterThan(0);
   });
 
   test("removes a link with its Remove button and with the Delete key", async ({

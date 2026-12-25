@@ -18,7 +18,7 @@ export function SettingRow({
 }: {
   id?: string | undefined;
   label: string;
-  detail: string;
+  detail?: string | undefined;
   onReset?: (() => void) | undefined;
   children: ReactNode;
 }) {
@@ -56,9 +56,11 @@ export function SettingRow({
             </Button>
           )}
         </div>
-        <p id={id && `${id}-detail`} className="text-muted-foreground">
-          {detail}
-        </p>
+        {detail !== undefined && (
+          <p id={id && `${id}-detail`} className="text-muted-foreground">
+            {detail}
+          </p>
+        )}
       </div>
       <div ref={controlRef}>{children}</div>
     </div>

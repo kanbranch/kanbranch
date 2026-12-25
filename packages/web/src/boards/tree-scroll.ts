@@ -1,56 +1,87 @@
 import { useReactFlow } from "@xyflow/react";
 import { type RefObject, useEffect } from "react";
 import type { TreeWheel } from "@/settings/tree-wheel";
-import type { Point } from "./tree-shape";
 
 /** How many pixels a line is, for browsers that count the wheel's turns in lines. */
 const LINE_PX = 20;
+/** How much a pixel of the wheel's turn zooms, as a power of two, as React Flow does. */
+const ZOOM_PER_PX = 0.002;
 
-type WheelTurn = Pick<
+type WheelPress = Pick<
   WheelEvent,
-  "deltaX" | "deltaY" | "deltaMode" | "ctrlKey" | "metaKey" | "shiftKey"
+  "deltaX" | "deltaY" | "deltaMode" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey"
 >;
 
+/** What a turn of the wheel does to the tree: move it by pixels, or zoom it by a factor. */
+export type WheelEffect =
+  | { readonly kind: "scroll"; readonly x: number; readonly y: number }
+  | { readonly kind: "zoom"; readonly factor: number };
+
 /**
- * How far a turn of the wheel scrolls the tree, in pixels, or undefined when it zooms: with Ctrl,
- * as touchpads report a pinch, and up and down unless `wheel` says to scroll. Horizontal wheels,
- * and Shift with a vertical one, always scroll sideways.
+ * What a turn of the wheel does, by the viewer's `wheel`, or undefined with Ctrl, which touchpads
+ * report for a pinch: React Flow zooms by those. Wheels that turn sideways scroll that way.
  */
-export function scrollOf(turn: WheelTurn, wheel: TreeWheel): Point | undefined {
+export function wheelEffect(turn: WheelPress, wheel: TreeWheel): WheelEffect | undefined {
   if (turn.ctrlKey || turn.metaKey) {
     return undefined;
   }
   const unit = turn.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : LINE_PX;
-  // Some browsers turn the wheel sideways for Shift themselves.
-  const sideways = turn.shiftKey && turn.deltaX === 0;
-  const x = (sideways ? turn.deltaY : turn.deltaX) * unit;
-  const y = sideways ? 0 : turn.deltaY * unit;
-  if (wheel === "scroll") {
-    return { x, y };
+  const x = turn.deltaX * unit;
+  const y = turn.deltaY * unit;
+  const held = turn.shiftKey ? "shift" : turn.altKey ? "alt" : "plain";
+  if (held === "plain" && Math.abs(x) > Math.abs(y)) {
+    return { kind: "scroll", x, y: wheel.plain === "vertical" ? y : 0 };
   }
-  return Math.abs(x) > Math.abs(y) ? { x, y: 0 } : undefined;
+  // Some browsers turn the wheel sideways for Shift themselves.
+  const by = y === 0 ? x : y;
+  switch (wheel[held]) {
+    case "zoom":
+      return { kind: "zoom", factor: 2 ** (-by * ZOOM_PER_PX) };
+    case "vertical":
+      // Touchpads move both ways at once.
+      return { kind: "scroll", x: held === "plain" ? x : 0, y: by };
+    case "horizontal":
+      return { kind: "scroll", x: by, y: 0 };
+  }
 }
 
-/** Scrolls the tree in `view` by the turns of the wheel that don't zoom, which React Flow does. */
-export function useTreeScroll(view: RefObject<HTMLElement | null>, wheel: TreeWheel): void {
+/** Scrolls and zooms the tree in `view` by the wheel, but with Ctrl, which React Flow does. */
+export function useTreeWheelTurns(
+  view: RefObject<HTMLElement | null>,
+  wheel: TreeWheel,
+  { minZoom, maxZoom }: { minZoom: number; maxZoom: number },
+): void {
   const { getViewport, setViewport } = useReactFlow();
   useEffect(() => {
     const element = view.current;
     function onWheel(event: WheelEvent): void {
-      const by = scrollOf(event, wheel);
+      const effect = wheelEffect(event, wheel);
       const isOnTree =
         event.target instanceof Element && event.target.closest(".react-flow__renderer") !== null;
-      if (by === undefined || !isOnTree) {
+      if (element === null || effect === undefined || !isOnTree) {
         return;
       }
       // The browser would go back a page at the end of a sideways swipe.
       event.preventDefault();
       event.stopPropagation();
       const { x, y, zoom } = getViewport();
-      void setViewport({ x: x - by.x, y: y - by.y, zoom });
+      if (effect.kind === "scroll") {
+        void setViewport({ x: x - effect.x, y: y - effect.y, zoom });
+        return;
+      }
+      const next = Math.min(maxZoom, Math.max(minZoom, zoom * effect.factor));
+      // What is under the pointer stays there.
+      const box = element.getBoundingClientRect();
+      const pointer = { x: event.clientX - box.left, y: event.clientY - box.top };
+      const by = next / zoom;
+      void setViewport({
+        x: pointer.x - (pointer.x - x) * by,
+        y: pointer.y - (pointer.y - y) * by,
+        zoom: next,
+      });
     }
     // React's own wheel listeners are passive, and can't prevent anything.
     element?.addEventListener("wheel", onWheel, { capture: true, passive: false });
     return () => element?.removeEventListener("wheel", onWheel, { capture: true });
-  }, [view, wheel, getViewport, setViewport]);
+  }, [view, wheel, minZoom, maxZoom, getViewport, setViewport]);
 }

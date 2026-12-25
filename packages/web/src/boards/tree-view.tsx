@@ -85,9 +85,17 @@ import {
 import { TreeHelp } from "./tree-help";
 import { laneLabel } from "./tree-lane-groups";
 import { LANE_MARGINS, type LaneBand } from "./tree-lanes";
-import { MODE_PROPS, markPanning, type TreeMode, useTreeMode } from "./tree-mode";
+import {
+  leftButtonPans,
+  markPanning,
+  modeProps,
+  type PanButtons,
+  type TreeMode,
+  usePanButtons,
+  useTreeMode,
+} from "./tree-mode";
 import { treeLayoutQuery } from "./tree-queries";
-import { useTreeScroll } from "./tree-scroll";
+import { useTreeWheelTurns } from "./tree-scroll";
 import { withNodesSelected } from "./tree-selection";
 import { CARD_NODE_SIZE, type Point, type TreeLayout } from "./tree-shape";
 import { TREE_GRID } from "./tree-spots";
@@ -101,7 +109,6 @@ import { useBoardViewMemory } from "./view-memory";
 
 const NODE_TYPES = { card: CardNodeView };
 const EDGE_TYPES = { dependency: DependencyEdgeView };
-const DELETE_KEYS = ["Backspace", "Delete"];
 /** Cards move from one dot of the background to the next. */
 const SNAP_GRID: [number, number] = [TREE_GRID, TREE_GRID];
 /**
@@ -144,8 +151,9 @@ const HANDLE_CLASS = "nopan size-3 border-2 border-muted-foreground bg-backgroun
  * places, which show as outlines while cards move, and cards dropped there move off them.
  *
  * Cards are selected as files are in a file explorer: by clicks, with Ctrl and Shift, and by
- * drawing a box from the background. The arrow keys move them too. The right button pans, and so
- * does the left one in drag mode, where cards only open.
+ * drawing a box from the background. The arrow keys move them too. What drags the tree, what the
+ * wheel does and the keys are the viewer's choice (`ShortcutsSettings`), in each mode; in drag
+ * mode, cards only open.
  *
  * It spans the screen behind the sidebar and the page's bar, so cards pass under their glass,
  * while its panels, fitting the view and panning to a card keep to the part they leave.
@@ -166,6 +174,7 @@ export function TreeView({
   const layout = useTreeLayout(board, arrangement, leftOut, arranged);
   const view = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useTreeMode();
+  const panButtons = usePanButtons(mode);
   // While the sidebar animates its width, the edges change on every frame: its panels follow them
   // through `--content-covered-*`, and the tree itself, slower to render, once they settle.
   const covered = useDeferredValue(useCoveredEdges());
@@ -181,10 +190,10 @@ export function TreeView({
       ref={view}
       {...BOARD_VIEW_MARK}
       className="tree-view fixed inset-x-0 top-0 bottom-(--foot-bar-height)"
-      data-mode={mode}
+      data-left-pans={leftButtonPans(panButtons) ? "" : undefined}
       onPointerDownCapture={(event) => {
         withoutMenuAfterDrag(event);
-        markPanning(event, mode, NO_PAN_CLASS);
+        markPanning(event, panButtons, NO_PAN_CLASS);
       }}
     >
       <ReactFlowProvider>
@@ -198,6 +207,7 @@ export function TreeView({
           hidden={hidden}
           leftOut={leftOut}
           mode={mode}
+          panButtons={panButtons}
           onModeChange={setMode}
           arrangement={arrangement}
           onArrangementChange={setArrangement}
@@ -230,6 +240,7 @@ const DependencyTree = memo(function DependencyTree({
   hidden,
   leftOut,
   mode,
+  panButtons,
   onModeChange,
   arrangement,
   onArrangementChange,
@@ -245,6 +256,7 @@ const DependencyTree = memo(function DependencyTree({
   /** The columns whose cards `layout` leaves out. */
   leftOut: ReadonlySet<string>;
   mode: TreeMode;
+  panButtons: PanButtons;
   onModeChange: (mode: TreeMode) => void;
   arrangement: TreeArrangement;
   onArrangementChange: (arrangement: TreeArrangement) => void;
@@ -256,9 +268,9 @@ const DependencyTree = memo(function DependencyTree({
     open: boolean;
     answer: (replace: boolean) => void;
   }>();
-  useTreeScroll(view, useTreeWheel());
+  useTreeWheelTurns(view, useTreeWheel(mode), ZOOM_LIMITS);
   const centerOn = useCenterOnCard(view, covered);
-  const { getViewport, getZoom } = useReactFlow();
+  const { getViewport, getZoom, deleteElements } = useReactFlow();
   const memory = useBoardViewMemory();
   // Panned and zoomed as the viewer left it, e.g. before switching to the kanban and back.
   const [leftAt] = useState(() => memory?.treeOf(board.id));
@@ -410,11 +422,14 @@ const DependencyTree = memo(function DependencyTree({
           }
         }}
         onNodeDragStop={() => void onDrop()}
-        {...MODE_PROPS[mode]}
+        {...modeProps(mode, panButtons)}
         {...(mode === "select" ? { onNodeClick: selection.onNodeClick } : {})}
         selectionMode={SelectionMode.Partial}
         // Shift extends the selection instead, and boxes start on the background without it.
         selectionKeyCode={null}
+        // The viewer's own keys do these: see `usePanButtons`, and `TreeControls` for Delete.
+        panActivationKeyCode={null}
+        deleteKeyCode={null}
         onSelectionStart={selection.onSelectionStart}
         onSelectionEnd={selection.onSelectionEnd}
         ariaLabelConfig={ARIA_LABELS}
@@ -446,7 +461,6 @@ const DependencyTree = memo(function DependencyTree({
             void unlink(dependencyOf(edge));
           }
         }}
-        deleteKeyCode={DELETE_KEYS}
         zoomOnDoubleClick={false}
         onNodeDoubleClick={(_event, { id }) => {
           if (!isPendingCard(id)) {
@@ -474,6 +488,9 @@ const DependencyTree = memo(function DependencyTree({
           fitViewOptions={fitViewOptions}
           mode={mode}
           onModeChange={onModeChange}
+          onRemoveLinks={() =>
+            void deleteElements({ edges: [...selection.edgeIds].map((id) => ({ id })) })
+          }
           arrangement={arrangement}
           onArrangementChange={arrange}
         />

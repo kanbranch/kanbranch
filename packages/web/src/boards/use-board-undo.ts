@@ -1,10 +1,11 @@
 import { ensureOk, unwrap } from "@kanbranch/api-client";
 import { type QueryClient, type QueryKey, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useRef } from "react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/api/client";
 import { boardQuery, workspaceBoardsQuery } from "@/api/queries";
 import { readSetting, storeSetting } from "@/settings/stored-setting";
+import { keepsKeysToItself, useShortcut } from "@/settings/use-shortcut";
 import {
   type BoardRequest,
   type BoardTransition,
@@ -23,8 +24,8 @@ import { arrangementNow, changeArrangement } from "./use-tree-arrangement";
 class ChangedSince extends Error {}
 
 /**
- * Undoes the viewer's last change to the board `boardId` on Ctrl+Z (Cmd+Z), and redoes what
- * they undid on Ctrl+Y or Ctrl+Shift+Z, saying what in a toast. Fields keep the keys for their
+ * Undoes the viewer's last change to the board `boardId` with the `undo` shortcut, and redoes
+ * what they undid with `redo`, saying what in a toast. Fields keep the keys for their
  * own text, and confirmation dialogs too. A step someone else's change got in the way of is
  * dropped, with a word why. Presses wait for the step before them, and for the board's writes
  * in progress, whose steps the history only gets once the API answers.
@@ -101,19 +102,15 @@ export function useBoardUndo(boardId: string): void {
     toast(`${direction === "undo" ? "Undid" : "Redid"} ${taken.action}.`);
   }
 
-  const onKey = useEffectEvent((event: KeyboardEvent) => {
-    const direction = undoKeyOf(event);
-    if (direction === undefined || event.defaultPrevented || keepsKeysToItself(event.target)) {
+  function replayNext(event: KeyboardEvent, direction: UndoDirection): void {
+    if (keepsKeysToItself(event.target)) {
       return;
     }
     event.preventDefault();
     queue.current = queue.current.then(() => step(direction));
-  });
-  useEffect(() => {
-    const listener = (event: KeyboardEvent) => onKey(event);
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, []);
+  }
+  useShortcut("undo", (event) => replayNext(event, "undo"));
+  useShortcut("redo", (event) => replayNext(event, "redo"));
 }
 
 /** Resolves once no write keyed by `mutationKey` is in progress. */
@@ -128,27 +125,6 @@ function writesSettled(queryClient: QueryClient, mutationKey: QueryKey): Promise
     const unsubscribe = queryClient.getMutationCache().subscribe(settle);
     settle();
   });
-}
-
-/** Which way a key press replays the history: Ctrl+Z undoes, Ctrl+Y and Ctrl+Shift+Z redo. */
-export function undoKeyOf(event: KeyboardEvent): UndoDirection | undefined {
-  if (!(event.ctrlKey || event.metaKey) || event.altKey) {
-    return undefined;
-  }
-  const key = event.key.toLowerCase();
-  if (key === "z") {
-    return event.shiftKey ? "redo" : "undo";
-  }
-  return key === "y" && !event.shiftKey ? "redo" : undefined;
-}
-
-/** Whether the press belongs to what has focus: text it edits, or a dialog asking a question. */
-export function keepsKeysToItself(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable ||
-      target.closest('input, textarea, select, [role="alertdialog"]') !== null)
-  );
 }
 
 async function sendRequest(boardId: string, request: BoardRequest): Promise<unknown> {

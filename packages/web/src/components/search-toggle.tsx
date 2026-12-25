@@ -1,6 +1,7 @@
 import { ChevronDownIcon, ChevronUpIcon, SearchIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { useShortcut } from "@/settings/use-shortcut";
 import { FIELD_SURFACE, GROWING_INPUT } from "./control-surface";
 import { IconButton } from "./icon-button";
 import { PAGE_BAR_BUTTON } from "./page-bar";
@@ -25,8 +26,9 @@ const FIELD_BUTTON =
  * `onQueryChange`; Escape or its X empties and closes it.
  *
  * With `steps`, it shows where the search is and goes from match to match with Enter, Shift+Enter
- * or its arrows. With `shortcut`, Ctrl+F (Cmd+F) opens and focuses it, in place of the browser's
- * find, except in dialogs; pressed again in the field, it opens the browser's find. Its `variant`
+ * or its arrows. With `shortcut`, the viewer's key for searching (Ctrl+F unless changed)
+ * opens and focuses it, in place of the browser's find, except in dialogs; pressed again in the
+ * field, it is the browser's. Its `variant`
  * `bar` fits it in a page's bar.
  */
 export function SearchToggle({
@@ -66,26 +68,22 @@ export function SearchToggle({
   });
   useEffect(() => followUrl(query), [query]);
 
-  const onFindKey = useEffectEvent((event: KeyboardEvent) => {
-    if (!isFindKey(event) || isInDialog(event.target) || event.target === inputRef.current) {
-      return;
-    }
-    event.preventDefault();
-    if (open) {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    } else {
-      setOpen(true);
-    }
-  });
-  useEffect(() => {
-    if (!shortcut) {
-      return;
-    }
-    const listener = (event: KeyboardEvent) => onFindKey(event);
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, [shortcut]);
+  useShortcut(
+    "search",
+    (event) => {
+      if (isInDialog(event.target) || event.target === inputRef.current) {
+        return;
+      }
+      event.preventDefault();
+      if (open) {
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      } else {
+        setOpen(true);
+      }
+    },
+    shortcut,
+  );
 
   function change(next: string): void {
     setDraft(next);
@@ -162,16 +160,6 @@ export function SearchToggle({
         <XIcon aria-hidden />
       </IconButton>
     </div>
-  );
-}
-
-/** Whether `event` is the browser's find key, Ctrl+F or Cmd+F. */
-function isFindKey(event: KeyboardEvent): boolean {
-  return (
-    event.key.toLowerCase() === "f" &&
-    (event.ctrlKey || event.metaKey) &&
-    !event.altKey &&
-    !event.shiftKey
   );
 }
 

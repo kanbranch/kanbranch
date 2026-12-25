@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useEffectEvent, useState } from "react";
+import { createContext, useContext, useState } from "react";
+import { useShortcut } from "@/settings/use-shortcut";
 
 /** Where the sidebar keeps whether it is collapsed: per browser, like the theme. */
 const STORAGE_KEY = "kanbranch-sidebar-collapsed";
@@ -25,8 +26,8 @@ export function useSidebar(): SidebarState {
 }
 
 /**
- * Whether the sidebar is collapsed: the viewer's choice, kept for the next visit. Ctrl+B (Cmd+B)
- * toggles it.
+ * Whether the sidebar is collapsed: the viewer's choice, kept for the next visit. A
+ * shortcut toggles it.
  */
 export function useSidebarState(): SidebarState {
   const [collapsed, setCollapsed] = useState(storedCollapsed);
@@ -36,17 +37,10 @@ export function useSidebarState(): SidebarState {
     setCollapsed(!collapsed);
   }
 
-  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key === "b" && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      toggle();
-    }
+  useShortcut("toggleSidebar", (event) => {
+    event.preventDefault();
+    toggle();
   });
-  useEffect(() => {
-    const listener = (event: KeyboardEvent) => onKeyDown(event);
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, []);
 
   return { collapsed, toggle };
 }
