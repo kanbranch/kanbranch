@@ -7,6 +7,24 @@ function step(action: string): UndoStep {
 }
 
 describe("UndoHistory", () => {
+  it("runs a board's work one after another, also after some fails", async () => {
+    const history = new UndoHistory();
+    const ran: string[] = [];
+    const first = Promise.withResolvers<void>();
+    const failing = history.inTurn("board", async () => {
+      await first.promise;
+      ran.push("first");
+      throw new Error("refused");
+    });
+    const second = history.inTurn("board", async () => void ran.push("second"));
+    await history.inTurn("other", async () => void ran.push("other"));
+
+    first.resolve();
+    await expect(failing).rejects.toThrow("refused");
+    await second;
+    expect(ran).toEqual(["other", "first", "second"]);
+  });
+
   it("undoes the last step first, and keeps each board's apart", () => {
     const history = new UndoHistory();
     history.record("one", step("first"));

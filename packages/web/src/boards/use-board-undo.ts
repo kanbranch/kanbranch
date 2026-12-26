@@ -1,9 +1,9 @@
 import { ensureOk, unwrap } from "@kanbranch/api-client";
 import { type QueryClient, type QueryKey, useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/api/client";
 import { boardQuery, workspaceBoardsQuery } from "@/api/queries";
+import { preferenceKey } from "@/preferences/preferences";
 import { readSetting, storeSetting } from "@/settings/stored-setting";
 import { keepsKeysToItself, useShortcut } from "@/settings/use-shortcut";
 import {
@@ -16,8 +16,10 @@ import {
   type UndoDirection,
 } from "./board-undo";
 import { laneSortsFromStorage, laneSortsKey, storedLaneSorts, withLaneSort } from "./lane-sorts";
+import { ownTreePreference } from "./own-tree";
+import { treeArrangementPreference } from "./tree-arrangement";
 import { putTreeSpots } from "./tree-queries";
-import { useUndoHistory } from "./undo-history";
+import { type UndoHistory, useUndoHistory } from "./undo-history";
 import { useBoardMutation } from "./use-board-mutation";
 import { changeOwnTree, ownTreeNow } from "./use-own-tree";
 import { arrangementNow, changeArrangement } from "./use-tree-arrangement";
@@ -29,8 +31,8 @@ class ChangedSince extends Error {}
  * Undoes the viewer's last change to the board `boardId` with the `undo` shortcut, and redoes
  * what they undid with `redo`, saying what in a toast. Fields keep the keys for their
  * own text, and confirmation dialogs too. A step someone else's change got in the way of is
- * dropped, with a word why. Presses wait for the step before them, and for the board's writes
- * in progress, whose steps the history only gets once the API answers.
+ * dropped, with a word why. Presses wait for the step or edit of the tree before them, and for the
+ * writes in progress, whose steps the history only gets once the API answers.
  */
 export function useBoardUndo(boardId: string): void {
   const history = useUndoHistory();
@@ -40,7 +42,6 @@ export function useBoardUndo(boardId: string): void {
     mutationFn: (request: BoardRequest) => sendRequest(boardId, request),
     expected: expectedAfter,
   });
-  const queue = useRef(Promise.resolve());
 
   async function replay(transition: BoardTransition, direction: UndoDirection): Promise<void> {
     const board = queryClient.getQueryData(queryKey);
@@ -84,11 +85,10 @@ export function useBoardUndo(boardId: string): void {
     }
   }
 
-  async function step(direction: UndoDirection): Promise<void> {
-    if (history === null) {
-      return;
-    }
+  async function step(history: UndoHistory, direction: UndoDirection): Promise<void> {
     await writesSettled(queryClient, queryKey);
+    await writesSettled(queryClient, preferenceKey(treeArrangementPreference(boardId)));
+    await writesSettled(queryClient, preferenceKey(ownTreePreference(boardId)));
     const taken = direction === "undo" ? history.popUndo(boardId) : history.popRedo(boardId);
     if (taken === undefined) {
       toast(`Nothing to ${direction}.`);
@@ -118,7 +118,7 @@ export function useBoardUndo(boardId: string): void {
       return;
     }
     event.preventDefault();
-    queue.current = queue.current.then(() => step(direction));
+    void history?.inTurn(boardId, () => step(history, direction));
   }
   useShortcut("undo", (event) => replayNext(event, "undo"));
   useShortcut("redo", (event) => replayNext(event, "redo"));

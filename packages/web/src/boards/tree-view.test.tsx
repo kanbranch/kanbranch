@@ -389,6 +389,52 @@ describe("groups and saved arrangements", () => {
     expect(placed?.body).toEqual({ spots: [{ cardId: "spec", spot: { x: -20, y: 20 } }] });
   });
 
+  it("keeps the cards where they show in an edit made while an undo still runs", async () => {
+    stubReactFlowApis();
+    const api = apiFor(fixtureBoard());
+    let cards = fixtureBoard().cards;
+    api.on("GET /api/v1/boards/board", () => json({ ...fixtureBoard(), cards }));
+    const undoing = Promise.withResolvers<void>();
+    api.on("PUT /api/v1/boards/board/tree-spots", async (body) => {
+      const { spots } = body as { spots: { cardId: string; spot: Card["treeSpot"] }[] };
+      if (spots.every(({ spot }) => spot === null)) {
+        await undoing.promise;
+      }
+      const placed = new Map(spots.map(({ cardId, spot }) => [cardId, spot]));
+      cards = cards.map((card) => ({ ...card, treeSpot: placed.get(card.id) ?? null }));
+      return json({ items: spots });
+    });
+    api.preferences.push({
+      name: "tree-arrangement",
+      workspaceId: "workspace",
+      boardId: "board",
+      value: "lanes-by-column",
+      updatedAt: TIMES.updatedAt,
+    });
+    renderApp("/boards/board/tree", api);
+
+    fireEvent.contextMenu(await screen.findByRole("button", { name: "To do" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Color" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Red" }));
+    await screen.findByRole("button", { name: "Arrange cards: Custom" });
+    const shown = cards.map(({ treeSpot }) => treeSpot);
+    expect(shown).not.toContain(null);
+
+    // The undo shows the lanes again before it forgets the places.
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    await screen.findByRole("button", { name: "Arrange cards: Lanes by column" });
+    fireEvent.doubleClick(screen.getByRole("button", { name: "To do" }));
+    const field = screen.getByRole("textbox", { name: "Group name" });
+    fireEvent.change(field, { target: { value: "Later" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    undoing.resolve();
+
+    await screen.findByRole("button", { name: "Later" });
+    await screen.findByRole("button", { name: "Arrange cards: Custom" });
+    await waitFor(() => expect(cards.map(({ treeSpot }) => treeSpot)).toEqual(shown));
+  });
+
   it("saves the tree under a name, and opens it again after asking", async () => {
     stubReactFlowApis();
     const api = withGroup(placedApi());

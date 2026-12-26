@@ -10,6 +10,7 @@ import type { TreeLayout } from "./tree-shape";
 import { spotsShown, spotsToKeep, type TreeSpots } from "./tree-spots";
 import { useUndoHistory } from "./undo-history";
 import { ownTreeNow } from "./use-own-tree";
+import { arrangementNow } from "./use-tree-arrangement";
 import { usePlaceCards } from "./use-tree-spots";
 
 /** Asks whether `opening` may replace the viewer's own arrangement, and resolves to their answer. */
@@ -44,8 +45,11 @@ export interface TreeEditsOptions {
  * Changes of the viewer's own arrangement of the tree of `board`, each a single step to undo.
  *
  * Editing an automatic arrangement makes it the viewer's own: every card keeps the place it
- * shows, lanes become groups, and the tree goes custom. Going custom forgets the places of the cards of the columns
- * `leftOut`, so they show again beside their links.
+ * shows, lanes become groups, and the tree goes custom. Going custom forgets the places of the
+ * cards of the columns `leftOut`, so they show again beside their links.
+ *
+ * Edits wait for the edit or undo before them, whose writes would otherwise mix with theirs. One
+ * made while an undo still ran keeps the tree as the viewer saw it then.
  */
 export function useTreeEdits(
   board: BoardDetail,
@@ -64,6 +68,10 @@ export function useTreeEdits(
   const undoHistory = useUndoHistory();
   const placeCards = usePlaceCards(board.id);
 
+  function inTurn(work: () => Promise<void>): Promise<void> {
+    return undoHistory === null ? work() : undoHistory.inTurn(board.id, work);
+  }
+
   /** Whether showing another arrangement loses an own one, or changes to it, not saved. */
   function isUnsaved(): boolean {
     return (
@@ -72,15 +80,24 @@ export function useTreeEdits(
     );
   }
 
+  /** The board and how its tree is arranged by now, after what an edit waited for. */
+  function treeNow() {
+    return {
+      board: queryClient.getQueryData(boardQuery(board.id).queryKey) ?? board,
+      arrangement: arrangementNow(queryClient, board.id),
+    };
+  }
+
   async function apply(
     action: string,
     spots: TreeSpots,
     ownTree: OwnTree,
     inViewAs: string | null,
   ): Promise<void> {
+    const now = treeNow();
     const before = ownTreeNow(queryClient, board.id);
     const changed = Object.fromEntries(
-      board.cards.flatMap(({ id, treeSpot }) => {
+      now.board.cards.flatMap(({ id, treeSpot }) => {
         const spot = spots[id];
         return spot === undefined || (spot?.x === treeSpot?.x && spot?.y === treeSpot?.y)
           ? []
@@ -96,7 +113,7 @@ export function useTreeEdits(
       onOwnTreeChange(ownTree);
       undoHistory?.join(board.id, [ownTreeTransition(before, ownTree)]);
     }
-    if (!sameArrangement(arrangement, CUSTOM_ARRANGEMENT)) {
+    if (!sameArrangement(now.arrangement, CUSTOM_ARRANGEMENT)) {
       // Laid out before the tree goes custom, so no card moves meanwhile.
       const saved = queryClient.getQueryData(boardQuery(board.id).queryKey);
       if (saved !== undefined) {
@@ -105,7 +122,7 @@ export function useTreeEdits(
         );
       }
       onArrange(CUSTOM_ARRANGEMENT, inViewAs);
-      undoHistory?.join(board.id, [arrangingTreeTransition(arrangement, CUSTOM_ARRANGEMENT)]);
+      undoHistory?.join(board.id, [arrangingTreeTransition(now.arrangement, CUSTOM_ARRANGEMENT)]);
     }
   }
 
@@ -114,23 +131,28 @@ export function useTreeEdits(
    *
    * @throws ApiError if the API refuses it.
    */
-  async function edit({
+  function edit(change: TreeEdit): Promise<void> {
+    return inTurn(() => editNow(change));
+  }
+
+  async function editNow({
     action,
     spots = {},
     groups = (same) => same,
     savedId,
   }: TreeEdit): Promise<void> {
-    if (arrangement.kind === "custom") {
+    const now = treeNow();
+    if (now.arrangement.kind === "custom") {
       const own = ownTreeNow(queryClient, board.id);
       const edited = { groups: groups(own.groups), savedId: savedId ?? own.savedId };
-      await apply(action, { ...spotsToKeep(board, layout), ...spots }, edited, edited.savedId);
+      await apply(action, { ...spotsToKeep(now.board, layout), ...spots }, edited, edited.savedId);
       return;
     }
-    const forgotten = Object.fromEntries(cardsIn(board, leftOut).map(({ id }) => [id, null]));
+    const forgotten = Object.fromEntries(cardsIn(now.board, leftOut).map(({ id }) => [id, null]));
     const edited = { groups: groups(shownGroups), savedId: savedId ?? null };
     await apply(
       action,
-      { ...forgotten, ...spotsShown(board, layout), ...spots },
+      { ...forgotten, ...spotsShown(now.board, layout), ...spots },
       edited,
       edited.savedId,
     );
@@ -144,11 +166,13 @@ export function useTreeEdits(
    */
   async function open(saved: SavedTree, sure = false): Promise<void> {
     if (sure || !isUnsaved() || (await confirmReplacing(saved))) {
-      await apply(
-        `opening the arrangement ${saved.name}`,
-        spotsFrom(board, saved),
-        { groups: saved.groups, savedId: saved.id },
-        null,
+      await inTurn(() =>
+        apply(
+          `opening the arrangement ${saved.name}`,
+          spotsFrom(treeNow().board, saved),
+          { groups: saved.groups, savedId: saved.id },
+          null,
+        ),
       );
     }
   }

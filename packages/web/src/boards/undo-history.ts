@@ -11,6 +11,18 @@ export const MAX_UNDO_STEPS = 100;
 export class UndoHistory {
   readonly #done = new Map<string, UndoStep[]>();
   readonly #undone = new Map<string, UndoStep[]>();
+  readonly #turns = new Map<string, Promise<unknown>>();
+
+  /**
+   * Runs `work` on `boardId` once the work given before it there is done, whether or not that
+   * failed. For changes made of several writes, such as undoing a step, which another change must
+   * not get in the middle of.
+   */
+  inTurn<Result>(boardId: string, work: () => Promise<Result>): Promise<Result> {
+    const turn = (this.#turns.get(boardId) ?? Promise.resolve()).then(work, work);
+    this.#turns.set(boardId, turn);
+    return turn;
+  }
 
   /** Keeps `step`, done on `boardId`, to undo, and forgets what was undone there. */
   record(boardId: string, step: UndoStep): void {
