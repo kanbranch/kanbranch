@@ -90,6 +90,20 @@ describe("ShortcutsSettings", () => {
     expect(inSelectMode.queryByRole("button", { name: "Reset Zoom modifier" })).toBeNull();
   });
 
+  it("drags the kanban by a mouse button other than the left one", () => {
+    render(<ShortcutsSettings />);
+    const drag = () => binding("Kanban", "Drag the board");
+    expect(drag().textContent).toBe("Right button");
+
+    fireEvent.click(drag());
+    fireEvent.keyDown(drag(), { key: "x" });
+    expect(screen.getByText("Choose a mouse button.")).toBeDefined();
+    fireEvent.pointerDown(drag(), { button: 0 });
+    expect(screen.getByText("The left button moves cards.")).toBeDefined();
+    fireEvent.pointerDown(drag(), { button: 1 });
+    expect(drag().textContent).toBe("Middle button");
+  });
+
   it("drags the tree by a mouse button, for one mode alone", () => {
     render(<ShortcutsSettings />);
 

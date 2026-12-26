@@ -1,11 +1,12 @@
 import { type MouseEvent, type PointerEvent, useRef } from "react";
 
-/** How far a right press moves before it pans, so that a right click still opens the menu. */
+/** How far a press moves before it pans, so that a right click still opens the menu. */
 const PAN_THRESHOLD = 4;
 
-/** Where a right press keeps the browser's own menu: fields, to paste into, and links. */
-const KEEPS_MENU = "input, textarea, select, [contenteditable], a[href]";
+/** Where a press is left to the browser: fields, to paste into, and links. */
+const KEEPS_PRESS = "input, textarea, select, [contenteditable], a[href]";
 
+const MIDDLE_BUTTON = 1;
 const RIGHT_BUTTON = 2;
 
 /** Something a pan scrolls, and where it was when the pan began. */
@@ -24,8 +25,9 @@ interface Pan {
   moved: boolean;
 }
 
-/** What makes an element pan by right drags, for spreading on it. */
+/** What makes an element pan by drags, for spreading on it. */
 export interface PanHandlers {
+  readonly onMouseDown: (event: MouseEvent<HTMLElement>) => void;
   readonly onPointerDown: (event: PointerEvent<HTMLElement>) => void;
   readonly onPointerMove: (event: PointerEvent<HTMLElement>) => void;
   readonly onPointerUp: (event: PointerEvent<HTMLElement>) => void;
@@ -34,23 +36,23 @@ export interface PanHandlers {
 }
 
 /**
- * Lets a drag with the right button move what an element shows, as a hand moves paper: the
- * nearest boxes under the pointer that scroll sideways and up and down, the element included,
- * follow the pointer. A right click that doesn't move still opens the browser's menu, except
+ * Lets a drag with `button`, as `event.button` counts them, move what an element shows, as a hand
+ * moves paper: the nearest boxes under the pointer that scroll sideways and up and down, the
+ * element included, follow the pointer. Without a button, nothing pans. A right click that doesn't move still opens the browser's menu, except
  * where browsers open it as the button goes down (macOS): there the element offers none, or it
- * would stop the drag. Fields and links keep their menu.
+ * would stop the drag. Fields and links keep their presses.
  *
  * Spread the handlers on the element. It has `data-panning` while it pans, e.g. for a grabbing
  * cursor, set on the element itself: rendering a big board again would hold up the drag's start.
  */
-export function useRightDragPan(): PanHandlers {
+export function useDragPan(button: number | undefined): PanHandlers {
   const pan = useRef<Pan | undefined>(undefined);
 
   function end(event: PointerEvent<HTMLElement>): void {
     if (pan.current?.pointerId !== event.pointerId) {
       return;
     }
-    if (pan.current.moved) {
+    if (pan.current.moved && button === RIGHT_BUTTON) {
       turnDownNextMenu();
     }
     pan.current = undefined;
@@ -58,9 +60,15 @@ export function useRightDragPan(): PanHandlers {
   }
 
   return {
+    onMouseDown: (event) => {
+      // Browsers would start scrolling by themselves, on Windows.
+      if (button === MIDDLE_BUTTON && event.button === button && pan.current !== undefined) {
+        event.preventDefault();
+      }
+    },
     onPointerDown: (event) => {
       const target = event.target instanceof Element ? event.target : null;
-      if (event.button !== RIGHT_BUTTON || target === null || target.closest(KEEPS_MENU)) {
+      if (event.button !== button || target === null || target.closest(KEEPS_PRESS)) {
         return;
       }
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -106,12 +114,12 @@ export function useRightDragPan(): PanHandlers {
 /**
  * Keeps the browser's menu closed after drags with the right button, for elements that something
  * else pans, such as React Flow: give it to their `onPointerDownCapture`. As with
- * `useRightDragPan`, a right click that doesn't move still opens the menu where browsers open it
+ * `useDragPan`, a right click that doesn't move still opens the menu where browsers open it
  * on release, and fields and links keep theirs.
  */
 export function withoutMenuAfterDrag(press: PointerEvent<HTMLElement>): void {
   const { button, pointerId, clientX, clientY, target } = press;
-  if (button !== RIGHT_BUTTON || !(target instanceof Element) || target.closest(KEEPS_MENU)) {
+  if (button !== RIGHT_BUTTON || !(target instanceof Element) || target.closest(KEEPS_PRESS)) {
     return;
   }
   const listening = new AbortController();

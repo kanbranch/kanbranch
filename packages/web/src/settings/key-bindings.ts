@@ -3,8 +3,8 @@ import type { TreeMode } from "@/boards/tree-mode";
 import { clearSetting, readSetting, storeSetting, useStoredSetting } from "./stored-setting";
 
 /**
- * What the viewer can choose a key for, or for the two that drag the tree, a mouse button too. The
- * wheel's in each of the tree's modes are what holding their key makes the mouse wheel do.
+ * What the viewer can choose a key for, or for the two that drag the tree, a mouse button too, and
+ * for the one that drags the kanban, only a button. The wheel's in each of the tree's modes are what holding their key makes the mouse wheel do.
  */
 export const BOUND_ACTIONS = [
   "toggleSidebar",
@@ -15,6 +15,7 @@ export const BOUND_ACTIONS = [
   "dragMode",
   "fitTree",
   "removeLinks",
+  "panInKanban",
   "panInSelectMode",
   "panInDragMode",
   "zoomInSelectMode",
@@ -27,7 +28,10 @@ export const BOUND_ACTIONS = [
 export type BoundAction = (typeof BOUND_ACTIONS)[number];
 
 /** The actions a press of a key does, unlike those that last while it is held. */
-export type ShortcutAction = Exclude<BoundAction, `${string}In${"Select" | "Drag"}Mode`>;
+export type ShortcutAction = Exclude<
+  BoundAction,
+  `${string}In${"SelectMode" | "DragMode" | "Kanban"}`
+>;
 
 export const ACTION_LABELS: Readonly<Record<BoundAction, string>> = {
   toggleSidebar: "Collapse or expand the sidebar",
@@ -38,6 +42,7 @@ export const ACTION_LABELS: Readonly<Record<BoundAction, string>> = {
   dragMode: "Drag mode",
   fitTree: "Fit the tree in view",
   removeLinks: "Remove the selected links",
+  panInKanban: "Drag the board",
   panInSelectMode: "Drag the tree",
   panInDragMode: "Drag the tree",
   zoomInSelectMode: "Zoom modifier",
@@ -72,8 +77,14 @@ export const WHEEL_KEY_ACTIONS = {
   },
 } as const satisfies Record<TreeMode, Record<WheelAction, BoundAction>>;
 
-/** The mouse buttons that can drag the tree, in the order `event.button` counts them. */
+/** The mouse buttons that can drag a board's views, in the order `event.button` counts them. */
 export const MOUSE_BUTTONS: readonly string[] = ["left-button", "middle-button", "right-button"];
+
+/** The mouse button `binding` is, as `event.button` counts them, or undefined for a key. */
+export function mouseButtonOf(binding: string | null): number | undefined {
+  const button = binding === null ? -1 : MOUSE_BUTTONS.indexOf(binding);
+  return button === -1 ? undefined : button;
+}
 
 /**
  * What each action takes, or null when it has nothing: a mouse button, or a key as
@@ -93,6 +104,7 @@ export function defaultBindings(mac: boolean): KeyBindings {
     dragMode: "d",
     fitTree: "f",
     removeLinks: mac ? "backspace" : "delete",
+    panInKanban: "right-button",
     panInSelectMode: "right-button",
     panInDragMode: "left-button",
     // The wheel alone zooms, unless the viewer chose otherwise.
@@ -198,6 +210,12 @@ export function bindingProblem(action: BoundAction, binding: string): string | u
   if (binding === "left-button" && action === PAN_ACTIONS.select) {
     return "The left button selects cards in this mode.";
   }
+  if (action === "panInKanban" && mouseButtonOf(binding) === undefined) {
+    return "Choose a mouse button.";
+  }
+  if (action === "panInKanban" && binding === "left-button") {
+    return "The left button moves cards.";
+  }
   if (pans && binding.includes("+") && binding !== "+") {
     return "Choose one key, to hold while dragging.";
   }
@@ -214,8 +232,9 @@ export function bindingProblem(action: BoundAction, binding: string): string | u
   return undefined;
 }
 
-function isPanAction(action: BoundAction): boolean {
-  return Object.values(PAN_ACTIONS).some((pan) => pan === action);
+/** Whether `action` drags what a board view shows, so that it takes mouse buttons. */
+export function isPanAction(action: BoundAction): boolean {
+  return action === "panInKanban" || Object.values(PAN_ACTIONS).some((pan) => pan === action);
 }
 
 /** Whether `action` is the key that, held, changes what the wheel does. */
@@ -225,8 +244,11 @@ export function isWheelAction(action: BoundAction): boolean {
   );
 }
 
-/** The only mode of the tree `action` works in, if there is one. */
-function modeOf(action: BoundAction): TreeMode | undefined {
+/** The only board view, or mode of the tree, `action` works in, if there is one. */
+function placeOf(action: BoundAction): TreeMode | "kanban" | undefined {
+  if (action === "panInKanban") {
+    return "kanban";
+  }
   return (["select", "drag"] as const).find(
     (mode) =>
       PAN_ACTIONS[mode] === action ||
@@ -234,15 +256,15 @@ function modeOf(action: BoundAction): TreeMode | undefined {
   );
 }
 
-/** Whether two actions are never in use together, as they belong to different modes. */
+/** Whether two actions are never in use together, as they belong to different views or modes. */
 function areApart(one: BoundAction, other: BoundAction): boolean {
-  const [mode, otherMode] = [modeOf(one), modeOf(other)];
-  return mode !== undefined && otherMode !== undefined && mode !== otherMode;
+  const [place, otherPlace] = [placeOf(one), placeOf(other)];
+  return place !== undefined && otherPlace !== undefined && place !== otherPlace;
 }
 
 /**
  * The bindings after giving `binding` to `action`, and the action that had it, which is left with
- * none. Actions of different modes of the tree may share one.
+ * none. Actions of the kanban and of each mode of the tree may share one.
  */
 export function withBinding(
   bindings: KeyBindings,

@@ -53,7 +53,10 @@ describe("bindingText", () => {
 describe("defaultBindings", () => {
   it.each([true, false])("gives each action in a mode a key of its own (Mac: %s)", (mac) => {
     const keys = Object.entries(defaultBindings(mac))
-      .filter(([action, key]) => key !== null && !action.endsWith("InDragMode"))
+      .filter(
+        ([action, key]) =>
+          key !== null && !action.endsWith("InDragMode") && action !== "panInKanban",
+      )
       .map(([, key]) => key);
     expect(new Set(keys).size).toBe(keys.length);
   });
@@ -85,6 +88,17 @@ describe("bindingProblem", () => {
     expect(bindingProblem("panInSelectMode", "mod+x")).toMatch(/one key/);
     expect(bindingProblem("panInSelectMode", "left-button")).toMatch(/selects cards/);
     expect(bindingProblem("panInDragMode", "left-button")).toBeUndefined();
+  });
+});
+
+describe("panInKanban", () => {
+  it("takes a mouse button other than the left one, which the tree may use too", () => {
+    expect(bindingProblem("panInKanban", "left-button")).toMatch(/moves cards/);
+    expect(bindingProblem("panInKanban", "x")).toMatch(/mouse button/);
+    expect(bindingProblem("panInKanban", "middle-button")).toBeUndefined();
+
+    const { bindings } = withBinding(DEFAULT_BINDINGS, "panInSelectMode", "middle-button");
+    expect(withBinding(bindings, "panInKanban", "middle-button").taken).toBeUndefined();
   });
 });
 

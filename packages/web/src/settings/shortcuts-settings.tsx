@@ -20,6 +20,7 @@ import {
   chooseBinding,
   DEFAULT_BINDINGS,
   heldKeyOf,
+  isPanAction,
   isWheelAction,
   keyBindingOf,
   MOUSE_BUTTONS,
@@ -48,6 +49,12 @@ export function ShortcutsSettings() {
       <Shortcuts title="Boards">
         <BindingSetting action="undo" />
         <BindingSetting action="redo" />
+      </Shortcuts>
+      <Shortcuts title="Kanban">
+        <BindingSetting
+          action="panInKanban"
+          detail="A mouse button other than the left one, which moves cards."
+        />
       </Shortcuts>
       <Shortcuts title="Tree">
         <BindingSetting action="selectMode" />
@@ -156,8 +163,8 @@ function WheelSetting({ mode }: { mode: TreeMode }) {
 }
 
 /**
- * The key of an action, on a button that takes the next key pressed instead. For what drags the
- * tree, pressing it again with a mouse button takes that button, and for the wheel's, Shift and
+ * The key of an action, on a button that takes the next key pressed instead. For what drags a
+ * board's views, pressing it again with a mouse button takes that button, and for the wheel's, Shift and
  * Alt are keys too. Escape, or going elsewhere, leaves the key as it was.
  */
 function BindingSetting({
@@ -178,7 +185,7 @@ function BindingSetting({
   const skipsClick = useRef(false);
   // Letting go of Space, taken as the key, would press the button in some browsers.
   const skipsKeyUp = useRef(false);
-  const takesButtons = action === PAN_ACTIONS.select || action === PAN_ACTIONS.drag;
+  const takesButtons = isPanAction(action);
   const isWheelKey = isWheelAction(action);
   const label = ACTION_LABELS[action];
 
@@ -230,7 +237,9 @@ function BindingSetting({
   }, [listening]);
 
   const prompt = takesButtons
-    ? "Press a key or button..."
+    ? action === "panInKanban"
+      ? "Press a button..."
+      : "Press a key or button..."
     : isWheelKey
       ? "Press a key..."
       : "Press the keys...";

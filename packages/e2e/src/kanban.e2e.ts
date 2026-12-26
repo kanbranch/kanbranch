@@ -173,6 +173,44 @@ test.describe("kanban", () => {
     await expect.poll(async () => (await card.boundingBox())?.x).toBeCloseTo(before - 120, 0);
   });
 
+  test("drags the board with the mouse button the settings name", async ({ page, makeBoard }) => {
+    const board = await makeBoard({ cards: [{ title: "Design", column: "To do" }] });
+    await page.setViewportSize({ width: 800, height: 600 });
+    await page.goto(`/boards/${board.id}`);
+    const card = cardIn(page, board.card("Design"));
+    /** How far a drag of 120px to the left with `button`, from the card, moves it. */
+    const dragged = async (button: "middle" | "right") => {
+      const before = (await card.boundingBox())?.x ?? Number.NaN;
+      await card.hover();
+      const { x, y } = await middleOf(card);
+      await page.mouse.move(x, y);
+      await page.mouse.down({ button });
+      await page.mouse.move(x - 120, y, { steps: 5 });
+      await page.mouse.up({ button });
+      return Math.round(((await card.boundingBox())?.x ?? Number.NaN) - before);
+    };
+    expect(await dragged("middle")).toBe(0);
+    expect(await dragged("right")).toBe(-120);
+    await page.reload();
+
+    await page.getByRole("button", { name: "End to end" }).last().click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("tab", { name: "Shortcuts" }).click();
+    await settings.getByRole("button", { name: "Drag the board: Right button" }).click();
+    await settings
+      .getByRole("button", { name: "Drag the board: press the new keys" })
+      .click({ button: "middle" });
+    await expect(
+      settings.getByRole("button", { name: "Drag the board: Middle button" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(settings).toHaveCount(0);
+
+    expect(await dragged("right")).toBe(0);
+    expect(await dragged("middle")).toBe(-120);
+  });
+
   test("leaves the buttons inside cards to clicks", async ({ page, makeBoard }) => {
     const board = await makeBoard({
       cards: [

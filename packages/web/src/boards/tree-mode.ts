@@ -1,6 +1,6 @@
 import { type PointerEvent, useMemo } from "react";
 import { useStoredValue } from "@/components/use-stored-value";
-import { MOUSE_BUTTONS, PAN_ACTIONS, useKeyBindings } from "@/settings/key-bindings";
+import { mouseButtonOf, PAN_ACTIONS, useKeyBindings } from "@/settings/key-bindings";
 import { useHeldKey } from "@/settings/use-shortcut";
 
 /** What the tree is for: selecting and moving cards, or only looking around it. */
@@ -21,8 +21,8 @@ export function leftButtonPans(buttons: PanButtons): boolean {
  * while its key is `held`.
  */
 export function panButtonsOf(binding: string | null, held: boolean): PanButtons {
-  const button = binding === null ? -1 : MOUSE_BUTTONS.indexOf(binding);
-  return button !== -1 ? [button] : held ? [LEFT_BUTTON] : [];
+  const button = mouseButtonOf(binding);
+  return button !== undefined ? [button] : held ? [LEFT_BUTTON] : [];
 }
 
 /** What React Flow takes from the mode and from what drags the tree. */

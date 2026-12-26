@@ -39,8 +39,8 @@ import { type CoveredEdges, useCoveredEdges, useReadCoveredEdges } from "@/compo
 import { ErrorMessage } from "@/components/error-message";
 import { NameDialog } from "@/components/name-dialog";
 import { Button } from "@/components/ui/button";
+import { withoutMenuAfterDrag } from "@/components/use-drag-pan";
 import { useNarrowScreen } from "@/components/use-narrow-screen";
-import { withoutMenuAfterDrag } from "@/components/use-right-drag-pan";
 import type { Rect } from "@/components/window-position";
 import { cn } from "@/lib/utils";
 import { usePreferencesLoaded } from "@/preferences/use-preference";

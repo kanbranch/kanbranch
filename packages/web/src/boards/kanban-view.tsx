@@ -32,12 +32,13 @@ import { NameForm } from "@/components/name-form";
 import { badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useDragPan } from "@/components/use-drag-pan";
 import { useReturnFocus } from "@/components/use-return-focus";
-import { useRightDragPan } from "@/components/use-right-drag-pan";
 import { useStoredValue } from "@/components/use-stored-value";
 import type { Rect } from "@/components/window-position";
 import { cn } from "@/lib/utils";
 import { usePreference } from "@/preferences/use-preference";
+import { mouseButtonOf, useKeyBindings } from "@/settings/key-bindings";
 import { TagChips } from "@/tags/tag-chips";
 import { type TagFilter, withTagFilter } from "@/tags/tags";
 import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
@@ -235,7 +236,7 @@ export function KanbanView({
     }
   }, [memory, board.id]);
   const readCoveredEdges = useReadCoveredEdges();
-  const panHandlers = useRightDragPan();
+  const panHandlers = useDragPan(mouseButtonOf(useKeyBindings().panInKanban));
   const showCard = useCallback((cardId: string) => {
     const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
     if (card !== undefined) {

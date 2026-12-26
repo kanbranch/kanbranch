@@ -1,9 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useRightDragPan } from "./use-right-drag-pan";
+import { useDragPan } from "./use-drag-pan";
 
-function Board() {
-  const handlers = useRightDragPan();
+function Board({ button }: { button: number }) {
+  const handlers = useDragPan(button);
   return (
     <div data-testid="board" style={{ overflowX: "auto" }} {...handlers}>
       <div data-testid="column" style={{ overflowY: "auto" }}>
@@ -22,8 +22,8 @@ function overflowing(element: HTMLElement, size: Record<string, number>): HTMLEl
   return element;
 }
 
-function renderBoard(): { board: HTMLElement; column: HTMLElement } {
-  render(<Board />);
+function renderBoard(button = 2): { board: HTMLElement; column: HTMLElement } {
+  render(<Board button={button} />);
   return {
     board: overflowing(screen.getByTestId("board"), { scrollWidth: 1200, clientWidth: 400 }),
     column: overflowing(screen.getByTestId("column"), { scrollHeight: 900, clientHeight: 300 }),
@@ -36,7 +36,7 @@ function drag(target: HTMLElement, button: number, x: number, y: number): void {
   fireEvent.pointerMove(target, { pointerId: 1, clientX: 100 + x, clientY: 100 + y });
 }
 
-describe("useRightDragPan", () => {
+describe("useDragPan", () => {
   beforeEach(() => {
     Element.prototype.setPointerCapture = vi.fn();
   });
@@ -82,6 +82,20 @@ describe("useRightDragPan", () => {
     fireEvent.pointerDown(screen.getByText("A card"), { button: 2, pointerId: 1 });
 
     expect(fireEvent.contextMenu(screen.getByText("A card"))).toBe(false);
+  });
+
+  it("pans with the middle button when given, without the browser's own scrolling", () => {
+    const { board } = renderBoard(1);
+    const card = screen.getByText("A card");
+
+    drag(card, 1, -150, 0);
+    expect(fireEvent.mouseDown(card, { button: 1 })).toBe(false);
+    expect(board.scrollLeft).toBe(150);
+    fireEvent.pointerUp(board, { pointerId: 1 });
+    expect(fireEvent.contextMenu(board)).toBe(true);
+
+    drag(card, 2, -50, 0);
+    expect(board.scrollLeft).toBe(150);
   });
 
   it("leaves the left button and fields alone", () => {
