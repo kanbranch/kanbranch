@@ -541,6 +541,38 @@ test.describe("tree", () => {
     expect((await turned(0, -100)).wider).toBeGreaterThan(0);
   });
 
+  test("highlights the links and cards that block a locked card", async ({ page, makeBoard }) => {
+    const board = await makeBoard({
+      cards: [
+        { title: "Design", column: "To do" },
+        { title: "Spec", column: "Done" },
+        { title: "Build", column: "To do" },
+      ],
+      links: [
+        ["Design", "Build"],
+        ["Spec", "Build"],
+      ],
+    });
+    await page.goto(`/boards/${board.id}/tree`);
+    const design = cardIn(page, board.card("Design"));
+    await waitUntilStill(design);
+    const blocking = page.locator(".react-flow__edge path[data-blocking]");
+
+    await cardIn(page, board.card("Build"))
+      .getByRole("button", { name: /^Locked/ })
+      .hover();
+    const list = page.getByRole("dialog", { name: "Blocked by" });
+    await expect(blocking).toHaveCount(1);
+    await list.getByRole("button", { name: /Design/ }).hover();
+    await expect(page.locator("[data-pointed]")).toHaveCount(1);
+    await expect(page.locator("[data-pointed]")).toContainText("Design");
+
+    await page.mouse.move(700, 650);
+    await expect(list).toHaveCount(0);
+    await expect(blocking).toHaveCount(0);
+    await expect(page.locator("[data-pointed]")).toHaveCount(0);
+  });
+
   test("removes a link with its Remove button and with the Delete key", async ({
     page,
     api,

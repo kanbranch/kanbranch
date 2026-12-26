@@ -628,6 +628,14 @@
   scroll-margin-block: calc(8px + var(--scroll-fade-room, 0px));
 }
 
+/* The card of the row under the pointer in a lock's list (`pointAtCard`), also when a search
+   fades it. */
+[data-pointed] {
+  opacity: 1;
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
 /* A card just shown from elsewhere, such as a lock's list, or just added (`outlineCard`), until
    it fades. */
 [data-shown] {

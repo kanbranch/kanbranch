@@ -1,7 +1,9 @@
 import type { BoardDetail } from "@kanbranch/api-client";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { BOARD_VIEW_MARK, cardMark } from "./blocker-lines";
+import { BlockerLinksProvider, useIsBlockingLink } from "./blocker-links";
 import { fixtureBoard } from "./board-fixture";
 import { blockersOf } from "./board-lanes";
 import { CardActionsProvider } from "./card-actions";
@@ -102,12 +104,20 @@ describe("LockMark", () => {
   });
 });
 
+/** Says whether the link from the card `from` to "launch" is highlighted. */
+function LinkToLaunch({ from }: { from: string }) {
+  return <i data-testid={from}>{useIsBlockingLink(from, "launch") ? "blocking" : ""}</i>;
+}
+
 describe("LockMark on a board", () => {
   /**
    * "launch" beside the two cards that block it, laid out since jsdom doesn't, in a board view
-   * that shows cards with `showCard`.
+   * that shows cards with `showCard`, inside what `around` puts around it.
    */
-  function renderBoard(showCard: (cardId: string) => void = () => {}): void {
+  function renderBoard(
+    showCard: (cardId: string) => void = () => {},
+    around: (view: ReactNode) => ReactNode = (view) => view,
+  ): void {
     const boxes: Record<string, DOMRect> = {
       docs: new DOMRect(0, 0, 200, 60),
       api: new DOMRect(0, 100, 200, 60),
@@ -128,17 +138,19 @@ describe("LockMark on a board", () => {
     const board = fixtureBoard();
     render(
       <CardActionsProvider actions={{ editCard: () => {}, showCard }}>
-        <div {...BOARD_VIEW_MARK}>
-          {["docs", "api", "launch"].map((cardId) => {
-            const card = board.cards.find(({ id }) => id === cardId);
-            const blockers = card && blockersOf(board, card);
-            return (
-              <div key={cardId} {...cardMark(cardId)}>
-                {card && blockers && <LockMark card={card} blockers={blockers} />}
-              </div>
-            );
-          })}
-        </div>
+        {around(
+          <div {...BOARD_VIEW_MARK}>
+            {["docs", "api", "launch"].map((cardId) => {
+              const card = board.cards.find(({ id }) => id === cardId);
+              const blockers = card && blockersOf(board, card);
+              return (
+                <div key={cardId} {...cardMark(cardId)}>
+                  {card && blockers && <LockMark card={card} blockers={blockers} />}
+                </div>
+              );
+            })}
+          </div>,
+        )}
       </CardActionsProvider>,
     );
   }
@@ -172,6 +184,33 @@ describe("LockMark on a board", () => {
 
     fireEvent.click(lock);
     await waitFor(() => expect(lines()).toEqual([]));
+  });
+
+  it("highlights the links and the card pointed at in a view that draws links", async () => {
+    renderBoard(undefined, (board) => (
+      <BlockerLinksProvider>
+        {board}
+        <LinkToLaunch from="docs" />
+        <LinkToLaunch from="other" />
+      </BlockerLinksProvider>
+    ));
+    const lock = screen.getByRole("button", { name: 'Locked: what blocks "Launch"' });
+    const api = document.querySelector("[data-card-id=api]");
+
+    fireEvent.click(lock);
+    const popover = await screen.findByRole("dialog", { name: "Blocked by" });
+    await waitFor(() => expect(screen.getByTestId("docs").textContent).toBe("blocking"));
+    expect(screen.getByTestId("other").textContent).toBe("");
+    expect(lines()).toEqual([]);
+
+    const row = within(popover).getByRole("button", { name: /Build the API/ });
+    fireEvent.pointerEnter(row);
+    expect(api?.hasAttribute("data-pointed")).toBe(true);
+    fireEvent.pointerLeave(row);
+    expect(api?.hasAttribute("data-pointed")).toBe(false);
+
+    fireEvent.click(lock);
+    await waitFor(() => expect(screen.getByTestId("docs").textContent).toBe(""));
   });
 
   it("shades the locked card and a band from it to the list, behind the lines", async () => {

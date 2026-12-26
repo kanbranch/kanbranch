@@ -40,6 +40,17 @@ export function cardElementIn(view: Element, cardId: string): HTMLElement | unde
 }
 
 /**
+ * Outlines the card `cardId` of the board view around `lock`, if it is there, until the returned
+ * function is called.
+ */
+export function pointAtCard(lock: Element, cardId: string): () => void {
+  const view = lock.closest(BOARD_VIEW);
+  const card = view === null ? undefined : cardElementIn(view, cardId);
+  card?.setAttribute("data-pointed", "");
+  return () => card?.removeAttribute("data-pointed");
+}
+
+/**
  * Where `list` goes to show what blocks the card around `lock` without covering the cards on
  * screen. Undefined outside a board view.
  */
@@ -61,7 +72,7 @@ export function listSpotFor(lock: Element, list: HTMLElement): Point | undefined
  * Thin curves over the board, from each row of the list of what blocks a card to the card it
  * names, over a faint band from the locked card to the list. They follow the cards and the list
  * as the board scrolls, zooms or changes. A card scrolled out of its column gets a line to the
- * edge it went past.
+ * edge it went past. Without `cardIds`, only the band shows.
  */
 export function BlockerLines({
   lock,

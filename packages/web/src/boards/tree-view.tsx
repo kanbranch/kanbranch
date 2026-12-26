@@ -47,6 +47,7 @@ import { useTreeWheel } from "@/settings/tree-wheel";
 import { TagChips } from "@/tags/tag-chips";
 import type { TagFilter } from "@/tags/tags";
 import { BOARD_VIEW_MARK, cardElementIn, cardMark } from "./blocker-lines";
+import { BlockerLinksProvider, useIsBlockingLink } from "./blocker-links";
 import { titleOf } from "./board-lanes";
 import { arrangingTreeStep } from "./board-undo";
 import { EditCardButton, ShowCardProvider, useCardActions, useShowCard } from "./card-actions";
@@ -406,116 +407,123 @@ const DependencyTree = memo(function DependencyTree({
   }
 
   return (
-    <ShowCardProvider showCard={showCard}>
-      <ReactFlow<CardNode, DependencyEdge>
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={NODE_TYPES}
-        edgeTypes={EDGE_TYPES}
-        onNodesChange={(changes) => {
-          const positions = changes.getByType("position");
-          if (positions.length > 0) {
-            onMove(positions);
-          }
-          const selections = changes.getByType("select");
-          if (selections.length > 0) {
-            selection.selectCards(selections);
-          }
-        }}
-        onNodeDragStop={() => void onDrop()}
-        {...modeProps(mode, panButtons)}
-        {...(mode === "select" ? { onNodeClick: selection.onNodeClick } : {})}
-        selectionMode={SelectionMode.Partial}
-        // Shift extends the selection instead, and boxes start on the background without it.
-        selectionKeyCode={null}
-        // The viewer's own keys do these: see `usePanButtons`, and `TreeControls` for Delete.
-        panActivationKeyCode={null}
-        deleteKeyCode={null}
-        onSelectionStart={selection.onSelectionStart}
-        onSelectionEnd={selection.onSelectionEnd}
-        ariaLabelConfig={ARIA_LABELS}
-        // A click that slips a little is no move.
-        nodeDragThreshold={5}
-        snapToGrid
-        snapGrid={SNAP_GRID}
-        noPanClassName={NO_PAN_CLASS}
-        onEdgesChange={(changes) => {
-          const selections = changes.getByType("select");
-          if (selections.length > 0) {
-            selection.selectEdges(selections);
-          }
-        }}
-        isValidConnection={(connection) =>
-          judgeLink(graph, dependencyOf(connection)).kind === "allowed"
-        }
-        onConnect={(connection) => void link(dependencyOf(connection))}
-        onConnectEnd={(_event, connection) => {
-          if (connection.isValid === false) {
-            const hint = hintOf(board, graph, connection);
-            if (hint.refused) {
-              toast.error(hint.text);
+    <BlockerLinksProvider>
+      <ShowCardProvider showCard={showCard}>
+        <ReactFlow<CardNode, DependencyEdge>
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={NODE_TYPES}
+          edgeTypes={EDGE_TYPES}
+          onNodesChange={(changes) => {
+            const positions = changes.getByType("position");
+            if (positions.length > 0) {
+              onMove(positions);
             }
-          }
-        }}
-        onDelete={({ edges: removed }) => {
-          for (const edge of removed) {
-            void unlink(dependencyOf(edge));
-          }
-        }}
-        zoomOnDoubleClick={false}
-        onNodeDoubleClick={(_event, { id }) => {
-          if (!isPendingCard(id)) {
-            editCard(id);
-          }
-        }}
-        // The settings window's About tab credits React Flow instead.
-        proOptions={PRO_OPTIONS}
-        fitView={fitsFirst}
-        fitViewOptions={fitViewOptions}
-        {...(leftAt === undefined ? {} : { defaultViewport: leftAt })}
-        {...ZOOM_LIMITS}
-      >
-        <Background gap={TREE_GRID} />
-        {arrangement.kind === "lanes" && layout.lanes !== undefined && (
-          <ViewportPortal>
-            <TreeLanes board={board} by={arrangement.by} lanes={layout.lanes} />
-          </ViewportPortal>
-        )}
-        {moving && leftOutPlaced.length > 0 && (
-          <ViewportPortal>
-            <LeftOutOutlines cards={leftOutPlaced} />
-          </ViewportPortal>
-        )}
-        <TreeControls
-          board={board}
-          fitViewOptions={fitViewOptions}
-          mode={mode}
-          onModeChange={onModeChange}
-          onRemoveLinks={() =>
-            void deleteElements({ edges: [...selection.edgeIds].map((id) => ({ id })) })
-          }
-          arrangement={arrangement}
-          onArrangementChange={arrange}
-        />
-        <TreeAddCard board={board} tagIds={newCardTags} hidden={hidden} showNewCard={showNewCard} />
-        <TreeHint board={board} graph={graph} />
-      </ReactFlow>
-      {replacing !== undefined && (
-        <ConfirmDialog
-          open={replacing.open}
-          onOpenChange={(open) => {
-            if (!open) {
-              replacing.answer(false);
+            const selections = changes.getByType("select");
+            if (selections.length > 0) {
+              selection.selectCards(selections);
             }
-            setReplacing({ ...replacing, open });
           }}
-          title="Arrange the tree yourself?"
-          description="The cards keep the places they have now, as your own, and the tree shows them as you arrange them from now on. The places you gave cards before are replaced."
-          confirmLabel="Arrange it myself"
-          onConfirm={() => replacing.answer(true)}
-        />
-      )}
-    </ShowCardProvider>
+          onNodeDragStop={() => void onDrop()}
+          {...modeProps(mode, panButtons)}
+          {...(mode === "select" ? { onNodeClick: selection.onNodeClick } : {})}
+          selectionMode={SelectionMode.Partial}
+          // Shift extends the selection instead, and boxes start on the background without it.
+          selectionKeyCode={null}
+          // The viewer's own keys do these: see `usePanButtons`, and `TreeControls` for Delete.
+          panActivationKeyCode={null}
+          deleteKeyCode={null}
+          onSelectionStart={selection.onSelectionStart}
+          onSelectionEnd={selection.onSelectionEnd}
+          ariaLabelConfig={ARIA_LABELS}
+          // A click that slips a little is no move.
+          nodeDragThreshold={5}
+          snapToGrid
+          snapGrid={SNAP_GRID}
+          noPanClassName={NO_PAN_CLASS}
+          onEdgesChange={(changes) => {
+            const selections = changes.getByType("select");
+            if (selections.length > 0) {
+              selection.selectEdges(selections);
+            }
+          }}
+          isValidConnection={(connection) =>
+            judgeLink(graph, dependencyOf(connection)).kind === "allowed"
+          }
+          onConnect={(connection) => void link(dependencyOf(connection))}
+          onConnectEnd={(_event, connection) => {
+            if (connection.isValid === false) {
+              const hint = hintOf(board, graph, connection);
+              if (hint.refused) {
+                toast.error(hint.text);
+              }
+            }
+          }}
+          onDelete={({ edges: removed }) => {
+            for (const edge of removed) {
+              void unlink(dependencyOf(edge));
+            }
+          }}
+          zoomOnDoubleClick={false}
+          onNodeDoubleClick={(_event, { id }) => {
+            if (!isPendingCard(id)) {
+              editCard(id);
+            }
+          }}
+          // The settings window's About tab credits React Flow instead.
+          proOptions={PRO_OPTIONS}
+          fitView={fitsFirst}
+          fitViewOptions={fitViewOptions}
+          {...(leftAt === undefined ? {} : { defaultViewport: leftAt })}
+          {...ZOOM_LIMITS}
+        >
+          <Background gap={TREE_GRID} />
+          {arrangement.kind === "lanes" && layout.lanes !== undefined && (
+            <ViewportPortal>
+              <TreeLanes board={board} by={arrangement.by} lanes={layout.lanes} />
+            </ViewportPortal>
+          )}
+          {moving && leftOutPlaced.length > 0 && (
+            <ViewportPortal>
+              <LeftOutOutlines cards={leftOutPlaced} />
+            </ViewportPortal>
+          )}
+          <TreeControls
+            board={board}
+            fitViewOptions={fitViewOptions}
+            mode={mode}
+            onModeChange={onModeChange}
+            onRemoveLinks={() =>
+              void deleteElements({ edges: [...selection.edgeIds].map((id) => ({ id })) })
+            }
+            arrangement={arrangement}
+            onArrangementChange={arrange}
+          />
+          <TreeAddCard
+            board={board}
+            tagIds={newCardTags}
+            hidden={hidden}
+            showNewCard={showNewCard}
+          />
+          <TreeHint board={board} graph={graph} />
+        </ReactFlow>
+        {replacing !== undefined && (
+          <ConfirmDialog
+            open={replacing.open}
+            onOpenChange={(open) => {
+              if (!open) {
+                replacing.answer(false);
+              }
+              setReplacing({ ...replacing, open });
+            }}
+            title="Arrange the tree yourself?"
+            description="The cards keep the places they have now, as your own, and the tree shows them as you arrange them from now on. The places you gave cards before are replaced."
+            confirmLabel="Arrange it myself"
+            onConfirm={() => replacing.answer(true)}
+          />
+        )}
+      </ShowCardProvider>
+    </BlockerLinksProvider>
   );
 });
 
@@ -735,6 +743,7 @@ function DependencyEdgeView({
   selected,
   data,
 }: EdgeProps<DependencyEdge>) {
+  const blocking = useIsBlockingLink(source, target);
   // A link added since the layout, or of a card on the move, steps to its cards until the next
   // layout routes it.
   const route =
@@ -744,9 +753,10 @@ function DependencyEdgeView({
     <>
       <BaseEdge
         id={id}
+        data-blocking={blocking ? "" : undefined}
         path={roundedPath(route, EDGE_CORNER_RADIUS)}
         className={cn(
-          edgeStroke(selected === true, data),
+          edgeStroke(selected === true || blocking, data),
           data?.gating === false && "[stroke-dasharray:4_4]",
         )}
       />
@@ -857,9 +867,12 @@ function LinkToolbar({
   );
 }
 
-/** Done prerequisites draw green; a selected link stands out over both. */
-function edgeStroke(selected: boolean, data: DependencyEdgeData | undefined): string {
-  if (selected) {
+/**
+ * Done prerequisites draw green; a highlighted link, selected or blocking the card of an open
+ * lock, stands out over both.
+ */
+function edgeStroke(highlighted: boolean, data: DependencyEdgeData | undefined): string {
+  if (highlighted) {
     return "stroke-primary stroke-2";
   }
   if (data?.met) {

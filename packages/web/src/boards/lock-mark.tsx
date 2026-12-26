@@ -4,7 +4,8 @@ import { LockIcon } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { BlockerLines, cardAround, isOnBeam, listSpotFor } from "./blocker-lines";
+import { BlockerLines, cardAround, isOnBeam, listSpotFor, pointAtCard } from "./blocker-lines";
+import { BlockerLinks, useDrawsLinks } from "./blocker-links";
 import type { Blockers } from "./board-lanes";
 import { useShowCard } from "./card-actions";
 import { CardLine } from "./card-line";
@@ -19,8 +20,9 @@ type Opened = "hover" | "pinned";
 
 /**
  * Says that `card` is locked. Hovering over it, or pressing it, as with touch or the keyboard,
- * lists the cards that keep it locked, with a line to each. On a board the list opens to the
- * right, clear of the cards, and pressing a card in it closes it and shows that card.
+ * lists the cards that keep it locked, with a line to each. In a view that draws links, it
+ * highlights theirs instead, and the card of the row under the pointer. On a board the list opens
+ * to the right, clear of the cards, and pressing a card in it closes it and shows that card.
  *
  * Opened on hover, the list stays while the pointer is on it, on the card, or on the shape that
  * joins them. A press pins it open, and the lock shows pressed, until a press outside, Escape or
@@ -44,7 +46,11 @@ export function LockMark({
   }, []);
   const beamRef = useRef<SVGGElement>(null);
   const showCard = useShowCard();
+  const drawsLinks = useDrawsLinks();
+  const blockerIds = blockers.cards.map((blocker) => blocker.card.id);
+  const [pointedId, setPointedId] = useState<string | undefined>(undefined);
   const [opened, setOpened] = useState<Opened | undefined>(undefined);
+  const isOpen = opened !== undefined;
   // Set while closing to show a card, which takes the focus instead of the lock.
   const leaving = useRef(false);
 
@@ -60,17 +66,25 @@ export function LockMark({
   }, []);
   useCloseOnLeave(opened === "hover", isOverList, () => setOpened(undefined));
 
+  useEffect(() => {
+    if (drawsLinks && isOpen && pointedId !== undefined && lockRef.current !== null) {
+      return pointAtCard(lockRef.current, pointedId);
+    }
+  }, [drawsLinks, isOpen, pointedId]);
+
   function show(cardId: string): void {
     leaving.current = true;
     setOpened(undefined);
+    setPointedId(undefined);
     showCard?.(cardId);
   }
 
   return (
     <Popover
-      open={opened !== undefined}
+      open={isOpen}
       onOpenChange={(next, { reason }) => {
         leaving.current = false;
+        setPointedId(undefined);
         setOpened((current) => nextOpened(current, next, reason));
       }}
     >
@@ -117,6 +131,15 @@ export function LockMark({
                   title="Show on the board"
                   className="flex min-w-0 flex-1 rounded-sm px-1 py-0.5 text-left outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
                   onClick={() => show(blocker.card.id)}
+                  onPointerEnter={() => setPointedId(blocker.card.id)}
+                  onPointerLeave={() => setPointedId(undefined)}
+                  onFocus={(event) => {
+                    // Not when the list takes the focus as a press opens it.
+                    if (event.currentTarget.matches(":focus-visible")) {
+                      setPointedId(blocker.card.id);
+                    }
+                  }}
+                  onBlur={() => setPointedId(undefined)}
                 >
                   <CardLine placed={blocker} />
                 </button>
@@ -133,9 +156,10 @@ export function LockMark({
           lock={lockRef}
           list={listRef}
           rows={rowsRef}
-          cardIds={blockers.cards.map((blocker) => blocker.card.id)}
+          cardIds={drawsLinks ? [] : blockerIds}
           beam={beamRef}
         />
+        {drawsLinks && <BlockerLinks cardId={card.id} blockerIds={blockerIds} />}
       </PopoverContent>
     </Popover>
   );
