@@ -54,7 +54,7 @@ export function ConfirmEmailPage({
 
 function confirmationText(error: string | undefined): string {
   if (error === undefined) {
-    return "Thanks. People can now add you to their workspaces.";
+    return "Thanks. Workspaces you were invited to are now on your home page, and people can add you to theirs.";
   }
   if (error === "INVALID_USER") {
     return "This link is for another account than the one signed in here. Sign out, then open it again.";

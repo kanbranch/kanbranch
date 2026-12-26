@@ -177,26 +177,6 @@ describe.skipIf(!hasTestDatabase)("email confirmation", () => {
     });
   });
 
-  it("adds people to workspaces only by a confirmed email", async () => {
-    await withClient(async (ada, session) => {
-      const workspace = await ada.post<Ids>("/workspaces", { name: "Acme" });
-      const grace = await session.signUp("Grace", { emailVerified: false });
-      const add = () =>
-        ada.post(`/workspaces/${workspace.body.id}/members`, {
-          email: grace.email,
-          role: "member",
-        });
-
-      const refused = await add();
-      expect(refused.status).toBe(400);
-      expect(JSON.stringify(refused.body)).toContain("isn't confirmed yet");
-
-      const mail = mailsAbout(session, CONFIRM_SUBJECT).find(({ to }) => to === grace.email);
-      await openLink(session, mail);
-      expect((await add()).status).toBe(201);
-    });
-  });
-
   it("sends a new link when asked, while the email is unconfirmed", async () => {
     await withClient(async (_ada, session) => {
       const grace = await session.signUp("Grace", { emailVerified: false });

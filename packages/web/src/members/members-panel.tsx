@@ -12,13 +12,15 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { useExitWorkspace } from "@/workspaces/use-workspace-edits";
+import { InvitationList } from "./invitation-list";
 import { type MemberRow, memberRows, ROLE_LABELS, type Viewer } from "./member-rows";
 import { RoleMenu } from "./role-menu";
 import { useAddMember, useChangeRole, useRemoveMember } from "./use-member-edits";
 
 /**
  * A workspace's members with their roles, which a pill beside each changes, with leaving or
- * removing them, as far as the viewer may. Owners and admins add people below.
+ * removing them, as far as the viewer may. Owners and admins see who is invited and add people
+ * below.
  */
 export function MembersPanel({ workspace }: { workspace: Workspace }) {
   const members = useQuery(workspaceMembersQuery(workspace.id));
@@ -32,6 +34,7 @@ export function MembersPanel({ workspace }: { workspace: Workspace }) {
   }
   const viewer: Viewer = { userId: session.data.user.id, role: workspace.role };
   const rows = memberRows(members.data.items, viewer);
+  const managesMembers = roleAllows(viewer.role, "manageMembers");
   const viewerIsSoleOwner = rows.some((row) => row.isViewer && row.isSoleOwner);
 
   return (
@@ -41,17 +44,21 @@ export function MembersPanel({ workspace }: { workspace: Workspace }) {
           <MemberItem key={row.member.userId} row={row} workspace={workspace} />
         ))}
       </ul>
+      {managesMembers && <InvitationList workspace={workspace} />}
       {viewerIsSoleOwner && (
         <p className="text-muted-foreground">
           You are the only owner. Make someone else an owner before you step down or leave.
         </p>
       )}
-      {roleAllows(viewer.role, "manageMembers") && <InviteForm workspaceId={workspace.id} />}
+      {managesMembers && <InviteForm workspaceId={workspace.id} />}
     </div>
   );
 }
 
-/** Adds someone with an account as a member; the pill on their row changes that later. */
+/**
+ * Adds someone as a member, or emails them an invitation when no account has confirmed their
+ * address. The pill on their row changes the role later.
+ */
 function InviteForm({ workspaceId }: { workspaceId: string }) {
   const addMember = useAddMember(workspaceId);
   const [email, setEmail] = useState("");
@@ -59,8 +66,14 @@ function InviteForm({ workspaceId }: { workspaceId: string }) {
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     try {
-      const member = await addMember.mutateAsync({ email, role: "member" });
-      toast.success(`Added ${member.name} as ${ROLE_LABELS[member.role].toLowerCase()}.`);
+      const added = await addMember.mutateAsync({ email, role: "member" });
+      if ("userId" in added) {
+        toast.success(`Added ${added.name} as ${ROLE_LABELS[added.role].toLowerCase()}.`);
+      } else {
+        toast.success(`Invited ${added.email}.`, {
+          description: "They join once they confirm this address on KanBranch.",
+        });
+      }
       setEmail("");
     } catch {
       // The form shows the reason below.
@@ -78,7 +91,7 @@ function InviteForm({ workspaceId }: { workspaceId: string }) {
           type="email"
           required
           aria-label="Email"
-          placeholder="Email of someone with a KanBranch account"
+          placeholder="Email of who to invite"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
         />

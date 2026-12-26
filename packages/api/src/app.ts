@@ -25,6 +25,7 @@ import { dependencyRoutes } from "./routes/dependencies";
 import { DEFAULT_STREAM_LIMITS, eventRoutes, type StreamLimits } from "./routes/events";
 import { healthRoutes } from "./routes/health";
 import { historyRoutes } from "./routes/history";
+import { invitationRoutes } from "./routes/invitations";
 import { memberRoutes } from "./routes/members";
 import { preferenceRoutes } from "./routes/preferences";
 import { savedTreeRoutes } from "./routes/saved-trees";
@@ -100,7 +101,7 @@ export interface AppOptions {
   readonly webRoot?: string | undefined;
   /** Where this server's source code is. Without it, the app links to none. */
   readonly sourceUrl?: string | undefined;
-  /** Sends account emails, such as password reset links. Defaults to `logMailer` on `log`. */
+  /** Sends emails, such as password reset links and invitations. Defaults to `logMailer` on `log`. */
   readonly mailer?: Mailer;
   /** Log one line per request but health checks. Off in tests to keep their output readable. */
   readonly logRequests?: boolean;
@@ -182,7 +183,8 @@ export function createApp({
   app.route("/", healthRoutes({ db, log }));
   app.route(API_PREFIX, aboutRoutes({ sourceUrl, oidc: authSettings.oidc }));
   app.route(API_PREFIX, workspaceRoutes({ db }));
-  app.route(API_PREFIX, memberRoutes({ db }));
+  app.route(API_PREFIX, memberRoutes({ db, log, mailer, publicUrl: authSettings.publicUrl }));
+  app.route(API_PREFIX, invitationRoutes({ db }));
   app.route(API_PREFIX, agentRoutes({ db }));
   app.route(API_PREFIX, boardRoutes({ db }));
   app.route(API_PREFIX, eventRoutes({ db, events, limits: streamLimits }));

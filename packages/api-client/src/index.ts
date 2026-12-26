@@ -11,6 +11,7 @@ export type Workspace = Schemas["Workspace"];
 export type WorkspaceExport = Schemas["WorkspaceExport"];
 export type WorkspaceRole = Schemas["WorkspaceRole"];
 export type Member = Schemas["Member"];
+export type Invitation = Schemas["Invitation"];
 export type Agent = Schemas["Agent"];
 export type AgentRole = Schemas["AgentRole"];
 export type ApiToken = Schemas["ApiToken"];

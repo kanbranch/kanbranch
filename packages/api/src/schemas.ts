@@ -25,6 +25,7 @@ import type { WorkspaceCardRow } from "./store/cards";
 import type { ColumnRow } from "./store/columns";
 import type { DeletedCardRow } from "./store/deleted-cards";
 import type { HistoryEntryRow } from "./store/history";
+import type { InvitationRow } from "./store/invitations";
 import type { MemberRow } from "./store/members";
 import type { PreferenceRow } from "./store/preferences";
 import type { SavedTreeRow } from "./store/saved-trees";
@@ -141,6 +142,19 @@ export const memberSchema = z
     joinedAt: z.iso.datetime(),
   })
   .openapi("Member", { description: "Someone who can use a workspace, and their role in it." });
+
+export const invitationSchema = z
+  .object({
+    id: z.uuid(),
+    email: z.email(),
+    role: workspaceRoleSchema.openapi({ description: "The role they get once they join." }),
+    sentAt: z.iso.datetime(),
+    expiresAt: z.iso.datetime(),
+  })
+  .openapi("Invitation", {
+    description:
+      "Someone invited to a workspace by email. They become a member once an account confirms it.",
+  });
 
 export const agentRoleSchema = z.enum(AGENT_ROLES).openapi("AgentRole", {
   description: "The roles an agent may hold. Owners are always people.",
@@ -737,6 +751,16 @@ export function toMember(row: MemberRow): MemberResponse {
     email: row.email,
     role: row.role,
     joinedAt: row.createdAt.toISOString(),
+  };
+}
+
+export function toInvitation(row: InvitationRow): z.infer<typeof invitationSchema> {
+  return {
+    id: row.id,
+    email: row.email,
+    role: row.role,
+    sentAt: row.sentAt.toISOString(),
+    expiresAt: row.expiresAt.toISOString(),
   };
 }
 

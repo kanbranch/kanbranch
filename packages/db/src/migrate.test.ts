@@ -73,6 +73,7 @@ describe.skipIf(databaseUrl === undefined)("migrateDatabase", () => {
         "cards_notify_change",
         "cards_notify_workspace_change",
         "dependencies_notify_change",
+        "invitations_notify_change",
         "scale_levels_notify_change",
         "scale_levels_notify_workspace_change",
         "scales_notify_change",

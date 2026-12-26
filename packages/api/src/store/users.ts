@@ -15,3 +15,8 @@ export async function findPersonByEmail(db: Database, email: string): Promise<Us
     .where(and(eq(users.email, email.toLowerCase()), isPerson(db, users.id)));
   return row;
 }
+
+export async function findUser(db: Database, id: string): Promise<UserRow | undefined> {
+  const [row] = await db.select().from(users).where(eq(users.id, id));
+  return row;
+}

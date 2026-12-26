@@ -83,6 +83,43 @@ export function confirmNewEmailMail(user: Recipient, link: string, publicUrl: st
   };
 }
 
+/** Who invites whom, and where to. */
+export interface InvitationDetails {
+  readonly email: string;
+  readonly workspaceName: string;
+  readonly inviter: Recipient;
+  /** For how many days it works. */
+  readonly days: number;
+}
+
+/**
+ * The email that invites someone to a workspace on the server at `publicUrl`. It holds nothing
+ * secret: they join by confirming the address it was sent to.
+ */
+export function invitationMail(
+  { email, workspaceName, inviter, days }: InvitationDetails,
+  publicUrl: string,
+): Mail {
+  const link = new URL("/sign-up", publicUrl);
+  link.searchParams.set("email", email);
+  return {
+    to: email,
+    subject: "You're invited to a workspace on KanBranch",
+    text: [
+      "Hello,",
+      `${onOneLine(inviter.name)} (${inviter.email}) invited you to the workspace "${onOneLine(workspaceName)}" on KanBranch at ${publicUrl}. To join it, create an account with this address:`,
+      link.href,
+      `Then confirm the address with the link we email you. If you have an account with it already, sign in and confirm it in Settings. The invitation works for ${days} days.`,
+      "If you don't know who sent it, ignore this email.",
+    ].join("\n\n"),
+  };
+}
+
+/** `text` without line breaks, so a name can't pass for a paragraph of the email. */
+function onOneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
 /** `link`, a Better Auth link, leading to `page` once opened. */
 export function leadingTo(link: string, page: string): string {
   const url = new URL(link);

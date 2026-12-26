@@ -186,6 +186,32 @@ export const workspaceMembers = pgTable(
 );
 
 /**
+ * People invited to a workspace by an email no account has confirmed yet. Whoever confirms it
+ * becomes a member, which deletes the invitation.
+ */
+export const invitations = pgTable(
+  "invitations",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    /** In lower case, as accounts' are. */
+    email: text("email").notNull(),
+    role: workspaceRole("role").notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    /** When it was last sent. */
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
+    /** From when it no longer lets anyone in. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique("invitations_workspace_email_unique").on(table.workspaceId, table.email),
+    index("invitations_email_idx").on(table.email),
+  ],
+);
+
+/**
  * Service accounts: users that act for software through API tokens, each a member of the one
  * workspace that made it. Deleting the user deletes the agent; nothing else deletes the user.
  */

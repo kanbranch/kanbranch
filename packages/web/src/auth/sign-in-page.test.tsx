@@ -73,6 +73,15 @@ describe("sign-in page", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("can't reach Acme");
   });
 
+  it("fills in the address an invitation was sent to, also on going to sign in", async () => {
+    renderApp("/sign-up?email=bob%40example.com", fakeApi(), { signedIn: false });
+    expect(await screen.findByLabelText("Email")).toHaveProperty("value", "bob@example.com");
+
+    fireEvent.click(screen.getByRole("link", { name: "Sign in" }));
+    await screen.findByRole("heading", { name: "Sign in to KanBranch" });
+    expect(screen.getByLabelText("Email")).toHaveProperty("value", "bob@example.com");
+  });
+
   it("explains a failed sign-in in its own words, never in the address's", async () => {
     renderApp("/sign-in?error=account_not_linked", withAcme(), { signedIn: false });
     expect((await screen.findByRole("alert")).textContent).toContain(

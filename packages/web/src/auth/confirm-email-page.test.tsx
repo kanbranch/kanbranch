@@ -7,7 +7,7 @@ describe("ConfirmEmailPage", () => {
     renderApp("/confirm-email", fakeApi(), { signedIn: false });
 
     expect((await screen.findByRole("status")).textContent).toBe(
-      "Thanks. People can now add you to their workspaces.",
+      "Thanks. Workspaces you were invited to are now on your home page, and people can add you to theirs.",
     );
     expect(screen.getByRole("link", { name: "Open KanBranch" }).getAttribute("href")).toBe("/");
   });

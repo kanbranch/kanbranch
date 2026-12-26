@@ -498,8 +498,8 @@ export interface paths {
         };
         put?: never;
         /**
-         * Add someone with an account to a workspace
-         * @description Owners and admins only, and only with a role up to their own.
+         * Add someone to a workspace, or invite them
+         * @description Owners and admins only, and only with a role up to their own. Someone whose account has confirmed the email becomes a member at once. Anyone else gets an email inviting them, and becomes one when they confirm it within 30 days; adding them again sends it again. Only people with a confirmed email invite, not agents.
          */
         post: {
             parameters: {
@@ -529,7 +529,16 @@ export interface paths {
                         "application/json": components["schemas"]["Member"];
                     };
                 };
-                /** @description The body is invalid, or no account uses the email, or its owner hasn't confirmed it yet. */
+                /** @description The invitation, as no account has confirmed the email yet. */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Invitation"];
+                    };
+                };
+                /** @description The body is invalid, or nobody can get email at the address. */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -538,7 +547,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Your role does not allow giving this role. */
+                /** @description Your role does not allow giving this role, or you may not invite people without an account. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -556,8 +565,17 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The account is already a member. */
+                /** @description The account is already a member, or too many people are invited. */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description You sent too many invitations. Try again later. */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -697,6 +715,184 @@ export interface paths {
                 };
                 /** @description The workspace would have no owner left. */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspaceId}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List who is invited to a workspace and hasn't joined yet
+         * @description Owners and admins only. Adding a member by an email no account has confirmed invites them.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The invitations that still work, oldest first. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["Invitation"][];
+                        };
+                    };
+                };
+                /** @description Your role does not allow managing members. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such workspace. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel an invitation
+         * @description Owners and admins only, for roles up to their own.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    invitationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The invitation no longer lets anyone in. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Your role does not allow canceling it. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such workspace or invitation. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Change the role an invited person gets
+         * @description Owners and admins only, for roles up to their own.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    invitationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        role: components["schemas"]["WorkspaceRole"];
+                    };
+                };
+            };
+            responses: {
+                /** @description The invitation with its new role. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Invitation"];
+                    };
+                };
+                /** @description The body is invalid. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Your role does not allow this change. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such workspace or invitation. */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -4342,6 +4538,18 @@ export interface components {
             role: components["schemas"]["WorkspaceRole"];
             /** Format: date-time */
             joinedAt: string;
+        };
+        /** @description Someone invited to a workspace by email. They become a member once an account confirms it. */
+        Invitation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: email */
+            email: string;
+            role: components["schemas"]["WorkspaceRole"] & unknown;
+            /** Format: date-time */
+            sentAt: string;
+            /** Format: date-time */
+            expiresAt: string;
         };
         /** @description A service account for software, such as an AI agent. It belongs to one workspace, holds a role there like a person, and calls the API with its tokens. Agents are never owners. */
         Agent: {

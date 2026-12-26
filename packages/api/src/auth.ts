@@ -13,9 +13,10 @@ import {
 } from "./auth-mails";
 import { CLIENT_ADDRESS_HEADER } from "./client-address";
 import type { Logger } from "./log";
-import type { Mail, Mailer } from "./mail";
+import { type Mailer, sendInBackground } from "./mail";
 import { type OidcSettings, oidcSignIn } from "./oidc";
 import { isUserWithoutSignIn } from "./store/agents";
+import { acceptInvitations } from "./store/invitations";
 
 /** Where Better Auth's endpoints live: sign-up, sign-in, sign-out, sessions, password resets. */
 export const AUTH_PREFIX = "/api/auth";
@@ -75,6 +76,9 @@ export interface AuthSettings {
  * It takes each request's client address, which its limits count by, from
  * `CLIENT_ADDRESS_HEADER` alone, which the app sets.
  *
+ * Confirming an email, or signing in with a confirmed one, makes the account a member of the
+ * workspaces the address is invited to.
+ *
  * Ids come from Postgres (`uuidv7()`), like every other row. Better Auth logs to `log`, as
  * does a failure to send an email.
  */
@@ -84,6 +88,15 @@ export function createAuth(
   mailer: Mailer,
   log: Logger,
 ) {
+  /** Never stops a sign-in: the next one tries again. */
+  async function joinInvited(userId: string): Promise<void> {
+    try {
+      await acceptInvitations(db, userId);
+    } catch (error) {
+      log.error("Could not accept someone's invitations", { userId, error });
+    }
+  }
+
   return betterAuth({
     appName: "KanBranch",
     baseURL: publicUrl,
@@ -128,6 +141,8 @@ export function createAuth(
     },
     account: { updateAccountOnSignIn: false },
     databaseHooks: {
+      user: { update: { after: (user) => joinInvited(user.id) } },
+      session: { create: { after: (session) => joinInvited(session.userId) } },
       account: {
         create: {
           before: async (account) =>
@@ -164,16 +179,6 @@ export function createAuth(
         );
       },
     },
-  });
-}
-
-/**
- * Sends without waiting, as the time an answer takes would otherwise tell whether an email has
- * an account. Failures are logged.
- */
-function sendInBackground(mailer: Mailer, log: Logger, mail: Mail): void {
-  mailer.send(mail).catch((error: unknown) => {
-    log.error(`Could not send "${mail.subject}"`, { to: mail.to, error });
   });
 }
 

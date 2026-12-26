@@ -32,12 +32,15 @@ export interface RouterContext {
 interface SignInSearch {
   readonly redirect?: string | undefined;
   readonly error?: string | undefined;
+  /** Fills in the email field: where an invitation was sent to. */
+  readonly email?: string | undefined;
 }
 
 function validateSignInSearch(search: Record<string, unknown>): SignInSearch {
   return {
     redirect: typeof search.redirect === "string" ? search.redirect : undefined,
     error: typeof search.error === "string" ? search.error : undefined,
+    email: typeof search.email === "string" ? search.email : undefined,
   };
 }
 
@@ -76,8 +79,8 @@ const signUpRoute = createRoute({
 });
 
 function SignInRoute({ mode }: { mode: AuthMode }): JSX.Element {
-  const { redirect, error } = (mode === "sign-in" ? signInRoute : signUpRoute).useSearch();
-  return <SignInPage mode={mode} redirect={redirect} error={error} />;
+  const { redirect, email, error } = (mode === "sign-in" ? signInRoute : signUpRoute).useSearch();
+  return <SignInPage mode={mode} redirect={redirect} email={email} error={error} />;
 }
 
 const forgotPasswordRoute = createRoute({

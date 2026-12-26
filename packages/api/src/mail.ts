@@ -13,6 +13,16 @@ export interface Mailer {
   send(mail: Mail): Promise<void>;
 }
 
+/**
+ * Sends without waiting, as the time an answer takes would otherwise tell whether an email has
+ * an account. Failures are logged.
+ */
+export function sendInBackground(mailer: Mailer, log: Logger, mail: Mail): void {
+  mailer.send(mail).catch((error: unknown) => {
+    log.error(`Could not send "${mail.subject}"`, { to: mail.to, error });
+  });
+}
+
 export interface SmtpSettings {
   /** The server to send through, e.g. `smtps://user:password@smtp.example.com`. */
   readonly url: string;

@@ -19,13 +19,15 @@ const SUBMIT_TEXT: Record<AuthMode, { idle: string; pending: string }> = {
 
 /**
  * Signs in with an email and a password, or signs up with a name too, which emails a link to
- * confirm the address. Better Auth sets the session cookie; `onSignedIn` runs once it has.
+ * confirm the address. `email` fills its field in, as from an invitation. Better Auth sets the session cookie; `onSignedIn` runs once it has.
  */
 export function AuthForm({
   mode,
+  email,
   onSignedIn,
 }: {
   mode: AuthMode;
+  email?: string | undefined;
   onSignedIn: () => Promise<void> | void;
 }) {
   const [error, setError] = useState<string | undefined>(undefined);
@@ -64,7 +66,14 @@ export function AuthForm({
       )}
       <div className="flex flex-col gap-2">
         <Label htmlFor="auth-email">Email</Label>
-        <Input id="auth-email" name="email" type="email" autoComplete="email" required />
+        <Input
+          id="auth-email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          required
+          defaultValue={email}
+        />
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="auth-password">Password</Label>

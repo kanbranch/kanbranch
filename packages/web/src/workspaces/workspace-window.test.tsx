@@ -27,6 +27,7 @@ function apiFor(workspace: Workspace = fixtureWorkspace()): FakeApi {
     .on("GET /api/v1/workspaces/workspace", () => json(workspace))
     .on("GET /api/v1/workspaces/workspace/boards", () => json({ items: [] }))
     .on("GET /api/v1/workspaces/workspace/members", () => json({ items: [ADA, BEA] }))
+    .on("GET /api/v1/workspaces/workspace/invitations", () => json({ items: [] }))
     .on("GET /api/v1/workspaces/workspace/agents", () => json({ items: [] }));
 }
 
@@ -106,6 +107,46 @@ describe("WorkspaceWindow", () => {
         },
       ]),
     );
+  });
+
+  it("invites someone without an account, sends it again, and cancels it", async () => {
+    const invitation = {
+      id: "invitation",
+      email: "cy@example.com",
+      role: "member",
+      sentAt: "2026-12-26T10:00:00.000Z",
+      expiresAt: "2027-01-25T10:00:00.000Z",
+    };
+    let items: unknown[] = [];
+    const api = apiFor()
+      .on("GET /api/v1/workspaces/workspace/invitations", () => json({ items }))
+      .on("POST /api/v1/workspaces/workspace/members", () => {
+        items = [invitation];
+        return json(invitation, 202);
+      })
+      .on("DELETE /api/v1/workspaces/workspace/invitations/invitation", () => {
+        items = [];
+        return new Response(null, { status: 204 });
+      });
+    renderApp(PAGE, api);
+    const window = within(await openPanel(/^Members/));
+    const choose = async (name: string) => {
+      fireEvent.click(await window.findByRole("button", { name: /^Role of cy@example.com/ }));
+      fireEvent.click(await screen.findByRole("menuitem", { name }));
+    };
+
+    fireEvent.change(await window.findByRole("textbox", { name: "Email" }), {
+      target: { value: "cy@example.com" },
+    });
+    fireEvent.click(window.getByRole("button", { name: "Invite" }));
+    const list = within(await window.findByRole("list", { name: "Invitations" }));
+    expect(list.getByText("cy@example.com")).toBeDefined();
+    expect(list.getByText(/^Invited, until/)).toBeDefined();
+
+    await choose("Send again");
+    await waitFor(() => expect(api.sent("POST")).toHaveLength(2));
+    await choose("Cancel invitation");
+    await waitFor(() => expect(window.queryByRole("list", { name: "Invitations" })).toBeNull());
   });
 
   it("changes a member's role from the pill beside them", async () => {

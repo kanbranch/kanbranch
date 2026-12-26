@@ -1,15 +1,27 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Database } from "@kanbranch/db";
-import { type AppEnv, principalOf } from "../principal";
+import { invitationMail } from "../auth-mails";
+import type { Logger } from "../log";
+import { type Mailer, sendInBackground } from "../mail";
+import { type AppEnv, type Principal, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
 import {
+  invitationSchema,
   jsonBody,
   jsonResponse,
   listOf,
   memberSchema,
+  toInvitation,
   toMember,
   workspaceRoleSchema,
 } from "../schemas";
+import { SendLimit } from "../send-limit";
+import {
+  forgetInvitation,
+  INVITATION_DAYS,
+  listInvitations,
+  saveInvitation,
+} from "../store/invitations";
 import {
   countOwners,
   deleteMember,
@@ -19,7 +31,7 @@ import {
   type MemberRow,
   updateMemberRole,
 } from "../store/members";
-import { findPersonByEmail } from "../store/users";
+import { findPersonByEmail, findUser, type UserRow } from "../store/users";
 import { lockWorkspace } from "../store/workspaces";
 import { assertCanManageRole, requireWorkspace } from "../workspace-access";
 
@@ -44,20 +56,25 @@ const addMemberRoute = createRoute({
   method: "post",
   path: "/workspaces/{workspaceId}/members",
   tags,
-  summary: "Add someone with an account to a workspace",
-  description: "Owners and admins only, and only with a role up to their own.",
+  summary: "Add someone to a workspace, or invite them",
+  description: `Owners and admins only, and only with a role up to their own. Someone whose account has confirmed the email becomes a member at once. Anyone else gets an email inviting them, and becomes one when they confirm it within ${INVITATION_DAYS} days; adding them again sends it again. Only people with a confirmed email invite, not agents.`,
   request: {
     params: workspaceParams,
     body: jsonBody(z.strictObject({ email: z.email(), role: workspaceRoleSchema })),
   },
   responses: {
     201: jsonResponse("The new member.", memberSchema),
-    400: problemContent(
-      "The body is invalid, or no account uses the email, or its owner hasn't confirmed it yet.",
+    202: jsonResponse(
+      "The invitation, as no account has confirmed the email yet.",
+      invitationSchema,
     ),
-    403: problemContent("Your role does not allow giving this role."),
+    400: problemContent("The body is invalid, or nobody can get email at the address."),
+    403: problemContent(
+      "Your role does not allow giving this role, or you may not invite people without an account.",
+    ),
     404: problemContent("No such workspace."),
-    409: problemContent("The account is already a member."),
+    409: problemContent("The account is already a member, or too many people are invited."),
+    429: problemContent("You sent too many invitations. Try again later."),
   },
 });
 
@@ -97,7 +114,25 @@ const removeMemberRoute = createRoute({
   },
 });
 
-export function memberRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
+/** How many people a workspace may have invited at once. */
+const MAX_INVITATIONS = 200;
+
+const INVITATIONS_PER_HOUR = 50;
+
+export function memberRoutes({
+  db,
+  log,
+  mailer,
+  publicUrl,
+}: {
+  db: Database;
+  log: Logger;
+  mailer: Mailer;
+  /** Where invitations lead. */
+  publicUrl: string;
+}): OpenAPIHono<AppEnv> {
+  const sendLimit = new SendLimit({ limit: INVITATIONS_PER_HOUR, windowMs: 60 * 60 * 1000 });
+
   return createRouter()
     .openapi(listMembersRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
@@ -108,37 +143,73 @@ export function memberRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     .openapi(addMemberRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
       const { email, role } = c.req.valid("json");
-      const member = await db.transaction(async (tx) => {
+      const principal = principalOf(c);
+      const added = await db.transaction(async (tx) => {
         await lockWorkspace(tx, workspaceId);
         const workspace = await requireWorkspace(
           tx,
           workspaceId,
-          principalOf(c).userId,
+          principal.userId,
           "manageMembers",
         );
         assertCanManageRole(workspace.role, role);
         const user = await findPersonByEmail(tx, email);
-        if (user === undefined) {
-          throw invalidField("email", "No account uses this email. They need to sign up first.");
-        }
-        // Anyone can sign up with any address: only its owner may be added by it.
-        if (!user.emailVerified) {
-          throw invalidField(
-            "email",
-            `${user.email} isn't confirmed yet. You can add them once they open the link KanBranch emailed them; they can ask for a new one in their settings.`,
-          );
-        }
-        const existing = await findMember(tx, workspaceId, user.id);
+        const existing =
+          user === undefined ? undefined : await findMember(tx, workspaceId, user.id);
         if (existing !== undefined) {
           throw new ProblemError(
             409,
             `${existing.email} is already a member of workspace ${workspaceId}, as ${existing.role}.`,
           );
         }
-        await insertMember(tx, { workspaceId, userId: user.id, role });
-        return memberOf(tx, workspaceId, user.id);
+        // Anyone can sign up with any address: only its owner may be added by it.
+        if (user?.emailVerified) {
+          await insertMember(tx, { workspaceId, userId: user.id, role });
+          await forgetInvitation(tx, workspaceId, email);
+          return { member: await memberOf(tx, workspaceId, user.id) };
+        }
+        // Agents' made-up addresses are there, and nobody gets email at any.
+        if (email.toLowerCase().endsWith(".invalid")) {
+          throw invalidField("email", "Nobody can get email at this address.");
+        }
+        const inviter = await inviterOf(tx, principal);
+        const open = await listInvitations(tx, workspaceId);
+        const earlier = open.find((invitation) => invitation.email === email.toLowerCase());
+        if (earlier !== undefined) {
+          assertCanManageRole(workspace.role, earlier.role);
+        } else if (open.length >= MAX_INVITATIONS) {
+          throw new ProblemError(
+            409,
+            `${MAX_INVITATIONS} people are invited already, the most a workspace may have. Cancel some first.`,
+          );
+        }
+        if (!sendLimit.take(principal.userId)) {
+          throw new ProblemError(
+            429,
+            `You sent ${INVITATIONS_PER_HOUR} invitations in the last hour. Try again later.`,
+          );
+        }
+        const invitation = await saveInvitation(tx, {
+          workspaceId,
+          email,
+          role,
+          createdBy: principal.userId,
+        });
+        return { invitation, inviter, workspaceName: workspace.name };
       });
-      return c.json(toMember(member), 201);
+      if (added.member !== undefined) {
+        return c.json(toMember(added.member), 201);
+      }
+      const { invitation, inviter, workspaceName } = added;
+      sendInBackground(
+        mailer,
+        log,
+        invitationMail(
+          { email: invitation.email, workspaceName, inviter, days: INVITATION_DAYS },
+          publicUrl,
+        ),
+      );
+      return c.json(toInvitation(invitation), 202);
     })
     .openapi(updateMemberRoute, async (c) => {
       const { workspaceId, userId } = c.req.valid("param");
@@ -183,6 +254,29 @@ export function memberRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       });
       return c.body(null, 204);
     });
+}
+
+/**
+ * The account an invitation comes from. Its email has to be confirmed, so the server emails
+ * strangers only for people it can tell apart.
+ *
+ * @throws ProblemError 403 when it isn't, or for an agent.
+ */
+async function inviterOf(db: Database, { userId, kind }: Principal): Promise<UserRow> {
+  const inviter = await findUser(db, userId);
+  if (kind === "agent" || inviter === undefined) {
+    throw new ProblemError(
+      403,
+      "No account has confirmed this email yet, and only people can invite someone, not agents.",
+    );
+  }
+  if (!inviter.emailVerified) {
+    throw new ProblemError(
+      403,
+      "Confirm your own email before you invite people: Settings can send you a new link.",
+    );
+  }
+  return inviter;
 }
 
 /** @throws ProblemError 404 when the user is not a member of the workspace. */

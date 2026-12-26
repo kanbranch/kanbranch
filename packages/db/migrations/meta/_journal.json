@@ -232,6 +232,20 @@
       "when": 1798292379028,
       "tag": "0032_saved_trees",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798302682882,
+      "tag": "0033_invitations",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798302683831,
+      "tag": "0034_invitation_changes",
+      "breakpoints": true
     }
   ]
 }

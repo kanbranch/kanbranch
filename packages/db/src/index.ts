@@ -28,6 +28,7 @@ export {
   dependencies,
   historyEntries,
   importedAuthors,
+  invitations,
   type LostRating,
   preferences,
   type SavedTreeGroup,

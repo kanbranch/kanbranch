@@ -1531,6 +1531,45 @@
         ],
         "description": "Someone who can use a workspace, and their role in it."
       },
+      "Invitation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceRole"
+              },
+              {
+                "description": "The role they get once they join."
+              }
+            ]
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role",
+          "sentAt",
+          "expiresAt"
+        ],
+        "description": "Someone invited to a workspace by email. They become a member once an account confirms it."
+      },
       "Agent": {
         "type": "object",
         "properties": {
@@ -3780,8 +3819,8 @@
         "tags": [
           "Members"
         ],
-        "summary": "Add someone with an account to a workspace",
-        "description": "Owners and admins only, and only with a role up to their own.",
+        "summary": "Add someone to a workspace, or invite them",
+        "description": "Owners and admins only, and only with a role up to their own. Someone whose account has confirmed the email becomes a member at once. Anyone else gets an email inviting them, and becomes one when they confirm it within 30 days; adding them again sends it again. Only people with a confirmed email invite, not agents.",
         "parameters": [
           {
             "schema": {
@@ -3828,8 +3867,18 @@
               }
             }
           },
+          "202": {
+            "description": "The invitation, as no account has confirmed the email yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invitation"
+                }
+              }
+            }
+          },
           "400": {
-            "description": "The body is invalid, or no account uses the email, or its owner hasn't confirmed it yet.",
+            "description": "The body is invalid, or nobody can get email at the address.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3839,7 +3888,7 @@
             }
           },
           "403": {
-            "description": "Your role does not allow giving this role.",
+            "description": "Your role does not allow giving this role, or you may not invite people without an account.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3859,7 +3908,17 @@
             }
           },
           "409": {
-            "description": "The account is already a member.",
+            "description": "The account is already a member, or too many people are invited.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "You sent too many invitations. Try again later.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4022,6 +4081,211 @@
           },
           "409": {
             "description": "The workspace would have no owner left.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/invitations": {
+      "get": {
+        "tags": [
+          "Members"
+        ],
+        "summary": "List who is invited to a workspace and hasn't joined yet",
+        "description": "Owners and admins only. Adding a member by an email no account has confirmed invites them.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The invitations that still work, oldest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Invitation"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role does not allow managing members.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}": {
+      "patch": {
+        "tags": [
+          "Members"
+        ],
+        "summary": "Change the role an invited person gets",
+        "description": "Owners and admins only, for roles up to their own.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "invitationId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "$ref": "#/components/schemas/WorkspaceRole"
+                  }
+                },
+                "required": [
+                  "role"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The invitation with its new role.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invitation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role does not allow this change.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace or invitation.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Members"
+        ],
+        "summary": "Cancel an invitation",
+        "description": "Owners and admins only, for roles up to their own.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "invitationId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The invitation no longer lets anyone in."
+          },
+          "403": {
+            "description": "Your role does not allow canceling it.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace or invitation.",
             "content": {
               "application/problem+json": {
                 "schema": {

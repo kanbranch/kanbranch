@@ -2,11 +2,12 @@ import type { WorkspaceRole } from "@kanbranch/api-client";
 import { ensureOk, unwrap } from "@kanbranch/api-client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
-import { workspaceMembersQuery, workspaceQuery } from "@/api/queries";
+import { workspaceInvitationsQuery, workspaceMembersQuery, workspaceQuery } from "@/api/queries";
 
 // Member changes are rare and the API enforces rules the page can't fully see (a workspace
 // keeps an owner), so they wait for the answer instead of showing it first.
 
+/** Adds someone by their email, or invites them when no account has confirmed it. */
 export function useAddMember(workspaceId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -18,7 +19,42 @@ export function useAddMember(workspaceId: string) {
         }),
       ),
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: workspaceMembersQuery(workspaceId).queryKey }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: workspaceMembersQuery(workspaceId).queryKey }),
+        queryClient.invalidateQueries({
+          queryKey: workspaceInvitationsQuery(workspaceId).queryKey,
+        }),
+      ]),
+  });
+}
+
+/** Changes the role an invited person gets. */
+export function useChangeInvitation(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ invitationId, role }: { invitationId: string; role: WorkspaceRole }) =>
+      unwrap(
+        api.PATCH("/api/v1/workspaces/{workspaceId}/invitations/{invitationId}", {
+          params: { path: { workspaceId, invitationId } },
+          body: { role },
+        }),
+      ),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: workspaceInvitationsQuery(workspaceId).queryKey }),
+  });
+}
+
+export function useCancelInvitation(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (invitationId: string) =>
+      ensureOk(
+        api.DELETE("/api/v1/workspaces/{workspaceId}/invitations/{invitationId}", {
+          params: { path: { workspaceId, invitationId } },
+        }),
+      ),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: workspaceInvitationsQuery(workspaceId).queryKey }),
   });
 }
 

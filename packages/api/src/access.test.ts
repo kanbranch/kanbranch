@@ -3,7 +3,14 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { API_PREFIX } from "./app";
 import type { InProcessClient, InProcessResponse } from "./in-process-client";
 import { servedOpenApiDocument } from "./openapi-file";
-import { addAgent, hasTestDatabase, seedBoard, seedCards, useRollbackClient } from "./testing";
+import {
+  addAgent,
+  hasTestDatabase,
+  seedBoard,
+  seedCards,
+  testEmail,
+  useRollbackClient,
+} from "./testing";
 
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;
 type Method = (typeof METHODS)[number];
@@ -120,6 +127,10 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         spots: {},
         groups: [],
       });
+      const invitation = await ada.post<{ id: string }>(`/workspaces/${workspaceId}/members`, {
+        email: testEmail("invited"),
+        role: "member",
+      });
       const params = {
         workspaceId,
         boardId,
@@ -135,6 +146,7 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         kind: "priority",
         tagId: tag.body.id,
         savedTreeId: savedTree.body.id,
+        invitationId: invitation.body.id,
         name: "order",
       };
       const bob = await signUp("Bob");
@@ -144,6 +156,7 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         "POST /workspaces/{workspaceId}/boards": { name: "Intruder" },
         "POST /workspaces/{workspaceId}/members": { email: bob.email, role: "owner" },
         "PATCH /workspaces/{workspaceId}/members/{userId}": { role: "member" },
+        "PATCH /workspaces/{workspaceId}/invitations/{invitationId}": { role: "admin" },
         "POST /workspaces/{workspaceId}/agents": { name: "Intruder", role: "member" },
         "PATCH /agents/{agentId}": { name: "Taken" },
         "POST /agents/{agentId}/tokens": {},
@@ -169,6 +182,7 @@ describe.skipIf(!hasTestDatabase)("access", () => {
       const snapshot = async () => [
         await ada.get(`/workspaces/${workspaceId}`),
         await ada.get(`/workspaces/${workspaceId}/members`),
+        await ada.get(`/workspaces/${workspaceId}/invitations`),
         await ada.get(`/workspaces/${workspaceId}/agents`),
         await ada.get(`/boards/${boardId}`),
         await ada.get(`/workspaces/${workspaceId}/scales`),

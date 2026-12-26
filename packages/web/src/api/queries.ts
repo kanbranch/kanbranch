@@ -93,6 +93,20 @@ export function workspaceMembersQuery(workspaceId: string) {
   });
 }
 
+/** Who is invited to a workspace, which only its owners and admins may see. */
+export function workspaceInvitationsQuery(workspaceId: string) {
+  return queryOptions({
+    queryKey: ["workspaces", workspaceId, "invitations"],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET("/api/v1/workspaces/{workspaceId}/invitations", {
+          params: { path: { workspaceId } },
+          signal,
+        }),
+      ),
+  });
+}
+
 export function workspaceAgentsQuery(workspaceId: string) {
   return queryOptions({
     queryKey: ["workspaces", workspaceId, "agents"],

@@ -1,10 +1,18 @@
+import { invitations, users } from "@kanbranch/db";
+import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { AUTH_PREFIX } from "../auth";
 import {
+  addAgent,
   addMember,
   hasTestDatabase,
   type Ids,
   seedBoard,
+  TEST_AUTH,
+  TEST_PASSWORD,
+  type TestSession,
   type TestUser,
+  testEmail,
   useRollbackClient,
 } from "../testing";
 
@@ -61,13 +69,10 @@ describe.skipIf(!hasTestDatabase)("member routes", () => {
     });
   });
 
-  it("refuses unknown emails and people who are already members", async () => {
+  it("refuses people who are already members", async () => {
     await withClient(async (ada, { signUp }) => {
       const workspaceId = await workspaceOf(ada);
       const path = `/workspaces/${workspaceId}/members`;
-
-      const unknown = await ada.post(path, { email: "nobody@example.com", role: "member" });
-      expect(unknown).toMatchObject({ status: 400, body: { issues: [{ path: "email" }] } });
 
       const bob = await signUp("Bob");
       await addMember(ada, workspaceId, bob, "admin");
@@ -158,6 +163,170 @@ describe.skipIf(!hasTestDatabase)("member routes", () => {
 
       expect((await ada.patch(path, { role: "admin" })).status).toBe(404);
       expect((await ada.delete(path)).status).toBe(404);
+    });
+  });
+});
+
+interface InvitationBody {
+  readonly id: string;
+  readonly email: string;
+  readonly role: string;
+}
+
+describe.skipIf(!hasTestDatabase)("invitations", () => {
+  const withClient = useRollbackClient();
+  const INVITED = "You're invited to a workspace on KanBranch";
+
+  async function workspaceOf(owner: TestUser): Promise<string> {
+    return (await owner.post<Ids>("/workspaces", { name: "Acme" })).body.id;
+  }
+
+  function invite(by: TestUser, workspaceId: string, email: string, role = "member") {
+    return by.post<InvitationBody>(`/workspaces/${workspaceId}/members`, { email, role });
+  }
+
+  async function invited(by: TestUser, workspaceId: string): Promise<string[]> {
+    const { body } = await by.get<{ items: InvitationBody[] }>(
+      `/workspaces/${workspaceId}/invitations`,
+    );
+    return body.items.map(({ email, role }) => `${email} ${role}`);
+  }
+
+  async function membersOf(by: TestUser, workspaceId: string): Promise<string[]> {
+    const { body } = await by.get<{ items: MemberBody[] }>(`/workspaces/${workspaceId}/members`);
+    return body.items.map(({ email, role }) => `${email} ${role}`);
+  }
+
+  function postAuth(session: TestSession, path: string, body: unknown): Promise<Response> {
+    return session.fetch(
+      new Request(`${TEST_AUTH.publicUrl}${AUTH_PREFIX}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+  }
+
+  /** Opens the last link emailed to `email` that confirms it. */
+  async function confirmEmail(session: TestSession, email: string): Promise<void> {
+    const mail = session.mails.findLast(
+      ({ to, subject }) => to === email && subject.startsWith("Confirm"),
+    );
+    const link = mail?.text.match(/http\S+\/api\/auth\/\S+/)?.[0] ?? "";
+    expect((await session.fetch(new Request(link))).status).toBe(302);
+  }
+
+  it("invites someone without an account, who joins once they confirm the address", async () => {
+    await withClient(async (ada, session) => {
+      const workspaceId = await workspaceOf(ada);
+      const email = testEmail("bob");
+
+      const answer = await invite(ada, workspaceId, email.toUpperCase(), "admin");
+      expect(answer).toMatchObject({ status: 202, body: { email, role: "admin" } });
+      expect(await invited(ada, workspaceId)).toEqual([`${email} admin`]);
+      const mail = session.mails.find(({ subject }) => subject === INVITED);
+      expect(mail?.to).toBe(email);
+      expect(mail?.text).toContain(`Ada (${ada.email}) invited you to the workspace "Acme"`);
+      expect(mail?.text).toContain(`/sign-up?email=${encodeURIComponent(email)}`);
+
+      await postAuth(session, "/sign-up/email", { name: "Bob", email, password: TEST_PASSWORD });
+      // Anyone can sign up with any address.
+      expect(await membersOf(ada, workspaceId)).toEqual([`${ada.email} owner`]);
+
+      await confirmEmail(session, email);
+      expect(await membersOf(ada, workspaceId)).toEqual([`${ada.email} owner`, `${email} admin`]);
+      expect(await invited(ada, workspaceId)).toEqual([]);
+    });
+  });
+
+  it("invites people whose account hasn't confirmed its email yet", async () => {
+    await withClient(async (ada, session) => {
+      const workspaceId = await workspaceOf(ada);
+      const bob = await session.signUp("Bob", { emailVerified: false });
+
+      expect((await invite(ada, workspaceId, bob.email)).status).toBe(202);
+      expect((await bob.get(`/workspaces/${workspaceId}`)).status).toBe(404);
+      await confirmEmail(session, bob.email);
+
+      expect((await bob.get(`/workspaces/${workspaceId}`)).status).toBe(200);
+    });
+  });
+
+  it("lets people in when they sign in, if the address was confirmed some other way", async () => {
+    await withClient(async (ada, session) => {
+      const workspaceId = await workspaceOf(ada);
+      const bob = await session.signUp("Bob", { emailVerified: false });
+      await invite(ada, workspaceId, bob.email);
+      await session.db.update(users).set({ emailVerified: true }).where(eq(users.id, bob.userId));
+
+      await postAuth(session, "/sign-in/email", { email: bob.email, password: TEST_PASSWORD });
+
+      expect((await bob.get(`/workspaces/${workspaceId}`)).status).toBe(200);
+    });
+  });
+
+  it("renews an invitation sent again, and leaves expired ones out", async () => {
+    await withClient(async (ada, session) => {
+      const workspaceId = await workspaceOf(ada);
+      const bob = await session.signUp("Bob", { emailVerified: false });
+      await invite(ada, workspaceId, bob.email);
+      await invite(ada, workspaceId, bob.email, "admin");
+      expect(await invited(ada, workspaceId)).toEqual([`${bob.email} admin`]);
+      expect(session.mails.filter(({ subject }) => subject === INVITED)).toHaveLength(2);
+
+      await session.db
+        .update(invitations)
+        .set({ expiresAt: sql`now() - interval '1 second'` })
+        .where(eq(invitations.email, bob.email));
+      expect(await invited(ada, workspaceId)).toEqual([]);
+      await confirmEmail(session, bob.email);
+      expect((await bob.get(`/workspaces/${workspaceId}`)).status).toBe(404);
+    });
+  });
+
+  it("changes and cancels invitations, with roles up to the manager's own", async () => {
+    await withClient(async (ada, session) => {
+      const workspaceId = await workspaceOf(ada);
+      const admin = await session.signUp("Cy");
+      await addMember(ada, workspaceId, admin, "admin");
+      const bob = await session.signUp("Bob", { emailVerified: false });
+      const { id } = (await invite(ada, workspaceId, bob.email)).body;
+      const path = `/workspaces/${workspaceId}/invitations/${id}`;
+
+      expect((await admin.patch(path, { role: "owner" })).status).toBe(403);
+      expect(await admin.patch(path, { role: "admin" })).toMatchObject({
+        status: 200,
+        body: { role: "admin" },
+      });
+      await ada.patch(path, { role: "owner" });
+      expect((await admin.delete(path)).status).toBe(403);
+      expect((await ada.delete(path)).status).toBe(204);
+      expect((await ada.delete(path)).status).toBe(404);
+
+      await confirmEmail(session, bob.email);
+      expect((await bob.get(`/workspaces/${workspaceId}`)).status).toBe(404);
+    });
+  });
+
+  it("lets only managers with a confirmed email invite", async () => {
+    await withClient(async (ada, session) => {
+      const workspaceId = await workspaceOf(ada);
+      const member = await session.signUp("Cy");
+      await addMember(ada, workspaceId, member, "member");
+      const agent = session.withToken((await addAgent(ada, workspaceId, "admin")).secret);
+      const body = { email: testEmail("bob"), role: "member" };
+
+      expect((await invite(member, workspaceId, body.email)).status).toBe(403);
+      expect((await member.get(`/workspaces/${workspaceId}/invitations`)).status).toBe(403);
+      expect((await agent.post(`/workspaces/${workspaceId}/members`, body)).status).toBe(403);
+
+      const unconfirmed = await session.signUp("Dee", { emailVerified: false });
+      const own = await workspaceOf(unconfirmed);
+      expect(await invite(unconfirmed, own, body.email)).toMatchObject({
+        status: 403,
+        body: { detail: expect.stringContaining("Confirm your own email") },
+      });
+      expect(session.mails.some(({ subject }) => subject === INVITED)).toBe(false);
     });
   });
 });

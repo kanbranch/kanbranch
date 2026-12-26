@@ -22,15 +22,18 @@ const PAGE_TEXT = {
 
 /**
  * Sign-in or sign-up, by email and password or through the server's providers, then on to
- * `redirect`: the page that sent the person here. `error` is why a provider's sign-in failed.
+ * `redirect`: the page that sent the person here. `error` is why a provider's sign-in failed, and
+ * `email` the address an invitation was sent to.
  */
 export function SignInPage({
   mode,
   redirect,
+  email,
   error,
 }: {
   mode: AuthMode;
   redirect: string | undefined;
+  email?: string | undefined;
   error?: string | undefined;
 }) {
   const { data: about } = useQuery(aboutQuery());
@@ -55,7 +58,7 @@ export function SignInPage({
           {providerErrorText(error)}
         </p>
       )}
-      <AuthForm key={mode} mode={mode} onSignedIn={signedIn} />
+      <AuthForm key={mode} mode={mode} email={email} onSignedIn={signedIn} />
       {mode === "sign-in" && (
         <Link to="/forgot-password" className={`${AUTH_LINK_CLASS} self-start text-sm`}>
           Forgot your password?
@@ -73,7 +76,7 @@ export function SignInPage({
       )}
       <p className="text-muted-foreground text-sm">
         {text.prompt}{" "}
-        <Link to={text.other.to} search={{ redirect }} className={AUTH_LINK_CLASS}>
+        <Link to={text.other.to} search={{ redirect, email }} className={AUTH_LINK_CLASS}>
           {text.other.text}
         </Link>
       </p>
