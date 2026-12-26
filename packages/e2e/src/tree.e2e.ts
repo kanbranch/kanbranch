@@ -225,34 +225,60 @@ test.describe("tree", () => {
     await expect(selected).toHaveCount(0);
   });
 
-  test("opens the browser's menu on a card's right click, but not after panning from it", async ({
+  test("opens its menu on a right click, but not after panning, and adds groups from it", async ({
     page,
     makeBoard,
   }) => {
-    const board = await makeBoard({ cards: [{ title: "Design", column: "To do" }] });
+    const titles = ["Design", "Build", "Test"];
+    const board = await makeBoard({ cards: titles.map((title) => ({ title, column: "To do" })) });
     await page.goto(`/boards/${board.id}/tree`);
-    const design = cardIn(page, board.card("Design"));
+    const [design, build, tested] = titles.map((title) => cardIn(page, board.card(title))) as [
+      Locator,
+      Locator,
+      Locator,
+    ];
     await waitUntilStill(design);
-    /** Whether the menu opens after a right press that moves `by` pixels. */
-    const opensMenu = async (by: number) => {
-      const opened = page.evaluate(
-        () =>
-          new Promise<boolean>((resolve) => {
-            window.addEventListener("contextmenu", (event) => resolve(!event.defaultPrevented), {
-              once: true,
-            });
-          }),
-      );
-      const { x, y } = await middleOf(design);
+    // The help covers the first card.
+    await page.getByRole("button", { name: "Close help" }).click();
+    const menu = page.getByRole("menu");
+    const selected = page.locator(".react-flow__node.selected");
+    /** Presses the right button on `card` and moves it by `by` pixels before letting go. */
+    const rightPress = async (card: Locator, by: number) => {
+      const { x, y } = await middleOf(card);
       await page.mouse.move(x, y);
       await page.mouse.down({ button: "right" });
       await page.mouse.move(x + by, y, { steps: 8 });
       await page.mouse.up({ button: "right" });
-      return opened;
     };
 
-    expect(await opensMenu(80)).toBe(false);
-    expect(await opensMenu(0)).toBe(true);
+    await rightPress(design, 80);
+    await waitUntilStill(design);
+    await expect(menu).toHaveCount(0);
+
+    // On selected cards, it is about all of them, and on another, about that one.
+    await design.click({ position: { x: 60, y: 14 } });
+    await build.click({ position: { x: 60, y: 14 }, modifiers: ["Control"] });
+    await rightPress(build, 0);
+    await expect(page.getByRole("menuitem", { name: "New group with 2 cards..." })).toBeVisible();
+    await expect(selected).toHaveCount(2);
+    await rightPress(tested, 0);
+    await expect(page.getByRole("menuitem", { name: "New group with this card..." })).toBeVisible();
+    await expect(page.getByRole("menuitem")).toHaveCount(1);
+    await expect(selected).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+
+    // Without any selected, an empty one goes where the menu opened.
+    await page.mouse.click(300, 560);
+    await expect(selected).toHaveCount(0);
+    const corner = { x: 300, y: 560 };
+    await page.mouse.click(corner.x, corner.y, { button: "right" });
+    await page.getByRole("menuitem", { name: "New group...", exact: true }).click();
+    await page.getByRole("textbox", { name: "Name" }).fill("Later");
+    await page.keyboard.press("Enter");
+    const box = await page.getByRole("region", { name: "Group Later" }).boundingBox();
+    expect(Math.abs((box?.x ?? 0) - corner.x)).toBeLessThanOrEqual(11);
+    expect(Math.abs((box?.y ?? 0) - corner.y)).toBeLessThanOrEqual(11);
   });
 
   test("glides when its buttons zoom and fit the view", async ({ page, makeBoard }) => {
@@ -391,7 +417,13 @@ test.describe("tree", () => {
     expect(await cursorAt("card")).toBe("grabbing");
     expect(await cursorAt("background")).toBe("grabbing");
     await page.mouse.up({ button: "right" });
+    // A press that doesn't move opens the menu, and selects the card.
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
     expect(await cursorAt("background")).toBe("default");
+    await page.mouse.click(start.x + 300, start.y);
+    await expect(page.locator(".react-flow__node.selected")).toHaveCount(0);
 
     await page.keyboard.press("d");
     await expect(dragMode).toHaveAttribute("aria-pressed", "true");
@@ -697,5 +729,57 @@ test.describe("tree", () => {
 
     await page.getByRole("button", { name: 'Go to "Design"' }).click();
     await expect(page.locator(".react-flow__node", { has: design })).toBeFocused();
+  });
+});
+
+test.describe("the tree by touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("opens its menu on a long press, but not on a drag", async ({ page, api, makeBoard }) => {
+    const board = await makeBoard({
+      cards: ["Design", "Build"].map((title) => ({ title, column: "To do" })),
+    });
+    await page.goto(`/boards/${board.id}/tree`);
+    const design = cardIn(page, board.card("Design"));
+    await waitUntilStill(design);
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", at?: { x: number; y: number }) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at === undefined ? [] : [at] });
+    const spots = async () => (await api.board(board.id)).cards.map(({ treeSpot }) => treeSpot);
+    const menu = page.getByRole("menu");
+
+    const start = await middleOf(design);
+    await touch("touchStart", start);
+    await expect(page.getByRole("menuitem", { name: "New group with this card..." })).toBeVisible();
+    // The finger that opened it neither drags the card nor closes the menu.
+    await touch("touchMove", { x: start.x + 60, y: start.y + 60 });
+    await touch("touchEnd");
+    await page.waitForTimeout(300);
+    await expect(menu).toBeVisible();
+    expect(await middleOf(design)).toEqual(start);
+    expect(await spots()).toEqual([null, null]);
+    await page.getByRole("menuitem", { name: "New group with this card..." }).tap();
+    await page.getByRole("textbox", { name: "Name" }).fill("Later");
+    await page.keyboard.press("Enter");
+    const group = page.getByRole("region", { name: "Group Later" });
+    await expect(group).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await touch("touchStart", await middleOf(design));
+    for (const step of [20, 40, 60]) {
+      await touch("touchMove", { x: start.x + step, y: start.y });
+    }
+    await page.waitForTimeout(700);
+    await expect(menu).toHaveCount(0);
+    await touch("touchEnd");
+
+    await touch(
+      "touchStart",
+      await middleOf(group.getByRole("button", { name: "Later", exact: true })),
+    );
+    await expect(menu).toBeVisible();
+    await touch("touchEnd");
+    await page.getByRole("menuitem", { name: "Delete group" }).tap();
+    await expect(group).toHaveCount(0);
   });
 });

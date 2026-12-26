@@ -30,21 +30,28 @@ interface HelpLine {
   readonly text: string;
 }
 
-/** What drags the tree, by the viewer's `binding` for it, if it has one. */
-function panLine(binding: string | null): HelpLine[] {
-  if (binding === null) {
-    return [];
+/**
+ * What drags the tree, by the viewer's `binding` for it, if it has one, and what a right click
+ * does, in one line when it is the same button.
+ */
+function panLines(binding: string | null): HelpLine[] {
+  const input = binding === null ? undefined : PAN_INPUTS[binding];
+  if (input === "right") {
+    return [{ input, text: "Drag to pan, or click to add a group." }];
   }
-  const input = PAN_INPUTS[binding];
+  const menu: HelpLine = { input: "right", text: "Click to add a group." };
+  if (binding === null) {
+    return [menu];
+  }
   return input === undefined
-    ? [{ input: "left", text: `Drag while holding ${bindingText(binding)} to pan.` }]
-    : [{ input, text: "Drag to pan." }];
+    ? [{ input: "left", text: `Drag while holding ${bindingText(binding)} to pan.` }, menu]
+    : [{ input, text: "Drag to pan." }, menu];
 }
 
 /** How to use the tree in select mode, with what the viewer chose for the mouse there. */
 const helpLines = (pan: string | null, wheel: TreeWheel): readonly HelpLine[] => [
   { input: "left", text: "Drag a card to move it, or the background to select cards." },
-  ...panLine(pan),
+  ...panLines(pan),
   { input: "wheel", text: WHEEL_HELP[wheel.alone] },
   {
     input: "left",

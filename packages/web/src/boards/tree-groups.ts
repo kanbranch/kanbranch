@@ -1,4 +1,4 @@
-import type { BoardDetail, TreeGroup } from "@kanbranch/api-client";
+import type { BoardDetail, LevelColor, TreeGroup } from "@kanbranch/api-client";
 import type { Rect, Side } from "@/components/window-position";
 import type { LaneKind } from "./tree-arrangement";
 import { laneLabel } from "./tree-lane-groups";
@@ -45,6 +45,14 @@ function freeId(groups: readonly TreeGroup[]): string {
     number += 1;
   }
   return `g${number}`;
+}
+
+/** The group with a dot of `color` by its name, or none, instead of those it has. */
+export function withGroupColor(
+  { category: _category, colors: _colors, ...group }: TreeGroup,
+  color: LevelColor | undefined,
+): TreeGroup {
+  return color === undefined ? group : { ...group, colors: [color] };
 }
 
 /** The box around cards at `spots`, with room for a group's name, or undefined without any. */

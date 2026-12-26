@@ -1,3 +1,4 @@
+import type { View } from "@/components/list-controls";
 import { parsedSort, SORT_ORDER_LABELS, type Sort, storedSort } from "@/components/list-order";
 import type { AccountPreference } from "@/preferences/preferences";
 import { LANE_SORT_LABELS, type LaneSort } from "./lane-sorts";
@@ -33,12 +34,18 @@ export const TREE_ORDER_LABELS: Readonly<Record<TreeOrderKey, string>> = {
  * How the viewer has a board's tree arranged: where they put its cards (`custom`), as its links
  * lay it out (`links`), or that cut into lanes top to bottom, one for each column, category, set
  * of tags or level (`lanes`). The last two order the cards of each column of links as `order`
- * says.
+ * says, and put the cards without links in rows, or with `asList`, in the first column of links,
+ * with the others that require none.
  */
 export type TreeArrangement =
   | { readonly kind: "custom" }
-  | { readonly kind: "links"; readonly order: TreeOrder }
-  | { readonly kind: "lanes"; readonly by: LaneKind; readonly order: TreeOrder };
+  | { readonly kind: "links"; readonly order: TreeOrder; readonly asList?: true }
+  | {
+      readonly kind: "lanes";
+      readonly by: LaneKind;
+      readonly order: TreeOrder;
+      readonly asList?: true;
+    };
 
 export type ArrangementName = Exclude<TreeArrangement["kind"], "lanes"> | `lanes-by-${LaneKind}`;
 
@@ -89,23 +96,47 @@ export function withOrder(arrangement: TreeArrangement, order: TreeOrder): TreeA
   return arrangement.kind === "custom" ? arrangement : { ...arrangement, order };
 }
 
+/** How `arrangement` shows the cards without links: in rows (`grid`), or one under the other. */
+export function viewOf(arrangement: TreeArrangement): View {
+  return arrangement.kind !== "custom" && arrangement.asList ? "list" : "grid";
+}
+
 /**
- * How `arrangement` is kept: its name, then its order unless it is by links, such as `custom`,
- * `lanes-by-column` or `links:created-desc`.
+ * `arrangement` with the cards without links shown as `view`, unless it is the viewer's own, where
+ * they are wherever the viewer put them.
+ */
+export function withView(arrangement: TreeArrangement, view: View): TreeArrangement {
+  if (arrangement.kind === "custom") {
+    return arrangement;
+  }
+  const { asList: _, ...asGrid } = arrangement;
+  return view === "list" ? { ...asGrid, asList: true } : asGrid;
+}
+
+/**
+ * How `arrangement` is kept: its name, then its order unless it is by links, then `list` if it is
+ * one, such as `custom`, `lanes-by-column`, `links:created-desc` or `links:created-desc:list`.
  */
 export function storedArrangement(arrangement: TreeArrangement): string {
   const order = orderOf(arrangement);
   const name = arrangementName(arrangement);
-  return order.key === "links" ? name : `${name}:${storedSort(order)}`;
+  return [
+    name,
+    ...(order.key === "links" ? [] : [storedSort(order)]),
+    ...(viewOf(arrangement) === "list" ? ["list"] : []),
+  ].join(":");
 }
 
 /** The arrangement `stored` names, or custom, as before the viewer chose one. */
 export function arrangementFromStorage(stored: string | null): TreeArrangement {
-  const [name, order] = stored?.split(":") ?? [];
+  const [name, ...options] = stored?.split(":") ?? [];
   const arrangement = AUTOMATIC_ARRANGEMENTS.find((choice) => arrangementName(choice) === name);
   return arrangement === undefined
     ? CUSTOM_ARRANGEMENT
-    : withOrder(arrangement, parsedSort(order, TREE_ORDER_KEYS) ?? LINKS_ORDER);
+    : withView(
+        withOrder(arrangement, parsedSort(options[0], TREE_ORDER_KEYS) ?? LINKS_ORDER),
+        options.includes("list") ? "list" : "grid",
+      );
 }
 
 export function sameArrangement(one: TreeArrangement, other: TreeArrangement): boolean {
@@ -113,12 +144,14 @@ export function sameArrangement(one: TreeArrangement, other: TreeArrangement): b
 }
 
 /**
- * `arrangement` in words that stand on their own, with its order unless it is by links, e.g.
- * "Lanes by column" or "By links, creation date, descending".
+ * `arrangement` in words that stand on their own, with its order unless it is by links, and
+ * whether it is a list, e.g. "Lanes by column" or "By links, creation date, descending, list".
  */
 export function arrangementText(arrangement: TreeArrangement): string {
   const order = orderOf(arrangement);
-  const ordered = order.key === "links" ? "" : `, ${treeOrderText(order).toLowerCase()}`;
+  const ordered =
+    (order.key === "links" ? "" : `, ${treeOrderText(order).toLowerCase()}`) +
+    (viewOf(arrangement) === "list" ? ", list" : "");
   switch (arrangement.kind) {
     case "custom":
       return "Custom";

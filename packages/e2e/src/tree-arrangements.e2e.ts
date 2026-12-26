@@ -107,7 +107,19 @@ test.describe("tree arrangements", () => {
     ).toBeVisible();
     await expect.poll(() => spotsOf(api, board.id)).toEqual([null, null, null]);
 
-    // Lanes are edited as groups are.
+    // Lanes are edited as groups are. Their dot is by their name.
+    const toDo = page.getByRole("region", { name: "Group To do" });
+    await toDo.getByRole("button", { name: "To do", exact: true }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Color" }).hover();
+    await page.getByRole("menuitemradio", { name: "Purple" }).click();
+    await expect(toDo.locator(".bg-level-purple")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Arrange cards: Custom" })).toBeVisible();
+    await page.keyboard.press("Control+z");
+    await expect(toDo.locator(".bg-level-purple")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Arrange cards: Lanes by column" }),
+    ).toBeVisible();
+
     await page
       .getByRole("region", { name: "Group To do" })
       .getByRole("button", { name: "To do", exact: true })
@@ -191,9 +203,9 @@ test.describe("tree arrangements", () => {
     await waitUntilStill(card);
     const menu = page.getByRole("button", { name: /^Arrange cards: / });
 
-    await card.click({ position: { x: 60, y: 14 } });
-    await menu.click();
-    await page.getByRole("menuitem", { name: "Group selected cards..." }).click();
+    await card.click({ position: { x: 60, y: 14 }, button: "right" });
+    await expect(page.locator(".react-flow__node.selected")).toHaveCount(1);
+    await page.getByRole("menuitem", { name: "New group with this card..." }).click();
     await page.getByRole("textbox", { name: "Name" }).fill("Backend");
     await page.keyboard.press("Enter");
     const group = page.getByRole("region", { name: "Group Backend" });

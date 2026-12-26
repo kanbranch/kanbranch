@@ -30,6 +30,9 @@ export function useTreeSelection(placedNodes: readonly CardNode[]) {
     onNodeClick(event: MouseEvent, { id }: CardNode): void {
       setCards(selectionAfterClick(cards, id, event, placedNodes));
     },
+    selectOnly(cardId: string): void {
+      setCards({ ids: new Set([cardId]), anchor: cardId });
+    },
     onSelectionStart(event: MouseEvent): void {
       box.current = boxStartsFrom(cards, event);
     },

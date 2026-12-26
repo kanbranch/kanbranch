@@ -1,7 +1,7 @@
 import type { BoardDetail, Dependency } from "@kanbranch/api-client";
 import { cardsIn, NO_COLUMNS, withoutColumns } from "./hidden-columns";
 import { sortedCardIds } from "./lane-sorts";
-import { orderOf, type TreeArrangement, treeOrderSort } from "./tree-arrangement";
+import { orderOf, type TreeArrangement, treeOrderSort, viewOf } from "./tree-arrangement";
 import { lanesOf, type TreeLanes } from "./tree-lane-groups";
 import type { LaneBand } from "./tree-lanes";
 
@@ -28,6 +28,8 @@ export interface TreeShape {
    * tree orders them otherwise than by links.
    */
   readonly ranked?: readonly string[];
+  /** Whether the cards without links go in the first column of links, instead of in rows. */
+  readonly asList?: true;
   /**
    * The places the viewer gave the cards the tree leaves out, which the cards it places itself
    * keep clear of, so none covers them when they show again.
@@ -82,6 +84,7 @@ export function treeShape(
     spots,
     ...(arrangement.kind === "lanes" && { lanes: lanesOf(shown, arrangement.by) }),
     ...(sort !== undefined && { ranked: sortedCardIds(shown, cardIds, sort) }),
+    ...(viewOf(arrangement) === "list" && { asList: true as const }),
     ...(reserved.length > 0 && { reserved }),
   };
 }

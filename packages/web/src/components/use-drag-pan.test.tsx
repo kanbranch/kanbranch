@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useDragPan } from "./use-drag-pan";
+import { useDragPan, withoutMenuAfterDrag } from "./use-drag-pan";
 
 function Board({ button }: { button: number }) {
   const handlers = useDragPan(button);
@@ -107,5 +107,34 @@ describe("useDragPan", () => {
 
     expect(board.scrollLeft).toBe(0);
     expect(fireEvent.contextMenu(screen.getByRole("textbox", { name: "New card" }))).toBe(true);
+  });
+});
+
+describe("withoutMenuAfterDrag", () => {
+  /** Presses the right button, where the system opens menus on the press, and lets go `by` further. */
+  function rightPress(by: number): number {
+    const onContextMenu = vi.fn();
+    render(
+      <div
+        role="application"
+        onPointerDownCapture={withoutMenuAfterDrag}
+        onContextMenu={onContextMenu}
+      />,
+    );
+    const tree = screen.getByRole("application");
+    fireEvent.pointerDown(tree, { button: 2, clientX: 10, clientY: 10 });
+    fireEvent.contextMenu(tree, { button: 2 });
+    expect(onContextMenu).not.toHaveBeenCalled();
+    fireEvent.pointerMove(tree, { clientX: 10 + by, clientY: 10 });
+    fireEvent.pointerUp(tree, { button: 2, clientX: 10 + by, clientY: 10 });
+    return onContextMenu.mock.calls.length;
+  }
+
+  it("opens a menu on release when the press didn't move", () => {
+    expect(rightPress(0)).toBe(1);
+  });
+
+  it("opens none after a drag", () => {
+    expect(rightPress(40)).toBe(0);
   });
 });

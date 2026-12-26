@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-button";
-import { MenuChoices } from "@/components/list-controls";
+import { MenuChoices, VIEWS, type View } from "@/components/list-controls";
 import { SORT_ORDER_LABELS, SORT_ORDERS } from "@/components/list-order";
 import { NameDialog } from "@/components/name-dialog";
 import { NameField } from "@/components/name-field";
@@ -34,14 +34,16 @@ import {
   TREE_ORDER_KEYS,
   TREE_ORDER_LABELS,
   type TreeArrangement,
+  viewOf,
   withOrder,
+  withView,
 } from "./tree-arrangement";
-import { MAX_TREE_GROUPS } from "./tree-groups";
 import type { TreeLayout } from "./tree-shape";
 import { placesOf, spotsShown } from "./tree-spots";
 import { useSavedTreeWrites } from "./use-saved-trees";
 import type { TreeEdits } from "./use-tree-edits";
 
+const VIEW_LABELS: Readonly<Record<View, string>> = { grid: "Grid", list: "List" };
 /** Between the menu's columns, or on phones, where they are one under the other, between rows. */
 const COLUMN_DIVIDER = "md:mx-1 md:-my-1 md:h-auto md:w-px";
 /** An item that looks like a button, sharing its row with others. */
@@ -63,15 +65,13 @@ export interface ArrangeMenuProps {
   onOwnTreeChange: (ownTree: OwnTree) => void;
   savedTrees: readonly SavedTree[];
   edits: TreeEdits;
-  /** How many cards are selected, which a new group goes around. */
-  selectedCount: number;
-  onAddGroup: () => void;
 }
 
 /**
  * The menu that arranges the tree for the viewer, in three columns: by its links or in lanes, then
- * what orders the cards of each column of links, and which way. The automatic arrangements, which
- * show it pressed, share that order. None is chosen once the viewer changes the tree by hand.
+ * what orders the cards of each column of links, and which way, over whether the cards without
+ * links go in a grid or a list. The automatic arrangements, which
+ * show it pressed, share these. None is chosen once the viewer changes the tree by hand.
  *
  * Below them are the arrangements the viewer saved under a name. Opening one puts the cards and
  * groups where it has them; from then on the tree is the viewer's to change, and the menu saves
@@ -88,8 +88,6 @@ export function ArrangeMenu({
   onOwnTreeChange,
   savedTrees,
   edits,
-  selectedCount,
-  onAddGroup,
 }: ArrangeMenuProps) {
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState<Question>();
@@ -231,7 +229,11 @@ export function ArrangeMenu({
               options={AUTOMATIC_ARRANGEMENTS.map(arrangementName)}
               labels={ARRANGEMENT_LABELS}
               value={isCustom ? null : arrangementName(arrangement)}
-              onValueChange={(name) => arrangeAs(withOrder(arrangementFromStorage(name), order))}
+              onValueChange={(name) =>
+                arrangeAs(
+                  withView(withOrder(arrangementFromStorage(name), order), viewOf(arrangement)),
+                )
+              }
             />
             <DropdownMenuSeparator className={COLUMN_DIVIDER} />
             <MenuChoices
@@ -245,16 +247,27 @@ export function ArrangeMenu({
               disabled={isCustom}
             />
             <DropdownMenuSeparator className={COLUMN_DIVIDER} />
-            <MenuChoices
-              title="Order"
-              options={SORT_ORDERS}
-              labels={SORT_ORDER_LABELS}
-              value={isCustom ? null : order.order}
-              onValueChange={(way) =>
-                onArrangementChange(withOrder(arrangement, { ...order, order: way }))
-              }
-              disabled={order.key === "links"}
-            />
+            <div>
+              <MenuChoices
+                title="Order"
+                options={SORT_ORDERS}
+                labels={SORT_ORDER_LABELS}
+                value={isCustom ? null : order.order}
+                onValueChange={(way) =>
+                  onArrangementChange(withOrder(arrangement, { ...order, order: way }))
+                }
+                disabled={order.key === "links"}
+              />
+              <DropdownMenuSeparator />
+              <MenuChoices
+                title="Layout as"
+                options={VIEWS}
+                labels={VIEW_LABELS}
+                value={isCustom ? null : viewOf(arrangement)}
+                onValueChange={(view) => onArrangementChange(withView(arrangement, view))}
+                disabled={isCustom}
+              />
+            </div>
           </div>
           <DropdownMenuSeparator />
           <SavedChoices
@@ -296,13 +309,6 @@ export function ArrangeMenu({
               Save as...
             </DropdownMenuItem>
           </div>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            disabled={ownTree.groups.length >= MAX_TREE_GROUPS && isCustom}
-            onClick={onAddGroup}
-          >
-            {selectedCount === 0 ? "New group..." : "Group selected cards..."}
-          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <NameDialog

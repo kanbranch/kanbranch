@@ -263,6 +263,41 @@ describe("layoutTree", () => {
     ]);
   });
 
+  it("puts cards without links in rows, or in the first column of links as a list", async () => {
+    const ranked = ["f", "e", "d", "c", "b", "a"];
+    const dependencies = [{ prerequisiteId: "d", dependentId: "a" }];
+    const shape = { cardIds: ranked.toSorted(), dependencies, spots: {}, ranked };
+    const columnsOf = (cards: Readonly<Record<string, Point>>, ids: readonly string[]) =>
+      new Set(ids.map((id) => cards[id]?.x)).size;
+    const unlinked = ["f", "e", "c", "b"];
+
+    const { cards: grid } = await layoutTree(shape);
+    expect(columnsOf(grid, unlinked)).toBeGreaterThan(1);
+
+    const { cards: list } = await layoutTree({ ...shape, asList: true });
+    const first = ranked.slice(0, 5);
+    expect(columnsOf(list, first)).toBe(1);
+    expect(first.toSorted((one, other) => (list[one]?.y ?? 0) - (list[other]?.y ?? 0))).toEqual(
+      first,
+    );
+    expect(list.a?.x).toBeGreaterThan(list.d?.x ?? 0);
+  });
+
+  it("keeps every card that requires none in the first column of a list", async () => {
+    // ELK would put `late` right before `last`, for a shorter link.
+    const dependencies = [
+      { prerequisiteId: "start", dependentId: "middle" },
+      { prerequisiteId: "late", dependentId: "last" },
+      { prerequisiteId: "middle", dependentId: "last" },
+    ];
+    const cardIds = ["last", "late", "middle", "start"];
+    const { cards } = await layoutTree({ cardIds, dependencies, spots: {}, asList: true });
+
+    expect(cards.late?.x).toBe(cards.start?.x);
+    expect(cards.middle?.x).toBeGreaterThan(cards.start?.x ?? 0);
+    expect(cards.last?.x).toBeGreaterThan(cards.middle?.x ?? 0);
+  });
+
   it("lays out an empty board", async () => {
     expect(await layoutTree({ cardIds: [], dependencies: [], spots: {} })).toEqual({
       cards: {},

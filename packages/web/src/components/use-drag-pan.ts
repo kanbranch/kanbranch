@@ -115,7 +115,8 @@ export function useDragPan(button: number | undefined): PanHandlers {
  * Keeps the browser's menu closed after drags with the right button, for elements that something
  * else pans, such as React Flow: give it to their `onPointerDownCapture`. As with
  * `useDragPan`, a right click that doesn't move still opens the menu where browsers open it
- * on release, and fields and links keep theirs.
+ * on release, and fields and links keep theirs. Where they open it on the press, which is turned
+ * down too, a click that doesn't move sends a `contextmenu` event on release, for menus of our own.
  */
 export function withoutMenuAfterDrag(press: PointerEvent<HTMLElement>): void {
   const { button, pointerId, clientX, clientY, target } = press;
@@ -125,6 +126,7 @@ export function withoutMenuAfterDrag(press: PointerEvent<HTMLElement>): void {
   const listening = new AbortController();
   const options = { capture: true, signal: listening.signal };
   let moved = false;
+  let turnedDown = false;
 
   function end(event: globalThis.PointerEvent): void {
     if (event.pointerId !== pointerId) {
@@ -133,6 +135,9 @@ export function withoutMenuAfterDrag(press: PointerEvent<HTMLElement>): void {
     listening.abort();
     if (moved) {
       turnDownNextMenu();
+    } else if (turnedDown && event.type === "pointerup") {
+      const menu = { bubbles: true, cancelable: true, clientX, clientY, button: RIGHT_BUTTON };
+      target.dispatchEvent(new MouseEvent("contextmenu", menu));
     }
   }
 
@@ -148,7 +153,20 @@ export function withoutMenuAfterDrag(press: PointerEvent<HTMLElement>): void {
   window.addEventListener("pointerup", end, options);
   window.addEventListener("pointercancel", end, options);
   // One that opens while the button is down would stop the drag.
-  window.addEventListener("contextmenu", (event) => event.preventDefault(), options);
+  window.addEventListener(
+    "contextmenu",
+    (event) => {
+      turnDown(event);
+      turnedDown = true;
+    },
+    options,
+  );
+}
+
+/** Keeps the browser's menu closed, and those of our own that would open instead. */
+function turnDown(event: Event): void {
+  event.preventDefault();
+  event.stopPropagation();
 }
 
 /**
@@ -161,7 +179,7 @@ function turnDownNextMenu(): void {
   window.addEventListener(
     "contextmenu",
     (event) => {
-      event.preventDefault();
+      turnDown(event);
       listening.abort();
     },
     options,

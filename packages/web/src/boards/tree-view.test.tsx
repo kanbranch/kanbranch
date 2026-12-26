@@ -232,10 +232,17 @@ describe("arranging the tree", () => {
         name: "Arrange cards: Lanes by tag, creation date, descending",
       }),
     ).toBeDefined();
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "List" }));
+    expect(
+      await screen.findByRole("button", {
+        name: "Arrange cards: Lanes by tag, creation date, descending, list",
+      }),
+    ).toBeDefined();
     await waitFor(() =>
       expect(api.sent("PUT").map(({ body }) => body)).toEqual([
         { value: "links:created-desc" },
         { value: "lanes-by-tag:created-desc" },
+        { value: "lanes-by-tag:created-desc:list" },
       ]),
     );
   });
@@ -316,7 +323,8 @@ describe("groups and saved arrangements", () => {
     const api = placedApi();
     renderApp("/boards/board/tree", api);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Arrange cards: Custom" }));
+    await screen.findByRole("button", { name: "Arrange cards: Custom" });
+    fireEvent.contextMenu(document.querySelector(".react-flow__pane") as Element);
     fireEvent.click(await screen.findByRole("menuitem", { name: "New group..." }));
     fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), {
       target: { value: "Backend" },
@@ -341,9 +349,30 @@ describe("groups and saved arrangements", () => {
       expect(keptGroups(api)).toEqual([expect.objectContaining({ name: "API" })]),
     );
 
-    fireEvent.click(await screen.findByLabelText("Remove group API"));
+    fireEvent.contextMenu(await screen.findByRole("button", { name: "API" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete group" }));
     await waitFor(() => expect(keptGroups(api)).toEqual([]));
     expect(api.sent("PUT").some(({ path }) => path.endsWith("/tree-spots"))).toBe(false);
+  });
+
+  it("changes the color of a group from the menu of its bar, and takes it off", async () => {
+    stubReactFlowApis();
+    const api = withGroup(placedApi());
+    renderApp("/boards/board/tree", api);
+
+    fireEvent.contextMenu(await screen.findByRole("button", { name: "Backend" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Color" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Red" }));
+    await waitFor(() => expect(keptGroups(api)).toEqual([{ ...GROUP, colors: ["red"] }]));
+
+    fireEvent.contextMenu(await screen.findByRole("button", { name: "Backend" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Color" }));
+    expect(await screen.findByRole("menuitemradio", { name: "Red" })).toHaveProperty(
+      "ariaChecked",
+      "true",
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "No color" }));
+    await waitFor(() => expect(keptGroups(api)).toEqual([GROUP]));
   });
 
   it("moves a group with its cards by the arrow keys", async () => {
@@ -379,7 +408,8 @@ describe("groups and saved arrangements", () => {
       spots: SPOTS,
     });
 
-    fireEvent.click(await screen.findByLabelText("Remove group Backend"));
+    fireEvent.contextMenu(await screen.findByRole("button", { name: "Backend" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete group" }));
     fireEvent.click(await screen.findByLabelText("Arrange cards: Release (changed)"));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Discard changes" }));
     expect(await screen.findByLabelText("Arrange cards: Release")).toBeDefined();

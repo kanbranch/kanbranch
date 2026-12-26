@@ -1,4 +1,4 @@
-import type { BoardDetail, TreeGroup } from "@kanbranch/api-client";
+import type { BoardDetail, LevelColor, TreeGroup } from "@kanbranch/api-client";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
@@ -10,6 +10,7 @@ import {
   groupsMovingWith,
   resizedGroup,
   shifted,
+  withGroupColor,
   withGroupsReplaced,
 } from "./tree-groups";
 import type { Point, TreeLayout } from "./tree-shape";
@@ -28,7 +29,7 @@ const NO_CARDS: Readonly<Record<string, Point>> = {};
 
 /**
  * The groups the tree shows, its lanes included, while they are moved, with their cards,
- * resized or renamed, and until the API has taken the change.
+ * resized, renamed or recolored, and until the API has taken the change.
  *
  * The cards of the columns `leftOut`, which the tree doesn't show, move with their group too in the viewer's own (`isCustom`).
  * When the others would land on one that stays, the whole group moves off it, up or down.
@@ -84,6 +85,16 @@ export function useGroupMoves(
     show({
       action: `renaming the group ${group.name || name}`,
       groups: { [group.id]: { ...group, name } },
+      cards: NO_CARDS,
+    });
+    void drop();
+  }
+
+  /** Gives the group a dot of `color`, or none, which shows at once and is saved right away. */
+  function recolor(group: TreeGroup, color: LevelColor | undefined): void {
+    show({
+      action: `changing the color of the group ${group.name}`,
+      groups: { [group.id]: withGroupColor(group, color) },
       cards: NO_CARDS,
     });
     void drop();
@@ -160,6 +171,7 @@ export function useGroupMoves(
     move,
     resize,
     rename,
+    recolor,
     nudge,
     drop,
     cancel,

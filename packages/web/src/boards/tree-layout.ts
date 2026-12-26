@@ -33,6 +33,14 @@ const IN_GIVEN_ORDER = {
   "elk.layered.crossingMinimization.forceNodeModelOrder": "true",
 };
 
+// Lays the whole board out as one, each card as far left as its links let it, so all the cards that
+// require none share the first layer. Otherwise ELK lays out each set of linked cards, and each
+// card without links, apart, and then packs them in rows.
+const AS_LIST = {
+  "elk.separateConnectedComponents": "false",
+  "elk.layered.layering.strategy": "LONGEST_PATH_SOURCE",
+};
+
 // ELK places cards for links that leave a prerequisite's right side and enter a dependent's left
 // side, each at a point of its own near the middle, as `routeLinks` draws them.
 const CARD_PORTS = {
@@ -65,8 +73,10 @@ export async function layoutTree(shape: TreeShape, shown?: TreeLayout): Promise<
 
 /**
  * Places every card of `shape` with ELK's layered algorithm, prerequisites left of their
- * dependents, on the grid, the cards of each layer in the order of `shape.ranked` if it has one. ELK runs in a web worker, so big boards don't hold
- * the page up, which starts on first use, so pages without a tree don't download it.
+ * dependents, on the grid, the cards of each layer in the order of `shape.ranked` if it has one,
+ * and those without links in rows or in the first layer, as `shape.asList` says. ELK runs in a web
+ * worker, so big boards don't hold the page up, which starts on first use, so pages without a tree
+ * don't download it.
  *
  * @throws Error if ELK fails to load, or rejects the graph (a dependency names a card
  *   that is not in `shape`).
@@ -76,7 +86,10 @@ async function placedByElk(shape: TreeShape): Promise<Record<string, Point>> {
   const { width, height } = CARD_NODE_SIZE;
   const graph = await elk.layout<ElkNode>({
     id: "board",
-    layoutOptions: shape.ranked === undefined ? LAYOUT_OPTIONS : IN_GIVEN_ORDER,
+    layoutOptions: {
+      ...(shape.ranked === undefined ? LAYOUT_OPTIONS : IN_GIVEN_ORDER),
+      ...(shape.asList && AS_LIST),
+    },
     children: (shape.ranked ?? shape.cardIds).map((id) => ({
       id,
       width,

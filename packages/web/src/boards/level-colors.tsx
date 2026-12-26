@@ -50,6 +50,32 @@ export function ColorDot({ color, className }: { color: LevelColor; className?: 
   );
 }
 
+/** The items of a menu that pick a color. None is picked while `color` is undefined. */
+export function ColorChoices({
+  color,
+  closeOnClick = false,
+  onColorChange,
+}: {
+  color: LevelColor | undefined;
+  /** Whether picking one closes the menu. */
+  closeOnClick?: boolean;
+  onColorChange: (color: LevelColor) => void;
+}) {
+  return (
+    <DropdownMenuRadioGroup
+      value={color ?? ""}
+      onValueChange={(chosen: string) => onColorChange(choiceOf(chosen, LEVEL_COLORS))}
+    >
+      {LEVEL_COLORS.map((each) => (
+        <DropdownMenuRadioItem key={each} value={each} closeOnClick={closeOnClick}>
+          <ColorDot color={each} />
+          {LEVEL_COLOR_NAMES[each]}
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  );
+}
+
 /**
  * The color of something named `name`, such as a level or a tag, as a dot that opens a menu of
  * the others.
@@ -77,17 +103,7 @@ export function ColorMenu({
         <ColorDot color={color} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-auto min-w-36">
-        <DropdownMenuRadioGroup
-          value={color}
-          onValueChange={(chosen: string) => onColorChange(choiceOf(chosen, LEVEL_COLORS))}
-        >
-          {LEVEL_COLORS.map((each) => (
-            <DropdownMenuRadioItem key={each} value={each}>
-              <ColorDot color={each} />
-              {LEVEL_COLOR_NAMES[each]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+        <ColorChoices color={color} onColorChange={onColorChange} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

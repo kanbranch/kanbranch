@@ -35,8 +35,9 @@ import {
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-button";
-import { type CoveredEdges, useCoveredEdges, useReadCoveredEdges } from "@/components/content-area";
+import { type CoveredEdges, useCoveredEdges } from "@/components/content-area";
 import { ErrorMessage } from "@/components/error-message";
+import { menuOnLongPress } from "@/components/long-press";
 import { NameDialog } from "@/components/name-dialog";
 import { Button } from "@/components/ui/button";
 import { withoutMenuAfterDrag } from "@/components/use-drag-pan";
@@ -64,6 +65,7 @@ import { useRevealMatch, useSearchMark, useShownOrder } from "./search-marks";
 import { motionAllowed, outlineCard, pointOutCard, revealSpot, revealZoom } from "./show-card";
 import { TreeAddCard } from "./tree-add-card";
 import { sameArrangement, storedArrangement, type TreeArrangement } from "./tree-arrangement";
+import { TreeContextMenu, useTreeContextMenu } from "./tree-context-menu";
 import { TreeControls, useFitTree, ZOOM_LIMITS } from "./tree-controls";
 import {
   type CardNode,
@@ -82,6 +84,7 @@ import { TreeGroupBoxes } from "./tree-group-boxes";
 import {
   groupsFromLanes,
   MAX_GROUP_NAME_LENGTH,
+  MAX_TREE_GROUPS,
   NEW_GROUP_SIZE,
   reachPast,
   rectAround,
@@ -160,7 +163,8 @@ const HANDLE_CLASS = "nopan size-3 border-2 border-muted-foreground bg-backgroun
  * places, which show as outlines while cards move, and cards dropped there move off them.
  *
  * Cards are selected as files are in a file explorer: by clicks, with Ctrl and Shift, and by
- * drawing a box from the background. The arrow keys move them too. What drags the tree, what the
+ * drawing a box from the background. The arrow keys move them too. A right click, or a long press by touch, opens a menu that
+ * adds groups, empty or around them. What drags the tree, what the
  * wheel does and the keys are the viewer's choice (`ShortcutsSettings`), in each mode; in drag
  * mode, cards only open.
  *
@@ -202,6 +206,7 @@ export function TreeView({
       data-left-pans={leftButtonPans(panButtons) ? "" : undefined}
       onPointerDownCapture={(event) => {
         withoutMenuAfterDrag(event);
+        menuOnLongPress(event);
         markPanning(event, panButtons, NO_PAN_CLASS);
       }}
     >
@@ -288,7 +293,7 @@ const DependencyTree = memo(function DependencyTree({
   }>();
   useTreeWheelTurns(view, useTreeWheel(mode), ZOOM_LIMITS);
   const centerOn = useCenterOnCard(view, covered);
-  const { getViewport, getZoom, deleteElements } = useReactFlow();
+  const { getViewport, getZoom, deleteElements, screenToFlowPosition } = useReactFlow();
   const memory = useBoardViewMemory();
   // Panned and zoomed as the viewer left it, e.g. before switching to the kanban and back.
   const [leftAt] = useState(() => memory?.treeOf(board.id));
@@ -410,9 +415,15 @@ const DependencyTree = memo(function DependencyTree({
     () => treeEdges(board, layout, selection.edgeIds),
     [board, layout, selection.edgeIds],
   );
-  // Whether a dialog asks the name of a group to add.
+  // Whether a dialog asks the name of a group to add, and where it goes.
   const [namingGroup, setNamingGroup] = useState(false);
-  const visibleMiddle = useVisibleMiddle(view);
+  const [newGroupAt, setNewGroupAt] = useState<Rect>({ x: 0, y: 0, ...NEW_GROUP_SIZE });
+  const { onContextMenu, menu } = useTreeContextMenu();
+  const { cardId: cardUnderMenu } = menu.at;
+  const cardsForGroup =
+    cardUnderMenu === undefined || selection.cards.ids.has(cardUnderMenu)
+      ? [...selection.cards.ids]
+      : [cardUnderMenu];
 
   async function changeGroups(
     action: string,
@@ -425,15 +436,17 @@ const DependencyTree = memo(function DependencyTree({
     }
   }
 
+  /** Asks the name of a group around the cards, or without any, with its corner at `at`. */
+  function askNewGroup(cardIds: readonly string[], at: Point): void {
+    const spots = cardIds.flatMap((id) => layout.cards[id] ?? []);
+    setNewGroupAt(rectAround(spots) ?? { ...screenToFlowPosition(at), ...NEW_GROUP_SIZE });
+    setNamingGroup(true);
+  }
+
   function addGroup(name: string): void {
-    const selected = [...selection.cards.ids].flatMap((id) => layout.cards[id] ?? []);
-    const middle = visibleMiddle();
-    const rect = rectAround(selected) ?? {
-      x: middle.x - NEW_GROUP_SIZE.width / 2,
-      y: middle.y - NEW_GROUP_SIZE.height / 2,
-      ...NEW_GROUP_SIZE,
-    };
-    void changeGroups(`adding the group ${name}`, (current) => withGroupAdded(current, name, rect));
+    void changeGroups(`adding the group ${name}`, (current) =>
+      withGroupAdded(current, name, newGroupAt),
+    );
   }
 
   const edges = useMemo(() => withRoutesDropped(placedEdges, moved), [placedEdges, moved]);
@@ -527,6 +540,13 @@ const DependencyTree = memo(function DependencyTree({
               void unlink(dependencyOf(edge));
             }
           }}
+          onContextMenu={(event) => {
+            const cardId = onContextMenu(event);
+            // As in a file explorer, a right click on a selected card is about all of them.
+            if (mode === "select" && cardId !== undefined && !selection.cards.ids.has(cardId)) {
+              selection.selectOnly(cardId);
+            }
+          }}
           zoomOnDoubleClick={false}
           onNodeDoubleClick={(_event, { id }) => {
             if (!isPendingCard(id)) {
@@ -543,15 +563,7 @@ const DependencyTree = memo(function DependencyTree({
           <Background gap={TREE_GRID} />
           {shownGroups.length > 0 && (
             <ViewportPortal>
-              <TreeGroupBoxes
-                moves={groupMoves}
-                editable={mode === "select"}
-                onRemove={({ id, name }) =>
-                  void changeGroups(`removing the group ${name}`, (current) =>
-                    current.filter((group) => group.id !== id),
-                  )
-                }
-              />
+              <TreeGroupBoxes moves={groupMoves} editable={mode === "select"} />
             </ViewportPortal>
           )}
           {moving && leftOutPlaced.length > 0 && (
@@ -579,8 +591,6 @@ const DependencyTree = memo(function DependencyTree({
               },
               savedTrees,
               edits,
-              selectedCount: selection.cards.ids.size,
-              onAddGroup: () => setNamingGroup(true),
             }}
           />
           <TreeAddCard
@@ -591,6 +601,19 @@ const DependencyTree = memo(function DependencyTree({
           />
           <TreeHint board={board} graph={graph} />
         </ReactFlow>
+        <TreeContextMenu
+          menu={menu}
+          group={groupMoves.shown.find(({ id }) => id === menu.at.groupId)}
+          onGroupColorChange={groupMoves.recolor}
+          onDeleteGroup={({ id, name }) =>
+            void changeGroups(`deleting the group ${name}`, (current) =>
+              current.filter((group) => group.id !== id),
+            )
+          }
+          cardIds={cardsForGroup}
+          canAddGroup={shownGroups.length < MAX_TREE_GROUPS}
+          onAddGroup={askNewGroup}
+        />
         {replacing !== undefined && (
           <ConfirmDialog
             open={replacing.open}
@@ -623,17 +646,6 @@ const DependencyTree = memo(function DependencyTree({
 function shownAs(arrangement: TreeArrangement, savedId: string | null): string {
   const stored = storedArrangement(arrangement);
   return arrangement.kind === "custom" && savedId !== null ? `${stored}/${savedId}` : stored;
-}
-
-/** Returns a function telling the point of the tree in the middle of what the bars leave of `view`. */
-function useVisibleMiddle(view: RefObject<HTMLElement | null>): () => Point {
-  const { screenToFlowPosition } = useReactFlow();
-  const coveredEdges = useReadCoveredEdges();
-  return () => {
-    const box = view.current?.getBoundingClientRect() ?? new DOMRect();
-    const { left, top } = coveredEdges();
-    return screenToFlowPosition({ x: (left + box.right) / 2, y: (top + box.bottom) / 2 });
-  };
 }
 
 /**

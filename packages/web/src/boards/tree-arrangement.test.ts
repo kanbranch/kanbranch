@@ -8,6 +8,7 @@ import {
   storedArrangement,
   type TreeArrangement,
   withOrder,
+  withView,
 } from "./tree-arrangement";
 
 describe("storedArrangement", () => {
@@ -31,6 +32,20 @@ describe("storedArrangement", () => {
     for (const arrangement of [CUSTOM_ARRANGEMENT, ...AUTOMATIC_ARRANGEMENTS, byTagNewestFirst]) {
       expect(arrangementFromStorage(storedArrangement(arrangement))).toEqual(arrangement);
     }
+  });
+
+  it("keeps whether the cards without links are a list", () => {
+    const byLinks = withView({ kind: "links", order: LINKS_ORDER }, "list");
+    const newestFirst = withOrder(byLinks, { key: "created", order: "desc" });
+
+    expect(storedArrangement(byLinks)).toBe("links:list");
+    expect(storedArrangement(newestFirst)).toBe("links:created-desc:list");
+    expect(arrangementText(newestFirst)).toBe("By links, creation date, descending, list");
+    for (const arrangement of [byLinks, newestFirst]) {
+      expect(arrangementFromStorage(storedArrangement(arrangement))).toEqual(arrangement);
+    }
+    expect(withView(byLinks, "grid")).toEqual({ kind: "links", order: LINKS_ORDER });
+    expect(withView(CUSTOM_ARRANGEMENT, "list")).toEqual(CUSTOM_ARRANGEMENT);
   });
 
   it("reads anything else as the viewer's own arrangement, or as by links", () => {

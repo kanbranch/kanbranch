@@ -1,10 +1,8 @@
 import type { TreeGroup } from "@kanbranch/api-client";
 import { useReactFlow } from "@xyflow/react";
-import { XIcon } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type PointerEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { NameField } from "@/components/name-field";
-import { Button } from "@/components/ui/button";
 import type { Side } from "@/components/window-position";
 import { cn } from "@/lib/utils";
 import { CategoryDot } from "./category-dot";
@@ -39,6 +37,9 @@ const BOTTOM_RIGHT: Side = { x: 1, y: 1 };
 /** What a press in a group's bar uses instead of dragging the group. */
 const GROUP_ACTION = "data-group-action";
 
+/** Holds the group's id on its bar, whose right click opens the group's menu. */
+export const GROUP_BAR = "data-group-bar";
+
 function isGroupAction(target: EventTarget): boolean {
   return target instanceof Element && target.closest(`[${GROUP_ACTION}]`) !== null;
 }
@@ -46,18 +47,10 @@ function isGroupAction(target: EventTarget): boolean {
 /**
  * The groups the tree shows behind its cards, or its lanes, which are the same: a named box each. Its
  * bar drags it with the cards in it, its edges resize it, a double click on it renames it in
- * place, and its button removes it. The arrow keys move and resize it on its name and its bottom right corner. In drag mode (not
+ * place, and a right click on it opens its menu (`TreeContextMenu`). The arrow keys move and resize it on its name and its bottom right corner. In drag mode (not
  * `editable`), they only show.
  */
-export function TreeGroupBoxes({
-  moves,
-  editable,
-  onRemove,
-}: {
-  moves: GroupMoves;
-  editable: boolean;
-  onRemove: (group: TreeGroup) => void;
-}) {
+export function TreeGroupBoxes({ moves, editable }: { moves: GroupMoves; editable: boolean }) {
   return moves.shown.map((group) => (
     <GroupBox
       key={group.id}
@@ -65,7 +58,6 @@ export function TreeGroupBoxes({
       moves={moves}
       editable={editable}
       onRename={(name) => moves.rename(group, name)}
-      onRemove={() => onRemove(group)}
     />
   ));
 }
@@ -75,13 +67,11 @@ function GroupBox({
   moves,
   editable,
   onRename,
-  onRemove,
 }: {
   group: TreeGroup;
   moves: GroupMoves;
   editable: boolean;
   onRename: (name: string) => void;
-  onRemove: () => void;
 }) {
   const { name, x, y, width, height, category, colors = [] } = group;
   // The group as it was before the drag or the keys that change it, which count from there.
@@ -142,6 +132,7 @@ function GroupBox({
           interactive,
           editable && "cursor-move",
         )}
+        {...(editable && { [GROUP_BAR]: group.id })}
         {...(editable && dragging(begin, moveTo))}
         // The bar captures the pointer for drags, so it gets the name's double clicks too.
         {...(editable && { onDoubleClick: startEditing })}
@@ -156,42 +147,29 @@ function GroupBox({
           </span>
         )}
         {editable ? (
-          <>
-            {editing ? (
-              <span className="flex min-w-0" {...{ [GROUP_ACTION]: "" }}>
-                <NameField
-                  label="Group name"
-                  name={name}
-                  maxLength={MAX_GROUP_NAME_LENGTH}
-                  className="field-sizing-content min-w-16 max-w-full font-medium"
-                  onDone={finishEditing}
-                />
-              </span>
-            ) : (
-              <button
-                ref={nameButton}
-                type="button"
-                title="Drag to move the group with its cards, or double-click to rename it. The arrow keys move it, and Enter renames it."
-                className="min-w-0 cursor-move truncate rounded-sm px-1.5 font-medium text-muted-foreground text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                onKeyDown={(event) => onArrowKey(event, moveTo)}
-                // Presses of Enter or Space count no clicks.
-                onClick={({ detail }) => detail === 0 && setEditing(true)}
-              >
-                {name}
-              </button>
-            )}
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Remove group ${name}`}
-              title="Remove group, keeping its cards"
-              className="opacity-0 focus-visible:opacity-100 group-hover/box:opacity-100 pointer-coarse:opacity-100"
-              onClick={onRemove}
-              {...{ [GROUP_ACTION]: "" }}
+          editing ? (
+            <span className="flex min-w-0" {...{ [GROUP_ACTION]: "" }}>
+              <NameField
+                label="Group name"
+                name={name}
+                maxLength={MAX_GROUP_NAME_LENGTH}
+                className="field-sizing-content min-w-16 max-w-full font-medium"
+                onDone={finishEditing}
+              />
+            </span>
+          ) : (
+            <button
+              ref={nameButton}
+              type="button"
+              title="Drag to move the group with its cards, or double-click to rename it. The arrow keys move it, and Enter renames it."
+              className="min-w-0 cursor-move select-none truncate rounded-sm px-1.5 font-medium text-muted-foreground text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onKeyDown={(event) => onArrowKey(event, moveTo)}
+              // Presses of Enter or Space count no clicks.
+              onClick={({ detail }) => detail === 0 && setEditing(true)}
             >
-              <XIcon aria-hidden />
-            </Button>
-          </>
+              {name}
+            </button>
+          )
         ) : (
           <span className="min-w-0 truncate px-1.5 font-medium text-muted-foreground text-sm">
             {name}
