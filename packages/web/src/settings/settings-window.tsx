@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { WindowTab, WindowTabs } from "@/components/window-tabs";
 import { choiceOf } from "@/lib/choice";
+import { version } from "../../package.json";
 import { AccountNameSetting, PasswordSetting } from "./account-settings";
 import { ColorChoice } from "./color-choice";
 import { DEFAULT_THEME_COLOR, THEME_COLORS } from "./custom-theme";
@@ -114,15 +115,17 @@ export function SettingsWindow({
         <TabsContent value="shortcuts">
           <ShortcutsSettings />
         </TabsContent>
-        <TabsContent value="about">
-          <SettingRow label="KanBranch" detail="Free software under the GNU AGPL, version 3.">
+        <TabsContent value="about" className="flex flex-col gap-3">
+          <SettingRow
+            label={`KanBranch ${version}`}
+            detail="Free software under the GNU AGPL, version 3."
+          >
             <SourceLinks />
-            {/* In place of the credit React Flow shows over the tree. */}
-            <p className="mt-3 text-muted-foreground">
-              The tree view is built with{" "}
-              <NewTabLink href="https://reactflow.dev">React Flow</NewTabLink>.
-            </p>
           </SettingRow>
+          {/* In place of the credit React Flow shows over the tree. */}
+          <p className="text-muted-foreground">
+            Tree view built with <NewTabLink href="https://reactflow.dev">React Flow</NewTabLink>
+          </p>
         </TabsContent>
       </FloatingWindow>
     </Tabs>
