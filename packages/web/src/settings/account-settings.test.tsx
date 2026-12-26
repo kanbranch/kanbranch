@@ -17,20 +17,26 @@ const fetchMock = vi.hoisted(() => {
 
 /**
  * Answers requests with `body`, a new response each time, as bodies are read once, except the
- * session, which stays Ada's.
+ * session, which stays Ada's, and the ways she signs in (`signsInWith`).
  */
-function answer(status: number, body: unknown): void {
+function answer(status: number, body: unknown, signsInWith = "credential"): void {
   fetchMock.mockImplementation(async (input) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
-    return url.pathname === "/api/auth/get-session"
-      ? Response.json(fixtureSession())
-      : Response.json(body, { status });
+    switch (url.pathname) {
+      case "/api/auth/get-session":
+        return Response.json(fixtureSession());
+      case "/api/auth/list-accounts":
+        return Response.json([{ id: "account", providerId: signsInWith }]);
+      default:
+        return Response.json(body, { status });
+    }
   });
 }
 
-/** Path and JSON body of the first request sent. */
+/** Path and JSON body of the first change sent. */
 function firstRequest(): { path: string; body: unknown } {
-  const [input, init] = fetchMock.mock.calls[0] ?? [];
+  const [input, init] =
+    fetchMock.mock.calls.find(([, options]) => options?.method === "POST") ?? [];
   const url = new URL(input instanceof Request ? input.url : String(input));
   return { path: url.pathname, body: JSON.parse(String(init?.body)) };
 }
@@ -98,6 +104,23 @@ describe("PasswordSetting", () => {
       },
     });
     expect(screen.queryByLabelText("Current password")).toBeNull();
+  });
+
+  it("emails a link to set one to people who only sign in through a provider", async () => {
+    answer(200, { status: true }, "oidc");
+    renderSettings();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Send link" }));
+
+    expect((await screen.findByRole("status")).textContent).toBe("Sent. Check your email.");
+    expect(firstRequest()).toEqual({
+      path: "/api/auth/request-password-reset",
+      body: {
+        email: "ada@example.com",
+        redirectTo: `${window.location.origin}/reset-password`,
+      },
+    });
+    expect(screen.queryByRole("button", { name: "Change password" })).toBeNull();
   });
 
   it("shows why the change was refused, and Escape drops the form", async () => {

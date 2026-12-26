@@ -18,6 +18,10 @@ services:
       SOURCE_URL:
       SMTP_URL:
       MAIL_FROM:
+      OIDC_ISSUER:
+      OIDC_CLIENT_ID:
+      OIDC_CLIENT_SECRET:
+      OIDC_NAME:
     ports:
       # Loopback only: put a TLS proxy in front, or change the address to open it up.
       - "127.0.0.1:${PORT:-3000}:3000"

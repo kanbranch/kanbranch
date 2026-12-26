@@ -9,6 +9,12 @@ import { fieldValue, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "./auth-for
 /** The page an emailed reset link leads to, with its token. */
 export const RESET_PASSWORD_PATH = "/reset-password";
 
+/** Emails `email` a link to the page that sets a password, if it has an account. */
+export async function emailPasswordLink(email: string): Promise<void> {
+  const redirectTo = `${window.location.origin}${RESET_PASSWORD_PATH}`;
+  await unwrapAuth(authClient.requestPasswordReset({ email, redirectTo }));
+}
+
 /**
  * Asks for a link to reset the password of an email's account. Better Auth answers the same
  * whether or not the email has one, so `onSent` runs either way.
@@ -19,9 +25,8 @@ export function ForgotPasswordForm({ onSent }: { onSent: (email: string) => void
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     const email = fieldValue(new FormData(event.currentTarget), "email");
-    const redirectTo = `${window.location.origin}${RESET_PASSWORD_PATH}`;
     void run(async () => {
-      await unwrapAuth(authClient.requestPasswordReset({ email, redirectTo }));
+      await emailPasswordLink(email);
       onSent(email);
     });
   }

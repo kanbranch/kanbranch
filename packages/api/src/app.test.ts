@@ -58,11 +58,26 @@ describe("app without a reachable database", () => {
     });
   });
 
-  it("tells anyone where its source code is, when it knows", async () => {
+  it("tells anyone where its source code is, when it knows, and how to sign in", async () => {
     const sourceUrl = "https://git.example.com/kanbranch";
     for (const [options, expected] of [
-      [{ sourceUrl }, { sourceUrl }],
-      [{}, { sourceUrl: null }],
+      [{ sourceUrl }, { sourceUrl, signInProviders: [] }],
+      [{}, { sourceUrl: null, signInProviders: [] }],
+      [
+        {
+          auth: {
+            ...TEST_AUTH,
+            oidc: {
+              issuer: "http://127.0.0.1:9",
+              clientId: "kanbranch",
+              clientSecret: "secret",
+              name: "Acme",
+            },
+          },
+          log: fakeLog(),
+        },
+        { sourceUrl: null, signInProviders: [{ id: "oidc", name: "Acme" }] },
+      ],
     ] as const) {
       const app = createApp({ db: connection.db, auth: TEST_AUTH, ...options });
       const response = await app.request(`${API_PREFIX}/about`);

@@ -25,13 +25,20 @@ export interface RouterContext {
   readonly queryClient: QueryClient;
 }
 
-/** Search params of the sign-in pages: where to go once signed in. */
+/**
+ * Search params of the sign-in pages: where to go once signed in, and why signing in through a
+ * provider failed, as Better Auth sets it.
+ */
 interface SignInSearch {
   readonly redirect?: string | undefined;
+  readonly error?: string | undefined;
 }
 
 function validateSignInSearch(search: Record<string, unknown>): SignInSearch {
-  return { redirect: typeof search.redirect === "string" ? search.redirect : undefined };
+  return {
+    redirect: typeof search.redirect === "string" ? search.redirect : undefined,
+    error: typeof search.error === "string" ? search.error : undefined,
+  };
 }
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({
@@ -69,8 +76,8 @@ const signUpRoute = createRoute({
 });
 
 function SignInRoute({ mode }: { mode: AuthMode }): JSX.Element {
-  const { redirect } = (mode === "sign-in" ? signInRoute : signUpRoute).useSearch();
-  return <SignInPage mode={mode} redirect={redirect} />;
+  const { redirect, error } = (mode === "sign-in" ? signInRoute : signUpRoute).useSearch();
+  return <SignInPage mode={mode} redirect={redirect} error={error} />;
 }
 
 const forgotPasswordRoute = createRoute({

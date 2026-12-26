@@ -71,6 +71,25 @@ describe("loadConfig", () => {
     ).toContain("SMTP_URL");
   });
 
+  it("signs people in through an OIDC provider when given all it needs", () => {
+    const provider = {
+      OIDC_ISSUER: "https://id.example.com/realms/acme",
+      OIDC_CLIENT_ID: "kanbranch",
+      OIDC_CLIENT_SECRET: "secret",
+    };
+    expect(loadConfig(REQUIRED).auth.oidc).toBeUndefined();
+    expect(loadConfig({ ...REQUIRED, ...provider, OIDC_NAME: "Acme" }).auth.oidc).toEqual({
+      issuer: provider.OIDC_ISSUER,
+      clientId: "kanbranch",
+      clientSecret: "secret",
+      name: "Acme",
+    });
+
+    const error = String(configError({ ...REQUIRED, OIDC_ISSUER: provider.OIDC_ISSUER }));
+    expect(error).toContain("OIDC_CLIENT_ID");
+    expect(error).toContain("OIDC_CLIENT_SECRET");
+  });
+
   it("names every invalid variable", () => {
     const error = configError({
       ...REQUIRED,

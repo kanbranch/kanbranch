@@ -83,6 +83,13 @@ export function confirmNewEmailMail(user: Recipient, link: string, publicUrl: st
   };
 }
 
+/** `link`, a Better Auth link, leading to `page` once opened. */
+export function leadingTo(link: string, page: string): string {
+  const url = new URL(link);
+  url.searchParams.set("callbackURL", page);
+  return url.href;
+}
+
 /**
  * `link`, a Better Auth link that leads to a `callbackURL` once opened, leading to that page
  * without its query. Approving an email change and confirming the new address lead to the same

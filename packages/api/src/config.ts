@@ -1,6 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import type { AuthSettings } from "./auth";
 import type { SmtpSettings } from "./mail";
+import type { OidcSettings } from "./oidc";
 
 export interface Config {
   readonly databaseUrl: string;
@@ -23,6 +24,9 @@ export interface Config {
 /** Better Auth's own floor for a secret it signs cookies with. */
 const MIN_SECRET_LENGTH = 32;
 
+/** What signing in through an OIDC provider needs, all or none. */
+const OIDC_VARIABLES = ["OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET"] as const;
+
 const environmentSchema = z
   .object({
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
@@ -37,11 +41,30 @@ const environmentSchema = z
     SOURCE_URL: z.url({ protocol: /^https?$/ }).optional(),
     SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
     MAIL_FROM: z.string().trim().min(1).optional(),
+    OIDC_ISSUER: z.url({ protocol: /^https?$/ }).optional(),
+    OIDC_CLIENT_ID: z.string().min(1).optional(),
+    OIDC_CLIENT_SECRET: z.string().min(1).optional(),
+    OIDC_NAME: z.string().trim().min(1).max(40).default("single sign-on"),
     PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
   })
   .refine(({ SMTP_URL, MAIL_FROM }) => SMTP_URL === undefined || MAIL_FROM !== undefined, {
     path: ["MAIL_FROM"],
     message: "Set it with SMTP_URL: who emails come from, e.g. KanBranch <kanbranch@example.com>.",
+  })
+  .superRefine((environment, context) => {
+    const given = OIDC_VARIABLES.filter((variable) => environment[variable] !== undefined);
+    if (given.length === 0) {
+      return;
+    }
+    for (const variable of OIDC_VARIABLES) {
+      if (!given.includes(variable)) {
+        context.addIssue({
+          code: "custom",
+          path: [variable],
+          message: `Set it with ${given.join(" and ")}, as your OIDC provider gives it.`,
+        });
+      }
+    }
   });
 
 export class ConfigError extends Error {
@@ -62,7 +85,11 @@ export function loadConfig(environment: Record<string, string | undefined>): Con
     databaseUrl: result.data.DATABASE_URL,
     host: result.data.HOST,
     port: result.data.PORT,
-    auth: { secret: result.data.AUTH_SECRET, publicUrl: result.data.PUBLIC_URL },
+    auth: {
+      secret: result.data.AUTH_SECRET,
+      publicUrl: result.data.PUBLIC_URL,
+      oidc: oidcOf(result.data),
+    },
     webRoot: result.data.WEB_ROOT,
     migrationsDir: result.data.MIGRATIONS_DIR,
     sourceUrl: result.data.SOURCE_URL,
@@ -72,4 +99,15 @@ export function loadConfig(environment: Record<string, string | undefined>): Con
         : { url: result.data.SMTP_URL, from: result.data.MAIL_FROM },
     proxyHops: result.data.PROXY_HOPS,
   };
+}
+
+function oidcOf({
+  OIDC_ISSUER: issuer,
+  OIDC_CLIENT_ID: clientId,
+  OIDC_CLIENT_SECRET: clientSecret,
+  OIDC_NAME: name,
+}: z.output<typeof environmentSchema>): OidcSettings | undefined {
+  return issuer === undefined || clientId === undefined || clientSecret === undefined
+    ? undefined
+    : { issuer, clientId, clientSecret, name };
 }

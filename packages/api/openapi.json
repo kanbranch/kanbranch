@@ -158,10 +158,36 @@
             ],
             "format": "uri",
             "description": "Where to get the source code of this server, changes included, or null when its operator set none."
+          },
+          "signInProviders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignInProvider"
+            },
+            "description": "Who else people may sign in through, besides an email and a password."
           }
         },
         "required": [
-          "sourceUrl"
+          "sourceUrl",
+          "signInProviders"
+        ]
+      },
+      "SignInProvider": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "What to start a sign-in with it by."
+          },
+          "name": {
+            "type": "string",
+            "description": "What people call it.",
+            "example": "Acme"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ]
       },
       "Workspace": {
@@ -3280,7 +3306,7 @@
         "tags": [
           "System"
         ],
-        "summary": "Tell where this server's source code is",
+        "summary": "Tell where this server's source code is, and how to sign in",
         "security": [],
         "responses": {
           "200": {

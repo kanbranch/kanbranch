@@ -21,6 +21,17 @@ export function sessionQuery() {
   });
 }
 
+/** Whether the viewer has a password, which people who sign in through a provider may lack. */
+export function hasPasswordQuery() {
+  return queryOptions({
+    queryKey: ["has-password"],
+    queryFn: async (): Promise<boolean> => {
+      const accounts = await unwrapAuth(authClient.listAccounts());
+      return accounts?.some(({ providerId }) => providerId === "credential") ?? true;
+    },
+  });
+}
+
 /** What the server says about itself. It answers without a session, and never changes its mind. */
 export function aboutQuery() {
   return queryOptions({

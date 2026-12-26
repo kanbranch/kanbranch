@@ -180,7 +180,7 @@ export function createApp({
   app.all(MCP_PATH, authenticateAgent({ db }), (c) => mcp.fetch(c.req.raw, mcpAgent(c)));
 
   app.route("/", healthRoutes({ db, log }));
-  app.route(API_PREFIX, aboutRoutes({ sourceUrl }));
+  app.route(API_PREFIX, aboutRoutes({ sourceUrl, oidc: authSettings.oidc }));
   app.route(API_PREFIX, workspaceRoutes({ db }));
   app.route(API_PREFIX, memberRoutes({ db }));
   app.route(API_PREFIX, agentRoutes({ db }));

@@ -6,6 +6,7 @@ import {
   CONFIRM_LINK_HOURS,
   confirmEmailMail,
   confirmNewEmailMail,
+  leadingTo,
   passwordResetMail,
   RESET_LINK_MINUTES,
   withoutCallbackQuery,
@@ -13,6 +14,7 @@ import {
 import { CLIENT_ADDRESS_HEADER } from "./client-address";
 import type { Logger } from "./log";
 import type { Mail, Mailer } from "./mail";
+import { type OidcSettings, oidcSignIn } from "./oidc";
 import { isUserWithoutSignIn } from "./store/agents";
 
 /** Where Better Auth's endpoints live: sign-up, sign-in, sign-out, sessions, password resets. */
@@ -22,6 +24,14 @@ const COOKIE_PREFIX = "kanbranch";
 
 /** Name of the session cookie; Better Auth prepends `__Secure-` over HTTPS. */
 export const SESSION_COOKIE = `${COOKIE_PREFIX}.session_token`;
+
+/** The web app's page that says whether a link confirmed an address. */
+const CONFIRM_EMAIL_PATH = "/confirm-email";
+
+/** The web app's page for signing in, which words the `error` it is given. */
+const SIGN_IN_PATH = "/sign-in";
+
+const NO_PROVIDER_TOKENS = { accessToken: null, refreshToken: null, idToken: null };
 
 /** What Better Auth names the verification rows that hold password reset tokens. */
 const RESET_TOKEN_PREFIX = "reset-password:";
@@ -39,14 +49,23 @@ export interface AuthSettings {
    * seconds, 3 emailed links in a minute. Defaults to on in production only.
    */
   readonly rateLimit?: boolean;
+  /** A provider people may sign in through, besides an email and a password. */
+  readonly oidc?: OidcSettings | undefined;
 }
 
 /**
  * Better Auth on our database: users sign up and in with an email and a password, and get
  * a session cookie that `/api/v1` accepts. `mailer` sends each new account a link to confirm
  * its email, which it needs before others can add it to their workspaces, and links to reset a
- * forgotten password, which sign the account out everywhere once used. Agents get no reset
- * link, so they never get a password.
+ * forgotten password, which sign the account out everywhere once used.
+ *
+ * With `oidc`, people sign in through that provider too. An address it says is verified counts as
+ * confirmed, any other gets the link. A person with an account under the same email joins the two
+ * only when both sides confirmed it, since anyone can claim an address they don't own. None of
+ * the provider's tokens are kept.
+ *
+ * Agents and the authors of imports get no reset link and no account of any kind, so nobody ever
+ * signs in as one.
  *
  * People change their name, password and email. A confirmed email changes once its owner approves
  * the change from a link sent there, then confirms the new address from a link sent to it, which
@@ -61,7 +80,7 @@ export interface AuthSettings {
  */
 export function createAuth(
   db: Database,
-  { secret, publicUrl, rateLimit }: AuthSettings,
+  { secret, publicUrl, rateLimit, oidc }: AuthSettings,
   mailer: Mailer,
   log: Logger,
 ) {
@@ -89,7 +108,11 @@ export function createAuth(
         // A confirmed account only gets this link for a new address, once it approved the change.
         const mail = user.emailVerified
           ? confirmNewEmailMail(user, withoutCallbackQuery(url), publicUrl)
-          : confirmEmailMail(user, url, publicUrl);
+          : confirmEmailMail(
+              user,
+              leadingTo(url, new URL(CONFIRM_EMAIL_PATH, publicUrl).href),
+              publicUrl,
+            );
         sendInBackground(mailer, log, mail);
       },
     },
@@ -103,7 +126,17 @@ export function createAuth(
         },
       },
     },
+    account: { updateAccountOnSignIn: false },
     databaseHooks: {
+      account: {
+        create: {
+          before: async (account) =>
+            !(await isUserWithoutSignIn(db, account.userId)) && {
+              data: { ...account, ...NO_PROVIDER_TOKENS },
+            },
+        },
+        update: { before: async () => ({ data: NO_PROVIDER_TOKENS }) },
+      },
       verification: {
         create: {
           // Better Auth answers as if it sent a link, so this tells nobody who can't sign in.
@@ -112,6 +145,9 @@ export function createAuth(
         },
       },
     },
+    plugins: oidc === undefined ? [] : [oidcSignIn(oidc)],
+    // Where a sign-in through the provider ends when it can't tell which page started it.
+    onAPIError: { errorURL: new URL(SIGN_IN_PATH, publicUrl).href },
     // Kept in memory, which holds as long as one server process answers for KanBranch.
     rateLimit: { enabled: rateLimit },
     advanced: {

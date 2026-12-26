@@ -42,6 +42,26 @@ docker compose logs kanbranch | grep "Email not sent"
 
 A confirmation link works for a day; people ask for a new one in their settings. A reset link works for an hour, once, and signs the account out everywhere.
 
+## Sign in through your own provider
+
+People can also sign in through an OpenID Connect provider, such as Keycloak, authentik, Authelia, Entra ID or Google. Register KanBranch there as a confidential web client with:
+
+- Redirect URL: your `PUBLIC_URL` followed by `/api/auth/callback/oidc`, such as `https://kanbranch.example.com/api/auth/callback/oidc`.
+- Scopes: `openid`, `email` and `profile`.
+- Client authentication: `client_secret_basic`, if it asks.
+
+Then set in `.env`, and restart:
+
+- `OIDC_ISSUER`: the provider's issuer URL, such as `https://id.example.com/realms/acme`. Its configuration has to be at `/.well-known/openid-configuration` below it.
+- `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`: what the provider gave you.
+- `OIDC_NAME`: what the button calls it, as in "Continue with Acme".
+
+Anyone the provider lets in gets an account on their first sign-in, so limit who may use the client there. Signing in with an email and a password keeps working.
+
+An email the provider marks as verified (`email_verified`) counts as confirmed. Others, as from providers that leave the mark out, get the usual link to confirm it. Someone who already has an account with the same email gets into it through the provider only when both KanBranch and the provider have the email confirmed; otherwise anyone could claim someone else's address.
+
+KanBranch knows people by the issuer and their id there. After changing `OIDC_ISSUER`, people get back into their accounts by their confirmed email.
+
 ## Put it behind HTTPS
 
 KanBranch listens on `127.0.0.1:3000` on the host, so only a proxy on the same machine can reach it. With Caddy, which also gets the certificate:

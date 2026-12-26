@@ -1,9 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
-import { sessionQuery, workspacesQuery } from "@/api/queries";
+import { hasPasswordQuery, sessionQuery, workspacesQuery } from "@/api/queries";
 import { authClient, unwrapAuth } from "@/auth/auth-client";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/auth/auth-form";
+import { emailPasswordLink } from "@/auth/password-reset-forms";
 import { NameSetting } from "@/components/name-setting";
 import { SettingRow } from "@/components/setting-row";
 import { Button } from "@/components/ui/button";
@@ -38,8 +40,53 @@ export function AccountNameSetting() {
   );
 }
 
-/** A button that opens a form to change the viewer's password, which needs the current one. */
+/** Changes the viewer's password, or gives them one if they only sign in through a provider. */
 export function PasswordSetting() {
+  const { data: hasPassword } = useQuery(hasPasswordQuery());
+  return hasPassword === false ? <NewPasswordSetting /> : <ChangePasswordSetting />;
+}
+
+/** A button that emails the viewer, who has no password, a link to set one. */
+function NewPasswordSetting() {
+  const { data: session } = useQuery(sessionQuery());
+  const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+
+  if (!session) {
+    return null;
+  }
+  const { email } = session.user;
+
+  async function sendLink(): Promise<void> {
+    setState("sending");
+    try {
+      await emailPasswordLink(email);
+      setState("sent");
+    } catch (caught) {
+      toast.error(errorMessage(caught));
+      setState("idle");
+    }
+  }
+
+  return (
+    <SettingRow
+      label="Password"
+      detail="You have none. We can email you a link to set one, which signs you out everywhere."
+    >
+      {state === "sent" ? (
+        <p role="status" className="text-muted-foreground">
+          Sent. Check your email.
+        </p>
+      ) : (
+        <Button variant="outline" disabled={state === "sending"} onClick={() => void sendLink()}>
+          {state === "sending" ? "Sending..." : "Send link"}
+        </Button>
+      )}
+    </SettingRow>
+  );
+}
+
+/** A button that opens a form to change the viewer's password, which needs the current one. */
+function ChangePasswordSetting() {
   const [changing, setChanging] = useState(false);
   const [changed, setChanged] = useState(false);
   const changeButton = useReturnFocus<HTMLButtonElement>(changing);

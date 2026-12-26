@@ -1,9 +1,10 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { forgetViewer } from "@/api/queries";
+import { aboutQuery, forgetViewer } from "@/api/queries";
 import { AuthForm, type AuthMode } from "./auth-form";
 import { AUTH_LINK_CLASS, AuthPage } from "./auth-page";
+import { ProviderButton, providerErrorText } from "./provider-sign-in";
 import { safeRedirect } from "./redirect";
 
 const PAGE_TEXT = {
@@ -20,9 +21,20 @@ const PAGE_TEXT = {
 } as const;
 
 /**
- * Sign-in or sign-up, then on to `redirect`: the page that sent the person here.
+ * Sign-in or sign-up, by email and password or through the server's providers, then on to
+ * `redirect`: the page that sent the person here. `error` is why a provider's sign-in failed.
  */
-export function SignInPage({ mode, redirect }: { mode: AuthMode; redirect: string | undefined }) {
+export function SignInPage({
+  mode,
+  redirect,
+  error,
+}: {
+  mode: AuthMode;
+  redirect: string | undefined;
+  error?: string | undefined;
+}) {
+  const { data: about } = useQuery(aboutQuery());
+  const providers = about?.signInProviders ?? [];
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const text = PAGE_TEXT[mode];
@@ -38,11 +50,26 @@ export function SignInPage({ mode, redirect }: { mode: AuthMode; redirect: strin
 
   return (
     <AuthPage title={text.title}>
+      {error !== undefined && (
+        <p role="alert" className="text-destructive text-sm">
+          {providerErrorText(error)}
+        </p>
+      )}
       <AuthForm key={mode} mode={mode} onSignedIn={signedIn} />
       {mode === "sign-in" && (
         <Link to="/forgot-password" className={`${AUTH_LINK_CLASS} self-start text-sm`}>
           Forgot your password?
         </Link>
+      )}
+      {providers.length > 0 && (
+        <>
+          <div className="flex items-center gap-3 text-muted-foreground text-xs before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+            or
+          </div>
+          {providers.map((provider) => (
+            <ProviderButton key={provider.id} provider={provider} redirect={redirect} />
+          ))}
+        </>
       )}
       <p className="text-muted-foreground text-sm">
         {text.prompt}{" "}
