@@ -38,6 +38,20 @@ export function preferencesQuery() {
   });
 }
 
+/** The arrangements of a board's tree the viewer saved under a name, by name. */
+export function savedTreesQuery(boardId: string) {
+  return queryOptions({
+    queryKey: ["saved-trees", boardId],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET("/api/v1/boards/{boardId}/saved-trees", {
+          params: { path: { boardId } },
+          signal,
+        }),
+      ),
+  });
+}
+
 export function workspacesQuery() {
   return queryOptions({
     queryKey: ["workspaces"],

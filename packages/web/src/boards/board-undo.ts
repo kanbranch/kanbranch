@@ -36,6 +36,7 @@ import {
 } from "./column-edits";
 import { withDependency, withoutDependency } from "./dependency-edits";
 import { type LaneSort, type LaneSorts, laneSortOf } from "./lane-sorts";
+import { type OwnTree, sameGroups } from "./own-tree";
 import { hasValues, type LevelChanges, nextOf } from "./setup-undo";
 import { orderOf, sameArrangement, type TreeArrangement, treeOrderText } from "./tree-arrangement";
 import { type TreeSpots, withTreeSpots } from "./tree-spots";
@@ -95,6 +96,12 @@ export type BoardTransition =
       readonly kind: "treeArrangement";
       readonly before: TreeArrangement;
       readonly after: TreeArrangement;
+    }
+  | {
+      /** The groups of the viewer's own arrangement of the tree, which their account keeps. */
+      readonly kind: "ownTree";
+      readonly before: OwnTree;
+      readonly after: OwnTree;
     }
   | {
       /** Where cards are in the tree view, or null where the tree places them itself. */
@@ -316,6 +323,24 @@ export function arrangingTreeTransition(
   return { kind: "treeArrangement", before, after };
 }
 
+/** The change of the viewer's own arrangement of the tree, besides its cards' places. */
+export function ownTreeTransition(before: OwnTree, after: OwnTree): BoardTransition {
+  return { kind: "ownTree", before, after };
+}
+
+/**
+ * The viewer's own arrangement, `now`, once `transition` is replayed. It stays the saved
+ * arrangement it is now, unless the change was from one to another.
+ */
+export function ownTreeAfter(
+  now: OwnTree,
+  { before, after }: { readonly before: OwnTree; readonly after: OwnTree },
+  direction: UndoDirection,
+): OwnTree {
+  const target = targetOf({ before, after }, direction);
+  return before.savedId === after.savedId ? { ...target, savedId: now.savedId } : target;
+}
+
 /** The step that takes back arranging the tree another way. */
 export function arrangingTreeStep(before: TreeArrangement, after: TreeArrangement): UndoStep {
   return {
@@ -391,6 +416,8 @@ export interface ViewerChoices {
   readonly laneSorts: LaneSorts;
   /** How they arrange its tree, which their account keeps. */
   readonly treeArrangement: TreeArrangement;
+  /** Their own arrangement of it, besides its cards' places, which their account keeps. */
+  readonly ownTree: OwnTree;
 }
 
 /**
@@ -442,6 +469,8 @@ export function isUnchangedFor(
       );
     case "treeArrangement":
       return sameArrangement(choices.treeArrangement, startOf(transition, direction));
+    case "ownTree":
+      return sameGroups(choices.ownTree.groups, startOf(transition, direction).groups);
     case "treeSpots": {
       const start = startOf(transition, direction);
       return board.cards.every(({ id, treeSpot }) => {
@@ -551,6 +580,7 @@ export function requestFor(
     }
     case "laneSort":
     case "treeArrangement":
+    case "ownTree":
       return undefined;
     case "treeSpots": {
       const onBoard = new Set(board.cards.map(({ id }) => id));

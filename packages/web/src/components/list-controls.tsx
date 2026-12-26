@@ -119,7 +119,7 @@ export function SortChoices<Key extends string>({
   );
 }
 
-/** A part of a menu, under `title`, that picks one of `options`. */
+/** A part of a menu, under `title`, that picks one of `options`; none is picked while `value` is null. */
 export function MenuChoices<Option extends string>({
   title,
   options,
@@ -131,7 +131,7 @@ export function MenuChoices<Option extends string>({
   title: string;
   options: readonly Option[];
   labels: Readonly<Record<Option, string>>;
-  value: Option;
+  value: Option | null;
   onValueChange: (value: Option) => void;
   disabled?: boolean;
 }) {
@@ -139,7 +139,7 @@ export function MenuChoices<Option extends string>({
     <DropdownMenuGroup>
       <DropdownMenuLabel>{title}</DropdownMenuLabel>
       <DropdownMenuRadioGroup
-        value={value}
+        value={value ?? ""}
         disabled={disabled}
         onValueChange={(chosen: string) => onValueChange(choiceOf(chosen, options))}
       >

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  AUTOMATIC_ARRANGEMENTS,
   arrangementFromStorage,
   arrangementText,
   CUSTOM_ARRANGEMENT,
   LINKS_ORDER,
   storedArrangement,
-  TREE_ARRANGEMENTS,
   type TreeArrangement,
   withOrder,
 } from "./tree-arrangement";
@@ -18,8 +18,7 @@ describe("storedArrangement", () => {
       order: { key: "created", order: "desc" },
     };
 
-    expect(TREE_ARRANGEMENTS.map(storedArrangement)).toEqual([
-      "custom",
+    expect(AUTOMATIC_ARRANGEMENTS.map(storedArrangement)).toEqual([
       "links",
       "lanes-by-column",
       "lanes-by-category",
@@ -27,8 +26,9 @@ describe("storedArrangement", () => {
       "lanes-by-priority",
       "lanes-by-complexity",
     ]);
+    expect(storedArrangement(CUSTOM_ARRANGEMENT)).toBe("custom");
     expect(storedArrangement(byTagNewestFirst)).toBe("lanes-by-tag:created-desc");
-    for (const arrangement of [...TREE_ARRANGEMENTS, byTagNewestFirst]) {
+    for (const arrangement of [CUSTOM_ARRANGEMENT, ...AUTOMATIC_ARRANGEMENTS, byTagNewestFirst]) {
       expect(arrangementFromStorage(storedArrangement(arrangement))).toEqual(arrangement);
     }
   });

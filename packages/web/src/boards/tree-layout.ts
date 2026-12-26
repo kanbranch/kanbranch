@@ -3,8 +3,14 @@ import type { ELK, ElkNode } from "elkjs/lib/elk-api";
 import elkWorkerUrl from "elkjs/lib/elk-worker.min.js?url";
 import { routeLinks } from "./link-routes";
 import { laidOutInLanes } from "./tree-lanes";
-import { CARD_NODE_SIZE, edgeIdOf, type TreeLayout, type TreeShape } from "./tree-shape";
-import { everyCardPlaced } from "./tree-spots";
+import {
+  CARD_NODE_SIZE,
+  edgeIdOf,
+  type Point,
+  type TreeLayout,
+  type TreeShape,
+} from "./tree-shape";
+import { everyCardPlaced, snapped } from "./tree-spots";
 
 // Prerequisites to the left of what they unlock, like a tech tree. Links bend in the gaps
 // between layers, away from the cards.
@@ -27,9 +33,8 @@ const IN_GIVEN_ORDER = {
   "elk.layered.crossingMinimization.forceNodeModelOrder": "true",
 };
 
-// Each link leaves its prerequisite's right side and enters its dependent's left side at a
-// point of its own, near the middle where the handles are, so links never share a line and
-// each can be followed.
+// ELK places cards for links that leave a prerequisite's right side and enter a dependent's left
+// side, each at a point of its own near the middle, as `routeLinks` draws them.
 const CARD_PORTS = {
   "elk.portConstraints": "FIXED_SIDE",
   "elk.portAlignment.default": "CENTER",
@@ -38,34 +43,35 @@ const CARD_PORTS = {
 
 /**
  * Where the cards of `shape` and their links go: laid out by ELK while the viewer placed no card,
- * or put in its lanes from there, and else where the viewer put them, with the links routed
- * around them, the cards it leaves out included.
+ * or put in its lanes from there, and else where the viewer put them. Every card goes on the grid
+ * and the links are routed around the cards the same way in all of them, so an arrangement looks
+ * the same once the viewer makes it their own. There, links keep the paths they have in the layout
+ * `shown` before, as far as they can.
  *
- * @throws Error as `laidOutByElk` does.
+ * @throws Error as `placedByElk` does.
  */
-export async function layoutTree(shape: TreeShape): Promise<TreeLayout> {
+export async function layoutTree(shape: TreeShape, shown?: TreeLayout): Promise<TreeLayout> {
   if (Object.keys(shape.spots).length > 0 || shape.reserved !== undefined) {
     const cards = everyCardPlaced(shape);
-    return { cards, routes: routeLinks(cards, shape.dependencies) };
+    return { cards, routes: routeLinks(cards, shape.dependencies, shown) };
   }
-  const laidOut = await laidOutByElk(shape);
+  const placed = await placedByElk(shape);
   if (shape.lanes === undefined) {
-    return laidOut;
+    return { cards: placed, routes: routeLinks(placed, shape.dependencies) };
   }
-  const { cards, lanes } = laidOutInLanes(laidOut.cards, shape.lanes);
+  const { cards, lanes } = laidOutInLanes(placed, shape.lanes);
   return { cards, routes: routeLinks(cards, shape.dependencies), lanes };
 }
 
 /**
  * Places every card of `shape` with ELK's layered algorithm, prerequisites left of their
- * dependents, the cards of each layer in the order of `shape.ranked` if it has one, and routes
- * the links between them around the cards. ELK runs in a web worker, so big boards don't hold
+ * dependents, on the grid, the cards of each layer in the order of `shape.ranked` if it has one. ELK runs in a web worker, so big boards don't hold
  * the page up, which starts on first use, so pages without a tree don't download it.
  *
  * @throws Error if ELK fails to load, or rejects the graph (a dependency names a card
  *   that is not in `shape`).
  */
-async function laidOutByElk(shape: TreeShape): Promise<TreeLayout> {
+async function placedByElk(shape: TreeShape): Promise<Record<string, Point>> {
   const elk = await loadElk();
   const { width, height } = CARD_NODE_SIZE;
   const graph = await elk.layout<ElkNode>({
@@ -87,19 +93,9 @@ async function laidOutByElk(shape: TreeShape): Promise<TreeLayout> {
       targets: [port(dependency, "WEST").id],
     })),
   });
-  return {
-    cards: Object.fromEntries(
-      (graph.children ?? []).map((node) => [node.id, { x: node.x ?? 0, y: node.y ?? 0 }]),
-    ),
-    routes: Object.fromEntries(
-      (graph.edges ?? []).flatMap(({ id, sections }) => {
-        const [section] = sections ?? [];
-        return section === undefined
-          ? []
-          : [[id, [section.startPoint, ...(section.bendPoints ?? []), section.endPoint]]];
-      }),
-    ),
-  };
+  return Object.fromEntries(
+    (graph.children ?? []).map((node) => [node.id, snapped({ x: node.x ?? 0, y: node.y ?? 0 })]),
+  );
 }
 
 /** Where a link leaves its prerequisite (east) or enters its dependent (west). */

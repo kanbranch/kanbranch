@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+import type { Rect } from "@/components/window-position";
 import { fixtureBoard } from "./board-fixture";
 import { applyPlacement } from "./card-moves";
 import { CUSTOM_ARRANGEMENT, LINKS_ORDER } from "./tree-arrangement";
+import { groupsFromLanes } from "./tree-groups";
 import { layoutTree } from "./tree-layout";
 import { CARD_NODE_SIZE, edgeIdOf, type Point, type TreeShape, treeShape } from "./tree-shape";
-import { withTreeSpots } from "./tree-spots";
+import { spotsShown, TREE_GRID, withTreeSpots } from "./tree-spots";
 
 describe("treeShape", () => {
   it("lists cards and dependencies in a fixed order", () => {
@@ -192,7 +194,8 @@ describe("layoutTree", () => {
     for (const [index, lane] of lanes.entries()) {
       const next = lanes[index + 1];
       if (next !== undefined) {
-        expect(lane.y + lane.height).toBeLessThan(next.y);
+        // One line of the dots between them, which are a grid step apart.
+        expect(next.y - (lane.y + lane.height)).toBe(TREE_GRID);
       }
     }
     for (const [cardId, spot] of Object.entries(layout.cards)) {
@@ -214,6 +217,26 @@ describe("layoutTree", () => {
       shape.dependencies.map(edgeIdOf).toSorted(),
     );
   });
+
+  it.each([
+    ["links", { kind: "links", order: LINKS_ORDER }],
+    ["lanes", { kind: "lanes", by: "column", order: LINKS_ORDER }],
+  ] as const)(
+    "looks the same by %s once the viewer makes it their own",
+    async (_name, automatic) => {
+      const board = fixtureBoard();
+      const layout = await layoutTree(treeShape(board, automatic));
+      const own = withTreeSpots(board, spotsShown(board, layout));
+
+      const { cards, routes } = await layoutTree(treeShape(own, CUSTOM_ARRANGEMENT));
+      expect(cards).toEqual(layout.cards);
+      expect(routes).toEqual(layout.routes);
+      if (automatic.kind === "lanes") {
+        const lanes = layout.lanes ?? [];
+        expect(groupsFromLanes(board, automatic.by, lanes).map(boxOf)).toEqual(lanes.map(boxOf));
+      }
+    },
+  );
 
   it("keeps the cards of each layer in the order it is given", async () => {
     const dependencies = ["first", "second", "third"].map((dependentId) => ({
@@ -247,6 +270,10 @@ describe("layoutTree", () => {
     });
   });
 });
+
+function boxOf({ x, y, width, height }: Rect): Rect {
+  return { x, y, width, height };
+}
 
 /** Whether `point` is on the left or right side of the card at `card`. */
 function isOnSide(point: Point | undefined, card: Point, side: "left" | "right"): boolean {

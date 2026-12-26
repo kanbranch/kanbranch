@@ -1,59 +1,31 @@
 import type { BoardDetail } from "@kanbranch/api-client";
-import { useQueryClient } from "@tanstack/react-query";
 import type { PositionChange } from "@xyflow/react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
-import { boardQuery } from "@/api/queries";
-import { arrangingTreeTransition } from "./board-undo";
 import { cardLabel } from "./card-edits";
 import { cardsIn } from "./hidden-columns";
-import { CUSTOM_ARRANGEMENT, type TreeArrangement } from "./tree-arrangement";
-import { treeLayoutQuery } from "./tree-queries";
 import type { Point, TreeLayout } from "./tree-shape";
-import {
-  clearOfReserved,
-  isArranged,
-  snapped,
-  spotsShown,
-  spotsToKeep,
-  type TreeSpots,
-} from "./tree-spots";
-import { useUndoHistory } from "./undo-history";
-import { usePlaceCards } from "./use-tree-spots";
+import { clearOfReserved, placesOf, snapped } from "./tree-spots";
+import type { TreeEdits } from "./use-tree-edits";
 
 /** How long the arrow keys rest before the cards they moved are saved. */
-const NUDGE_REST_MS = 400;
-
-/** How the tree is arranged, and how cards moved in an automatic arrangement change that. */
-export interface MovesArrangement {
-  readonly arrangement: TreeArrangement;
-  readonly onArrange: (arrangement: TreeArrangement) => void;
-  /**
-   * Asks whether the viewer's own places give way to the cards as the tree shows them now, and
-   * resolves to their answer.
-   */
-  readonly confirmReplacing: () => Promise<boolean>;
-}
+export const NUDGE_REST_MS = 400;
 
 /**
  * Where cards are while they are moved, and until the API has taken their new places. In an
- * automatic arrangement, the cards keep the places it gave them, as the viewer's own, and the
- * tree goes custom, after asking when that replaces places the viewer gave cards before.
+ * automatic arrangement, moving one makes the arrangement the viewer's own, as `edit` does.
  *
- * The cards of the columns `leftOut` aren't in the tree: in custom, cards dropped on their places
- * move off them, up or down, and going custom forgets their places, so they show again beside
- * their links.
+ * The cards of the columns `leftOut` aren't in the tree: in custom (`isCustom`), cards dropped on
+ * their places move off them, up or down.
  */
 export function useCardMoves(
   board: BoardDetail,
   layout: TreeLayout,
   leftOut: ReadonlySet<string>,
-  { arrangement, onArrange, confirmReplacing }: MovesArrangement,
+  isCustom: boolean,
+  edit: TreeEdits["edit"],
 ) {
-  const queryClient = useQueryClient();
-  const undoHistory = useUndoHistory();
-  const placeCards = usePlaceCards(board.id);
   const [moved, setMoved] = useState<Readonly<Record<string, Point>>>({});
   // Moves by the arrow keys, saved together once the keys rest.
   const nudged = useRef<Readonly<Record<string, Point>>>({});
@@ -77,44 +49,15 @@ export function useCardMoves(
       Object.entries(nudged.current).map(([id, position]) => [id, snapped(position)]),
     );
     nudged.current = {};
-    const automatic = arrangement.kind !== "custom";
-    const hidden = cardsIn(board, leftOut).flatMap(({ id, treeSpot }) =>
-      treeSpot === null ? [] : [{ id, treeSpot }],
-    );
-    const settled = automatic
-      ? places
-      : clearOfReserved(
-          places,
-          hidden.map(({ treeSpot }) => treeSpot),
-        );
+    const settled = isCustom ? clearOfReserved(places, placesOf(cardsIn(board, leftOut))) : places;
     const isMoved = Object.entries(settled).some(([id, { x, y }]) => {
       const before = layout.cards[id];
       return before?.x !== x || before.y !== y;
     });
     const what = movedText(board, Object.keys(places));
     try {
-      if (!isMoved || (automatic && isArranged(board) && !(await confirmReplacing()))) {
-        return;
-      }
-      const forgotten: TreeSpots = Object.fromEntries(hidden.map(({ id }) => [id, null]));
-      await placeCards.mutateAsync({
-        action: `moving ${what} in the tree`,
-        // The others stay where they are, instead of the tree laying them out around these.
-        spots: {
-          ...(automatic
-            ? { ...forgotten, ...spotsShown(board, layout) }
-            : spotsToKeep(board, layout)),
-          ...settled,
-        },
-      });
-      if (automatic) {
-        // Laid out before the tree goes custom, so no card moves meanwhile.
-        const saved = queryClient.getQueryData(boardQuery(board.id).queryKey);
-        if (saved !== undefined) {
-          await queryClient.ensureQueryData(treeLayoutQuery(saved, CUSTOM_ARRANGEMENT, leftOut));
-        }
-        onArrange(CUSTOM_ARRANGEMENT);
-        undoHistory?.join(board.id, [arrangingTreeTransition(arrangement, CUSTOM_ARRANGEMENT)]);
+      if (isMoved) {
+        await edit({ action: `moving ${what} in the tree`, spots: settled });
       }
     } catch (error) {
       toast.error(`Could not move ${what}.`, { description: errorMessage(error) });

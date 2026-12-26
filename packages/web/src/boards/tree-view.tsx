@@ -1,4 +1,4 @@
-import type { BoardDetail, Card, Dependency } from "@kanbranch/api-client";
+import type { BoardDetail, Card, Dependency, SavedTree, TreeGroup } from "@kanbranch/api-client";
 import type { DependencyGraph } from "@kanbranch/core";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
@@ -35,8 +35,9 @@ import {
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-button";
-import { type CoveredEdges, useCoveredEdges } from "@/components/content-area";
+import { type CoveredEdges, useCoveredEdges, useReadCoveredEdges } from "@/components/content-area";
 import { ErrorMessage } from "@/components/error-message";
+import { NameDialog } from "@/components/name-dialog";
 import { Button } from "@/components/ui/button";
 import { useNarrowScreen } from "@/components/use-narrow-screen";
 import { withoutMenuAfterDrag } from "@/components/use-right-drag-pan";
@@ -58,17 +59,11 @@ import { graphOf, judgeLink, linkErrorMessage } from "./dependency-edits";
 import { midpointOf, pathLength, roundedPath, spotAlong, stepRoute } from "./edge-path";
 import { cardsIn, type HiddenColumns, leftOutColumns } from "./hidden-columns";
 import { LevelChips } from "./level-chips";
-import { ColorDot } from "./level-colors";
 import { LockMark } from "./lock-mark";
 import { useRevealMatch, useSearchMark, useShownOrder } from "./search-marks";
 import { motionAllowed, outlineCard, pointOutCard, revealSpot, revealZoom } from "./show-card";
 import { TreeAddCard } from "./tree-add-card";
-import {
-  type LaneKind,
-  sameArrangement,
-  storedArrangement,
-  type TreeArrangement,
-} from "./tree-arrangement";
+import { sameArrangement, storedArrangement, type TreeArrangement } from "./tree-arrangement";
 import { TreeControls, useFitTree, ZOOM_LIMITS } from "./tree-controls";
 import {
   type CardNode,
@@ -83,9 +78,16 @@ import {
   withNodesMoved,
   withRoutesDropped,
 } from "./tree-elements";
+import { TreeGroupBoxes } from "./tree-group-boxes";
+import {
+  groupsFromLanes,
+  MAX_GROUP_NAME_LENGTH,
+  NEW_GROUP_SIZE,
+  reachPast,
+  rectAround,
+  withGroupAdded,
+} from "./tree-groups";
 import { TreeHelp } from "./tree-help";
-import { laneLabel } from "./tree-lane-groups";
-import { LANE_MARGINS, type LaneBand } from "./tree-lanes";
 import {
   leftButtonPans,
   markPanning,
@@ -103,11 +105,16 @@ import { TREE_GRID } from "./tree-spots";
 import { useUndoHistory } from "./undo-history";
 import { useCardMoves } from "./use-card-moves";
 import { useAddDependency, useRemoveDependency } from "./use-dependency-edits";
+import { useGroupMoves } from "./use-group-moves";
+import { useOwnTree } from "./use-own-tree";
 import { useRevealOpenedCard } from "./use-reveal-opened-card";
+import { useSavedTrees } from "./use-saved-trees";
 import { useTreeArrangement } from "./use-tree-arrangement";
+import { useTreeEdits } from "./use-tree-edits";
 import { useTreeSelection } from "./use-tree-selection";
 import { useBoardViewMemory } from "./view-memory";
 
+const NO_GROUPS: readonly TreeGroup[] = [];
 const NODE_TYPES = { card: CardNodeView };
 const PRO_OPTIONS = { hideAttribution: true };
 const EDGE_TYPES = { dependency: DependencyEdgeView };
@@ -138,10 +145,10 @@ const HANDLE_CLASS = "nopan size-3 border-2 border-muted-foreground bg-backgroun
  * or its Remove button, drops it. The viewer arranges the cards from a menu by the zoom buttons:
  * as they put them, by links, or in lanes by column or category, which their account keeps per
  * board. Dragging a card moves it, from one dot of the grid to the next, with the others
- * selected, and from then on every card keeps its place, the viewer's own, until the menu lays
- * the tree out again; in another arrangement, the cards keep the places it gave them, and the
- * tree goes back to the viewer's own, after asking when that replaces places they gave cards
- * before. Another arrangement fits the view to the tree once laid out. Changing links keeps the
+ * selected, and from then on every card keeps its place, the viewer's own, until they pick an
+ * automatic arrangement; in one of those, the cards keep the places it gave them, its lanes become
+ * groups, and the tree becomes the viewer's own. Groups are named boxes around cards, which move
+ * with them, and the viewer's own can be saved under a name. Another arrangement fits the view to the tree once laid out. Changing links keeps the
  * cards where they are too, in the viewer's own arrangement. A link that would close a loop is
  * refused while dragging, with the check the API runs. New cards are added from a panel in the
  * corner, and a double click on a card edits it, so it doesn't zoom. While the page searches, the
@@ -225,11 +232,16 @@ function useTreeLayout(
   leftOut: ReadonlySet<string>,
   enabled: boolean,
 ) {
-  return useQuery({
-    ...treeLayoutQuery(board, arrangement, leftOut),
+  const shown = useRef<TreeLayout>(undefined);
+  const layout = useQuery({
+    ...treeLayoutQuery(board, arrangement, leftOut, () => shown.current),
     enabled,
     placeholderData: keepPreviousData,
   });
+  useEffect(() => {
+    shown.current = layout.data;
+  }, [layout.data]);
+  return layout;
 }
 
 const DependencyTree = memo(function DependencyTree({
@@ -265,9 +277,13 @@ const DependencyTree = memo(function DependencyTree({
 }) {
   const { editCard } = useCardActions();
   const undoHistory = useUndoHistory();
-  // The question a card moved in an automatic arrangement asks, and how it is answered.
+  const [ownTree, setOwnTree] = useOwnTree(board.id);
+  const savedTrees = useSavedTrees(board.id);
+  // The question asked before a saved arrangement replaces the viewer's own, and how it is
+  // answered.
   const [replacing, setReplacing] = useState<{
     open: boolean;
+    opening: SavedTree;
     answer: (replace: boolean) => void;
   }>();
   useTreeWheelTurns(view, useTreeWheel(mode), ZOOM_LIMITS);
@@ -280,19 +296,29 @@ const DependencyTree = memo(function DependencyTree({
     () => () => memory?.rememberTree(board.id, getViewport()),
     [memory, board.id, getViewport],
   );
-  const inLanes = arrangement.kind === "lanes";
-  const fitViewOptions = useMemo(() => fitViewOptionsFor(covered, inLanes), [covered, inLanes]);
+  const isCustom = arrangement.kind === "custom";
+  // Lanes are groups too, which the first change by hand makes the viewer's own.
+  const shownGroups = useMemo(() => {
+    if (arrangement.kind === "lanes") {
+      return groupsFromLanes(board, arrangement.by, layout.lanes ?? []);
+    }
+    return arrangement.kind === "custom" ? ownTree.groups : NO_GROUPS;
+  }, [arrangement, board, layout.lanes, ownTree.groups]);
+  const fitViewOptions = useMemo(
+    () => fitViewOptionsFor(covered, reachPast(Object.values(layout.cards), shownGroups)),
+    [covered, layout.cards, shownGroups],
+  );
   const fit = useFitTree(fitViewOptions);
-  // What the view was fitted to: another arrangement fits it again once laid out, unless moving a
-  // card brought it, which would pull the tree away from under the pointer.
-  const fittedTo = useRef(storedArrangement(arrangement));
+  // What the view was fitted to: another arrangement, a saved one included, fits it again once laid
+  // out, unless a change by hand brought it, which would pull the tree away from under the pointer.
+  const shown = shownAs(arrangement, ownTree.savedId);
+  const fittedTo = useRef(shown);
   useEffect(() => {
-    const stored = storedArrangement(arrangement);
-    if (laidOut && fittedTo.current !== stored) {
-      fittedTo.current = stored;
+    if (laidOut && fittedTo.current !== shown) {
+      fittedTo.current = shown;
       fit();
     }
-  }, [arrangement, laidOut, fit]);
+  }, [shown, laidOut, fit]);
   const showCard = useCallback(
     (cardId: string) => {
       const card = centerOn(cardId);
@@ -349,14 +375,24 @@ const DependencyTree = memo(function DependencyTree({
   const graph = useMemo(() => graphOf(board), [board]);
   const placedNodes = useMemo(() => treeNodes(board, layout), [board, layout]);
   useShownOrder(useMemo(() => readingOrder(placedNodes), [placedNodes]));
-  const { moved, onMove, onDrop } = useCardMoves(board, layout, leftOut, {
+  const edits = useTreeEdits(board, layout, leftOut, {
     arrangement,
-    onArrange: (next) => {
-      fittedTo.current = storedArrangement(next);
+    shownGroups,
+    onArrange: (next, inViewAs) => {
+      fittedTo.current = shownAs(next, inViewAs);
       onArrangementChange(next);
     },
-    confirmReplacing: () => new Promise((answer) => setReplacing({ open: true, answer })),
+    onOwnTreeChange: setOwnTree,
+    savedTrees,
+    confirmReplacing: (opening) =>
+      new Promise((answer) => setReplacing({ open: true, opening, answer })),
   });
+  const cardMoves = useCardMoves(board, layout, leftOut, isCustom, edits.edit);
+  const groupMoves = useGroupMoves(board, layout, leftOut, shownGroups, isCustom, edits.edit);
+  const moved = useMemo(
+    () => ({ ...cardMoves.moved, ...groupMoves.movedCards }),
+    [cardMoves.moved, groupMoves.movedCards],
+  );
 
   function arrange(next: TreeArrangement): void {
     if (!sameArrangement(next, arrangement)) {
@@ -374,6 +410,32 @@ const DependencyTree = memo(function DependencyTree({
     () => treeEdges(board, layout, selection.edgeIds),
     [board, layout, selection.edgeIds],
   );
+  // Whether a dialog asks the name of a group to add.
+  const [namingGroup, setNamingGroup] = useState(false);
+  const visibleMiddle = useVisibleMiddle(view);
+
+  async function changeGroups(
+    action: string,
+    groups: (current: readonly TreeGroup[]) => readonly TreeGroup[],
+  ): Promise<void> {
+    try {
+      await edits.edit({ action, groups });
+    } catch (error) {
+      toast.error("Could not change the group.", { description: errorMessage(error) });
+    }
+  }
+
+  function addGroup(name: string): void {
+    const selected = [...selection.cards.ids].flatMap((id) => layout.cards[id] ?? []);
+    const middle = visibleMiddle();
+    const rect = rectAround(selected) ?? {
+      x: middle.x - NEW_GROUP_SIZE.width / 2,
+      y: middle.y - NEW_GROUP_SIZE.height / 2,
+      ...NEW_GROUP_SIZE,
+    };
+    void changeGroups(`adding the group ${name}`, (current) => withGroupAdded(current, name, rect));
+  }
+
   const edges = useMemo(() => withRoutesDropped(placedEdges, moved), [placedEdges, moved]);
   const moving = Object.keys(moved).length > 0;
   const leftOutPlaced = useMemo(
@@ -417,14 +479,14 @@ const DependencyTree = memo(function DependencyTree({
           onNodesChange={(changes) => {
             const positions = changes.getByType("position");
             if (positions.length > 0) {
-              onMove(positions);
+              cardMoves.onMove(positions);
             }
             const selections = changes.getByType("select");
             if (selections.length > 0) {
               selection.selectCards(selections);
             }
           }}
-          onNodeDragStop={() => void onDrop()}
+          onNodeDragStop={() => void cardMoves.onDrop()}
           {...modeProps(mode, panButtons)}
           {...(mode === "select" ? { onNodeClick: selection.onNodeClick } : {})}
           selectionMode={SelectionMode.Partial}
@@ -441,6 +503,7 @@ const DependencyTree = memo(function DependencyTree({
           snapToGrid
           snapGrid={SNAP_GRID}
           noPanClassName={NO_PAN_CLASS}
+          className={groupMoves.isMoving ? "moving-group" : ""}
           onEdgesChange={(changes) => {
             const selections = changes.getByType("select");
             if (selections.length > 0) {
@@ -478,9 +541,17 @@ const DependencyTree = memo(function DependencyTree({
           {...ZOOM_LIMITS}
         >
           <Background gap={TREE_GRID} />
-          {arrangement.kind === "lanes" && layout.lanes !== undefined && (
+          {shownGroups.length > 0 && (
             <ViewportPortal>
-              <TreeLanes board={board} by={arrangement.by} lanes={layout.lanes} />
+              <TreeGroupBoxes
+                moves={groupMoves}
+                editable={mode === "select"}
+                onRemove={({ id, name }) =>
+                  void changeGroups(`removing the group ${name}`, (current) =>
+                    current.filter((group) => group.id !== id),
+                  )
+                }
+              />
             </ViewportPortal>
           )}
           {moving && leftOutPlaced.length > 0 && (
@@ -489,15 +560,28 @@ const DependencyTree = memo(function DependencyTree({
             </ViewportPortal>
           )}
           <TreeControls
-            board={board}
             fitViewOptions={fitViewOptions}
             mode={mode}
             onModeChange={onModeChange}
             onRemoveLinks={() =>
               void deleteElements({ edges: [...selection.edgeIds].map((id) => ({ id })) })
             }
-            arrangement={arrangement}
-            onArrangementChange={arrange}
+            arranging={{
+              board,
+              layout,
+              arrangement,
+              onArrangementChange: arrange,
+              ownTree,
+              shownGroups,
+              onOwnTreeChange: (next) => {
+                fittedTo.current = shownAs(arrangement, next.savedId);
+                setOwnTree(next);
+              },
+              savedTrees,
+              edits,
+              selectedCount: selection.cards.ids.size,
+              onAddGroup: () => setNamingGroup(true),
+            }}
           />
           <TreeAddCard
             board={board}
@@ -516,53 +600,40 @@ const DependencyTree = memo(function DependencyTree({
               }
               setReplacing({ ...replacing, open });
             }}
-            title="Arrange the tree yourself?"
-            description="The cards keep the places they have now, as your own, and the tree shows them as you arrange them from now on. The places you gave cards before are replaced."
-            confirmLabel="Arrange it myself"
+            title={`Open ${replacing.opening.name}?`}
+            description="Your current arrangement has unsaved changes."
+            confirmLabel="Open it"
             onConfirm={() => replacing.answer(true)}
           />
         )}
+        <NameDialog
+          open={namingGroup}
+          onOpenChange={setNamingGroup}
+          title="New group"
+          maxLength={MAX_GROUP_NAME_LENGTH}
+          submitLabel="Add"
+          onSubmit={async (name) => addGroup(name)}
+        />
       </ShowCardProvider>
     </BlockerLinksProvider>
   );
 });
 
-/**
- * The bands of the lanes by `by` the tree's cards are in, each with its name, and the dots of its
- * category, tags or level, behind the cards.
- */
-function TreeLanes({
-  board,
-  by,
-  lanes,
-}: {
-  board: BoardDetail;
-  by: LaneKind;
-  lanes: readonly LaneBand[];
-}) {
-  return lanes.map(({ key, x, y, width, height }) => {
-    const { name, category, dots } = laneLabel(board, by, key);
-    return (
-      <section
-        key={key}
-        aria-label={`Lane ${name}`}
-        className="tree-lane absolute top-0 left-0 rounded-2xl border bg-muted/40"
-        style={{ transform: `translate(${x}px, ${y}px)`, width, height }}
-      >
-        <h3 className="flex items-center gap-1.5 px-4 pt-2.5 font-medium text-muted-foreground text-sm">
-          {category !== undefined && <CategoryDot category={category} />}
-          {dots.length > 0 && (
-            <span className="flex items-center gap-0.5">
-              {dots.map(({ id, color }) => (
-                <ColorDot key={id} color={color} className="size-2" />
-              ))}
-            </span>
-          )}
-          <span className="min-w-0 truncate">{name}</span>
-        </h3>
-      </section>
-    );
-  });
+/** What tells arrangements the view is fitted to apart: which one shows, and which saved one. */
+function shownAs(arrangement: TreeArrangement, savedId: string | null): string {
+  const stored = storedArrangement(arrangement);
+  return arrangement.kind === "custom" && savedId !== null ? `${stored}/${savedId}` : stored;
+}
+
+/** Returns a function telling the point of the tree in the middle of what the bars leave of `view`. */
+function useVisibleMiddle(view: RefObject<HTMLElement | null>): () => Point {
+  const { screenToFlowPosition } = useReactFlow();
+  const coveredEdges = useReadCoveredEdges();
+  return () => {
+    const box = view.current?.getBoundingClientRect() ?? new DOMRect();
+    const { left, top } = coveredEdges();
+    return screenToFlowPosition({ x: (left + box.right) / 2, y: (top + box.bottom) / 2 });
+  };
 }
 
 /**
@@ -586,17 +657,19 @@ function LeftOutOutlines({ cards }: { cards: readonly Card[] }) {
 
 /**
  * Fits the tree into what the sidebar and the bar leave of the screen, never zooming past full
- * size, so a lone card doesn't fill it. In lanes, it leaves room for how far they reach past their
- * cards, which React Flow doesn't know of.
+ * size, so a lone card doesn't fill it. It leaves room for how far lanes and groups reach past the
+ * cards (`reach`), which React Flow doesn't know of.
  */
-function fitViewOptionsFor(covered: CoveredEdges, inLanes: boolean): FitViewOptions {
-  const { top, bottom, side } = inLanes ? LANE_MARGINS : { top: 0, bottom: 0, side: 0 };
+function fitViewOptionsFor(
+  covered: CoveredEdges,
+  { top, right, bottom, left }: ReturnType<typeof reachPast>,
+): FitViewOptions {
   return {
     maxZoom: 1,
     padding: {
       top: `${covered.top + FIT_MARGIN_PX + top}px`,
-      left: `${covered.left + FIT_MARGIN_PX + side}px`,
-      right: `${FIT_MARGIN_PX + side}px`,
+      left: `${covered.left + FIT_MARGIN_PX + left}px`,
+      right: `${FIT_MARGIN_PX + right}px`,
       bottom: `${FIT_MARGIN_PX + bottom}px`,
     },
   };

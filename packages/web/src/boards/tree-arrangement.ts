@@ -44,9 +44,8 @@ export type ArrangementName = Exclude<TreeArrangement["kind"], "lanes"> | `lanes
 
 export const CUSTOM_ARRANGEMENT: TreeArrangement = { kind: "custom" };
 
-/** The arrangements the tree offers, ordered by links, in the order its menu lists them. */
-export const TREE_ARRANGEMENTS: readonly TreeArrangement[] = [
-  CUSTOM_ARRANGEMENT,
+/** The automatic arrangements, ordered by links, in the order the tree's menu lists them. */
+export const AUTOMATIC_ARRANGEMENTS: readonly TreeArrangement[] = [
   { kind: "links", order: LINKS_ORDER },
   ...LANE_KINDS.map((by) => ({ kind: "lanes", by, order: LINKS_ORDER }) as const),
 ];
@@ -103,7 +102,7 @@ export function storedArrangement(arrangement: TreeArrangement): string {
 /** The arrangement `stored` names, or custom, as before the viewer chose one. */
 export function arrangementFromStorage(stored: string | null): TreeArrangement {
   const [name, order] = stored?.split(":") ?? [];
-  const arrangement = TREE_ARRANGEMENTS.find((choice) => arrangementName(choice) === name);
+  const arrangement = AUTOMATIC_ARRANGEMENTS.find((choice) => arrangementName(choice) === name);
   return arrangement === undefined
     ? CUSTOM_ARRANGEMENT
     : withOrder(arrangement, parsedSort(order, TREE_ORDER_KEYS) ?? LINKS_ORDER);

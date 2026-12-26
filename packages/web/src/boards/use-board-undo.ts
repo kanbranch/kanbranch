@@ -11,6 +11,7 @@ import {
   type BoardTransition,
   expectedAfter,
   isUnchangedFor,
+  ownTreeAfter,
   requestFor,
   type UndoDirection,
 } from "./board-undo";
@@ -18,6 +19,7 @@ import { laneSortsFromStorage, laneSortsKey, storedLaneSorts, withLaneSort } fro
 import { putTreeSpots } from "./tree-queries";
 import { useUndoHistory } from "./undo-history";
 import { useBoardMutation } from "./use-board-mutation";
+import { changeOwnTree, ownTreeNow } from "./use-own-tree";
 import { arrangementNow, changeArrangement } from "./use-tree-arrangement";
 
 /** A step that can't be replayed without overwriting what someone changed since. */
@@ -44,13 +46,22 @@ export function useBoardUndo(boardId: string): void {
     const board = queryClient.getQueryData(queryKey);
     const sortsKey = laneSortsKey(boardId);
     const sorts = laneSortsFromStorage(readSetting(sortsKey));
-    const choices = { laneSorts: sorts, treeArrangement: arrangementNow(queryClient, boardId) };
+    const choices = {
+      laneSorts: sorts,
+      treeArrangement: arrangementNow(queryClient, boardId),
+      ownTree: ownTreeNow(queryClient, boardId),
+    };
     if (board === undefined || !isUnchangedFor(board, transition, direction, choices)) {
       throw new ChangedSince();
     }
     if (transition.kind === "treeArrangement") {
       const arrangement = direction === "undo" ? transition.before : transition.after;
       await changeArrangement(queryClient, boardId, arrangement);
+      return;
+    }
+    if (transition.kind === "ownTree") {
+      const ownTree = ownTreeAfter(choices.ownTree, transition, direction);
+      await changeOwnTree(queryClient, boardId, ownTree);
       return;
     }
     if (transition.kind === "laneSort") {

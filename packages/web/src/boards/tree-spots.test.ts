@@ -9,6 +9,7 @@ import {
   type ViewerChoices,
 } from "./board-undo";
 import { withCardAdded } from "./card-edits";
+import { EMPTY_OWN_TREE } from "./own-tree";
 import { CUSTOM_ARRANGEMENT } from "./tree-arrangement";
 import { CARD_NODE_SIZE, type Point, treeShape } from "./tree-shape";
 import {
@@ -21,7 +22,11 @@ import {
   withTreeSpots,
 } from "./tree-spots";
 
-const CHOICES: ViewerChoices = { laneSorts: {}, treeArrangement: CUSTOM_ARRANGEMENT };
+const CHOICES: ViewerChoices = {
+  laneSorts: {},
+  treeArrangement: CUSTOM_ARRANGEMENT,
+  ownTree: EMPTY_OWN_TREE,
+};
 
 const SPOTS: TreeSpots = {
   spec: { x: 0, y: 0 },

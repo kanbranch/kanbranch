@@ -1,5 +1,5 @@
 import type { Dependency } from "@kanbranch/api-client";
-import { CARD_NODE_SIZE, edgeIdOf, type Point } from "./tree-shape";
+import { CARD_NODE_SIZE, edgeIdOf, type Point, type TreeLayout } from "./tree-shape";
 
 // The paths of the links between cards people placed, which no layout algorithm routed: in
 // horizontal and vertical segments, around the cards where there is a way.
@@ -33,51 +33,129 @@ interface Taken {
  * side to the dependent's left, around the other cards, as short and as straight as it can, and
  * apart from the links before it. A path crosses cards only when every way does. Links of cards
  * that are not placed are left out.
+ *
+ * With the layout `shown` before, links whose cards stay where they are, or move together, keep
+ * their path unless a card is now in its way, so moving a card changes no links but its own.
  */
 export function routeLinks(
   cards: Readonly<Record<string, Point>>,
   dependencies: readonly Dependency[],
+  shown?: TreeLayout,
 ): Record<string, readonly Point[]> {
   const links = dependencies.filter(
     ({ prerequisiteId, dependentId }) =>
       cards[prerequisiteId] !== undefined && cards[dependentId] !== undefined,
   );
-  const portOf = portsOf(cards, links);
-  const taken: Taken[] = [];
+  const kept = shown === undefined ? {} : keptPaths(cards, links, shown);
+  const portOf = portsOf(cards, links, kept);
+  const taken: Taken[] = links.flatMap((link) => {
+    const path = kept[edgeIdOf(link)];
+    return path === undefined
+      ? []
+      : [{ prerequisiteId: link.prerequisiteId, segments: segmentsOf(path) }];
+  });
   return Object.fromEntries(
     links.map((link) => {
+      const id = edgeIdOf(link);
+      const keptPath = kept[id];
+      if (keptPath !== undefined) {
+        return [id, keptPath];
+      }
       const from = portOf(link, "prerequisiteId");
       const to = portOf(link, "dependentId");
       const path = bestPath(from, to, link, cards, taken);
       taken.push({ prerequisiteId: link.prerequisiteId, segments: segmentsOf(path) });
-      return [edgeIdOf(link), path];
+      return [id, path];
+    }),
+  );
+}
+
+/** The paths of `shown` that still lead to their cards and cross no more cards than before. */
+function keptPaths(
+  cards: Readonly<Record<string, Point>>,
+  links: readonly Dependency[],
+  shown: TreeLayout,
+): Record<string, readonly Point[]> {
+  const movedBy = (id: string): Point | undefined => {
+    const [now, before] = [cards[id], shown.cards[id]];
+    return now && before && { x: now.x - before.x, y: now.y - before.y };
+  };
+  return Object.fromEntries(
+    links.flatMap((link) => {
+      const id = edgeIdOf(link);
+      const path = shown.routes[id];
+      const [by, dependentBy] = [movedBy(link.prerequisiteId), movedBy(link.dependentId)];
+      if (!path || !by || by.x !== dependentBy?.x || by.y !== dependentBy.y) {
+        return [];
+      }
+      const moved =
+        by.x === 0 && by.y === 0 ? path : path.map(({ x, y }) => ({ x: x + by.x, y: y + by.y }));
+      const isClear =
+        cardsCrossed(segmentsOf(moved), link, cards) <=
+        cardsCrossed(segmentsOf(path), link, shown.cards);
+      return isClear ? [[id, moved] as const] : [];
     }),
   );
 }
 
 /**
  * Where each link leaves its prerequisite and enters its dependent: a point of its own around the
- * middle of the side, in the order of the cards at the other end, so links cross less.
+ * middle of the side, in the order of the cards at the other end, so links cross less. Links with
+ * a `kept` path stay where it has them, and the others go between them in that order.
  */
 function portsOf(
   cards: Readonly<Record<string, Point>>,
   links: readonly Dependency[],
+  kept: Readonly<Record<string, readonly Point[]>>,
 ): (link: Dependency, end: keyof Dependency) => Point {
   const spotOf = (id: string): Point => cards[id] ?? { x: 0, y: 0 };
   return (link, end) => {
     const other = end === "prerequisiteId" ? "dependentId" : "prerequisiteId";
+    const card = spotOf(link[end]);
+    const middle = card.y + CARD_NODE_SIZE.height / 2;
     const siblings = links
       .filter((sibling) => sibling[end] === link[end])
       .toSorted((one, two) => spotOf(one[other]).y - spotOf(two[other]).y);
-    const room = CARD_NODE_SIZE.height - 2 * PORT_MARGIN;
-    const gap = Math.min(PORT_GAP, room / Math.max(1, siblings.length - 1));
-    const offset = (siblings.indexOf(link) - (siblings.length - 1) / 2) * gap;
-    const card = spotOf(link[end]);
+    const offsets = offsetsAround(
+      siblings.map((sibling) => {
+        const point = kept[edgeIdOf(sibling)]?.at(end === "prerequisiteId" ? 0 : -1);
+        return point === undefined ? undefined : point.y - middle;
+      }),
+    );
     return {
       x: end === "prerequisiteId" ? card.x + CARD_NODE_SIZE.width : card.x,
-      y: card.y + CARD_NODE_SIZE.height / 2 + offset,
+      y: middle + (offsets[siblings.indexOf(link)] ?? 0),
     };
   };
+}
+
+/**
+ * How far from the middle of a card's side each of its links goes, in their order: where `kept`
+ * has it, or `PORT_GAP` from the one before, closer where there is less room.
+ */
+function offsetsAround(kept: readonly (number | undefined)[]): number[] {
+  const limit = CARD_NODE_SIZE.height / 2 - PORT_MARGIN;
+  if (kept.every((offset) => offset === undefined)) {
+    const gap = Math.min(PORT_GAP, (2 * limit) / Math.max(1, kept.length - 1));
+    return kept.map((_, index) => (index - (kept.length - 1) / 2) * gap);
+  }
+  const offsets = [...kept];
+  const firstKept = offsets.findIndex((offset) => offset !== undefined);
+  // Up from the first one kept, then down from it.
+  for (let index = firstKept - 1; index >= 0; index -= 1) {
+    const below = offsets[index + 1] ?? 0;
+    offsets[index] = below - Math.min(PORT_GAP, (below + limit) / (index + 2));
+  }
+  for (let index = firstKept + 1; index < offsets.length; index += 1) {
+    if (offsets[index] === undefined) {
+      const above = offsets[index - 1] ?? 0;
+      const next = kept.findIndex((offset, at) => at > index && offset !== undefined);
+      const end = next === -1 ? limit : (kept[next] ?? limit);
+      const steps = (next === -1 ? offsets.length : next) - index + 1;
+      offsets[index] = above + Math.min(PORT_GAP, (end - above) / steps);
+    }
+  }
+  return offsets.map((offset) => offset ?? 0);
 }
 
 function bestPath(
@@ -122,14 +200,20 @@ function candidatePaths(from: Point, to: Point, cards: readonly Point[]): (reado
         end - step * PORT_GAP,
       ]);
       const besideCards = cards.flatMap(({ x }) => [x - STUB, x + CARD_NODE_SIZE.width + STUB]);
-      const channels = [(start + end) / 2, ...steps, ...besideCards];
+      const channels = [
+        (start + end) / 2,
+        ...steps,
+        ...besideCards.toSorted((one, two) => one - two),
+      ];
       for (const x of new Set(channels.filter((x) => x >= start && x <= end))) {
         paths.push([from, { x, y: from.y }, { x, y: to.y }, to]);
       }
     }
   }
   const lanes = new Set(
-    cards.flatMap(({ y }) => [y - LANE_OFFSET, y + CARD_NODE_SIZE.height + LANE_OFFSET]),
+    cards
+      .flatMap(({ y }) => [y - LANE_OFFSET, y + CARD_NODE_SIZE.height + LANE_OFFSET])
+      .toSorted((one, two) => one - two),
   );
   for (const y of lanes) {
     for (const out of [start, start + PORT_GAP]) {

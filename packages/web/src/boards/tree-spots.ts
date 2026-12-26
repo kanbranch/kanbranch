@@ -1,4 +1,4 @@
-import type { BoardDetail, Dependency } from "@kanbranch/api-client";
+import type { BoardDetail, Card, Dependency } from "@kanbranch/api-client";
 import { isPendingCard } from "./card-edits";
 import { CARD_NODE_SIZE, type Point, type TreeLayout, type TreeShape } from "./tree-shape";
 
@@ -27,6 +27,11 @@ export function snapped({ x, y }: Point): Point {
 /** Whether the viewer placed a card of the board, so its tree no longer lays itself out. */
 export function isArranged(board: BoardDetail): boolean {
   return board.cards.some(({ treeSpot }) => treeSpot !== null);
+}
+
+/** Where the viewer put `cards`, leaving out those they didn't place. */
+export function placesOf(cards: readonly Pick<Card, "treeSpot">[]): Point[] {
+  return cards.flatMap(({ treeSpot }) => (treeSpot === null ? [] : [treeSpot]));
 }
 
 /** The board with the cards `spots` names placed there. */

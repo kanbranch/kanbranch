@@ -13,6 +13,8 @@ import {
   isUnchangedFor,
   linkingStep,
   movingStep,
+  ownTreeAfter,
+  ownTreeTransition,
   requestFor,
   restoringStep,
   sortingStep,
@@ -22,9 +24,14 @@ import {
 import { withCardEdited, withoutCard } from "./card-edits";
 import { applyPlacement } from "./card-moves";
 import { CUSTOM_ORDER } from "./lane-sorts";
+import { EMPTY_OWN_TREE } from "./own-tree";
 import { CUSTOM_ARRANGEMENT, LINKS_ORDER } from "./tree-arrangement";
 
-const CHOICES: ViewerChoices = { laneSorts: {}, treeArrangement: CUSTOM_ARRANGEMENT };
+const CHOICES: ViewerChoices = {
+  laneSorts: {},
+  treeArrangement: CUSTOM_ARRANGEMENT,
+  ownTree: EMPTY_OWN_TREE,
+};
 
 function cardOf(board: BoardDetail, cardId: string): Card {
   const card = board.cards.find(({ id }) => id === cardId);
@@ -270,6 +277,21 @@ describe("arranging the tree", () => {
     expect(isUnchangedFor(fixtureBoard(), transition, "undo", CHOICES)).toBe(false);
     expect(isUnchangedFor(fixtureBoard(), transition, "redo", CHOICES)).toBe(true);
     expect(requestFor(fixtureBoard(), transition, "undo")).toBeUndefined();
+  });
+
+  it("takes back changes to the groups, keeping the arrangement the tree is saved as since", () => {
+    const group = { id: "g1", name: "Backend", x: 0, y: 0, width: 400, height: 200 };
+    const added = { groups: [group], savedId: null };
+    const change = { before: EMPTY_OWN_TREE, after: added };
+    const transition = ownTreeTransition(change.before, change.after);
+    const saved = { ...added, savedId: "saved" };
+    const board = fixtureBoard();
+
+    expect(isUnchangedFor(board, transition, "undo", { ...CHOICES, ownTree: saved })).toBe(true);
+    expect(isUnchangedFor(board, transition, "undo", CHOICES)).toBe(false);
+    expect(ownTreeAfter(saved, change, "undo")).toEqual({ groups: [], savedId: "saved" });
+    const opening = { before: added, after: { groups: [], savedId: "other" } };
+    expect(ownTreeAfter(opening.after, opening, "undo")).toEqual(added);
   });
 
   it("says how the cards are ordered, unless by links", () => {

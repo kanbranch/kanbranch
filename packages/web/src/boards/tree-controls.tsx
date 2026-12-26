@@ -1,4 +1,3 @@
-import type { BoardDetail } from "@kanbranch/api-client";
 import { type FitViewOptions, Panel, useReactFlow, useViewportStore } from "@xyflow/react";
 import {
   ChevronDownIcon,
@@ -7,16 +6,11 @@ import {
   MaximizeIcon,
   MinusIcon,
   MousePointer2Icon,
-  NetworkIcon,
   PlusIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useRef } from "react";
-import { toast } from "sonner";
-import { errorMessage } from "@/api/client";
 import { useReadCoveredEdges } from "@/components/content-area";
 import { SWITCH_FRAME, SWITCH_OPTION } from "@/components/control-surface";
-import { MenuChoices } from "@/components/list-controls";
-import { SORT_ORDER_LABELS, SORT_ORDERS } from "@/components/list-order";
 import { PAGE_BAR_BUTTON, PageBarDivider } from "@/components/page-bar";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,23 +28,10 @@ import {
   withKeys,
 } from "@/settings/key-bindings";
 import { useShortcut } from "@/settings/use-shortcut";
+import { ArrangeMenu, type ArrangeMenuProps } from "./arrange-menu";
 import { motionAllowed } from "./show-card";
-import {
-  ARRANGEMENT_LABELS,
-  arrangementFromStorage,
-  arrangementName,
-  arrangementText,
-  orderOf,
-  TREE_ARRANGEMENTS,
-  TREE_ORDER_KEYS,
-  TREE_ORDER_LABELS,
-  type TreeArrangement,
-  withOrder,
-} from "./tree-arrangement";
 import type { TreeMode } from "./tree-mode";
 import { wheelZoomFactor, zoomedAround } from "./tree-scroll";
-import { isArranged } from "./tree-spots";
-import { usePlaceCards } from "./use-tree-spots";
 
 /** How far the tree zooms out and in. */
 export const ZOOM_LIMITS = { minZoom: 0.2, maxZoom: 2 };
@@ -77,22 +58,19 @@ const MODES = [
  * glide, unless the viewer asks for less motion.
  */
 export function TreeControls({
-  board,
   fitViewOptions,
   mode,
   onModeChange,
   onRemoveLinks,
-  arrangement,
-  onArrangementChange,
+  arranging,
 }: {
-  board: BoardDetail;
   fitViewOptions: FitViewOptions;
   mode: TreeMode;
   onModeChange: (mode: TreeMode) => void;
   /** Removes the selected links, which only has a key: each link has its own button. */
   onRemoveLinks: () => void;
-  arrangement: TreeArrangement;
-  onArrangementChange: (arrangement: TreeArrangement) => void;
+  /** What the menu that arranges the cards needs. */
+  arranging: ArrangeMenuProps;
 }) {
   const buttons = useRef<HTMLDivElement>(null);
   const keys = useKeyBindings();
@@ -131,11 +109,7 @@ export function TreeControls({
         </Button>
         <ZoomMenu />
         <PageBarDivider />
-        <ArrangeMenu
-          board={board}
-          arrangement={arrangement}
-          onArrangementChange={onArrangementChange}
-        />
+        <ArrangeMenu {...arranging} />
       </div>
     </Panel>
   );
@@ -282,103 +256,4 @@ export function useFitTree(fitViewOptions: FitViewOptions): () => void {
   return useCallback(() => {
     void fitView({ ...fitViewOptions, duration: durationOf(FIT_DURATION_MS) });
   }, [fitView, fitViewOptions]);
-}
-
-/** Between the menu's columns, or on phones, where they are one under the other, between rows. */
-const COLUMN_DIVIDER = "md:mx-1 md:-my-1 md:h-auto md:w-px";
-
-/**
- * The menu that arranges the tree for the viewer, in three columns: as they put its cards, by its
- * links, or in lanes, then what orders the cards of each column of links, and which way. The
- * automatic arrangements, which show it pressed, share that order. While the arrangement is the
- * viewer's own, which has none, it can lay the tree out again, forgetting where they put its
- * cards.
- */
-function ArrangeMenu({
-  board,
-  arrangement,
-  onArrangementChange,
-}: {
-  board: BoardDetail;
-  arrangement: TreeArrangement;
-  onArrangementChange: (arrangement: TreeArrangement) => void;
-}) {
-  const placeCards = usePlaceCards(board.id);
-  const order = orderOf(arrangement);
-  const label = `Arrange cards: ${arrangementText(arrangement)}`;
-
-  async function layOutAgain(): Promise<void> {
-    try {
-      await placeCards.mutateAsync({
-        action: "laying out the tree again",
-        spots: Object.fromEntries(
-          board.cards.flatMap(({ id, treeSpot }) => (treeSpot === null ? [] : [[id, null]])),
-        ),
-      });
-    } catch (error) {
-      toast.error("Could not lay out the tree again.", { description: errorMessage(error) });
-    }
-  }
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={label}
-        title={label}
-        render={
-          <Button
-            variant="ghost"
-            className={cn(
-              PAGE_BAR_BUTTON,
-              "size-8",
-              arrangement.kind !== "custom" && "bg-active text-foreground",
-            )}
-          />
-        }
-      >
-        <NetworkIcon aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="end" sideOffset={8} className="w-auto min-w-44">
-        <div className="flex max-md:flex-col">
-          <MenuChoices
-            title="Arrange by"
-            options={TREE_ARRANGEMENTS.map(arrangementName)}
-            labels={ARRANGEMENT_LABELS}
-            value={arrangementName(arrangement)}
-            onValueChange={(name) =>
-              onArrangementChange(withOrder(arrangementFromStorage(name), order))
-            }
-          />
-          <DropdownMenuSeparator className={COLUMN_DIVIDER} />
-          <MenuChoices
-            title="Order by"
-            options={TREE_ORDER_KEYS}
-            labels={TREE_ORDER_LABELS}
-            value={order.key}
-            onValueChange={(key) => onArrangementChange(withOrder(arrangement, { ...order, key }))}
-            disabled={arrangement.kind === "custom"}
-          />
-          <DropdownMenuSeparator className={COLUMN_DIVIDER} />
-          <MenuChoices
-            title="Order"
-            options={SORT_ORDERS}
-            labels={SORT_ORDER_LABELS}
-            value={order.order}
-            onValueChange={(way) =>
-              onArrangementChange(withOrder(arrangement, { ...order, order: way }))
-            }
-            disabled={order.key === "links"}
-          />
-        </div>
-        {arrangement.kind === "custom" && isArranged(board) && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem disabled={placeCards.isPending} onClick={() => void layOutAgain()}>
-              Lay out again
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
 }

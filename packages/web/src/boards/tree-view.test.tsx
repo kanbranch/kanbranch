@@ -1,4 +1,4 @@
-import type { BoardDetail, Card } from "@kanbranch/api-client";
+import type { BoardDetail, Card, SavedTree } from "@kanbranch/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
@@ -139,7 +139,7 @@ describe("arranging the tree", () => {
   /** The names of the lanes the tree shows, top to bottom. */
   function laneNames(): (string | null)[] {
     return screen
-      .queryAllByRole("region", { name: /^Lane / })
+      .queryAllByRole("region", { name: /^Group / })
       .map((lane) => lane.getAttribute("aria-label"));
   }
 
@@ -153,7 +153,6 @@ describe("arranging the tree", () => {
     const choices = (title: string) =>
       within(within(menu).getByRole("group", { name: title })).getAllByRole("menuitemradio");
     expect(choices("Arrange by").map((item) => item.textContent)).toEqual([
-      "Custom",
       "Links",
       "Columns",
       "Categories",
@@ -161,14 +160,17 @@ describe("arranging the tree", () => {
       "Priority",
       "Complexity",
     ]);
-    // The viewer's own arrangement has no order.
+    // The viewer's own arrangement is none of these, and has no order.
+    for (const choice of within(menu).getAllByRole("menuitemradio")) {
+      expect(choice.getAttribute("aria-checked")).toBe("false");
+    }
     for (const choice of [...choices("Order by"), ...choices("Order")]) {
       expect(choice.getAttribute("aria-disabled")).toBe("true");
     }
     fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Categories" }));
 
     await waitFor(() =>
-      expect(laneNames()).toEqual(["Lane Not started", "Lane In progress", "Lane Done"]),
+      expect(laneNames()).toEqual(["Group Not started", "Group In progress", "Group Done"]),
     );
     expect(screen.getByRole("button", { name: "Arrange cards: Lanes by category" })).toBeDefined();
     await waitFor(() =>
@@ -194,7 +196,7 @@ describe("arranging the tree", () => {
     renderApp("/boards/board/tree", api);
 
     await waitFor(() =>
-      expect(laneNames()).toEqual(["Lane To do", "Lane In progress", "Lane Done"]),
+      expect(laneNames()).toEqual(["Group To do", "Group In progress", "Group Done"]),
     );
   });
 
@@ -256,7 +258,253 @@ describe("arranging the tree", () => {
     });
     renderApp("/boards/board/tree", api);
 
-    await waitFor(() => expect(laneNames()).toEqual(["Lane bug, UI", "Lane No tags"]));
+    await waitFor(() => expect(laneNames()).toEqual(["Group bug, UI", "Group No tags"]));
+  });
+});
+
+describe("groups and saved arrangements", () => {
+  const TIMES = { createdAt: "2026-12-06T10:00:00.000Z", updatedAt: "2026-12-06T10:00:00.000Z" };
+  const GROUP = { id: "g1", name: "Backend", x: -40, y: -40, width: 320, height: 200 };
+  const SPOTS = { spec: { x: 0, y: 0 }, api: { x: 400, y: 0 }, docs: { x: 400, y: 200 } };
+
+  /** The fixture board's API, with the cards of `SPOTS` placed there, and saved trees. */
+  function placedApi(saved: SavedTree[] = []) {
+    const board = fixtureBoard();
+    let cards = board.cards.map((card) => ({
+      ...card,
+      treeSpot: { ...SPOTS, repo: { x: 0, y: 200 }, launch: { x: 800, y: 0 } }[card.id] ?? null,
+    }));
+    const api = apiFor(board);
+    api.on("GET /api/v1/boards/board", () => json({ ...board, cards }));
+    api.on("PUT /api/v1/boards/board/tree-spots", (body) => {
+      const { spots } = body as { spots: { cardId: string; spot: Card["treeSpot"] }[] };
+      const placed = new Map(spots.map(({ cardId, spot }) => [cardId, spot]));
+      cards = cards.map((card) => ({
+        ...card,
+        treeSpot: placed.has(card.id) ? (placed.get(card.id) ?? null) : card.treeSpot,
+      }));
+      return json({ items: spots });
+    });
+    api.on("GET /api/v1/boards/board/saved-trees", () => json({ items: saved }));
+    api.on("POST /api/v1/boards/board/saved-trees", (body) => {
+      const created = { id: "new", boardId: "board", ...TIMES, ...(body as object) } as SavedTree;
+      saved.push(created);
+      return json(created, 201);
+    });
+    return api;
+  }
+
+  function withGroup(api: FakeApi): FakeApi {
+    api.preferences.push({
+      name: "tree-own",
+      workspaceId: "workspace",
+      boardId: "board",
+      value: JSON.stringify({ groups: [GROUP], savedId: null }),
+      updatedAt: TIMES.updatedAt,
+    });
+    return api;
+  }
+
+  /** The viewer's groups as the account keeps them last, by name. */
+  function keptGroups(api: FakeApi): { name: string; x: number; y: number }[] {
+    const kept = api.preferences.find(({ name }) => name === "tree-own");
+    return kept === undefined ? [] : JSON.parse(kept.value).groups;
+  }
+
+  it("adds a group from the menu, renames it and removes it", async () => {
+    stubReactFlowApis();
+    const api = placedApi();
+    renderApp("/boards/board/tree", api);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Arrange cards: Custom" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "New group..." }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), {
+      target: { value: "Backend" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(keptGroups(api)).toEqual([expect.objectContaining({ name: "Backend" })]),
+    );
+
+    const type = (value: string, key: string) => {
+      const field = screen.getByRole("textbox", { name: "Group name" });
+      fireEvent.change(field, { target: { value } });
+      fireEvent.keyDown(field, { key });
+    };
+    fireEvent.doubleClick(await screen.findByRole("button", { name: "Backend" }));
+    type("Nothing", "Escape");
+    const name = screen.getByRole("button", { name: "Backend" });
+    expect(document.activeElement).toBe(name);
+    fireEvent.doubleClick(name);
+    type("API", "Enter");
+    await waitFor(() =>
+      expect(keptGroups(api)).toEqual([expect.objectContaining({ name: "API" })]),
+    );
+
+    fireEvent.click(await screen.findByLabelText("Remove group API"));
+    await waitFor(() => expect(keptGroups(api)).toEqual([]));
+    expect(api.sent("PUT").some(({ path }) => path.endsWith("/tree-spots"))).toBe(false);
+  });
+
+  it("moves a group with its cards by the arrow keys", async () => {
+    stubReactFlowApis();
+    const api = withGroup(placedApi());
+    renderApp("/boards/board/tree", api);
+
+    const name = await screen.findByRole("button", { name: "Backend" });
+    fireEvent.keyDown(name, { key: "ArrowDown" });
+    fireEvent.keyDown(name, { key: "ArrowLeft" });
+
+    await waitFor(() => expect(keptGroups(api)).toEqual([{ ...GROUP, x: -60, y: -20 }]));
+    const placed = api.sent("PUT").find(({ path }) => path.endsWith("/tree-spots"));
+    expect(placed?.body).toEqual({ spots: [{ cardId: "spec", spot: { x: -20, y: 20 } }] });
+  });
+
+  it("saves the tree under a name, and opens it again after asking", async () => {
+    stubReactFlowApis();
+    const api = withGroup(placedApi());
+    renderApp("/boards/board/tree", api);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Arrange cards: Custom" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Save as..." }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), {
+      target: { value: "Release" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByLabelText("Arrange cards: Release")).toBeDefined();
+    expect(api.sent("POST")[0]?.body).toMatchObject({
+      name: "Release",
+      groups: [GROUP],
+      spots: SPOTS,
+    });
+
+    fireEvent.click(await screen.findByLabelText("Remove group Backend"));
+    fireEvent.click(await screen.findByLabelText("Arrange cards: Release (changed)"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Discard changes" }));
+    expect(await screen.findByLabelText("Arrange cards: Release")).toBeDefined();
+    await waitFor(() => expect(keptGroups(api)).toEqual([GROUP]));
+  });
+
+  it("asks before an automatic arrangement replaces places no saved one keeps", async () => {
+    stubReactFlowApis();
+    renderApp("/boards/board/tree", placedApi());
+    const choose = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Arrange cards: Custom" }));
+      const menu = await screen.findByRole("group", { name: "Arrange by" });
+      fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Links" }));
+      return screen.findByRole("alertdialog", { name: "Arrange by links?" });
+    };
+
+    fireEvent.click(within(await choose()).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    fireEvent.click(within(await choose()).getByRole("button", { name: "Arrange" }));
+
+    expect(await screen.findByLabelText("Arrange cards: By links")).toBeDefined();
+  });
+
+  it("asks before saving over one of the same name", async () => {
+    stubReactFlowApis();
+    const saved = { id: "s1", boardId: "board", name: "Release", spots: {}, groups: [], ...TIMES };
+    const trees: SavedTree[] = [saved];
+    const api = withGroup(placedApi(trees));
+    api.on("PATCH /api/v1/saved-trees/s1", (body) => {
+      trees[0] = { ...saved, ...(body as object) };
+      return json(trees[0]);
+    });
+    renderApp("/boards/board/tree", api);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Arrange cards: Custom" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Save as..." }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), {
+      target: { value: "release" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const question = await screen.findByRole("alertdialog", { name: "Replace Release?" });
+    expect(api.sent("PATCH")).toEqual([]);
+    fireEvent.click(within(question).getByRole("button", { name: "Replace" }));
+
+    expect(await screen.findByLabelText("Arrange cards: release")).toBeDefined();
+    expect(api.sent("POST")).toEqual([]);
+    expect(api.sent("PATCH")[0]?.body).toMatchObject({ name: "release", groups: [GROUP] });
+  });
+
+  it("asks before opening one over places no saved one keeps", async () => {
+    stubReactFlowApis();
+    const saved = { id: "s1", boardId: "board", name: "Release", spots: SPOTS, groups: [GROUP] };
+    const api = placedApi([{ ...saved, ...TIMES }]);
+    renderApp("/boards/board/tree", api);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Arrange cards: Custom" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Release" }));
+    const question = await screen.findByRole("alertdialog", { name: "Open Release?" });
+    fireEvent.click(within(question).getByRole("button", { name: "Open it" }));
+
+    expect(await screen.findByLabelText("Arrange cards: Release")).toBeDefined();
+    await waitFor(() => expect(keptGroups(api)).toEqual([GROUP]));
+  });
+});
+
+describe("the list of saved arrangements", () => {
+  it("shows without any, with a button to save one", async () => {
+    stubReactFlowApis();
+    renderApp("/boards/board/tree", apiFor(fixtureBoard()));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Arrange cards: Custom" }));
+    const list = await screen.findByRole("group", { name: "Saved arrangements" });
+    expect(within(list).getByText("None yet")).toBeDefined();
+    expect(screen.getByRole("menuitem", { name: "Save as..." })).toBeDefined();
+  });
+
+  it("renames one from the button beside it", async () => {
+    stubReactFlowApis();
+    const times = { createdAt: "2026-12-06T10:00:00.000Z", updatedAt: "2026-12-06T10:00:00.000Z" };
+    let saved = { id: "s1", boardId: "board", name: "Team", spots: {}, groups: [], ...times };
+    const api = apiFor(fixtureBoard())
+      .on("GET /api/v1/boards/board/saved-trees", () => json({ items: [saved] }))
+      .on("PATCH /api/v1/saved-trees/s1", (body) => {
+        saved = { ...saved, ...(body as { name: string }) };
+        return json(saved);
+      });
+    renderApp("/boards/board/tree", api);
+
+    fireEvent.click(await screen.findByRole("button", { name: /^Arrange cards: / }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Rename arrangement Team" }));
+    const field = await screen.findByRole("textbox", { name: "Arrangement name" });
+    expect((field as HTMLInputElement).value).toBe("Team");
+    fireEvent.change(field, { target: { value: "Everyone" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+
+    await waitFor(() => expect(api.sent("PATCH")[0]?.body).toEqual({ name: "Everyone" }));
+    expect(await screen.findByRole("menuitemradio", { name: "Everyone" })).toBeDefined();
+  });
+
+  it("asks first, from the button beside each", async () => {
+    stubReactFlowApis();
+    const times = { createdAt: "2026-12-06T10:00:00.000Z", updatedAt: "2026-12-06T10:00:00.000Z" };
+    let saved = [
+      { id: "s1", boardId: "board", name: "Release", spots: {}, groups: [], ...times },
+      { id: "s2", boardId: "board", name: "Team", spots: {}, groups: [], ...times },
+    ];
+    const api = apiFor(fixtureBoard())
+      .on("GET /api/v1/boards/board/saved-trees", () => json({ items: saved }))
+      .on("DELETE /api/v1/saved-trees/s2", () => {
+        saved = saved.slice(0, 1);
+        return new Response(null, { status: 204 });
+      });
+    renderApp("/boards/board/tree", api);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Arrange cards: Custom" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete arrangement Team" }));
+    const question = await screen.findByRole("alertdialog", { name: "Delete Team?" });
+    expect(api.sent("DELETE")).toEqual([]);
+    fireEvent.click(within(question).getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(api.sent("DELETE")).toHaveLength(1));
+    fireEvent.click(await screen.findByRole("button", { name: "Arrange cards: Custom" }));
+    await waitFor(() => expect(screen.queryByRole("menuitemradio", { name: "Team" })).toBeNull());
+    expect(screen.getByRole("menuitemradio", { name: "Release" })).toBeDefined();
   });
 });
 

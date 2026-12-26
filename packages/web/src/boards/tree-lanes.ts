@@ -4,8 +4,9 @@ import { CARD_NODE_SIZE, type Point } from "./tree-shape";
 /** Room above a lane's cards, for its name, and below them. */
 const LANE_TOP = 40;
 const LANE_BOTTOM = 24;
-/** Room between lanes, and on either side of the cards. */
-const LANE_GAP = 24;
+// With these, cards on the grid get lanes on the grid, which become groups as they are.
+/** Room between lanes, a step of the grid, so one line of dots shows, and beside the cards. */
+const LANE_GAP = 20;
 const LANE_SIDE = 40;
 /** From one row of cards in a lane to the next. */
 const ROW_STEP = CARD_NODE_SIZE.height + 24;

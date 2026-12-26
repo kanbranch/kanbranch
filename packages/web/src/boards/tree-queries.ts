@@ -11,17 +11,19 @@ import { arrangementNow } from "./use-tree-arrangement";
 /**
  * The layout of the board's tree arranged as `arrangement` says, without the cards of the columns
  * `leftOut`, computed once per tree shape. Through the query cache, the last layout stays on
- * screen while a changed shape is laid out.
+ * screen while a changed shape is laid out. `shownNow` gives the layout on screen, which the new
+ * one keeps the links of where it can.
  */
 export function treeLayoutQuery(
   board: BoardDetail,
   arrangement: TreeArrangement,
   leftOut?: ReadonlySet<string>,
+  shownNow?: () => TreeLayout | undefined,
 ) {
   const shape = treeShape(board, arrangement, leftOut);
   return queryOptions({
     queryKey: ["tree-layout", shape],
-    queryFn: () => layoutTree(shape),
+    queryFn: () => layoutTree(shape, shownNow?.()),
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });

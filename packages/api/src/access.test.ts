@@ -115,6 +115,11 @@ describe.skipIf(!hasTestDatabase)("access", () => {
       const tag = await ada.post<{ id: string }>(`/workspaces/${workspaceId}/tags`, {
         name: "bug",
       });
+      const savedTree = await ada.post<{ id: string }>(`/boards/${boardId}/saved-trees`, {
+        name: "Mine",
+        spots: {},
+        groups: [],
+      });
       const params = {
         workspaceId,
         boardId,
@@ -129,6 +134,7 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         levelId: scale?.levels[0]?.id ?? "",
         kind: "priority",
         tagId: tag.body.id,
+        savedTreeId: savedTree.body.id,
         name: "order",
       };
       const bob = await signUp("Bob");
@@ -149,6 +155,8 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         "PATCH /cards/{cardId}": { title: "Taken" },
         "POST /cards/{cardId}/move": { columnId: done },
         "PUT /boards/{boardId}/tree-spots": { spots: [{ cardId: second, spot: null }] },
+        "POST /boards/{boardId}/saved-trees": { name: "Intruder", spots: {}, groups: [] },
+        "PATCH /saved-trees/{savedTreeId}": { name: "Taken" },
         "PUT /columns/{columnId}/card-order": { cardIds: [second] },
         "POST /scales/{scaleId}/levels": { name: "Intruder" },
         "PATCH /levels/{levelId}": { name: "Taken" },
@@ -165,6 +173,7 @@ describe.skipIf(!hasTestDatabase)("access", () => {
         await ada.get(`/boards/${boardId}`),
         await ada.get(`/workspaces/${workspaceId}/scales`),
         await ada.get(`/workspaces/${workspaceId}/tags`),
+        await ada.get(`/boards/${boardId}/saved-trees`),
       ];
       const before = await snapshot();
 

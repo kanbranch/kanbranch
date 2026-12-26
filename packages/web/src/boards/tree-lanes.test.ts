@@ -28,7 +28,7 @@ describe("laidOutInLanes", () => {
       width: 336 + width + 80,
       height: 40 + height + 24,
     });
-    expect(done?.y).toBe((todo?.height ?? 0) + 24);
+    expect(done?.y).toBe((todo?.height ?? 0) + 20);
     // Side by side in the layout, so side by side in their lane.
     expect(cards.repo).toEqual({ x: 0, y: 40 });
     expect(cards.api).toEqual({ x: 336, y: 40 });

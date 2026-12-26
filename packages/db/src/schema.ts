@@ -564,6 +564,60 @@ export const dependencies = pgTable(
   ],
 );
 
+/** Where a card or a group of cards is in the tree view, in pixels at full size. */
+export interface SavedTreeSpot {
+  x: number;
+  y: number;
+}
+
+/** A named box around cards in the tree view. */
+export interface SavedTreeGroup extends SavedTreeSpot {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  /** Shown as dots by its name: a column category, and colors such as those of tags. */
+  category?: ColumnCategory | undefined;
+  colors?: LevelColor[] | undefined;
+}
+
+/**
+ * Arrangements of a board's tree that people saved under a name, for themselves: where its cards
+ * went, by card id, cards deleted since included, and the groups around them. They go with the
+ * board, and when the person leaves its workspace.
+ */
+export const savedTrees = pgTable(
+  "saved_trees",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    boardId: uuid("board_id").notNull(),
+    name: text("name").notNull(),
+    spots: jsonb("spots").$type<Record<string, SavedTreeSpot>>().notNull(),
+    groups: jsonb("groups").$type<SavedTreeGroup[]>().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "saved_trees_member_fk",
+      columns: [table.workspaceId, table.userId],
+      foreignColumns: [workspaceMembers.workspaceId, workspaceMembers.userId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "saved_trees_board_fk",
+      columns: [table.boardId, table.workspaceId],
+      foreignColumns: [boards.id, boards.workspaceId],
+    }).onDelete("cascade"),
+    uniqueIndex("saved_trees_name_unique").on(
+      table.userId,
+      table.boardId,
+      sql`lower(${table.name})`,
+    ),
+  ],
+);
+
 /**
  * What people choose for how they see things, kept on their account so it follows them between
  * devices, such as the order of their workspaces or the widths of a board's columns: the

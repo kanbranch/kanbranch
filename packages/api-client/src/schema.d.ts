@@ -3704,6 +3704,240 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/boards/{boardId}/saved-trees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your saved arrangements of a board's tree
+         * @description By name, whatever its case. They are yours alone.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    boardId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Your arrangements of the board's tree. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["SavedTree"][];
+                        };
+                    };
+                };
+                /** @description No such board. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Save an arrangement of a board's tree under a name
+         * @description It keeps where cards go and the groups around them. Saving one moves no card: place them with `PUT /boards/{boardId}/tree-spots`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    boardId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Unique among your arrangements of the board, whatever its case. */
+                        name: string;
+                        /** @description Where each card goes, by card id: the top left corner of its place, in pixels at full size. May name cards deleted since. */
+                        spots: {
+                            [key: string]: {
+                                x: number;
+                                y: number;
+                            };
+                        };
+                        groups: components["schemas"]["TreeGroup"][];
+                    };
+                };
+            };
+            responses: {
+                /** @description The new arrangement. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedTree"];
+                    };
+                };
+                /** @description The body is invalid, or another of your arrangements has the name. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such board. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description You already have 50 arrangements of this board, or another got the name at the same moment. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/saved-trees/{savedTreeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a saved arrangement
+         * @description The board's cards stay where they are.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    savedTreeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The arrangement is gone. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No such arrangement of yours. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Rename a saved arrangement or change what it holds
+         * @description `spots` and `groups` replace all of those it has.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    savedTreeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Unique among your arrangements of the board, whatever its case. */
+                        name?: string;
+                        /** @description Where each card goes, by card id: the top left corner of its place, in pixels at full size. May name cards deleted since. */
+                        spots?: {
+                            [key: string]: {
+                                x: number;
+                                y: number;
+                            };
+                        };
+                        groups?: components["schemas"]["TreeGroup"][];
+                    };
+                };
+            };
+            responses: {
+                /** @description The changed arrangement. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedTree"];
+                    };
+                };
+                /** @description The body is invalid, or another of your arrangements has the name. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such arrangement of yours. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Another arrangement got the name at the same moment. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4566,6 +4800,43 @@ export interface components {
             value: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        SavedTree: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            boardId: string;
+            /** @description Unique among your arrangements of the board, whatever its case. */
+            name: string;
+            /** @description Where each card goes, by card id: the top left corner of its place, in pixels at full size. May name cards deleted since. */
+            spots: {
+                [key: string]: {
+                    x: number;
+                    y: number;
+                };
+            };
+            groups: components["schemas"]["TreeGroup"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        /** @description A named box around cards in the tree view: its top left corner and its size, in pixels at full size. */
+        TreeGroup: {
+            /** @description Chosen by the client, unique among the arrangement's groups. */
+            id: string;
+            name: string;
+            x: number;
+            y: number;
+            width: number;
+            height: number;
+            /**
+             * @description Shown as a dot by its name.
+             * @enum {string}
+             */
+            category?: "not_started" | "active" | "done";
+            /** @description Shown as dots by its name, such as the colors of tags. */
+            colors?: components["schemas"]["LevelColor"][];
         };
     };
     responses: never;

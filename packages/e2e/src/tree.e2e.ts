@@ -121,10 +121,6 @@ test.describe("tree", () => {
     await page.keyboard.press("Control+y");
     await expect(page.getByText("Redid moving #3 Test in the tree.")).toBeVisible();
     expect(await spots()).toEqual(placed);
-
-    await page.getByRole("button", { name: "Arrange cards: Custom" }).click();
-    await page.getByRole("menuitem", { name: "Lay out again" }).click();
-    await expect.poll(spots).toEqual([null, null, null]);
   });
 
   test("keeps cards where they are when the first link is added", async ({

@@ -27,6 +27,7 @@ import type { DeletedCardRow } from "./store/deleted-cards";
 import type { HistoryEntryRow } from "./store/history";
 import type { MemberRow } from "./store/members";
 import type { PreferenceRow } from "./store/preferences";
+import type { SavedTreeRow } from "./store/saved-trees";
 import type { BoardScales, LevelRow, ScaleWithLevels } from "./store/scales";
 import type { TagRow } from "./store/tags";
 import type { MemberWorkspaceRow } from "./store/workspaces";
@@ -347,6 +348,55 @@ export const cardTreeSpotSchema = z
   })
   .openapi("CardTreeSpot");
 
+/** The most groups a tree has, so what an account keeps stays small. */
+export const MAX_TREE_GROUPS = 50;
+const MAX_GROUP_COLORS = 20;
+const treeLength = z.int().positive().max(MAX_TREE_COORDINATE);
+
+const treeGroupSchema = z
+  .strictObject({
+    id: z.string().min(1).max(64).openapi({
+      description: "Chosen by the client, unique among the arrangement's groups.",
+    }),
+    name: nameSchema,
+    x: treeCoordinate,
+    y: treeCoordinate,
+    width: treeLength,
+    height: treeLength,
+    category: categorySchema.optional().openapi({ description: "Shown as a dot by its name." }),
+    colors: z
+      .array(levelColorSchema)
+      .max(MAX_GROUP_COLORS)
+      .optional()
+      .openapi({ description: "Shown as dots by its name, such as the colors of tags." }),
+  })
+  .openapi("TreeGroup", {
+    description:
+      "A named box around cards in the tree view: its top left corner and its size, in pixels at full size.",
+  });
+
+/** What an arrangement of a board's tree saved under a name holds. */
+export const savedTreeFields = {
+  name: nameSchema.openapi({
+    description: "Unique among your arrangements of the board, whatever its case.",
+  }),
+  spots: z.record(z.uuid(), z.object({ x: treeCoordinate, y: treeCoordinate })).openapi({
+    description:
+      "Where each card goes, by card id: the top left corner of its place, in pixels at full size. May name cards deleted since.",
+  }),
+  groups: z
+    .array(treeGroupSchema)
+    .max(MAX_TREE_GROUPS)
+    .refine(
+      (groups) => new Set(groups.map(({ id }) => id)).size === groups.length,
+      "Must give each group an id of its own.",
+    ),
+};
+
+export const savedTreeSchema = z
+  .object({ id: z.uuid(), boardId: z.uuid(), ...savedTreeFields, ...timestamps })
+  .openapi("SavedTree");
+
 export const cardSchema = z
   .object({
     id: z.uuid(),
@@ -652,6 +702,7 @@ export type WorkspaceCardResponse = z.infer<typeof workspaceCardSchema>;
 export type LevelResponse = z.infer<typeof levelSchema>;
 export type ScaleResponse = z.infer<typeof scaleSchema>;
 export type TagResponse = z.infer<typeof tagSchema>;
+export type SavedTreeResponse = z.infer<typeof savedTreeSchema>;
 export type PreferenceResponse = z.infer<typeof preferenceSchema>;
 export type Warning = z.infer<typeof warningSchema>;
 export type DependencyResponse = z.infer<typeof dependencySchema>;
@@ -783,6 +834,17 @@ export function toWorkspaceCard(row: WorkspaceCardRow): WorkspaceCardResponse {
     boardName: row.boardName,
     columnName: row.columnName,
     category: row.category,
+    ...timestampsOf(row),
+  };
+}
+
+export function toSavedTree(row: SavedTreeRow): SavedTreeResponse {
+  return {
+    id: row.id,
+    boardId: row.boardId,
+    name: row.name,
+    spots: row.spots,
+    groups: row.groups,
     ...timestampsOf(row),
   };
 }

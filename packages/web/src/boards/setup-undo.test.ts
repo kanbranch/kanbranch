@@ -12,6 +12,7 @@ import {
   type ViewerChoices,
 } from "./board-undo";
 import { columnOf, withColumnChanged, withColumnMoved, withoutColumn } from "./column-edits";
+import { EMPTY_OWN_TREE } from "./own-tree";
 import {
   boardEditingStep,
   columnAddingStep,
@@ -27,7 +28,11 @@ import {
 } from "./setup-undo";
 import { CUSTOM_ARRANGEMENT } from "./tree-arrangement";
 
-const CHOICES: ViewerChoices = { laneSorts: {}, treeArrangement: CUSTOM_ARRANGEMENT };
+const CHOICES: ViewerChoices = {
+  laneSorts: {},
+  treeArrangement: CUSTOM_ARRANGEMENT,
+  ownTree: EMPTY_OWN_TREE,
+};
 
 function only(step: UndoStep | undefined): BoardTransition {
   const transition = step?.transitions[0];

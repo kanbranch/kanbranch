@@ -27,6 +27,7 @@ import { healthRoutes } from "./routes/health";
 import { historyRoutes } from "./routes/history";
 import { memberRoutes } from "./routes/members";
 import { preferenceRoutes } from "./routes/preferences";
+import { savedTreeRoutes } from "./routes/saved-trees";
 import { scaleRoutes } from "./routes/scales";
 import { tagRoutes } from "./routes/tags";
 import { IMPORT_PATH, workspaceRoutes } from "./routes/workspaces";
@@ -77,6 +78,7 @@ const RACE_CONSTRAINTS: ReadonlySet<string> = new Set([
   "scale_levels_position_unique",
   "scale_levels_name_unique",
   "tags_name_unique",
+  "saved_trees_name_unique",
   "card_tags_card_fk",
   "card_places_card_fk",
   "card_tags_tag_fk",
@@ -191,6 +193,7 @@ export function createApp({
   app.route(API_PREFIX, scaleRoutes({ db }));
   app.route(API_PREFIX, tagRoutes({ db }));
   app.route(API_PREFIX, preferenceRoutes({ db }));
+  app.route(API_PREFIX, savedTreeRoutes({ db }));
 
   // Referenced by `unlockConditionField`; recursive, so it stays one small component.
   app.openAPIRegistry.register(UNLOCK_CONDITION_COMPONENT, createUnlockConditionShape());
