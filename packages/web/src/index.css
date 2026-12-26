@@ -920,7 +920,12 @@
 
 /* Fields on the dots, which would show through them, and in kanban columns are filled like cards. */
 :is(.dot-grid, [data-slot="lane"])
-  :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"]):not(:disabled) {
+  :is(
+    [data-slot="input"],
+    [data-slot="textarea"],
+    [data-slot="native-select"],
+    [data-slot="select-trigger"]
+  ):not(:disabled) {
   background-color: var(--card);
 }
 

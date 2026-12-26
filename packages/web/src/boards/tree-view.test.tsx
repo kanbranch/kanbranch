@@ -4,7 +4,15 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 import { NO_TAG_FILTER } from "@/tags/tags";
-import { type FakeApi, fakeApi, json, renderApp, stubFetch, stubReactFlowApis } from "@/testing";
+import {
+  choose,
+  type FakeApi,
+  fakeApi,
+  json,
+  renderApp,
+  stubFetch,
+  stubReactFlowApis,
+} from "@/testing";
 import { fixtureBoard } from "./board-fixture";
 import { CardActionsProvider } from "./card-actions";
 import { NO_HIDDEN_COLUMNS } from "./hidden-columns";
@@ -391,9 +399,8 @@ describe("hiding columns in the tree", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Add card" }));
     const form = screen.getByRole("group", { name: "New card" });
     const column = within(form).getByRole("combobox", { name: "Column" });
-    expect(column).toHaveProperty("value", "doing");
-    expect(within(column).getByRole("option", { name: "To do (hidden)" })).toBeDefined();
-    fireEvent.change(column, { target: { value: "todo" } });
+    expect(within(column).getByText("In progress")).toBeDefined();
+    await choose(column, "To doHidden", "To do");
     const title = within(form).getByRole("textbox", { name: "Title" });
     fireEvent.change(title, { target: { value: "Write the tests" } });
     fireEvent.submit(title);
@@ -425,13 +432,13 @@ describe("adding cards in the tree", () => {
     const form = screen.getByRole("group", { name: "New card" });
     const column = within(form).getByRole("combobox", { name: "Column" });
     const title = within(form).getByRole("textbox", { name: "Title" });
-    expect(column).toHaveProperty("value", "todo");
+    expect(within(column).getByText("To do")).toBeDefined();
     expect(document.activeElement).toBe(title);
 
     fireEvent.change(title, { target: { value: "Write the tests" } });
     fireEvent.submit(title);
     await waitFor(() => expect(title).toHaveProperty("value", ""));
-    fireEvent.change(column, { target: { value: "doing" } });
+    await choose(column, "In progress");
     fireEvent.change(title, { target: { value: "Review the API" } });
     fireEvent.submit(title);
     expect(await screen.findByText("Review the API")).toBeDefined();

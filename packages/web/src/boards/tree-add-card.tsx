@@ -1,14 +1,13 @@
 import type { BoardDetail, Column } from "@kanbranch/api-client";
 import { Panel, useInternalNode } from "@xyflow/react";
 import { PlusIcon } from "lucide-react";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { NameForm } from "@/components/name-form";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useReturnFocus } from "@/components/use-return-focus";
 import { columnForNewCard, MAX_TITLE_LENGTH } from "./card-edits";
+import { ColumnField } from "./column-field";
 import { type HiddenColumns, leftOutColumns } from "./hidden-columns";
 import { useCreateCard } from "./use-card-edits";
 
@@ -103,7 +102,6 @@ function NewCardForm({
   onClose: () => void;
 }) {
   const createCard = useCreateCard(board.id);
-  const columnFieldId = useId();
 
   async function add(title: string): Promise<void> {
     const card = await createCard.mutateAsync({
@@ -123,21 +121,12 @@ function NewCardForm({
       aria-label="New card"
       className="flex w-80 flex-col gap-3 rounded-lg border bg-background p-3 shadow-xs"
     >
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={columnFieldId}>Column</Label>
-        <NativeSelect
-          id={columnFieldId}
-          className="w-full"
-          value={column.id}
-          onChange={(event) => onChooseColumn(event.target.value)}
-        >
-          {board.columns.map((option) => (
-            <NativeSelectOption key={option.id} value={option.id}>
-              {hidden.ids.has(option.id) ? `${option.name} (hidden)` : option.name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </div>
+      <ColumnField
+        board={board}
+        columnId={column.id}
+        hidden={hidden.ids}
+        onChange={onChooseColumn}
+      />
       <NameForm
         label="Title"
         placeholder="Card title"

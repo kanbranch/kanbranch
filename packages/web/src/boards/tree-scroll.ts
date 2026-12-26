@@ -1,4 +1,4 @@
-import { useReactFlow } from "@xyflow/react";
+import { useReactFlow, type Viewport, type XYPosition } from "@xyflow/react";
 import { type RefObject, useEffect } from "react";
 import type { TreeWheel } from "@/settings/tree-wheel";
 
@@ -25,7 +25,7 @@ export function wheelEffect(turn: WheelPress, wheel: TreeWheel): WheelEffect | u
   if (turn.ctrlKey || turn.metaKey) {
     return undefined;
   }
-  const unit = turn.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : LINE_PX;
+  const unit = pixelsPerUnit(turn);
   const x = turn.deltaX * unit;
   const y = turn.deltaY * unit;
   const held = turn.shiftKey ? "shift" : turn.altKey ? "alt" : "plain";
@@ -36,13 +36,36 @@ export function wheelEffect(turn: WheelPress, wheel: TreeWheel): WheelEffect | u
   const by = y === 0 ? x : y;
   switch (wheel[held]) {
     case "zoom":
-      return { kind: "zoom", factor: 2 ** (-by * ZOOM_PER_PX) };
+      return { kind: "zoom", factor: zoomFactorOf(by) };
     case "vertical":
       // Touchpads move both ways at once.
       return { kind: "scroll", x: held === "plain" ? x : 0, y: by };
     case "horizontal":
       return { kind: "scroll", x: by, y: 0 };
   }
+}
+
+/** How much a turn of the wheel zooms, whatever is held with it. */
+export function wheelZoomFactor(turn: Pick<WheelEvent, "deltaY" | "deltaMode">): number {
+  return zoomFactorOf(turn.deltaY * pixelsPerUnit(turn));
+}
+
+function zoomFactorOf(pixels: number): number {
+  return 2 ** (-pixels * ZOOM_PER_PX);
+}
+
+function pixelsPerUnit({ deltaMode }: Pick<WheelEvent, "deltaMode">): number {
+  return deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : LINE_PX;
+}
+
+/** `viewport` at another `zoom`, with what shows at `point`, a spot of the view, staying there. */
+export function zoomedAround(viewport: Viewport, point: XYPosition, zoom: number): Viewport {
+  const by = zoom / viewport.zoom;
+  return {
+    x: point.x - (point.x - viewport.x) * by,
+    y: point.y - (point.y - viewport.y) * by,
+    zoom,
+  };
 }
 
 /** Scrolls and zooms the tree in `view` by the wheel, but with Ctrl, which React Flow does. */
@@ -64,7 +87,8 @@ export function useTreeWheelTurns(
       // The browser would go back a page at the end of a sideways swipe.
       event.preventDefault();
       event.stopPropagation();
-      const { x, y, zoom } = getViewport();
+      const viewport = getViewport();
+      const { x, y, zoom } = viewport;
       if (effect.kind === "scroll") {
         void setViewport({ x: x - effect.x, y: y - effect.y, zoom });
         return;
@@ -73,12 +97,7 @@ export function useTreeWheelTurns(
       // What is under the pointer stays there.
       const box = element.getBoundingClientRect();
       const pointer = { x: event.clientX - box.left, y: event.clientY - box.top };
-      const by = next / zoom;
-      void setViewport({
-        x: pointer.x - (pointer.x - x) * by,
-        y: pointer.y - (pointer.y - y) * by,
-        zoom: next,
-      });
+      void setViewport(zoomedAround(viewport, pointer, next));
     }
     // React's own wheel listeners are passive, and can't prevent anything.
     element?.addEventListener("wheel", onWheel, { capture: true, passive: false });

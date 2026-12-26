@@ -2,7 +2,15 @@ import type { BoardDetail, Card } from "@kanbranch/api-client";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { boardQuery } from "@/api/queries";
-import { type FakeApi, fakeApi, json, problem, renderApp, stubReactFlowApis } from "@/testing";
+import {
+  choose,
+  type FakeApi,
+  fakeApi,
+  json,
+  problem,
+  renderApp,
+  stubReactFlowApis,
+} from "@/testing";
 import { fixtureBoard } from "./board-fixture";
 import { type CardChanges, pendingCardId, withCardEdited, withoutCard } from "./card-edits";
 
@@ -58,16 +66,6 @@ function cardIn(lane: HTMLElement, title: string): HTMLElement {
   const card = within(lane).getByText(title).closest<HTMLElement>("[data-card-id]");
   if (card === null) throw new Error(`"${title}" is not on a card.`);
   return card;
-}
-
-/** Opens `select` and picks the option named `name`. */
-async function choose(select: HTMLElement, name: string): Promise<void> {
-  fireEvent.click(select);
-  const option = await screen.findByRole("option", { name });
-  // The menu takes a click only when it also began on the option.
-  fireEvent.pointerDown(option);
-  fireEvent.click(option);
-  expect(await within(select).findByText(name)).toBeDefined();
 }
 
 async function editCard(title: string): Promise<HTMLElement> {

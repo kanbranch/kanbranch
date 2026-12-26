@@ -10,9 +10,10 @@ import {
   NetworkIcon,
   PlusIcon,
 } from "lucide-react";
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
+import { useReadCoveredEdges } from "@/components/content-area";
 import { SWITCH_FRAME, SWITCH_OPTION } from "@/components/control-surface";
 import { SortChoices } from "@/components/list-controls";
 import { PAGE_BAR_BUTTON, PageBarDivider } from "@/components/page-bar";
@@ -49,6 +50,7 @@ import {
   withOrder,
 } from "./tree-arrangement";
 import type { TreeMode } from "./tree-mode";
+import { wheelZoomFactor, zoomedAround } from "./tree-scroll";
 import { isArranged } from "./tree-spots";
 import { usePlaceCards } from "./use-tree-spots";
 
@@ -170,32 +172,68 @@ function ModeSwitch({
   );
 }
 
-/** How far the tree is zoomed, over a menu that changes it, open while zooming step by step. */
+/**
+ * How far the tree is zoomed, over a menu that changes it, open while zooming step by step. The
+ * wheel over it zooms too. All of them zoom around the middle of what the sidebar and the page's
+ * bar leave of the tree.
+ */
 function ZoomMenu() {
-  const { getZoom, zoomTo } = useReactFlow();
+  const { getViewport, getZoom, setViewport } = useReactFlow();
+  const coveredEdges = useReadCoveredEdges();
+  const trigger = useRef<HTMLButtonElement>(null);
   const percent = useViewportStore(({ transform }) => Math.round(transform[2] * 100));
   const isFarthest = useViewportStore(({ transform }) => transform[2] <= ZOOM_LIMITS.minZoom);
   const isClosest = useViewportStore(({ transform }) => transform[2] >= ZOOM_LIMITS.maxZoom);
   // Where the zoom in progress ends, so quick presses add up instead of starting from midway.
   const zoomingTo = useRef<number | undefined>(undefined);
 
+  async function zoomTo(zoom: number, duration: number): Promise<void> {
+    const view = trigger.current?.closest(".react-flow")?.getBoundingClientRect();
+    if (view === undefined) {
+      return;
+    }
+    const covered = coveredEdges();
+    const middle = {
+      x: (covered.left + view.right) / 2 - view.left,
+      y: (covered.top + view.bottom) / 2 - view.top,
+    };
+    // React Flow's default glide swings around a middle that isn't the whole view's.
+    await setViewport(zoomedAround(getViewport(), middle, zoom), {
+      duration,
+      interpolate: "linear",
+    });
+  }
+
   async function glideTo(zoom: number): Promise<void> {
     zoomingTo.current = zoom;
-    await zoomTo(zoom, { duration: durationOf(ZOOM_DURATION_MS) });
+    await zoomTo(zoom, durationOf(ZOOM_DURATION_MS));
     if (zoomingTo.current === zoom) {
       zoomingTo.current = undefined;
     }
   }
 
   function zoomBy(factor: number): void {
-    const { minZoom, maxZoom } = ZOOM_LIMITS;
-    const zoom = (zoomingTo.current ?? getZoom()) * factor;
-    void glideTo(Math.min(maxZoom, Math.max(minZoom, zoom)));
+    void glideTo(withinLimits((zoomingTo.current ?? getZoom()) * factor));
   }
+
+  const onWheel = useEffectEvent((event: WheelEvent) => {
+    // With Ctrl, the browser would zoom the page.
+    event.preventDefault();
+    zoomingTo.current = undefined;
+    void zoomTo(withinLimits(getZoom() * wheelZoomFactor(event)), 0);
+  });
+  useEffect(() => {
+    const button = trigger.current;
+    const listener = (event: WheelEvent) => onWheel(event);
+    // React's own wheel listeners are passive, and can't prevent anything.
+    button?.addEventListener("wheel", listener, { passive: false });
+    return () => button?.removeEventListener("wheel", listener);
+  }, []);
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
+        ref={trigger}
         aria-label={`Zoom: ${percent}%`}
         title="Zoom"
         render={<Button variant="ghost" className={cn(PAGE_BAR_BUTTON, "gap-1 pr-1.5 pl-2")} />}
@@ -230,6 +268,10 @@ function ZoomMenu() {
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+function withinLimits(zoom: number): number {
+  return Math.min(ZOOM_LIMITS.maxZoom, Math.max(ZOOM_LIMITS.minZoom, zoom));
 }
 
 function durationOf(milliseconds: number): number {

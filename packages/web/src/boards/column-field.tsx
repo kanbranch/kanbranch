@@ -11,20 +11,25 @@ import {
 import { cn } from "@/lib/utils";
 import { CategoryDot } from "./category-dot";
 
+const NO_COLUMNS: ReadonlySet<string> = new Set();
+
 /**
  * The field of a card's form that picks its column, each with its category's dot. The columns in
- * `closed`, which the board's lock policy keeps the card out of, show but can't be picked.
+ * `closed`, which the board's lock policy keeps the card out of, show but can't be picked. Those
+ * in `hidden`, which the tree hides, say so.
  */
 export function ColumnField({
   board,
   columnId,
-  closed,
+  closed = NO_COLUMNS,
+  hidden = NO_COLUMNS,
   onChange,
   className,
 }: {
   board: BoardDetail;
   columnId: string;
-  closed: ReadonlySet<string>;
+  closed?: ReadonlySet<string>;
+  hidden?: ReadonlySet<string>;
   onChange: (columnId: string) => void;
   className?: string;
 }) {
@@ -57,6 +62,9 @@ export function ColumnField({
                   <CategoryDot category={column.category} />
                   {column.name}
                   {isClosed && <span className="text-muted-foreground text-xs">Locked</span>}
+                  {hidden.has(column.id) && (
+                    <span className="text-muted-foreground text-xs">Hidden</span>
+                  )}
                 </span>
               </SelectItem>
             );

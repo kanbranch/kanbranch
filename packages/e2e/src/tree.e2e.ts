@@ -314,6 +314,51 @@ test.describe("tree", () => {
     await expect(page.getByRole("button", { name: "Zoom: 50%" })).toBeVisible();
   });
 
+  test("zooms around the middle of the tree with the wheel over the zoom", async ({
+    page,
+    makeBoard,
+  }) => {
+    const board = await makeBoard({ cards: [{ title: "Design", column: "To do" }] });
+    await page.goto(`/boards/${board.id}/tree`);
+    const design = cardIn(page, board.card("Design"));
+    await waitUntilStill(design);
+    const start = await middleOf(design);
+    const width = async () => (await design.boundingBox())?.width ?? 0;
+    const full = await width();
+    /** The middle of what the sidebar and the page's bar leave of the tree. */
+    const middle = await page.locator(".react-flow").evaluate((tree) => {
+      const { right, bottom } = tree.getBoundingClientRect();
+      const styles = getComputedStyle(tree);
+      const covered = (edge: string) =>
+        Number.parseFloat(styles.getPropertyValue(`--content-covered-${edge}`));
+      return { x: (covered("left") + right) / 2, y: (covered("top") + bottom) / 2 };
+    });
+    /** Checks the card went away from the middle, or closer to it, as much as it grew or shrank. */
+    const expectZoomedAroundMiddle = async () => {
+      const now = await middleOf(design);
+      const by = (await width()) / full;
+      expect(Math.abs(now.x - (middle.x + (start.x - middle.x) * by))).toBeLessThan(2);
+      expect(Math.abs(now.y - (middle.y + (start.y - middle.y) * by))).toBeLessThan(2);
+    };
+
+    const zoom = page.getByRole("button", { name: /^Zoom: / });
+    await zoom.hover();
+    await page.mouse.wheel(0, -100);
+    await expect.poll(width).toBeGreaterThan(full);
+    await expectZoomedAroundMiddle();
+    await page.mouse.wheel(0, 300);
+    await expect.poll(width).toBeLessThan(full);
+    await expectZoomedAroundMiddle();
+    await page.mouse.wheel(0, 5000);
+    await expect(page.getByRole("button", { name: "Zoom: 20%" })).toBeVisible();
+
+    await zoom.click();
+    await page.getByRole("menuitem", { name: "200%" }).click();
+    await expect(page.getByRole("button", { name: "Zoom: 200%" })).toBeVisible();
+    await waitUntilStill(design);
+    await expectZoomedAroundMiddle();
+  });
+
   test("switches between selecting and dragging the tree", async ({ page, api, makeBoard }) => {
     const board = await makeBoard({
       cards: [

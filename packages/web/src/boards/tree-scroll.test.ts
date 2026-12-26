@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_TREE_WHEEL, withWheelAction } from "@/settings/tree-wheel";
-import { wheelEffect } from "./tree-scroll";
+import { wheelEffect, zoomedAround } from "./tree-scroll";
 
 const TURN = {
   deltaX: 0,
@@ -47,5 +47,12 @@ describe("wheelEffect", () => {
   it("takes turns counted in lines", () => {
     const turn = { ...TURN, deltaY: 3, deltaMode: WheelEvent.DOM_DELTA_LINE };
     expect(wheelEffect(turn, SCROLLS)).toEqual({ kind: "scroll", x: 0, y: 60 });
+  });
+});
+
+describe("zoomedAround", () => {
+  it("keeps what shows at the point there", () => {
+    const viewport = { x: 100, y: 50, zoom: 1 };
+    expect(zoomedAround(viewport, { x: 300, y: 50 }, 2)).toEqual({ x: -100, y: 50, zoom: 2 });
   });
 });

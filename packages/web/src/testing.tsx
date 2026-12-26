@@ -2,7 +2,7 @@ import type { Preference, Problem, Workspace } from "@kanbranch/api-client";
 import { DEFAULT_BOARD_COLUMNS } from "@kanbranch/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { onTestFinished, vi } from "vitest";
 import { sessionQuery } from "@/api/queries";
 import type { Session } from "@/auth/auth-client";
@@ -279,4 +279,18 @@ export function renderApp(
     </QueryClientProvider>,
   );
   return router;
+}
+
+/** Opens the select field `select` and picks the option named `name`, which it then shows. */
+export async function choose(
+  select: HTMLElement,
+  name: string,
+  shown: string = name,
+): Promise<void> {
+  fireEvent.click(select);
+  const option = await screen.findByRole("option", { name });
+  // The menu takes a click only when it also began on the option.
+  fireEvent.pointerDown(option);
+  fireEvent.click(option);
+  await within(select).findByText(shown);
 }
