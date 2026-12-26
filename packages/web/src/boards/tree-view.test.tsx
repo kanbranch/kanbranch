@@ -150,20 +150,22 @@ describe("arranging the tree", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Arrange cards: Custom" }));
     const menu = await screen.findByRole("menu");
-    expect(
-      within(menu)
-        .getAllByRole("menuitemradio")
-        .map((item) => item.textContent),
-    ).toEqual([
+    const choices = (title: string) =>
+      within(within(menu).getByRole("group", { name: title })).getAllByRole("menuitemradio");
+    expect(choices("Arrange by").map((item) => item.textContent)).toEqual([
       "Custom",
-      "By links",
-      "Lanes by column",
-      "Lanes by category",
-      "Lanes by tag",
-      "Lanes by priority",
-      "Lanes by complexity",
+      "Links",
+      "Columns",
+      "Categories",
+      "Tags",
+      "Priority",
+      "Complexity",
     ]);
-    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Lanes by category" }));
+    // The viewer's own arrangement has no order.
+    for (const choice of [...choices("Order by"), ...choices("Order")]) {
+      expect(choice.getAttribute("aria-disabled")).toBe("true");
+    }
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Categories" }));
 
     await waitFor(() =>
       expect(laneNames()).toEqual(["Lane Not started", "Lane In progress", "Lane Done"]),
@@ -210,7 +212,8 @@ describe("arranging the tree", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Arrange cards: By links" }));
     const menu = await screen.findByRole("menu");
-    expect(within(menu).getByRole("menuitemradio", { name: "Links" })).toHaveProperty(
+    const orderBy = within(menu).getByRole("group", { name: "Order by" });
+    expect(within(orderBy).getByRole("menuitemradio", { name: "Links" })).toHaveProperty(
       "ariaChecked",
       "true",
     );
@@ -221,7 +224,7 @@ describe("arranging the tree", () => {
         name: "Arrange cards: By links, creation date, descending",
       }),
     ).toBeDefined();
-    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Lanes by tag" }));
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Tags" }));
     expect(
       await screen.findByRole("button", {
         name: "Arrange cards: Lanes by tag, creation date, descending",

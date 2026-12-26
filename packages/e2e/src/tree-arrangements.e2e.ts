@@ -2,10 +2,21 @@ import type { Locator, Page } from "@playwright/test";
 import { middleOf, waitUntilStill } from "./drag";
 import { type Api, cardIn, expect, test } from "./fixtures";
 
-/** Picks `arrangement` in the tree's Arrange menu, which shows `current`. */
-async function arrange(page: Page, current: string, arrangement: string): Promise<void> {
+/**
+ * Picks `choice` in the tree's Arrange menu, whose button says the tree is arranged as `current`,
+ * and then as `arrangement`.
+ */
+async function arrange(
+  page: Page,
+  current: string,
+  choice: string,
+  arrangement: string,
+): Promise<void> {
   await page.getByRole("button", { name: `Arrange cards: ${current}` }).click();
-  await page.getByRole("menuitemradio", { name: arrangement }).click();
+  await page
+    .getByRole("group", { name: "Arrange by" })
+    .getByRole("menuitemradio", { name: choice })
+    .click();
   await expect(page.getByRole("button", { name: `Arrange cards: ${arrangement}` })).toBeVisible();
   // The menu stays open for another choice.
   await page.keyboard.press("Escape");
@@ -50,7 +61,7 @@ test.describe("tree arrangements", () => {
     ) as [Locator, Locator, Locator];
     await waitUntilStill(ship);
 
-    await arrange(page, "Custom", "Lanes by column");
+    await arrange(page, "Custom", "Columns", "Lanes by column");
     for (const name of ["To do", "In progress", "Done"]) {
       await expect(page.getByRole("region", { name: `Lane ${name}` })).toBeVisible();
     }
@@ -95,7 +106,7 @@ test.describe("tree arrangements", () => {
     });
     await page.goto(`/boards/${board.id}/tree`);
     const build = cardIn(page, board.card("Build"));
-    await arrange(page, "Custom", "By links");
+    await arrange(page, "Custom", "Links", "By links");
     const before = await spotsOf(api, board.id);
 
     await dragDown(page, build);
@@ -155,7 +166,7 @@ test.describe("tree arrangements", () => {
         (one, other) => (heights[titles.indexOf(one)] ?? 0) - (heights[titles.indexOf(other)] ?? 0),
       );
     };
-    await arrange(page, "Custom", "By links");
+    await arrange(page, "Custom", "Links", "By links");
 
     await page.getByRole("button", { name: "Arrange cards: By links" }).click();
     await page.getByRole("menuitemradio", { name: "Creation date" }).click();

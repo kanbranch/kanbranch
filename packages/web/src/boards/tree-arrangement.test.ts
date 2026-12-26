@@ -56,7 +56,7 @@ describe("withOrder", () => {
 });
 
 describe("arrangementText", () => {
-  it("names an arrangement as the menu does, with its order when it isn't by links", () => {
+  it("names an arrangement, with its order when it isn't by links", () => {
     expect(arrangementText({ kind: "lanes", by: "priority", order: LINKS_ORDER })).toBe(
       "Lanes by priority",
     );

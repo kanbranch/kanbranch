@@ -40,6 +40,8 @@ export type TreeArrangement =
   | { readonly kind: "links"; readonly order: TreeOrder }
   | { readonly kind: "lanes"; readonly by: LaneKind; readonly order: TreeOrder };
 
+export type ArrangementName = Exclude<TreeArrangement["kind"], "lanes"> | `lanes-by-${LaneKind}`;
+
 export const CUSTOM_ARRANGEMENT: TreeArrangement = { kind: "custom" };
 
 /** The arrangements the tree offers, ordered by links, in the order its menu lists them. */
@@ -57,13 +59,24 @@ const LANE_KIND_TEXT: Readonly<Record<LaneKind, string>> = {
   complexity: "complexity",
 };
 
+/** What the tree's menu calls each arrangement, by `arrangementName`, under "Arrange by". */
+export const ARRANGEMENT_LABELS: Readonly<Record<ArrangementName, string>> = {
+  custom: "Custom",
+  links: "Links",
+  "lanes-by-column": "Columns",
+  "lanes-by-category": "Categories",
+  "lanes-by-tag": "Tags",
+  "lanes-by-priority": "Priority",
+  "lanes-by-complexity": "Complexity",
+};
+
 /** Where the viewer's account keeps how they arrange the tree of `boardId`. */
 export function treeArrangementPreference(boardId: string): AccountPreference {
   return { owner: { kind: "board", boardId }, name: "tree-arrangement" };
 }
 
 /** What `arrangement` is called, whatever its order: `custom`, `links` or `lanes-by-column`. */
-export function arrangementName(arrangement: TreeArrangement): string {
+export function arrangementName(arrangement: TreeArrangement): ArrangementName {
   return arrangement.kind === "lanes" ? `lanes-by-${arrangement.by}` : arrangement.kind;
 }
 
@@ -101,7 +114,7 @@ export function sameArrangement(one: TreeArrangement, other: TreeArrangement): b
 }
 
 /**
- * `arrangement` in words, as the tree's menu names it, with its order unless it is by links, e.g.
+ * `arrangement` in words that stand on their own, with its order unless it is by links, e.g.
  * "Lanes by column" or "By links, creation date, descending".
  */
 export function arrangementText(arrangement: TreeArrangement): string {

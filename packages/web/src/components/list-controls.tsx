@@ -83,57 +83,73 @@ export function SortMenu({
 }
 
 /**
- * The inside of a sort menu, under `title`: what to sort by, among `keys`, and which way, which
- * the `unordered` key, by default the `manual` order, has no use for.
+ * The inside of a sort menu: what to sort by, among `keys`, and which way, which the `manual`
+ * order has no use for.
  */
 export function SortChoices<Key extends string>({
   keys,
   labels,
   sort,
   onSortChange,
-  title = "Sort by",
-  unordered = "manual",
 }: {
   keys: readonly Key[];
   labels: Readonly<Record<Key, string>>;
   sort: Sort<Key>;
   onSortChange: (sort: Sort<Key>) => void;
-  title?: string;
-  unordered?: string;
 }) {
   return (
     <>
-      <DropdownMenuGroup>
-        <DropdownMenuLabel>{title}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={sort.key}
-          onValueChange={(key: string) => onSortChange({ ...sort, key: choiceOf(key, keys) })}
-        >
-          {keys.map((key) => (
-            <DropdownMenuRadioItem key={key} value={key}>
-              {labels[key]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuGroup>
+      <MenuChoices
+        title="Sort by"
+        options={keys}
+        labels={labels}
+        value={sort.key}
+        onValueChange={(key) => onSortChange({ ...sort, key })}
+      />
       <DropdownMenuSeparator />
-      <DropdownMenuGroup>
-        <DropdownMenuLabel>Order</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={sort.order}
-          disabled={sort.key === unordered}
-          onValueChange={(order: string) =>
-            onSortChange({ ...sort, order: choiceOf(order, SORT_ORDERS) })
-          }
-        >
-          {SORT_ORDERS.map((order) => (
-            <DropdownMenuRadioItem key={order} value={order}>
-              {SORT_ORDER_LABELS[order]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuGroup>
+      <MenuChoices
+        title="Order"
+        options={SORT_ORDERS}
+        labels={SORT_ORDER_LABELS}
+        value={sort.order}
+        onValueChange={(order) => onSortChange({ ...sort, order })}
+        disabled={sort.key === "manual"}
+      />
     </>
+  );
+}
+
+/** A part of a menu, under `title`, that picks one of `options`. */
+export function MenuChoices<Option extends string>({
+  title,
+  options,
+  labels,
+  value,
+  onValueChange,
+  disabled = false,
+}: {
+  title: string;
+  options: readonly Option[];
+  labels: Readonly<Record<Option, string>>;
+  value: Option;
+  onValueChange: (value: Option) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>{title}</DropdownMenuLabel>
+      <DropdownMenuRadioGroup
+        value={value}
+        disabled={disabled}
+        onValueChange={(chosen: string) => onValueChange(choiceOf(chosen, options))}
+      >
+        {options.map((option) => (
+          <DropdownMenuRadioItem key={option} value={option}>
+            {labels[option]}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </DropdownMenuGroup>
   );
 }
 

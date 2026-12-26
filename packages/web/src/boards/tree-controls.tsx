@@ -15,17 +15,14 @@ import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { useReadCoveredEdges } from "@/components/content-area";
 import { SWITCH_FRAME, SWITCH_OPTION } from "@/components/control-surface";
-import { SortChoices } from "@/components/list-controls";
+import { MenuChoices } from "@/components/list-controls";
+import { SORT_ORDER_LABELS, SORT_ORDERS } from "@/components/list-order";
 import { PAGE_BAR_BUTTON, PageBarDivider } from "@/components/page-bar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -39,6 +36,7 @@ import {
 import { useShortcut } from "@/settings/use-shortcut";
 import { motionAllowed } from "./show-card";
 import {
+  ARRANGEMENT_LABELS,
   arrangementFromStorage,
   arrangementName,
   arrangementText,
@@ -286,11 +284,15 @@ export function useFitTree(fitViewOptions: FitViewOptions): () => void {
   }, [fitView, fitViewOptions]);
 }
 
+/** Between the menu's columns, or on phones, where they are one under the other, between rows. */
+const COLUMN_DIVIDER = "md:mx-1 md:-my-1 md:h-auto md:w-px";
+
 /**
- * The menu that arranges the tree for the viewer: as they put its cards, by its links, or in lanes.
- * Shown pressed while the arrangement is automatic, when it also orders the cards of each column
- * of links, an order the other automatic arrangements keep. While the arrangement is the
- * viewer's own, it lays the tree out again instead, forgetting where they put its cards.
+ * The menu that arranges the tree for the viewer, in three columns: as they put its cards, by its
+ * links, or in lanes, then what orders the cards of each column of links, and which way. The
+ * automatic arrangements, which show it pressed, share that order. While the arrangement is the
+ * viewer's own, which has none, it can lay the tree out again, forgetting where they put its
+ * cards.
  */
 function ArrangeMenu({
   board,
@@ -302,6 +304,7 @@ function ArrangeMenu({
   onArrangementChange: (arrangement: TreeArrangement) => void;
 }) {
   const placeCards = usePlaceCards(board.id);
+  const order = orderOf(arrangement);
   const label = `Arrange cards: ${arrangementText(arrangement)}`;
 
   async function layOutAgain(): Promise<void> {
@@ -336,34 +339,37 @@ function ArrangeMenu({
         <NetworkIcon aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="end" sideOffset={8} className="w-auto min-w-44">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Arrange cards</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
+        <div className="flex max-md:flex-col">
+          <MenuChoices
+            title="Arrange by"
+            options={TREE_ARRANGEMENTS.map(arrangementName)}
+            labels={ARRANGEMENT_LABELS}
             value={arrangementName(arrangement)}
-            onValueChange={(name: string) =>
-              onArrangementChange(withOrder(arrangementFromStorage(name), orderOf(arrangement)))
+            onValueChange={(name) =>
+              onArrangementChange(withOrder(arrangementFromStorage(name), order))
             }
-          >
-            {TREE_ARRANGEMENTS.map((choice) => (
-              <DropdownMenuRadioItem key={arrangementName(choice)} value={arrangementName(choice)}>
-                {arrangementText(choice)}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-        {arrangement.kind !== "custom" && (
-          <>
-            <DropdownMenuSeparator />
-            <SortChoices
-              keys={TREE_ORDER_KEYS}
-              labels={TREE_ORDER_LABELS}
-              sort={arrangement.order}
-              onSortChange={(order) => onArrangementChange(withOrder(arrangement, order))}
-              title="Order cards by"
-              unordered="links"
-            />
-          </>
-        )}
+          />
+          <DropdownMenuSeparator className={COLUMN_DIVIDER} />
+          <MenuChoices
+            title="Order by"
+            options={TREE_ORDER_KEYS}
+            labels={TREE_ORDER_LABELS}
+            value={order.key}
+            onValueChange={(key) => onArrangementChange(withOrder(arrangement, { ...order, key }))}
+            disabled={arrangement.kind === "custom"}
+          />
+          <DropdownMenuSeparator className={COLUMN_DIVIDER} />
+          <MenuChoices
+            title="Order"
+            options={SORT_ORDERS}
+            labels={SORT_ORDER_LABELS}
+            value={order.order}
+            onValueChange={(way) =>
+              onArrangementChange(withOrder(arrangement, { ...order, order: way }))
+            }
+            disabled={order.key === "links"}
+          />
+        </div>
         {arrangement.kind === "custom" && isArranged(board) && (
           <>
             <DropdownMenuSeparator />
