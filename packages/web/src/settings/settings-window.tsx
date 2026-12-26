@@ -2,7 +2,7 @@ import { SlidersHorizontalIcon } from "lucide-react";
 import { useState } from "react";
 import { FloatingWindow } from "@/components/floating-window";
 import { SettingRow } from "@/components/setting-row";
-import { SourceLinks } from "@/components/source-links";
+import { NewTabLink, SourceLinks } from "@/components/source-links";
 import {
   Select,
   SelectContent,
@@ -117,6 +117,11 @@ export function SettingsWindow({
         <TabsContent value="about">
           <SettingRow label="KanBranch" detail="Free software under the GNU AGPL, version 3.">
             <SourceLinks />
+            {/* In place of the credit React Flow shows over the tree. */}
+            <p className="mt-3 text-muted-foreground">
+              The tree view is built with{" "}
+              <NewTabLink href="https://reactflow.dev">React Flow</NewTabLink>.
+            </p>
           </SettingRow>
         </TabsContent>
       </FloatingWindow>

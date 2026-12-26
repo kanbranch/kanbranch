@@ -108,6 +108,7 @@ import { useTreeSelection } from "./use-tree-selection";
 import { useBoardViewMemory } from "./view-memory";
 
 const NODE_TYPES = { card: CardNodeView };
+const PRO_OPTIONS = { hideAttribution: true };
 const EDGE_TYPES = { dependency: DependencyEdgeView };
 /** Cards move from one dot of the background to the next. */
 const SNAP_GRID: [number, number] = [TREE_GRID, TREE_GRID];
@@ -467,8 +468,8 @@ const DependencyTree = memo(function DependencyTree({
             editCard(id);
           }
         }}
-        // Away from the buttons of `TreeControls`.
-        attributionPosition="bottom-left"
+        // The settings window's About tab credits React Flow instead.
+        proOptions={PRO_OPTIONS}
         fitView={fitsFirst}
         fitViewOptions={fitViewOptions}
         {...(leftAt === undefined ? {} : { defaultViewport: leftAt })}

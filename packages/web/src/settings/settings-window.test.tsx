@@ -305,6 +305,8 @@ describe("SettingsWindow", () => {
     expect(source.getAttribute("href")).toBe(sourceUrl);
     const licenses = screen.getByRole("link", { name: "Third-party licenses" });
     expect(licenses.getAttribute("href")).toBe("/third-party-notices.txt");
+    const reactFlow = screen.getByRole("link", { name: "React Flow" });
+    expect(reactFlow.getAttribute("href")).toBe("https://reactflow.dev");
   });
 
   it("links to no source code when the server has no address for it", async () => {

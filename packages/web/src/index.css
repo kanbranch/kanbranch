@@ -1011,7 +1011,6 @@
   --xy-connectionline-stroke-width: 2;
   --xy-handle-background-color: var(--background);
   --xy-handle-border-color: var(--muted-foreground);
-  --xy-attribution-background-color: transparent;
 }
 
 /* The tree's buttons, with `glass-sidebar`: the same glass, but under an open window's dim. */

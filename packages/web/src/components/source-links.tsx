@@ -32,7 +32,8 @@ export function SourceLinks() {
   );
 }
 
-function NewTabLink({ href, children }: { href: string; children: string }) {
+/** A link to a page outside the app, in a new tab. */
+export function NewTabLink({ href, children }: { href: string; children: string }) {
   return (
     <a
       href={href}
