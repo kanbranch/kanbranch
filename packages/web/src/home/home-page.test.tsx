@@ -89,6 +89,20 @@ describe("HomePage", () => {
     expect(names).toEqual(["Newest", "Middle", "Old"]);
   });
 
+  it("opens the search with its key, but not behind a window", async () => {
+    renderApp("/", apiWithTwoWorkspaces());
+    fireEvent.click((await page()).getByRole("button", { name: "New workspace" }));
+    await screen.findByRole("dialog");
+    expect(fireEvent.keyDown(document.body, { key: "f", ctrlKey: true })).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(fireEvent.keyDown(document.body, { key: "f", ctrlKey: true })).toBe(false);
+    expect(document.activeElement).toBe(
+      screen.getByRole("searchbox", { name: "Search workspaces" }),
+    );
+  });
+
   it("searches workspaces and their boards, keeping the search in the URL", async () => {
     const router = renderApp("/", apiWithTwoWorkspaces());
     await (await page()).findByText("Launch plan");

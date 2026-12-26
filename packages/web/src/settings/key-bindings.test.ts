@@ -5,6 +5,7 @@ import {
   bindingText,
   DEFAULT_BINDINGS,
   defaultBindings,
+  heldKeyOf,
   keyBindingOf,
   storedBindings,
   withBinding,
@@ -32,6 +33,14 @@ describe("keyBindingOf", () => {
   });
 });
 
+describe("heldKeyOf", () => {
+  it("takes a modifier alone", () => {
+    expect(heldKeyOf(press("Shift", { shiftKey: true }))).toBe("shift");
+    expect(heldKeyOf(press("Control", { ctrlKey: true }))).toBe("mod");
+    expect(heldKeyOf(press("x"))).toBe("x");
+  });
+});
+
 describe("bindingText", () => {
   it("words keys and mouse buttons", () => {
     expect(bindingText("mod+shift+z")).toBe("Ctrl+Shift+Z");
@@ -42,8 +51,10 @@ describe("bindingText", () => {
 });
 
 describe("defaultBindings", () => {
-  it.each([true, false])("gives each action a key of its own (Mac: %s)", (mac) => {
-    const keys = Object.values(defaultBindings(mac));
+  it.each([true, false])("gives each action in a mode a key of its own (Mac: %s)", (mac) => {
+    const keys = Object.entries(defaultBindings(mac))
+      .filter(([action, key]) => key !== null && !action.endsWith("InDragMode"))
+      .map(([, key]) => key);
     expect(new Set(keys).size).toBe(keys.length);
   });
 });

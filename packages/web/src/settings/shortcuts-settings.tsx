@@ -1,3 +1,4 @@
+import { TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import type { TreeMode } from "@/boards/tree-mode";
 import { SettingRow } from "@/components/setting-row";
@@ -18,25 +19,21 @@ import {
   bindingText,
   chooseBinding,
   DEFAULT_BINDINGS,
+  heldKeyOf,
+  isWheelAction,
   keyBindingOf,
   MOUSE_BUTTONS,
   PAN_ACTIONS,
   useKeyBindings,
-} from "./key-bindings";
-import {
-  chooseTreeWheel,
-  DEFAULT_TREE_WHEEL,
-  useTreeWheel,
   WHEEL_ACTIONS,
-  WHEEL_TURNS,
+  WHEEL_KEY_ACTIONS,
   type WheelAction,
-  type WheelTurn,
-  withWheelAction,
-} from "./tree-wheel";
+} from "./key-bindings";
+import { chooseWheelAction, DEFAULT_WHEEL_ACTION, useTreeWheel } from "./tree-wheel";
 
 /**
  * The keys and mouse buttons the viewer uses the app with, which this browser keeps. Every action
- * has one, and giving it another's leaves the other without.
+ * has one, and giving it another's leaves the other without, with a warning.
  */
 export function ShortcutsSettings() {
   return (
@@ -46,9 +43,9 @@ export function ShortcutsSettings() {
       </p>
       <Shortcuts title="General">
         <BindingSetting action="toggleSidebar" />
+        <BindingSetting action="search" />
       </Shortcuts>
       <Shortcuts title="Boards">
-        <BindingSetting action="search" />
         <BindingSetting action="undo" />
         <BindingSetting action="redo" />
       </Shortcuts>
@@ -80,27 +77,36 @@ function Shortcuts({ title, children }: { title: string; children: ReactNode }) 
   );
 }
 
-/** What drags the tree in `mode`, and what each way to turn the wheel does there. */
+/**
+ * What drags the tree in `mode`, what the wheel does there by itself, and the keys to hold for it
+ * to do the rest.
+ */
 function TreeMouseSettings({ mode }: { mode: TreeMode }) {
+  const { alone } = useTreeWheel(mode);
+  const keyActions = WHEEL_KEY_ACTIONS[mode];
+  /** The key of an action by default: the default one has that of what took its place. */
+  const defaultKey = (action: WheelAction) =>
+    DEFAULT_BINDINGS[keyActions[action === DEFAULT_WHEEL_ACTION ? alone : action]];
+
   return (
     <>
       <BindingSetting
         action={PAN_ACTIONS[mode]}
         detail="A mouse button, or a key to hold while dragging with the left one."
       />
-      {WHEEL_TURNS.map((turn) => (
-        <WheelSetting key={turn} mode={mode} turn={turn} />
+      <WheelSetting mode={mode} />
+      {WHEEL_ACTIONS.filter((action) => action !== alone).map((action) => (
+        <BindingSetting
+          key={action}
+          action={keyActions[action]}
+          defaultBinding={defaultKey(action)}
+          detail="A key to hold while turning the wheel."
+        />
       ))}
       <p className="text-muted-foreground">Ctrl and the wheel, or a pinch, always zoom.</p>
     </>
   );
 }
-
-const TURN_LABELS: Readonly<Record<WheelTurn, string>> = {
-  plain: "Mouse wheel",
-  shift: "Shift and mouse wheel",
-  alt: "Alt and mouse wheel",
-};
 
 const WHEEL_ACTION_LABELS: Record<WheelAction, string> = {
   zoom: "Zoom",
@@ -108,29 +114,27 @@ const WHEEL_ACTION_LABELS: Record<WheelAction, string> = {
   horizontal: "Scroll sideways",
 };
 
-/** What one way to turn the wheel does in `mode`. Choosing another's action swaps the two. */
-function WheelSetting({ mode, turn }: { mode: TreeMode; turn: WheelTurn }) {
-  const wheel = useTreeWheel(mode);
-  const id = `wheel-${mode}-${turn}`;
-  const choose = (action: WheelAction) =>
-    chooseTreeWheel(mode, withWheelAction(wheel, turn, action));
+/** What the wheel does by itself in `mode`. */
+function WheelSetting({ mode }: { mode: TreeMode }) {
+  const { alone } = useTreeWheel(mode);
+  const id = `wheel-${mode}`;
 
   return (
     <SettingRow
       id={id}
-      label={TURN_LABELS[turn]}
+      label="Mouse wheel"
       onReset={
-        wheel[turn] === DEFAULT_TREE_WHEEL[turn]
+        alone === DEFAULT_WHEEL_ACTION
           ? undefined
-          : () => choose(DEFAULT_TREE_WHEEL[turn])
+          : () => chooseWheelAction(mode, DEFAULT_WHEEL_ACTION)
       }
     >
       <Select<WheelAction>
         items={WHEEL_ACTION_LABELS}
-        value={wheel[turn]}
+        value={alone}
         onValueChange={(action) => {
           if (action !== null) {
-            choose(action);
+            chooseWheelAction(mode, action);
           }
         }}
       >
@@ -153,30 +157,39 @@ function WheelSetting({ mode, turn }: { mode: TreeMode; turn: WheelTurn }) {
 
 /**
  * The key of an action, on a button that takes the next key pressed instead. For what drags the
- * tree, pressing it again with a mouse button takes that button. Escape, or going elsewhere,
- * leaves the key as it was.
+ * tree, pressing it again with a mouse button takes that button, and for the wheel's, Shift and
+ * Alt are keys too. Escape, or going elsewhere, leaves the key as it was.
  */
-function BindingSetting({ action, detail }: { action: BoundAction; detail?: string }) {
+function BindingSetting({
+  action,
+  detail,
+  defaultBinding = DEFAULT_BINDINGS[action],
+}: {
+  action: BoundAction;
+  detail?: string;
+  defaultBinding?: string | null;
+}) {
   const binding = useKeyBindings()[action];
   const [listening, setListening] = useState(false);
   // Why the last press can't be used, or which action lost its key to it.
-  const [notice, setNotice] = useState<string | undefined>(undefined);
+  const [warning, setWarning] = useState<string | undefined>(undefined);
   const buttonRef = useRef<HTMLButtonElement>(null);
   // The click that ends a press taken as a mouse button.
   const skipsClick = useRef(false);
   // Letting go of Space, taken as the key, would press the button in some browsers.
   const skipsKeyUp = useRef(false);
   const takesButtons = action === PAN_ACTIONS.select || action === PAN_ACTIONS.drag;
+  const isWheelKey = isWheelAction(action);
   const label = ACTION_LABELS[action];
 
   function choose(chosen: string | null): void {
     const problem = chosen === null ? undefined : bindingProblem(action, chosen);
     if (problem !== undefined) {
-      setNotice(problem);
+      setWarning(problem);
       return;
     }
     const taken = chooseBinding(action, chosen);
-    setNotice(taken && `"${ACTION_LABELS[taken]}" has no key now.`);
+    setWarning(taken && `Already set for "${ACTION_LABELS[taken]}", which has no key now.`);
     setListening(false);
   }
 
@@ -189,10 +202,10 @@ function BindingSetting({ action, detail }: { action: BoundAction; detail?: stri
     event.stopImmediatePropagation();
     if (event.key === "Escape") {
       setListening(false);
-      setNotice(undefined);
+      setWarning(undefined);
       return;
     }
-    const pressed = keyBindingOf(event);
+    const pressed = isWheelKey ? heldKeyOf(event) : keyBindingOf(event);
     if (pressed !== undefined && !event.repeat) {
       skipsKeyUp.current = true;
       choose(pressed);
@@ -216,14 +229,17 @@ function BindingSetting({ action, detail }: { action: BoundAction; detail?: stri
     };
   }, [listening]);
 
+  const prompt = takesButtons
+    ? "Press a key or button..."
+    : isWheelKey
+      ? "Press a key..."
+      : "Press the keys...";
   const text = binding === null ? "Not set" : bindingText(binding);
   return (
     <SettingRow
       label={label}
       detail={detail}
-      onReset={
-        binding === DEFAULT_BINDINGS[action] ? undefined : () => choose(DEFAULT_BINDINGS[action])
-      }
+      onReset={binding === defaultBinding ? undefined : () => choose(defaultBinding)}
     >
       <div className="flex max-w-60 flex-col items-end gap-1">
         <Button
@@ -253,15 +269,20 @@ function BindingSetting({ action, detail }: { action: BoundAction; detail?: stri
             if (event.detail > 0 && skipsClick.current) {
               return;
             }
-            setNotice(undefined);
+            setWarning(undefined);
             setListening(!listening);
           }}
           onBlur={() => setListening(false)}
         >
-          {listening ? (takesButtons ? "Press a key or button..." : "Press the keys...") : text}
+          {listening ? prompt : text}
         </Button>
-        <p role="status" className="text-right text-muted-foreground text-xs empty:hidden">
-          {notice}
+        <p role="status" className="flex items-start gap-1.5 text-xs empty:hidden">
+          {warning !== undefined && (
+            <>
+              <TriangleAlertIcon aria-hidden className="size-4 shrink-0 text-level-orange" />
+              <span>{warning}</span>
+            </>
+          )}
         </p>
       </div>
     </SettingRow>

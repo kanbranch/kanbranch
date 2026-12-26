@@ -515,10 +515,18 @@ test.describe("tree", () => {
     const inSelectMode = settings.getByRole("region", { name: "Tree in select mode" });
     await inSelectMode.getByLabel("Mouse wheel", { exact: true }).click();
     await page.getByRole("option", { name: "Scroll up and down" }).click();
+    await inSelectMode.getByRole("button", { name: "Horizontal scroll modifier: Shift" }).click();
+    await page.keyboard.press("x");
+    await expect(
+      inSelectMode.getByRole("button", { name: "Horizontal scroll modifier: X" }),
+    ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(settings).toHaveCount(0);
 
     expect(await turned(0, 100)).toEqual({ x: 0, y: -100, wider: 0 });
+    await page.keyboard.down("x");
+    expect(await turned(0, 100)).toEqual({ x: -100, y: 0, wider: 0 });
+    await page.keyboard.up("x");
     expect(await turned(80, 0)).toEqual({ x: -80, y: 0, wider: 0 });
     await page.keyboard.down("Control");
     expect((await turned(0, -100)).wider).toBeGreaterThan(0);

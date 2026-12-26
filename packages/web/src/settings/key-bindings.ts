@@ -2,7 +2,10 @@ import { useMemo } from "react";
 import type { TreeMode } from "@/boards/tree-mode";
 import { clearSetting, readSetting, storeSetting, useStoredSetting } from "./stored-setting";
 
-/** What the viewer can choose a key for, or for the two that drag the tree, a mouse button too. */
+/**
+ * What the viewer can choose a key for, or for the two that drag the tree, a mouse button too. The
+ * wheel's in each of the tree's modes are what holding their key makes the mouse wheel do.
+ */
 export const BOUND_ACTIONS = [
   "toggleSidebar",
   "search",
@@ -14,15 +17,21 @@ export const BOUND_ACTIONS = [
   "removeLinks",
   "panInSelectMode",
   "panInDragMode",
+  "zoomInSelectMode",
+  "scrollVerticallyInSelectMode",
+  "scrollHorizontallyInSelectMode",
+  "zoomInDragMode",
+  "scrollVerticallyInDragMode",
+  "scrollHorizontallyInDragMode",
 ] as const;
 export type BoundAction = (typeof BOUND_ACTIONS)[number];
 
 /** The actions a press of a key does, unlike those that last while it is held. */
-export type ShortcutAction = Exclude<BoundAction, "panInSelectMode" | "panInDragMode">;
+export type ShortcutAction = Exclude<BoundAction, `${string}In${"Select" | "Drag"}Mode`>;
 
 export const ACTION_LABELS: Readonly<Record<BoundAction, string>> = {
   toggleSidebar: "Collapse or expand the sidebar",
-  search: "Search cards",
+  search: "Search",
   undo: "Undo",
   redo: "Redo",
   selectMode: "Select mode",
@@ -31,6 +40,12 @@ export const ACTION_LABELS: Readonly<Record<BoundAction, string>> = {
   removeLinks: "Remove the selected links",
   panInSelectMode: "Drag the tree",
   panInDragMode: "Drag the tree",
+  zoomInSelectMode: "Zoom modifier",
+  scrollVerticallyInSelectMode: "Vertical scroll modifier",
+  scrollHorizontallyInSelectMode: "Horizontal scroll modifier",
+  zoomInDragMode: "Zoom modifier",
+  scrollVerticallyInDragMode: "Vertical scroll modifier",
+  scrollHorizontallyInDragMode: "Horizontal scroll modifier",
 };
 
 /** What drags the tree in each mode. */
@@ -39,12 +54,31 @@ export const PAN_ACTIONS = {
   drag: "panInDragMode",
 } as const satisfies Record<TreeMode, BoundAction>;
 
+/** What a turn of the mouse wheel does in a board's tree. */
+export const WHEEL_ACTIONS = ["zoom", "vertical", "horizontal"] as const;
+export type WheelAction = (typeof WHEEL_ACTIONS)[number];
+
+/** Whose key, held, makes the wheel do each of its actions in each mode. */
+export const WHEEL_KEY_ACTIONS = {
+  select: {
+    zoom: "zoomInSelectMode",
+    vertical: "scrollVerticallyInSelectMode",
+    horizontal: "scrollHorizontallyInSelectMode",
+  },
+  drag: {
+    zoom: "zoomInDragMode",
+    vertical: "scrollVerticallyInDragMode",
+    horizontal: "scrollHorizontallyInDragMode",
+  },
+} as const satisfies Record<TreeMode, Record<WheelAction, BoundAction>>;
+
 /** The mouse buttons that can drag the tree, in the order `event.button` counts them. */
 export const MOUSE_BUTTONS: readonly string[] = ["left-button", "middle-button", "right-button"];
 
 /**
  * What each action takes, or null when it has nothing: a mouse button, or a key as
- * `keyBindingOf` writes it, e.g. `mod+z`, where `mod` is Ctrl or Cmd.
+ * `keyBindingOf` writes it, e.g. `mod+z`, where `mod` is Ctrl or Cmd, or for the wheel's, as
+ * `heldKeyOf` does.
  */
 export type KeyBindings = Readonly<Record<BoundAction, string | null>>;
 
@@ -61,6 +95,13 @@ export function defaultBindings(mac: boolean): KeyBindings {
     removeLinks: mac ? "backspace" : "delete",
     panInSelectMode: "right-button",
     panInDragMode: "left-button",
+    // The wheel alone zooms, unless the viewer chose otherwise.
+    zoomInSelectMode: null,
+    scrollVerticallyInSelectMode: "alt",
+    scrollHorizontallyInSelectMode: "shift",
+    zoomInDragMode: null,
+    scrollVerticallyInDragMode: "alt",
+    scrollHorizontallyInDragMode: "shift",
   };
 }
 
@@ -93,6 +134,21 @@ export function keyBindingOf(press: KeyPress): string | undefined {
     .join("");
 }
 
+/** The key to hold that a press stands for: as `keyBindingOf`, but modifiers count by themselves. */
+export function heldKeyOf(press: KeyPress): string | undefined {
+  switch (press.key) {
+    case "Shift":
+      return "shift";
+    case "Alt":
+      return "alt";
+    case "Control":
+    case "Meta":
+      return "mod";
+    default:
+      return keyBindingOf(press);
+  }
+}
+
 /** Whether a binding holds Ctrl, Cmd or Alt, so that it types nothing in a field. */
 export function isCommand(binding: string): boolean {
   return /^(mod|alt)\+/.test(binding);
@@ -104,6 +160,7 @@ const KEY_NAMES: Readonly<Record<string, string>> = {
   "right-button": "Right button",
   "mod+": ON_MAC ? "Cmd" : "Ctrl",
   "alt+": ON_MAC ? "Option" : "Alt",
+  alt: ON_MAC ? "Option" : "Alt",
   "shift+": "Shift",
   arrowup: "Up",
   arrowdown: "Down",
@@ -137,14 +194,21 @@ const KEPT_KEYS = /^(shift\+)?(tab|enter|escape|space|arrow(up|down|left|right))
 /** Why `action` can't take `binding`, in words, or undefined when it can. */
 export function bindingProblem(action: BoundAction, binding: string): string | undefined {
   const pans = isPanAction(action);
+  const turnsWheel = isWheelAction(action);
   if (binding === "left-button" && action === PAN_ACTIONS.select) {
     return "The left button selects cards in this mode.";
   }
   if (pans && binding.includes("+") && binding !== "+") {
     return "Choose one key, to hold while dragging.";
   }
-  // Held to drag, Space presses nothing.
-  if (KEPT_KEYS.test(binding) && !(pans && binding === "space")) {
+  if (turnsWheel && binding === "mod") {
+    return "Ctrl and the wheel always zoom.";
+  }
+  if (turnsWheel && binding.includes("+") && binding !== "+") {
+    return "Choose one key, to hold while turning the wheel.";
+  }
+  // Held to drag or scroll, Space presses nothing.
+  if (KEPT_KEYS.test(binding) && !((pans || turnsWheel) && binding === "space")) {
     return `${bindingText(binding)} moves around the app and presses its buttons.`;
   }
   return undefined;
@@ -154,9 +218,31 @@ function isPanAction(action: BoundAction): boolean {
   return Object.values(PAN_ACTIONS).some((pan) => pan === action);
 }
 
+/** Whether `action` is the key that, held, changes what the wheel does. */
+export function isWheelAction(action: BoundAction): boolean {
+  return Object.values(WHEEL_KEY_ACTIONS).some((keys) =>
+    Object.values(keys).some((key) => key === action),
+  );
+}
+
+/** The only mode of the tree `action` works in, if there is one. */
+function modeOf(action: BoundAction): TreeMode | undefined {
+  return (["select", "drag"] as const).find(
+    (mode) =>
+      PAN_ACTIONS[mode] === action ||
+      Object.values(WHEEL_KEY_ACTIONS[mode]).some((key) => key === action),
+  );
+}
+
+/** Whether two actions are never in use together, as they belong to different modes. */
+function areApart(one: BoundAction, other: BoundAction): boolean {
+  const [mode, otherMode] = [modeOf(one), modeOf(other)];
+  return mode !== undefined && otherMode !== undefined && mode !== otherMode;
+}
+
 /**
  * The bindings after giving `binding` to `action`, and the action that had it, which is left with
- * none. The two that drag the tree may share one, as they are never in use together.
+ * none. Actions of different modes of the tree may share one.
  */
 export function withBinding(
   bindings: KeyBindings,
@@ -167,10 +253,7 @@ export function withBinding(
     binding === null
       ? undefined
       : BOUND_ACTIONS.find(
-          (other) =>
-            other !== action &&
-            bindings[other] === binding &&
-            !(isPanAction(other) && isPanAction(action)),
+          (other) => other !== action && bindings[other] === binding && !areApart(other, action),
         );
   return {
     bindings: {
@@ -231,11 +314,21 @@ export function chooseBinding(
     action,
     binding,
   );
+  saveBindings(bindings);
+  return taken;
+}
+
+/** Gives `to` the key of `from`, which is left with none, in every open tab. */
+export function passBinding(from: BoundAction, to: BoundAction): void {
+  const bindings = bindingsFromStorage(readSetting(STORAGE_KEY));
+  saveBindings({ ...bindings, [from]: null, [to]: bindings[from] });
+}
+
+function saveBindings(bindings: KeyBindings): void {
   const stored = storedBindings(bindings);
   if (stored === "{}") {
     clearSetting(STORAGE_KEY);
   } else {
     storeSetting(STORAGE_KEY, stored);
   }
-  return taken;
 }

@@ -1,61 +1,67 @@
 import { useMemo } from "react";
 import type { TreeMode } from "@/boards/tree-mode";
-import { clearSetting, storeSetting, useStoredSetting } from "./stored-setting";
+import {
+  type BoundAction,
+  passBinding,
+  useKeyBindings,
+  WHEEL_ACTIONS,
+  WHEEL_KEY_ACTIONS,
+  type WheelAction,
+} from "./key-bindings";
+import { clearSetting, readSetting, storeSetting, useStoredSetting } from "./stored-setting";
 
-/** What a turn of the mouse wheel does in a board's tree. */
-export const WHEEL_ACTIONS = ["zoom", "vertical", "horizontal"] as const;
-export type WheelAction = (typeof WHEEL_ACTIONS)[number];
-
-/** The ways to turn the wheel: alone, or with a key held. With Ctrl it always zooms. */
-export const WHEEL_TURNS = ["plain", "shift", "alt"] as const;
-export type WheelTurn = (typeof WHEEL_TURNS)[number];
-
-/** What each way to turn the wheel does. Each action has one. */
-export type TreeWheel = Readonly<Record<WheelTurn, WheelAction>>;
-
-export const DEFAULT_TREE_WHEEL: TreeWheel = {
-  plain: "zoom",
-  shift: "horizontal",
-  alt: "vertical",
-};
-
-/** `wheel` with `action` on `turn`, whose action goes where that one was. */
-export function withWheelAction(wheel: TreeWheel, turn: WheelTurn, action: WheelAction): TreeWheel {
-  const before = WHEEL_TURNS.find((other) => wheel[other] === action) ?? turn;
-  return { ...wheel, [before]: wheel[turn], [turn]: action };
+/** What the wheel does in a mode of the tree. With Ctrl it always zooms. */
+export interface TreeWheel {
+  /** What it does by itself. */
+  readonly alone: WheelAction;
+  /** The key that makes it do each action while held, or null. The one of `alone` has none. */
+  readonly keys: Readonly<Record<WheelAction, string | null>>;
 }
 
-/** Where this browser keeps the wheel's actions in a mode, as mice differ between devices. */
+export const DEFAULT_WHEEL_ACTION: WheelAction = "zoom";
+
+/** Where this browser keeps what the wheel does by itself in a mode, as mice differ. */
 function storageKey(mode: TreeMode): string {
   return `kanbranch-tree-wheel-${mode}`;
 }
 
-/** The actions in the order of `WHEEL_TURNS`, e.g. `zoom horizontal vertical`. */
-function storedWheel(wheel: TreeWheel): string {
-  return WHEEL_TURNS.map((turn) => wheel[turn]).join(" ");
+function actionFromStorage(stored: string | null): WheelAction {
+  return WHEEL_ACTIONS.find((action) => action === stored) ?? DEFAULT_WHEEL_ACTION;
 }
 
-/** The actions `storedWheel` wrote, or the defaults for anything else. */
-function wheelFromStorage(stored: string | null): TreeWheel {
-  const words = stored?.split(" ") ?? [];
-  const [plain, shift, alt] = words.flatMap(
-    (word) => WHEEL_ACTIONS.find((action) => action === word) ?? [],
-  );
-  const whole = words.length === WHEEL_TURNS.length && new Set(words).size === words.length;
-  return whole && plain && shift && alt ? { plain, shift, alt } : DEFAULT_TREE_WHEEL;
-}
-
-/** Changes what the wheel does in the tree in `mode`, in every open tab at once. */
-export function chooseTreeWheel(mode: TreeMode, wheel: TreeWheel): void {
-  if (storedWheel(wheel) === storedWheel(DEFAULT_TREE_WHEEL)) {
+/**
+ * Makes the wheel do `action` by itself in `mode`, in every open tab at once. The key that did
+ * it goes to what the wheel did before.
+ */
+export function chooseWheelAction(mode: TreeMode, action: WheelAction): void {
+  const before = actionFromStorage(readSetting(storageKey(mode)));
+  if (action === before) {
+    return;
+  }
+  passBinding(WHEEL_KEY_ACTIONS[mode][action], WHEEL_KEY_ACTIONS[mode][before]);
+  if (action === DEFAULT_WHEEL_ACTION) {
     clearSetting(storageKey(mode));
   } else {
-    storeSetting(storageKey(mode), storedWheel(wheel));
+    storeSetting(storageKey(mode), action);
   }
 }
 
 /** What the wheel does in the tree in `mode`, in this browser. */
 export function useTreeWheel(mode: TreeMode): TreeWheel {
-  const stored = useStoredSetting(storageKey(mode));
-  return useMemo(() => wheelFromStorage(stored), [stored]);
+  const alone = actionFromStorage(useStoredSetting(storageKey(mode)));
+  const bindings = useKeyBindings();
+  return useMemo(() => {
+    const keyOf = (action: WheelAction) => {
+      const key: BoundAction = WHEEL_KEY_ACTIONS[mode][action];
+      return action === alone ? null : bindings[key];
+    };
+    return {
+      alone,
+      keys: {
+        zoom: keyOf("zoom"),
+        vertical: keyOf("vertical"),
+        horizontal: keyOf("horizontal"),
+      },
+    };
+  }, [alone, bindings, mode]);
 }

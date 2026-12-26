@@ -25,25 +25,22 @@ const FIELD_BUTTON =
  * into place. The field shows what the URL holds, and writes each change there through
  * `onQueryChange`; Escape or its X empties and closes it.
  *
- * With `steps`, it shows where the search is and goes from match to match with Enter, Shift+Enter
- * or its arrows. With `shortcut`, the viewer's key for searching (Ctrl+F unless changed)
- * opens and focuses it, in place of the browser's find, except in dialogs; pressed again in the
- * field, it is the browser's. Its `variant`
- * `bar` fits it in a page's bar.
+ * The viewer's key for searching (Ctrl+F unless changed) opens and focuses it, in place of the
+ * browser's find, except in dialogs and behind windows; pressed again in the field, it is the
+ * browser's. With `steps`, it shows where the search is and goes from match to match with Enter,
+ * Shift+Enter or its arrows. Its `variant` `bar` fits it in a page's bar.
  */
 export function SearchToggle({
   label,
   query,
   onQueryChange,
   steps,
-  shortcut = false,
   variant = "outline",
 }: {
   label: string;
   query: string;
   onQueryChange: (query: string) => void;
   steps?: SearchSteps | undefined;
-  shortcut?: boolean;
   variant?: "outline" | "bar";
 }) {
   const [open, setOpen] = useState(query !== "");
@@ -68,22 +65,20 @@ export function SearchToggle({
   });
   useEffect(() => followUrl(query), [query]);
 
-  useShortcut(
-    "search",
-    (event) => {
-      if (isInDialog(event.target) || event.target === inputRef.current) {
-        return;
-      }
-      event.preventDefault();
-      if (open) {
-        inputRef.current?.focus();
-        inputRef.current?.select();
-      } else {
-        setOpen(true);
-      }
-    },
-    shortcut,
-  );
+  useShortcut("search", (event) => {
+    const shown = open ? inputRef.current : buttonRef.current;
+    const isBehindWindow = shown?.closest("[inert]") !== null;
+    if (isBehindWindow || isInDialog(event.target) || event.target === inputRef.current) {
+      return;
+    }
+    event.preventDefault();
+    if (open) {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    } else {
+      setOpen(true);
+    }
+  });
 
   function change(next: string): void {
     setDraft(next);

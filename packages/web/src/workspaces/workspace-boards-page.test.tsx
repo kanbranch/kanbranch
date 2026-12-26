@@ -125,7 +125,8 @@ describe("WorkspaceBoardsPage", () => {
     const other = { ...fixtureBoardSummary(), id: "other", name: "Hiring" };
     const router = renderApp(BOARDS, apiWith([fixtureBoardSummary(), other]));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Search boards" }));
+    await screen.findByRole("button", { name: "Search boards" });
+    fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
     fireEvent.change(screen.getByRole("searchbox", { name: "Search boards" }), {
       target: { value: "hir" },
     });

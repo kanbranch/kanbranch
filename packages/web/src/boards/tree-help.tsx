@@ -2,8 +2,8 @@ import { XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ACCOUNT, type AccountPreference } from "@/preferences/preferences";
 import { usePreference, usePreferencesLoaded } from "@/preferences/use-preference";
-import { bindingText, useKeyBindings } from "@/settings/key-bindings";
-import { type TreeWheel, useTreeWheel, type WheelAction } from "@/settings/tree-wheel";
+import { bindingText, useKeyBindings, type WheelAction } from "@/settings/key-bindings";
+import { type TreeWheel, useTreeWheel } from "@/settings/tree-wheel";
 
 type MouseInput = "left" | "middle" | "right" | "wheel";
 
@@ -45,7 +45,7 @@ function panLine(binding: string | null): HelpLine[] {
 const helpLines = (pan: string | null, wheel: TreeWheel): readonly HelpLine[] => [
   { input: "left", text: "Drag a card to move it, or the background to select cards." },
   ...panLine(pan),
-  { input: "wheel", text: WHEEL_HELP[wheel.plain] },
+  { input: "wheel", text: WHEEL_HELP[wheel.alone] },
   {
     input: "left",
     text: "Drag from a card's right dot to another card to link them. A card waits for the cards linked to its left.",

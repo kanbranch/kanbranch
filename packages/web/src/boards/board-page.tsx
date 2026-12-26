@@ -135,7 +135,6 @@ export function BoardPage({
                   }
                 : undefined
             }
-            shortcut
             variant="bar"
           />
           <TagFilterMenu
