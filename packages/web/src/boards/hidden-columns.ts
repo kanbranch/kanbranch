@@ -1,15 +1,7 @@
 import type { BoardDetail, Card, Column } from "@kanbranch/api-client";
 import type { AccountPreference } from "@/preferences/preferences";
-import type { HiddenCardLook } from "@/settings/tree-hidden-cards";
-
-/** The columns whose cards a viewer hides in a board's tree, and how the tree shows those cards. */
-export interface HiddenColumns {
-  readonly ids: ReadonlySet<string>;
-  readonly look: HiddenCardLook;
-}
 
 export const NO_COLUMNS: ReadonlySet<string> = new Set();
-export const NO_HIDDEN_COLUMNS: HiddenColumns = { ids: NO_COLUMNS, look: "faint" };
 
 /** Where the viewer's account keeps the columns they hide in the tree of `boardId`. */
 export function hiddenColumnsPreference(boardId: string): AccountPreference {
@@ -50,16 +42,6 @@ export function withColumnHidden(
     next.delete(columnId);
   }
   return next;
-}
-
-/** The columns whose cards the tree leaves out altogether, rather than showing them faint. */
-export function leftOutColumns({ ids, look }: HiddenColumns): ReadonlySet<string> {
-  return look === "gone" ? ids : NO_COLUMNS;
-}
-
-/** Whether the tree shows any card faint for its column. */
-export function fadesHiddenCards({ ids, look }: HiddenColumns): boolean {
-  return look === "faint" && ids.size > 0;
 }
 
 /** The cards of `board` in the columns `columnIds`. */

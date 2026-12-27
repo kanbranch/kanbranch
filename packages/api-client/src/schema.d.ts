@@ -1757,7 +1757,7 @@ export interface paths {
         post?: never;
         /**
          * Delete an empty column
-         * @description Its board keeps it for 30 days, for `POST /columns/{columnId}/restore`.
+         * @description Its board keeps it for 30 days, or as long as the server is set to, for `POST /columns/{columnId}/restore`.
          */
         delete: {
             parameters: {
@@ -2112,7 +2112,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a card and its dependencies
-         * @description Cards that required it have it removed from their unlock rules. Its board keeps what it held for 30 days, so `POST /cards/{cardId}/restore` can put it back.
+         * @description Cards that required it have it removed from their unlock rules. Its board keeps what it held for 30 days, or as long as the server is set to, so `POST /cards/{cardId}/restore` can put it back.
          */
         delete: {
             parameters: {
@@ -2526,7 +2526,7 @@ export interface paths {
         };
         /**
          * Get a deleted card by its number
-         * @description Finds a deleted card its board still keeps, for 30 days, to restore it with `POST /cards/{cardId}/restore`.
+         * @description Finds a deleted card its board still keeps, for 30 days, or as long as the server is set to, to restore it with `POST /cards/{cardId}/restore`.
          */
         get: {
             parameters: {
@@ -2959,7 +2959,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a level
-         * @description Owners and admins only. The cards rated with it move to `moveCardsTo`, or have no level of its scale without it. A board keeps its own for 30 days, for `POST /levels/{levelId}/restore`.
+         * @description Owners and admins only. The cards rated with it move to `moveCardsTo`, or have no level of its scale without it. A board keeps its own for 30 days, or as long as the server is set to, for `POST /levels/{levelId}/restore`.
          */
         delete: {
             parameters: {
@@ -3238,7 +3238,7 @@ export interface paths {
         post?: never;
         /**
          * Put a board back on its workspace's levels
-         * @description Owners and admins only. The board's own levels of this kind go. Its cards keep a level whose name the workspace's levels have too, whatever its case, and lose the others. The board keeps its own for 30 days, for `POST /scales/{scaleId}/restore`.
+         * @description Owners and admins only. The board's own levels of this kind go. Its cards keep a level whose name the workspace's levels have too, whatever its case, and lose the others. The board keeps its own for 30 days, or as long as the server is set to, for `POST /scales/{scaleId}/restore`.
          */
         delete: {
             parameters: {
@@ -5056,6 +5056,8 @@ export interface components {
             category?: "not_started" | "active" | "done";
             /** @description Shown as dots by its name, such as the colors of tags. */
             colors?: components["schemas"]["LevelColor"][];
+            /** @description Whether the viewer keeps it, and the cards in it, from being moved or resized. */
+            locked?: boolean;
         };
     };
     responses: never;

@@ -2,13 +2,19 @@ import type { TreeGroup } from "@kanbranch/api-client";
 import { describe, expect, it } from "vitest";
 import { fixtureBoard } from "./board-fixture";
 import {
+  cardLevels,
   cardsInGroup,
+  groupAt,
   groupsFromLanes,
   groupsMovingWith,
+  heldCards,
   reachPast,
   rectAround,
   resizedGroup,
+  stackedGroups,
   withGroupAdded,
+  withGroupLocked,
+  withGroupRaised,
 } from "./tree-groups";
 import { laidOutInLanes } from "./tree-lanes";
 
@@ -60,6 +66,50 @@ describe("groups of the tree", () => {
     const across = group("across", 700, 0);
     expect(groupsMovingWith(outer, [outer, inner, across])).toEqual([outer, inner]);
     expect(groupsMovingWith(inner, [outer, inner, across])).toEqual([inner]);
+  });
+
+  it("comes to the front, behind the groups wholly in it", () => {
+    const outer = group("outer", 0, 0, 800, 400);
+    const inner = group("inner", 100, 100, 200, 200);
+    const across = group("across", 700, 0);
+    const twin = { ...across, id: "twin" };
+
+    expect(withGroupRaised([outer, inner, across], "outer")).toEqual([across, outer, inner]);
+    expect(withGroupRaised([across, twin], "across")).toEqual([twin, across]);
+    const groups = [across, outer, inner];
+    expect(withGroupRaised(groups, "outer")).toBe(groups);
+    expect(withGroupRaised(groups, "gone")).toBe(groups);
+  });
+
+  it("stacks each in front of the groups it is wholly in", () => {
+    const outer = group("outer", 0, 0, 800, 400);
+    const inner = group("inner", 100, 100, 200, 200);
+    const across = group("across", 700, 0);
+
+    expect(stackedGroups([inner, across, outer])).toEqual([outer, inner, across]);
+    expect(stackedGroups([outer, across])).toEqual([outer, across]);
+    expect(groupAt([inner, across, outer], { x: 150, y: 150 })).toBe(inner);
+    expect(groupAt([inner, across, outer], { x: 750, y: 50 })).toBe(across);
+    expect(groupAt([inner, across, outer], { x: 0, y: 900 })).toBeUndefined();
+  });
+
+  it("puts cards as far in front as the front group they are in", () => {
+    const back = group("back", 0, 0);
+    const front = group("front", 300, 0);
+    const places = { behind: { x: 0, y: 0 }, both: { x: 220, y: 60 }, outside: { x: 0, y: 900 } };
+
+    expect(cardLevels([back, front], places)).toEqual({ behind: 1, both: 2 });
+    expect(cardLevels([front, back], places)).toEqual({ behind: 2, both: 2 });
+  });
+
+  it("keeps locked ones and their cards where they are", () => {
+    const outer = group("outer", 0, 0, 800, 400);
+    const locked = withGroupLocked(group("inner", 100, 100, 300, 200), true);
+    const places = { held: { x: 120, y: 160 }, free: { x: 500, y: 160 } };
+
+    expect(heldCards([outer, locked], places)).toEqual(new Set(["held"]));
+    expect(groupsMovingWith(outer, [outer, locked])).toEqual([outer]);
+    expect(withGroupLocked(locked, false)).toEqual(group("inner", 100, 100, 300, 200));
   });
 
   it("resizes from any side, no smaller than its name needs", () => {

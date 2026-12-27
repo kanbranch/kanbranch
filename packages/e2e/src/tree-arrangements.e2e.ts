@@ -205,7 +205,7 @@ test.describe("tree arrangements", () => {
 
     await card.click({ position: { x: 60, y: 14 }, button: "right" });
     await expect(page.locator(".react-flow__node.selected")).toHaveCount(1);
-    await page.getByRole("menuitem", { name: "New group with this card..." }).click();
+    await page.getByRole("menuitem", { name: "New group with this card" }).click();
     await page.getByRole("textbox", { name: "Name" }).fill("Backend");
     await page.keyboard.press("Enter");
     const group = page.getByRole("region", { name: "Group Backend" });

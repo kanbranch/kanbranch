@@ -15,14 +15,13 @@ import {
 } from "@/layout/app-windows";
 import { cn } from "@/lib/utils";
 import { usePreferencesLoaded } from "@/preferences/use-preference";
-import { useHiddenCardLook } from "@/settings/tree-hidden-cards";
 import { TagFilterMenu } from "@/tags/tag-filter-menu";
 import { type TagFilterParams, tagFilterOf, tagFilterParams } from "@/tags/tags";
 import { WorkspacePath } from "@/workspaces/workspace-path";
 import { BoardViewSwitch } from "./board-view-switch";
 import { type CardActions, CardActionsProvider } from "./card-actions";
 import { ColumnFilterMenu } from "./column-filter-menu";
-import { type HiddenColumns, NO_HIDDEN_COLUMNS } from "./hidden-columns";
+import { NO_COLUMNS } from "./hidden-columns";
 import { KanbanView } from "./kanban-view";
 import { SearchMarksProvider, useBoardSearch } from "./search-marks";
 import { useBoardUndo } from "./use-board-undo";
@@ -40,7 +39,7 @@ export interface BoardSearchChanges extends Partial<TagFilterParams> {
 }
 
 const NO_CARDS: readonly Card[] = [];
-const NO_COLUMNS: readonly Column[] = [];
+const COLUMNS_LOADING: readonly Column[] = [];
 const NO_TAGS: readonly Tag[] = [];
 
 /**
@@ -71,13 +70,9 @@ export function BoardPage({
   );
   const [hiddenColumnIds, setHiddenColumnIds] = useHiddenColumns(
     boardId,
-    board.data?.columns ?? NO_COLUMNS,
+    board.data?.columns ?? COLUMNS_LOADING,
   );
-  const [hiddenLook] = useHiddenCardLook();
-  const hidden = useMemo<HiddenColumns>(
-    () => (view === "tree" ? { ids: hiddenColumnIds, look: hiddenLook } : NO_HIDDEN_COLUMNS),
-    [view, hiddenColumnIds, hiddenLook],
-  );
+  const hidden = view === "tree" ? hiddenColumnIds : NO_COLUMNS;
   const search = useBoardSearch(board.data?.cards ?? NO_CARDS, query, filter, hidden);
   const workspaces = useQuery(workspacesQuery());
   useBoardUndo(boardId);
@@ -146,7 +141,6 @@ export function BoardPage({
             <ColumnFilterMenu
               columns={board.data.columns}
               hidden={hiddenColumnIds}
-              look={hiddenLook}
               onHiddenChange={setHiddenColumnIds}
             />
           )}

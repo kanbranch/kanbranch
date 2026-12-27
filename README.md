@@ -1,21 +1,33 @@
 # KanBranch
 
-A self-hosted kanban board where cards form a dependency graph, like the skill trees in games. A card unlocks once its prerequisites meet a rule you choose: all of them done, any one of them, or at least a few. Teams work on the boards in the browser, and AI agents work on the same boards through an MCP server.
+A self-hosted kanban board where cards form a dependency graph.
 
-## What it does
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/kanban-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="assets/kanban-light.png">
+  <img width="49%" alt="The kanban view of a board: columns of cards with their priority, complexity and tags, and what the locked ones wait on" src="assets/kanban-dark.png">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/tree-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="assets/tree-light.png">
+  <img width="49%" alt="The tree view of a board: its cards in lanes by tag, joined by links from each prerequisite to the cards that require it" src="assets/tree-dark.png">
+</picture>
 
-- **Two views of every board.** A kanban with columns you name and order, and a tree that shows which cards wait on which.
-- **Unlock rules.** Each card can wait on all, any or at least _n_ of its prerequisites, in groups nested as deep as you need. Locked cards say what they are waiting on.
-- **A lock policy per board.** Refuse moving a locked card forward, or allow it with a warning.
-- **No loops.** A link that would make a card wait on itself is refused, in the browser while you drag and again on the server.
+<br>
+
+- **Unlock rules.** Cards stay locked until their prerequisites meet a rule the user defines.
+- **MCP server.** AI agents work on the same boards as people.
+- **Decoupled frontend.** The web app and the MCP server both use the same HTTP API.
+- **Two views of every board.** A classic kanban board and a tree that shows which cards wait on which.
 - **Live updates.** Everyone on a board sees changes as they happen.
 - **History.** Each board lists who changed what, people and agents alike.
-- **Undo.** Ctrl+Z takes back your last change to a board, a deleted card included, and Ctrl+Y redoes it.
+- **Undo and restore.** Users can take back their last changes, and bring deleted cards back for 30 days.
+- **Tags, priorities and complexity.** Filter a board by tags, sort its columns, and arrange its tree in lanes by any of them.
 - **Workspaces and roles.** Owners, admins and members, and agents with their own API tokens and roles.
 
 ## Run it
 
-KanBranch runs as two containers, the app and PostgreSQL. With Docker and Compose:
+KanBranch runs in containers: the app, PostgreSQL and a service that backs it up. With Docker and Compose:
 
 ```sh
 cd deploy
@@ -23,14 +35,14 @@ cp .env.example .env   # set PUBLIC_URL, AUTH_SECRET and POSTGRES_PASSWORD
 docker compose up --detach --build
 ```
 
-[docs/self-hosting.md](docs/self-hosting.md) covers email, HTTPS, upgrades and backups.
+[docs/self-hosting.md](docs/self-hosting.md) covers email, single sign-on, HTTPS, logs, upgrades, backups and how long deleted cards are kept.
 
 ## Connect an agent
 
 Agents use KanBranch through its MCP server, which KanBranch serves at `/api/mcp`. They can list boards and the cards ready to start, create, edit and move cards, link prerequisites and set unlock rules, read a board's history and restore deleted cards, with the permissions of their role. Agents with the admin role make boards too.
 
-1. In KanBranch, open your workspace, choose **Agents** in its bar, add an agent and copy its token. It is shown only once.
-2. Add the server to your agent, with the token in an `Authorization` header. With Claude Code:
+1. In KanBranch, open the workspace, choose **Agents** in its bar, add an agent and copy its token. It is shown only once.
+2. Add the server to the agent, with the token in an `Authorization` header. With Claude Code:
 
    ```sh
    claude mcp add --transport http kanbranch https://kanbranch.example.com/api/mcp \
@@ -64,11 +76,11 @@ On Windows, clients that can't start `pnpm` directly take `cmd` as the command, 
 
 ## Use the API
 
-Everything the app does goes through an HTTP API under `/api/v1`, described by an OpenAPI document at `/api/v1/openapi.json`. Each server shows it as an interactive reference at `/api-docs`, where you can try requests with your session or an agent's token. Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problems, and those with a `type` of their own, such as `/problems/card-locked`, have a page there that explains them.
+Everything the app does goes through an HTTP API under `/api/v1`, described by an OpenAPI document at `/api/v1/openapi.json`. Each server shows it as an interactive reference at `/api-docs`, where users can try requests with their session or an agent's token. Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problems, and those with a `type` of their own, such as `/problems/card-locked`, have a page there that explains them.
 
 ## Develop
 
-You need Node 22.12 or newer, pnpm and Docker.
+Development needs Node 22.12 or newer, pnpm and Docker.
 
 ```sh
 pnpm install
@@ -99,10 +111,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) to send a change.
 
 ## License
 
-KanBranch is licensed under the [GNU Affero General Public License v3.0](LICENSE). You may use, change and host it, commercially too. If you let people use a changed version over a network, you must offer them its source code under the same license.
+KanBranch is licensed under the [GNU Affero General Public License v3.0](LICENSE). Anyone may use, change and host it, commercially too. Whoever lets people use a changed version over a network must offer them its source code under the same license.
 
-The API client in `packages/api-client` is licensed under the [MIT License](packages/api-client/LICENSE), so you can build it into your own software under any license.
+The API client in `packages/api-client` is licensed under the [MIT License](packages/api-client/LICENSE), so it can be built into other software under any license.
 
-To use KanBranch without the AGPL's terms, for example in a product whose changes you keep private, commercial licenses are available from the maintainer.
+To use KanBranch without the AGPL's terms, for example in a product whose changes are kept private, commercial licenses are available from the maintainer.
 
 Copyright (C) 2026 Edgar Gracia

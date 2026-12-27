@@ -2,12 +2,10 @@ import type { BoardDetail, Column } from "@kanbranch/api-client";
 import type { QueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { preferenceNow, usePreference } from "@/preferences/use-preference";
-import { hiddenCardLookNow } from "@/settings/tree-hidden-cards";
 import {
   hiddenColumnIdsOf,
   hiddenColumnsPreference,
   hiddenOf,
-  leftOutColumns,
   storedHiddenColumns,
 } from "./hidden-columns";
 
@@ -28,14 +26,11 @@ export function useHiddenColumns(
   return [hidden, (ids) => store(storedHiddenColumns(ids))];
 }
 
-/** The columns whose cards the tree of `board` leaves out altogether now, for code outside React. */
-export function leftOutColumnsNow(
+/** The columns whose cards the tree of `board` leaves out now, for code outside React. */
+export function hiddenColumnsNow(
   queryClient: QueryClient,
   board: BoardDetail,
 ): ReadonlySet<string> {
   const stored = preferenceNow(queryClient, hiddenColumnsPreference(board.id));
-  return leftOutColumns({
-    ids: hiddenOf(board.columns, hiddenColumnIdsOf(stored)),
-    look: hiddenCardLookNow(queryClient),
-  });
+  return hiddenOf(board.columns, hiddenColumnIdsOf(stored));
 }

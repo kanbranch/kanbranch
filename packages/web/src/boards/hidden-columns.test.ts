@@ -2,11 +2,9 @@ import { describe, expect, it } from "vitest";
 import { fixtureBoard } from "./board-fixture";
 import {
   cardsIn,
-  fadesHiddenCards,
   hiddenColumnIdsOf,
   hiddenColumnsLabel,
   hiddenOf,
-  leftOutColumns,
   storedHiddenColumns,
   withColumnHidden,
   withoutColumns,
@@ -41,14 +39,6 @@ describe("hidden columns as the account keeps them", () => {
 
 describe("how the tree shows hidden columns' cards", () => {
   const hidden = new Set(["done"]);
-
-  it("fades them, or leaves them out", () => {
-    expect(fadesHiddenCards({ ids: hidden, look: "faint" })).toBe(true);
-    expect([...leftOutColumns({ ids: hidden, look: "faint" })]).toEqual([]);
-    expect(fadesHiddenCards({ ids: hidden, look: "gone" })).toBe(false);
-    expect([...leftOutColumns({ ids: hidden, look: "gone" })]).toEqual(["done"]);
-    expect(fadesHiddenCards({ ids: new Set(), look: "faint" })).toBe(false);
-  });
 
   it("leaves out their cards with their links", () => {
     const board = fixtureBoard();

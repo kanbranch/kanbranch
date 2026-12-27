@@ -21,7 +21,7 @@ import {
   cardDraftOf,
   cardEdit,
   cardPlacement,
-  dependentCount,
+  deletionText,
   keptRule,
   MAX_TITLE_LENGTH,
   shownColumnId,
@@ -476,19 +476,10 @@ function DeleteCard({
         variant="destructive"
         label="Delete card"
         title={`Delete "${card.title}"?`}
-        description={`${dependentsText(dependentCount(board, card.id))} This can't be undone.`}
+        description={deletionText(board, [card.id])}
         pending={deleteCard.isPending}
         onConfirm={() => void remove()}
       />
     </div>
   );
-}
-
-/** What deleting a card does to the cards that require it. */
-function dependentsText(count: number): string {
-  if (count === 0) {
-    return "No other card requires it.";
-  }
-  const cards = count === 1 ? "1 card requires it" : `${count} cards require it`;
-  return `${cards} and will stop waiting on it.`;
 }

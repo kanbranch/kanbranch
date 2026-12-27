@@ -14,6 +14,7 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:?set it in .env}
       # One proxy in front, as the port below expects; 0 if clients connect directly.
       PROXY_HOPS: ${PROXY_HOPS:-1}
+      DELETED_KEEP_DAYS: ${DELETED_KEEP_DAYS:-30}
       # Without a value here, these are passed on only when .env has them.
       SOURCE_URL:
       SMTP_URL:

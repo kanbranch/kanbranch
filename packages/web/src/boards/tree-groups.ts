@@ -7,7 +7,8 @@ import { CARD_NODE_SIZE, type Point } from "./tree-shape";
 import { snapped } from "./tree-spots";
 
 // Groups are named boxes the viewer draws around cards in their own arrangement of the tree. A
-// card is in the groups its middle is in, so moving it in or out is all it takes.
+// card is in the groups its middle is in, so moving it in or out is all it takes. Where groups
+// overlap, those later in the list are in front.
 
 /** The most groups a tree has, as the API takes. */
 export const MAX_TREE_GROUPS = 50;
@@ -53,6 +54,14 @@ export function withGroupColor(
   color: LevelColor | undefined,
 ): TreeGroup {
   return color === undefined ? group : { ...group, colors: [color] };
+}
+
+/** The group locked, so neither it nor the cards in it can be moved, or no longer. */
+export function withGroupLocked(
+  { locked: _locked, ...group }: TreeGroup,
+  locked: boolean,
+): TreeGroup {
+  return locked ? { ...group, locked } : group;
 }
 
 /** The box around cards at `spots`, with room for a group's name, or undefined without any. */
@@ -105,17 +114,87 @@ function isInside(inner: Rect, outer: Rect): boolean {
   );
 }
 
+/** Whether `inner` is in `outer`, and not just as big. */
+function isWhollyIn(inner: Rect, outer: Rect): boolean {
+  return isInside(inner, outer) && !isInside(outer, inner);
+}
+
+/**
+ * `groups` from back to front, as the tree draws them: in their order, but each in front of the
+ * groups it is wholly in, which would cover it.
+ */
+export function stackedGroups(groups: readonly TreeGroup[]): readonly TreeGroup[] {
+  const stack = new Set<TreeGroup>();
+  function put(group: TreeGroup): void {
+    if (!stack.has(group)) {
+      groups.filter((other) => isWhollyIn(group, other)).forEach(put);
+      stack.add(group);
+    }
+  }
+  groups.forEach(put);
+  return [...stack];
+}
+
+/**
+ * How far in front each card in a group is, from 1, by card id: as far as the front group it is
+ * in, so the cards of a group come to the front with it.
+ */
+export function cardLevels(groups: readonly TreeGroup[], places: Places): Record<string, number> {
+  const levels: Record<string, number> = {};
+  for (const [index, group] of stackedGroups(groups).entries()) {
+    for (const id of Object.keys(cardsInGroup(group, places))) {
+      levels[id] = index + 1;
+    }
+  }
+  return levels;
+}
+
+/** The front one of `groups` at `point`, or undefined where there is none. */
+export function groupAt(groups: readonly TreeGroup[], { x, y }: Point): TreeGroup | undefined {
+  return stackedGroups(groups).findLast((group) => isInside({ x, y, width: 0, height: 0 }, group));
+}
+
 /** The cards among `places` that are in `group`. */
 export function cardsInGroup(group: Rect, places: Places): Record<string, Point> {
   return Object.fromEntries(Object.entries(places).filter(([, spot]) => holds(group, spot)));
 }
 
-/** `group` and the groups wholly in it, which move with it. */
+/** The ids of the cards among `places` that locked groups keep where they are. */
+export function heldCards(groups: readonly TreeGroup[], places: Places): ReadonlySet<string> {
+  return new Set(
+    groups
+      .filter(({ locked }) => locked)
+      .flatMap((group) => Object.keys(cardsInGroup(group, places))),
+  );
+}
+
+/** `group` and the groups wholly in it, which move with it unless they are locked. */
 export function groupsMovingWith(
   group: TreeGroup,
   groups: readonly TreeGroup[],
 ): readonly TreeGroup[] {
-  return groups.filter((other) => other.id === group.id || isInside(other, group));
+  return groups.filter(
+    (other) => other.id === group.id || (!other.locked && isInside(other, group)),
+  );
+}
+
+/**
+ * `groups` with the group `id` in front of the others, but behind the groups wholly in it, which
+ * it would cover. The same list when it is there already.
+ */
+export function withGroupRaised(groups: readonly TreeGroup[], id: string): readonly TreeGroup[] {
+  const raised = groups.find((group) => group.id === id);
+  if (raised === undefined) {
+    return groups;
+  }
+  const isWithin = (other: TreeGroup) => isWhollyIn(other, raised);
+  const others = groups.filter((group) => group !== raised);
+  const next = [
+    ...others.filter((other) => !isWithin(other)),
+    raised,
+    ...others.filter((other) => isWithin(other)),
+  ];
+  return next.every((group, index) => group === groups[index]) ? groups : next;
 }
 
 /** `items` moved by `by`, which is on the grid. */

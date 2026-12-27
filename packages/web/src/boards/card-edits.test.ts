@@ -342,7 +342,9 @@ describe("withoutCard", () => {
 
 describe("dependentCount", () => {
   it("counts the cards that require a card", () => {
-    expect(dependentCount(fixtureBoard(), "spec")).toBe(2);
-    expect(dependentCount(fixtureBoard(), "launch")).toBe(0);
+    expect(dependentCount(fixtureBoard(), ["spec"])).toBe(2);
+    expect(dependentCount(fixtureBoard(), ["launch"])).toBe(0);
+    expect(dependentCount(fixtureBoard(), ["docs", "api"])).toBe(1);
+    expect(dependentCount(fixtureBoard(), ["docs", "api", "launch"])).toBe(0);
   });
 });

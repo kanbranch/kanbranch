@@ -54,6 +54,7 @@ function isTreeGroup(value: unknown): value is TreeGroup {
     ["x", "y", "width", "height"].every((key) =>
       Number.isFinite((value as Record<string, unknown>)[key]),
     ) &&
+    (!("locked" in value) || typeof value.locked === "boolean") &&
     (!("category" in value) || COLUMN_CATEGORIES.some((known) => known === value.category)) &&
     (!("colors" in value) ||
       (Array.isArray(value.colors) &&
@@ -74,6 +75,7 @@ export function sameGroups(one: readonly TreeGroup[], other: readonly TreeGroup[
         match.width === group.width &&
         match.height === group.height &&
         match.category === group.category &&
+        (match.locked ?? false) === (group.locked ?? false) &&
         (match.colors ?? []).join() === (group.colors ?? []).join()
       );
     })

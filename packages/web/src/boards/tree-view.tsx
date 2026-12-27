@@ -1,4 +1,4 @@
-import type { BoardDetail, Card, Dependency, SavedTree, TreeGroup } from "@kanbranch/api-client";
+import type { BoardDetail, Dependency, SavedTree, TreeGroup } from "@kanbranch/api-client";
 import type { DependencyGraph } from "@kanbranch/core";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
@@ -41,7 +41,6 @@ import { menuOnLongPress } from "@/components/long-press";
 import { NameDialog } from "@/components/name-dialog";
 import { Button } from "@/components/ui/button";
 import { withoutMenuAfterDrag } from "@/components/use-drag-pan";
-import { useNarrowScreen } from "@/components/use-narrow-screen";
 import type { Rect } from "@/components/window-position";
 import { cn } from "@/lib/utils";
 import { usePreferencesLoaded } from "@/preferences/use-preference";
@@ -53,19 +52,20 @@ import { BlockerLinksProvider, useIsBlockingLink } from "./blocker-links";
 import { titleOf } from "./board-lanes";
 import { arrangingTreeStep } from "./board-undo";
 import { EditCardButton, ShowCardProvider, useCardActions, useShowCard } from "./card-actions";
-import { isPendingCard } from "./card-edits";
+import { deletionText, isPendingCard } from "./card-edits";
+import { movesTogether } from "./card-moves";
 import { CardNumber } from "./card-number";
 import { CategoryDot } from "./category-dot";
 import { graphOf, judgeLink, linkErrorMessage } from "./dependency-edits";
 import { midpointOf, pathLength, roundedPath, spotAlong, stepRoute } from "./edge-path";
-import { cardsIn, type HiddenColumns, leftOutColumns } from "./hidden-columns";
+import { cardsIn } from "./hidden-columns";
 import { LevelChips } from "./level-chips";
 import { LockMark } from "./lock-mark";
 import { useRevealMatch, useSearchMark, useShownOrder } from "./search-marks";
 import { motionAllowed, outlineCard, pointOutCard, revealSpot, revealZoom } from "./show-card";
-import { TreeAddCard } from "./tree-add-card";
+import { NewCardDialog, TreeAddCard } from "./tree-add-card";
 import { sameArrangement, storedArrangement, type TreeArrangement } from "./tree-arrangement";
-import { TreeContextMenu, useTreeContextMenu } from "./tree-context-menu";
+import { type ColumnChoice, TreeContextMenu, useTreeContextMenu } from "./tree-context-menu";
 import { TreeControls, useFitTree, ZOOM_LIMITS } from "./tree-controls";
 import {
   type CardNode,
@@ -77,12 +77,17 @@ import {
   readingOrder,
   treeEdges,
   treeNodes,
+  withNodesHeld,
   withNodesMoved,
+  withNodesStacked,
   withRoutesDropped,
 } from "./tree-elements";
 import { TreeGroupBoxes } from "./tree-group-boxes";
 import {
+  cardLevels,
+  groupAt,
   groupsFromLanes,
+  heldCards,
   MAX_GROUP_NAME_LENGTH,
   MAX_TREE_GROUPS,
   NEW_GROUP_SIZE,
@@ -90,7 +95,6 @@ import {
   rectAround,
   withGroupAdded,
 } from "./tree-groups";
-import { TreeHelp } from "./tree-help";
 import {
   leftButtonPans,
   markPanning,
@@ -104,11 +108,12 @@ import { treeLayoutQuery } from "./tree-queries";
 import { useTreeWheelTurns } from "./tree-scroll";
 import { withNodesSelected } from "./tree-selection";
 import { CARD_NODE_SIZE, type Point, type TreeLayout } from "./tree-shape";
-import { TREE_GRID } from "./tree-spots";
+import { clearOfReserved, placesOf, snapped, TREE_GRID } from "./tree-spots";
 import { useUndoHistory } from "./undo-history";
 import { useCardMoves } from "./use-card-moves";
 import { useAddDependency, useRemoveDependency } from "./use-dependency-edits";
 import { useGroupMoves } from "./use-group-moves";
+import { useManyCards } from "./use-many-cards";
 import { useOwnTree } from "./use-own-tree";
 import { useRevealOpenedCard } from "./use-reveal-opened-card";
 import { useSavedTrees } from "./use-saved-trees";
@@ -158,9 +163,8 @@ const HANDLE_CLASS = "nopan size-3 border-2 border-muted-foreground bg-backgroun
  * cards it doesn't find fade, and the tree pans to the match it is on, which is outlined. Cards
  * `tagFilter` doesn't show fade too, and new cards get the tags it keeps.
  *
- * The cards of the columns the viewer hides (`hidden`) fade too, or the tree leaves them out, as
- * they choose. Left out, they make no room in an automatic arrangement; in custom they keep their
- * places, which show as outlines while cards move, and cards dropped there move off them.
+ * It leaves out the cards of the columns the viewer hides (`hidden`). They make no room in an
+ * automatic arrangement; in custom they keep their places, and cards dropped there move off them.
  *
  * Cards are selected as files are in a file explorer: by clicks, with Ctrl and Shift, and by
  * drawing a box from the background. The arrow keys move them too. A right click, or a long press by touch, opens a menu that
@@ -178,13 +182,12 @@ export function TreeView({
 }: {
   board: BoardDetail;
   tagFilter: TagFilter;
-  hidden: HiddenColumns;
+  hidden: ReadonlySet<string>;
 }) {
   const [arrangement, setArrangement] = useTreeArrangement(board.id);
   // Laid out as the viewer arranges it, so the tree doesn't move once their preferences come.
   const arranged = usePreferencesLoaded();
-  const leftOut = useMemo(() => leftOutColumns(hidden), [hidden]);
-  const layout = useTreeLayout(board, arrangement, leftOut, arranged);
+  const layout = useTreeLayout(board, arrangement, hidden, arranged);
   const view = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useTreeMode();
   const panButtons = usePanButtons(mode);
@@ -219,7 +222,6 @@ export function TreeView({
           covered={covered}
           newCardTags={tagFilter.kept}
           hidden={hidden}
-          leftOut={leftOut}
           mode={mode}
           panButtons={panButtons}
           onModeChange={setMode}
@@ -234,12 +236,12 @@ export function TreeView({
 function useTreeLayout(
   board: BoardDetail,
   arrangement: TreeArrangement,
-  leftOut: ReadonlySet<string>,
+  hidden: ReadonlySet<string>,
   enabled: boolean,
 ) {
   const shown = useRef<TreeLayout>(undefined);
   const layout = useQuery({
-    ...treeLayoutQuery(board, arrangement, leftOut, () => shown.current),
+    ...treeLayoutQuery(board, arrangement, hidden, () => shown.current),
     enabled,
     placeholderData: keepPreviousData,
   });
@@ -257,7 +259,6 @@ const DependencyTree = memo(function DependencyTree({
   covered,
   newCardTags,
   hidden,
-  leftOut,
   mode,
   panButtons,
   onModeChange,
@@ -271,9 +272,8 @@ const DependencyTree = memo(function DependencyTree({
   view: RefObject<HTMLElement | null>;
   covered: CoveredEdges;
   newCardTags: ReadonlySet<string>;
-  hidden: HiddenColumns;
   /** The columns whose cards `layout` leaves out. */
-  leftOut: ReadonlySet<string>;
+  hidden: ReadonlySet<string>;
   mode: TreeMode;
   panButtons: PanButtons;
   onModeChange: (mode: TreeMode) => void;
@@ -329,12 +329,22 @@ const DependencyTree = memo(function DependencyTree({
       const card = centerOn(cardId);
       if (card !== undefined) {
         pointOutCard(card, card.closest<HTMLElement>(".react-flow__node") ?? card);
-      } else if (cardsIn(board, leftOut).some(({ id }) => id === cardId)) {
+      } else if (cardsIn(board, hidden).some(({ id }) => id === cardId)) {
         // Nowhere in the tree to show it.
         editCard(cardId);
       }
     },
-    [centerOn, board, leftOut, editCard],
+    [centerOn, board, hidden, editCard],
+  );
+  /** Outlines a new card without moving the tree, as it shows where the viewer put it. */
+  const outlineNewCard = useCallback(
+    (cardId: string) => {
+      const card = view.current === null ? undefined : cardElementIn(view.current, cardId);
+      if (card !== undefined) {
+        outlineCard(card);
+      }
+    },
+    [view],
   );
   const showNewCard = useCallback(
     (cardId: string) => {
@@ -380,7 +390,7 @@ const DependencyTree = memo(function DependencyTree({
   const graph = useMemo(() => graphOf(board), [board]);
   const placedNodes = useMemo(() => treeNodes(board, layout), [board, layout]);
   useShownOrder(useMemo(() => readingOrder(placedNodes), [placedNodes]));
-  const edits = useTreeEdits(board, layout, leftOut, {
+  const edits = useTreeEdits(board, layout, hidden, {
     arrangement,
     shownGroups,
     onArrange: (next, inViewAs) => {
@@ -392,8 +402,8 @@ const DependencyTree = memo(function DependencyTree({
     confirmReplacing: (opening) =>
       new Promise((answer) => setReplacing({ open: true, opening, answer })),
   });
-  const cardMoves = useCardMoves(board, layout, leftOut, isCustom, edits.edit);
-  const groupMoves = useGroupMoves(board, layout, leftOut, shownGroups, isCustom, edits.edit);
+  const cardMoves = useCardMoves(board, layout, hidden, isCustom, edits.edit);
+  const groupMoves = useGroupMoves(board, layout, hidden, shownGroups, isCustom, edits.edit);
   const moved = useMemo(
     () => ({ ...cardMoves.moved, ...groupMoves.movedCards }),
     [cardMoves.moved, groupMoves.movedCards],
@@ -405,11 +415,20 @@ const DependencyTree = memo(function DependencyTree({
       undoHistory?.record(board.id, arrangingTreeStep(arrangement, next));
     }
   }
-  const movedNodes = useMemo(() => withNodesMoved(placedNodes, moved), [placedNodes, moved]);
+  // By where cards and groups are saved, so a card dragged over a locked group isn't held midway.
+  const heldNodes = useMemo(
+    () => withNodesHeld(placedNodes, heldCards(shownGroups, layout.cards)),
+    [placedNodes, shownGroups, layout.cards],
+  );
+  const movedNodes = useMemo(() => withNodesMoved(heldNodes, moved), [heldNodes, moved]);
   const selection = useTreeSelection(movedNodes);
+  const stackedNodes = useMemo(() => {
+    const places = Object.fromEntries(movedNodes.map(({ id, position }) => [id, position]));
+    return withNodesStacked(movedNodes, cardLevels(groupMoves.shown, places));
+  }, [movedNodes, groupMoves.shown]);
   const nodes = useMemo(
-    () => withNodesSelected(movedNodes, selection.cards.ids),
-    [movedNodes, selection.cards.ids],
+    () => withNodesSelected(stackedNodes, selection.cards.ids),
+    [stackedNodes, selection.cards.ids],
   );
   const placedEdges = useMemo(
     () => treeEdges(board, layout, selection.edgeIds),
@@ -418,12 +437,49 @@ const DependencyTree = memo(function DependencyTree({
   // Whether a dialog asks the name of a group to add, and where it goes.
   const [namingGroup, setNamingGroup] = useState(false);
   const [newGroupAt, setNewGroupAt] = useState<Rect>({ x: 0, y: 0, ...NEW_GROUP_SIZE });
+  // Whether a dialog asks for a card to add, and where it goes in the viewer's own arrangement.
+  const [addingCard, setAddingCard] = useState(false);
+  const [newCardAt, setNewCardAt] = useState<Point>();
   const { onContextMenu, menu } = useTreeContextMenu();
   const { cardId: cardUnderMenu } = menu.at;
   const cardsForGroup =
     cardUnderMenu === undefined || selection.cards.ids.has(cardUnderMenu)
       ? [...selection.cards.ids]
       : [cardUnderMenu];
+  const cardsUnderMenu = cardsForGroup.filter(
+    (id) => !isPendingCard(id) && board.cards.some((card) => card.id === id),
+  );
+  const { moveCards, deleteCards } = useManyCards(board);
+  // The question whether to delete cards. They stay in it while it closes.
+  const [deleting, setDeleting] = useState<{ open: boolean; cardIds: readonly string[] }>({
+    open: false,
+    cardIds: [],
+  });
+  const [cardToDelete] = deleting.cardIds;
+  const deletingText =
+    cardToDelete !== undefined && deleting.cardIds.length === 1
+      ? `Delete "${titleOf(board, cardToDelete)}"?`
+      : `Delete ${deleting.cardIds.length} cards?`;
+  // Worked out only for an open menu: it tries every column.
+  const columnChoices: readonly ColumnChoice[] =
+    menu.open && cardUnderMenu !== undefined
+      ? board.columns.map((column) => ({
+          column,
+          isCurrent: cardsUnderMenu.every(
+            (id) => board.cards.find((card) => card.id === id)?.columnId === column.id,
+          ),
+          isClosed: movesTogether(board, cardsUnderMenu, column.id) === undefined,
+          isHidden: hidden.has(column.id),
+        }))
+      : [];
+
+  /** Brings the group under a click, on its background or a card in it, to the front. */
+  function raiseGroupUnder({ clientX, clientY }: { clientX: number; clientY: number }): void {
+    const group = groupAt(shownGroups, screenToFlowPosition({ x: clientX, y: clientY }));
+    if (group !== undefined) {
+      void edits.raiseGroup(group.id);
+    }
+  }
 
   async function changeGroups(
     action: string,
@@ -434,6 +490,16 @@ const DependencyTree = memo(function DependencyTree({
     } catch (error) {
       toast.error("Could not change the group.", { description: errorMessage(error) });
     }
+  }
+
+  /** Asks for a card to add, with its corner at `at` in the viewer's own arrangement. */
+  function askNewCard(at: Point): void {
+    const { card } = clearOfReserved(
+      { card: snapped(screenToFlowPosition(at)) },
+      placesOf(cardsIn(board, hidden)),
+    );
+    setNewCardAt(isCustom ? card : undefined);
+    setAddingCard(true);
   }
 
   /** Asks the name of a group around the cards, or without any, with its corner at `at`. */
@@ -450,14 +516,6 @@ const DependencyTree = memo(function DependencyTree({
   }
 
   const edges = useMemo(() => withRoutesDropped(placedEdges, moved), [placedEdges, moved]);
-  const moving = Object.keys(moved).length > 0;
-  const leftOutPlaced = useMemo(
-    () =>
-      arrangement.kind === "custom"
-        ? cardsIn(board, leftOut).filter(({ treeSpot }) => treeSpot !== null)
-        : [],
-    [arrangement.kind, board, leftOut],
-  );
 
   async function link(dependency: Dependency): Promise<void> {
     try {
@@ -501,7 +559,13 @@ const DependencyTree = memo(function DependencyTree({
           }}
           onNodeDragStop={() => void cardMoves.onDrop()}
           {...modeProps(mode, panButtons)}
-          {...(mode === "select" ? { onNodeClick: selection.onNodeClick } : {})}
+          {...(mode === "select" && {
+            onNodeClick: (event, node) => {
+              selection.onNodeClick(event, node);
+              raiseGroupUnder(event);
+            },
+            onPaneClick: raiseGroupUnder,
+          })}
           selectionMode={SelectionMode.Partial}
           // Shift extends the selection instead, and boxes start on the background without it.
           selectionKeyCode={null}
@@ -563,12 +627,11 @@ const DependencyTree = memo(function DependencyTree({
           <Background gap={TREE_GRID} />
           {shownGroups.length > 0 && (
             <ViewportPortal>
-              <TreeGroupBoxes moves={groupMoves} editable={mode === "select"} />
-            </ViewportPortal>
-          )}
-          {moving && leftOutPlaced.length > 0 && (
-            <ViewportPortal>
-              <LeftOutOutlines cards={leftOutPlaced} />
+              <TreeGroupBoxes
+                moves={groupMoves}
+                editable={mode === "select"}
+                onRaise={(id) => void edits.raiseGroup(id)}
+              />
             </ViewportPortal>
           )}
           <TreeControls
@@ -605,12 +668,18 @@ const DependencyTree = memo(function DependencyTree({
           menu={menu}
           group={groupMoves.shown.find(({ id }) => id === menu.at.groupId)}
           onGroupColorChange={groupMoves.recolor}
+          onLockGroup={groupMoves.lock}
           onDeleteGroup={({ id, name }) =>
             void changeGroups(`deleting the group ${name}`, (current) =>
               current.filter((group) => group.id !== id),
             )
           }
-          cardIds={cardsForGroup}
+          canAddCard={board.columns.length > 0}
+          onAddCard={askNewCard}
+          cardIds={cardUnderMenu === undefined ? cardsForGroup : cardsUnderMenu}
+          columns={columnChoices}
+          onMoveCards={(cardIds, columnId) => void moveCards(cardIds, columnId)}
+          onDeleteCards={(cardIds) => setDeleting({ open: true, cardIds })}
           canAddGroup={shownGroups.length < MAX_TREE_GROUPS}
           onAddGroup={askNewGroup}
         />
@@ -629,6 +698,23 @@ const DependencyTree = memo(function DependencyTree({
             onConfirm={() => replacing.answer(true)}
           />
         )}
+        <ConfirmDialog
+          open={deleting.open}
+          onOpenChange={(open) => setDeleting({ ...deleting, open })}
+          title={deletingText}
+          description={deletionText(board, deleting.cardIds)}
+          confirmLabel="Delete"
+          onConfirm={() => void deleteCards(deleting.cardIds)}
+        />
+        <NewCardDialog
+          open={addingCard}
+          onOpenChange={setAddingCard}
+          board={board}
+          tagIds={newCardTags}
+          hidden={hidden}
+          spot={newCardAt}
+          showNewCard={newCardAt === undefined ? showNewCard : outlineNewCard}
+        />
         <NameDialog
           open={namingGroup}
           onOpenChange={setNamingGroup}
@@ -646,25 +732,6 @@ const DependencyTree = memo(function DependencyTree({
 function shownAs(arrangement: TreeArrangement, savedId: string | null): string {
   const stored = storedArrangement(arrangement);
   return arrangement.kind === "custom" && savedId !== null ? `${stored}/${savedId}` : stored;
-}
-
-/**
- * Outlines of the cards the tree leaves out, at the places the viewer gave them, so cards on the
- * move can keep clear of them.
- */
-function LeftOutOutlines({ cards }: { cards: readonly Card[] }) {
-  return cards.map(({ id, title, treeSpot }) =>
-    treeSpot === null ? null : (
-      <div
-        key={id}
-        aria-hidden
-        className="absolute top-0 left-0 rounded-lg border border-muted-foreground/50 border-dashed px-3 py-2 text-muted-foreground/70 text-sm"
-        style={{ transform: `translate(${treeSpot.x}px, ${treeSpot.y}px)`, ...CARD_NODE_SIZE }}
-      >
-        <p className="line-clamp-2 leading-snug">{title}</p>
-      </div>
-    ),
-  );
 }
 
 /**
@@ -737,12 +804,8 @@ function hintOf(board: BoardDetail, graph: DependencyGraph, drag: ConnectionDrag
   return dragHint(board, graph, { cardId: drag.fromNode.id, handle: drag.fromHandle.type }, to);
 }
 
-/**
- * How to use the tree, or while a link is dragged, what dropping it would do. Phones only get the
- * latter: the rest is about the mouse, and would cover their tree.
- */
+/** While a link is dragged, what dropping it would do. */
 function TreeHint({ board, graph }: { board: BoardDetail; graph: DependencyGraph }) {
-  const narrow = useNarrowScreen();
   const connection = useConnection();
   const hint = connection.inProgress ? hintOf(board, graph, connection) : undefined;
 
@@ -760,7 +823,6 @@ function TreeHint({ board, graph }: { board: BoardDetail; graph: DependencyGraph
       >
         {hint?.text}
       </p>
-      {hint === undefined && !narrow && <TreeHelp />}
     </Panel>
   );
 }

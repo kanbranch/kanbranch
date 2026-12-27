@@ -1,20 +1,21 @@
 import type { BoardDetail, Column } from "@kanbranch/api-client";
 import { Panel, useInternalNode } from "@xyflow/react";
 import { PlusIcon } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { NameForm } from "@/components/name-form";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useReturnFocus } from "@/components/use-return-focus";
 import { columnForNewCard, MAX_TITLE_LENGTH } from "./card-edits";
 import { ColumnField } from "./column-field";
-import { type HiddenColumns, leftOutColumns } from "./hidden-columns";
-import { useCreateCard } from "./use-card-edits";
+import type { Point } from "./tree-shape";
+import { useCreateCard, useCreateCardAt } from "./use-card-edits";
 
 /**
  * Adds cards from the tree view, by default to the board's first not-started column outside the
  * columns it hides (`hidden`), each with the tags `tagIds`. Once a new card is laid out,
- * `showNewCard` brings it into sight, unless the tree leaves out its column, which a toast says
+ * `showNewCard` brings it into sight, unless the tree hides its column, which a toast says
  * instead. Renders inside React Flow, whose nodes it waits for.
  */
 export function TreeAddCard({
@@ -25,7 +26,7 @@ export function TreeAddCard({
 }: {
   board: BoardDetail;
   tagIds: ReadonlySet<string>;
-  hidden: HiddenColumns;
+  hidden: ReadonlySet<string>;
   /** Brings a laid out card into sight and outlines it, leaving the focus in the form. */
   showNewCard: (cardId: string) => void;
 }) {
@@ -33,7 +34,7 @@ export function TreeAddCard({
   const [chosenColumnId, setChosenColumnId] = useState<string | undefined>(undefined);
   const [arrivingCardId, setArrivingCardId] = useState<string | undefined>(undefined);
   const addButton = useReturnFocus<HTMLButtonElement>(adding);
-  const column = columnForNewCard(board, chosenColumnId, hidden.ids);
+  const column = columnForNewCard(board, chosenColumnId, hidden);
 
   let content: ReactNode;
   if (column === undefined) {
@@ -42,15 +43,20 @@ export function TreeAddCard({
     );
   } else if (adding) {
     content = (
-      <NewCardForm
-        board={board}
-        column={column}
-        tagIds={tagIds}
-        hidden={hidden}
-        onChooseColumn={setChosenColumnId}
-        onAdded={setArrivingCardId}
-        onClose={() => setAdding(false)}
-      />
+      <fieldset
+        aria-label="New card"
+        className="flex w-80 flex-col gap-3 rounded-lg border bg-background p-3 shadow-xs"
+      >
+        <NewCardFields
+          board={board}
+          column={column}
+          tagIds={tagIds}
+          hidden={hidden}
+          onChooseColumn={setChosenColumnId}
+          onAdded={(cardId) => cardId !== undefined && setArrivingCardId(cardId)}
+          onClose={() => setAdding(false)}
+        />
+      </fieldset>
     );
   } else {
     content = (
@@ -83,11 +89,79 @@ export function TreeAddCard({
   );
 }
 
-function NewCardForm({
+/**
+ * Asks for a card to add from the tree's menu, by default to the same column as `TreeAddCard`, and
+ * closes once it is added. It goes to `spot` in the viewer's own arrangement, or without one where
+ * the tree lays it out. `showNewCard` then points it out.
+ */
+export function NewCardDialog({
+  open,
+  onOpenChange,
+  board,
+  tagIds,
+  hidden,
+  spot,
+  showNewCard,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  board: BoardDetail;
+  tagIds: ReadonlySet<string>;
+  hidden: ReadonlySet<string>;
+  spot: Point | undefined;
+  showNewCard: (cardId: string) => void;
+}) {
+  const content = useRef<HTMLDivElement>(null);
+  const [chosenColumnId, setChosenColumnId] = useState<string>();
+  const [arrivingCardId, setArrivingCardId] = useState<string>();
+  const column = columnForNewCard(board, chosenColumnId, hidden);
+
+  return (
+    <>
+      <Dialog open={open && column !== undefined} onOpenChange={onOpenChange}>
+        <DialogContent
+          ref={content}
+          // The title, rather than the column before it.
+          initialFocus={() => content.current?.querySelector<HTMLElement>("[data-slot=input]")}
+        >
+          <DialogHeader>
+            <DialogTitle>New card</DialogTitle>
+          </DialogHeader>
+          {column !== undefined && (
+            <NewCardFields
+              board={board}
+              column={column}
+              tagIds={tagIds}
+              hidden={hidden}
+              spot={spot}
+              onChooseColumn={setChosenColumnId}
+              onAdded={(cardId) => {
+                setArrivingCardId(cardId);
+                onOpenChange(false);
+              }}
+              onClose={() => onOpenChange(false)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+      {arrivingCardId !== undefined && (
+        <ShowWhenLaidOut
+          key={arrivingCardId}
+          cardId={arrivingCardId}
+          show={showNewCard}
+          onShown={() => setArrivingCardId(undefined)}
+        />
+      )}
+    </>
+  );
+}
+
+function NewCardFields({
   board,
   column,
   tagIds,
   hidden,
+  spot,
   onChooseColumn,
   onAdded,
   onClose,
@@ -95,38 +169,37 @@ function NewCardForm({
   board: BoardDetail;
   column: Column;
   tagIds: ReadonlySet<string>;
-  hidden: HiddenColumns;
+  hidden: ReadonlySet<string>;
+  /** Where the card goes in the viewer's own arrangement, or undefined to let the tree place it. */
+  spot?: Point | undefined;
   onChooseColumn: (columnId: string) => void;
-  /** Called with the id the API gave each new card the tree shows. */
-  onAdded: (cardId: string) => void;
+  /** Called with the id the API gave each new card, or undefined for one the tree hides. */
+  onAdded: (cardId: string | undefined) => void;
   onClose: () => void;
 }) {
   const createCard = useCreateCard(board.id);
+  const createCardAt = useCreateCardAt(board.id);
 
   async function add(title: string): Promise<void> {
-    const card = await createCard.mutateAsync({
+    const newCard = {
       columnId: column.id,
       title,
       ...(tagIds.size > 0 && { tagIds: [...tagIds] }),
-    });
-    if (leftOutColumns(hidden).has(column.id)) {
+    };
+    const card = await (spot === undefined
+      ? createCard.mutateAsync(newCard)
+      : createCardAt.mutateAsync({ card: newCard, spot }));
+    if (hidden.has(column.id)) {
       toast.info(`Added "${title}" to ${column.name}, which the tree hides.`);
+      onAdded(undefined);
     } else {
       onAdded(card.id);
     }
   }
 
   return (
-    <fieldset
-      aria-label="New card"
-      className="flex w-80 flex-col gap-3 rounded-lg border bg-background p-3 shadow-xs"
-    >
-      <ColumnField
-        board={board}
-        columnId={column.id}
-        hidden={hidden.ids}
-        onChange={onChooseColumn}
-      />
+    <>
+      <ColumnField board={board} columnId={column.id} hidden={hidden} onChange={onChooseColumn} />
       <NameForm
         label="Title"
         placeholder="Card title"
@@ -137,7 +210,7 @@ function NewCardForm({
         onSubmit={add}
         onCancel={onClose}
       />
-    </fieldset>
+    </>
   );
 }
 

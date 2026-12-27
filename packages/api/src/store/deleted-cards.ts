@@ -4,12 +4,9 @@ import { inWorkspacesOf } from "./workspaces";
 
 export type DeletedCardRow = typeof deletedCards.$inferSelect;
 
-/** How long a board keeps its deleted cards to restore. */
-export const DELETED_CARD_DAYS = 30;
-
 /**
- * Keeps what a card held as it is deleted, replacing what an earlier delete of it kept, and
- * forgets the cards its board deleted more than `DELETED_CARD_DAYS` ago.
+ * Keeps what a card held as it is deleted, replacing what an earlier delete of it kept, until it
+ * is restored or expires (`forgetExpiredDeletions`).
  */
 export async function saveDeletedCard(
   db: Database,
@@ -32,10 +29,6 @@ export async function saveDeletedCard(
       target: deletedCards.cardId,
       set: { ...values, deletedAt: new Date() },
     });
-  const expired = new Date(Date.now() - DELETED_CARD_DAYS * 24 * 60 * 60 * 1000);
-  await db
-    .delete(deletedCards)
-    .where(and(eq(deletedCards.boardId, card.boardId), lt(deletedCards.deletedAt, expired)));
 }
 
 /** The deleted card, if `userId` is a member of its workspace. */
@@ -71,6 +64,11 @@ export async function findDeletedCardByNumber(
       ),
     );
   return row;
+}
+
+/** Forgets the cards of every board deleted before `time`. */
+export async function forgetCardsDeletedBefore(db: Database, time: Date): Promise<void> {
+  await db.delete(deletedCards).where(lt(deletedCards.deletedAt, time));
 }
 
 /** Forgets the deleted card, once restored. False if nothing kept it, as when restored already. */

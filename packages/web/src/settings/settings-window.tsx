@@ -30,7 +30,6 @@ import {
   useGlass,
   useGlassBlur,
 } from "./glass";
-import { HiddenCardsSetting } from "./hidden-cards-setting";
 import { ShortcutsSettings } from "./shortcuts-settings";
 import {
   chooseTheme,
@@ -110,7 +109,6 @@ export function SettingsWindow({
           {theme === "custom" && <ThemeColorSetting />}
           <GlassSetting />
           <GlassBlurSetting />
-          <HiddenCardsSetting />
         </TabsContent>
         <TabsContent value="shortcuts">
           <ShortcutsSettings />

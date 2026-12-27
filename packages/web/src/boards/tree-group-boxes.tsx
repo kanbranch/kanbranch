@@ -1,5 +1,6 @@
 import type { TreeGroup } from "@kanbranch/api-client";
 import { useReactFlow } from "@xyflow/react";
+import { LockIcon } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type PointerEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { NameField } from "@/components/name-field";
@@ -7,7 +8,7 @@ import type { Side } from "@/components/window-position";
 import { cn } from "@/lib/utils";
 import { CategoryDot } from "./category-dot";
 import { ColorDot } from "./level-colors";
-import { MAX_GROUP_NAME_LENGTH } from "./tree-groups";
+import { MAX_GROUP_NAME_LENGTH, stackedGroups } from "./tree-groups";
 import type { Point } from "./tree-shape";
 import { TREE_GRID } from "./tree-spots";
 import type { GroupMoves } from "./use-group-moves";
@@ -46,15 +47,32 @@ function isGroupAction(target: EventTarget): boolean {
 
 /**
  * The groups the tree shows behind its cards, or its lanes, which are the same: a named box each. Its
- * bar drags it with the cards in it, its edges resize it, a double click on it renames it in
- * place, and a right click on it opens its menu (`TreeContextMenu`). The arrow keys move and resize it on its name and its bottom right corner. In drag mode (not
+ * bar drags it with the cards in it and brings it to the front (`onRaise`), its edges resize it, a double click on it renames it in
+ * place, and a right click on it opens its menu (`TreeContextMenu`). The arrow keys move and resize it on its name and its bottom right corner. A locked one only shows a lock
+ * by its name instead of moving or resizing. In drag mode (not
  * `editable`), they only show.
  */
-export function TreeGroupBoxes({ moves, editable }: { moves: GroupMoves; editable: boolean }) {
-  return moves.shown.map((group) => (
+export function TreeGroupBoxes({
+  moves,
+  editable,
+  onRaise,
+}: {
+  moves: GroupMoves;
+  editable: boolean;
+  onRaise: (id: string) => void;
+}) {
+  // Stacked by z-index, always in the same order in the page: an element that moves there loses
+  // the pointer that drags it, and the focus.
+  const stacked = stackedGroups(moves.shown).map((group, level) => ({ group, level }));
+  stacked.sort((one, other) =>
+    one.group.id.localeCompare(other.group.id, undefined, { numeric: true }),
+  );
+  return stacked.map(({ group, level }) => (
     <GroupBox
       key={group.id}
       group={group}
+      level={level}
+      onRaise={() => onRaise(group.id)}
       moves={moves}
       editable={editable}
       onRename={(name) => moves.rename(group, name)}
@@ -64,16 +82,21 @@ export function TreeGroupBoxes({ moves, editable }: { moves: GroupMoves; editabl
 
 function GroupBox({
   group,
+  level,
   moves,
   editable,
+  onRaise,
   onRename,
 }: {
   group: TreeGroup;
+  /** Its place in the stack: higher ones are in front. */
+  level: number;
   moves: GroupMoves;
   editable: boolean;
+  onRaise: () => void;
   onRename: (name: string) => void;
 }) {
-  const { name, x, y, width, height, category, colors = [] } = group;
+  const { name, x, y, width, height, category, colors = [], locked = false } = group;
   // The group as it was before the drag or the keys that change it, which count from there.
   const start = useRef(group);
   const dragging = useDragHandlers(moves);
@@ -115,6 +138,10 @@ function GroupBox({
   const begin = () => {
     start.current = group;
   };
+  const raise = () => {
+    begin();
+    onRaise();
+  };
   const resizeTo = (side: Side) => (by: Point) => moves.resize(start.current, side, by);
   const moveTo = (by: Point) => moves.move(start.current, by);
   const interactive = editable && "pointer-events-auto";
@@ -123,17 +150,17 @@ function GroupBox({
     <section
       aria-label={`Group ${name}`}
       data-moving={moves.isMoving ? "" : undefined}
-      className="tree-lane group/box pointer-events-none absolute top-0 left-0 rounded-2xl border bg-muted/40"
-      style={{ transform: `translate(${x}px, ${y}px)`, width, height }}
+      className="tree-lane pointer-events-none absolute top-0 left-0 rounded-2xl border bg-muted/40"
+      style={{ transform: `translate(${x}px, ${y}px)`, width, height, zIndex: level }}
     >
       <div
         className={cn(
           "nopan flex h-10 touch-none items-center gap-1 rounded-t-2xl pr-2 pl-2.5",
           interactive,
-          editable && "cursor-move",
+          editable && !locked && "cursor-move",
         )}
         {...(editable && { [GROUP_BAR]: group.id })}
-        {...(editable && dragging(begin, moveTo))}
+        {...(editable && dragging(raise, moveTo))}
         // The bar captures the pointer for drags, so it gets the name's double clicks too.
         {...(editable && { onDoubleClick: startEditing })}
       >
@@ -161,8 +188,12 @@ function GroupBox({
             <button
               ref={nameButton}
               type="button"
-              title="Drag to move the group with its cards, or double-click to rename it. The arrow keys move it, and Enter renames it."
-              className="min-w-0 cursor-move select-none truncate rounded-sm px-1.5 font-medium text-muted-foreground text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              title={
+                locked
+                  ? "Locked: right-click to unlock it, or double-click to rename it."
+                  : "Drag to move the group with its cards, or double-click to rename it. The arrow keys move it, and Enter renames it."
+              }
+              className="min-w-0 cursor-[inherit] select-none truncate rounded-sm px-1.5 font-medium text-muted-foreground text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onKeyDown={(event) => onArrowKey(event, moveTo)}
               // Presses of Enter or Space count no clicks.
               onClick={({ detail }) => detail === 0 && setEditing(true)}
@@ -175,8 +206,15 @@ function GroupBox({
             {name}
           </span>
         )}
+        {locked && (
+          <LockIcon
+            role="img"
+            aria-label="Locked"
+            className="size-3.5 shrink-0 text-muted-foreground"
+          />
+        )}
       </div>
-      {editable && (
+      {editable && !locked && (
         <>
           {EDGES.map(({ side, className }) => (
             <div

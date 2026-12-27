@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { createDatabase, migrateDatabase } from "@kanbranch/db";
 import { API_PREFIX, createApp } from "./app";
 import { loadConfig } from "./config";
+import { keepForgettingDeletions } from "./deletion-expiry";
 import { feedFromDatabase, LiveEvents } from "./live-events";
 import { stdoutLogger as log } from "./log";
 import { logMailer, smtpMailer } from "./mail";
@@ -18,6 +19,11 @@ const connection = createDatabase(config.databaseUrl);
 const events = new LiveEvents(log);
 void feedFromDatabase(connection, events, { log });
 const shutdown = new AbortController();
+keepForgettingDeletions(connection.db, {
+  keepDays: config.deletedKeepDays,
+  log,
+  signal: shutdown.signal,
+});
 const app = createApp({
   db: connection.db,
   auth: config.auth,

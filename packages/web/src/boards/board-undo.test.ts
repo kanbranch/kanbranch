@@ -7,11 +7,13 @@ import {
   arrangingStep,
   arrangingTreeStep,
   type BoardTransition,
+  deletingCardsStep,
   deletingStep,
   editingStep,
   expectedAfter,
   isUnchangedFor,
   linkingStep,
+  movingCardsStep,
   movingStep,
   ownTreeAfter,
   ownTreeTransition,
@@ -329,5 +331,34 @@ describe("linking", () => {
         unlockCondition: { type: "any", conditions: [{ type: "cardDone", card: "docs" }] },
       },
     });
+  });
+});
+
+describe("changes to several cards", () => {
+  it("are one step, each from the board the ones before left", () => {
+    const board = fixtureBoard();
+
+    const deleting = deletingCardsStep(board, ["spec", "api"]);
+    expect(deleting?.action).toBe("deleting 2 cards");
+    expect(
+      deleting?.transitions.map((each) => (each.kind === "cardPresence" ? each.links : [])),
+    ).toEqual([
+      board.dependencies.filter(({ prerequisiteId }) => prerequisiteId === "spec"),
+      board.dependencies.filter(
+        ({ prerequisiteId, dependentId }) =>
+          prerequisiteId === "api" || (dependentId === "api" && prerequisiteId !== "spec"),
+      ),
+    ]);
+
+    const moves = ["repo", "docs"].map((cardId) => ({
+      cardId,
+      columnId: "doing",
+      beforeId: undefined,
+    }));
+    expect(movingCardsStep(board, moves)?.transitions).toHaveLength(2);
+    expect(movingCardsStep(board, moves.slice(0, 1))?.action).toBe(
+      movingStep(board, { cardId: "repo", columnId: "doing", beforeId: undefined })?.action,
+    );
+    expect(movingCardsStep(board, [])).toBeUndefined();
   });
 });

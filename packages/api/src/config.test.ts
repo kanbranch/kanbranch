@@ -24,12 +24,20 @@ describe("loadConfig", () => {
       port: 3000,
       auth: { secret: REQUIRED.AUTH_SECRET, publicUrl: REQUIRED.PUBLIC_URL },
       proxyHops: 0,
+      deletedKeepDays: 30,
     });
   });
 
   it("reads how many proxies requests pass through", () => {
     expect(loadConfig({ ...REQUIRED, PROXY_HOPS: "2" }).proxyHops).toBe(2);
     expect(String(configError({ ...REQUIRED, PROXY_HOPS: "-1" }))).toContain("PROXY_HOPS");
+  });
+
+  it("reads for how many days deletions are kept, at least one", () => {
+    expect(loadConfig({ ...REQUIRED, DELETED_KEEP_DAYS: "90" }).deletedKeepDays).toBe(90);
+    expect(String(configError({ ...REQUIRED, DELETED_KEEP_DAYS: "0" }))).toContain(
+      "DELETED_KEEP_DAYS",
+    );
   });
 
   it("reads HOST and PORT", () => {

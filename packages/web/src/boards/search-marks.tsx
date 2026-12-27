@@ -20,7 +20,7 @@ import {
   searchWordsOf,
   steppedMatch,
 } from "./board-search";
-import { fadesHiddenCards, type HiddenColumns, NO_HIDDEN_COLUMNS } from "./hidden-columns";
+import { NO_COLUMNS } from "./hidden-columns";
 
 /** A match to bring into sight: a new object each time, the same card again included. */
 interface RevealedMatch {
@@ -30,8 +30,8 @@ interface RevealedMatch {
 /** What a board view shows of its page's card search. */
 export interface SearchMarks {
   /**
-   * Whether the search has words, its tag filter leaves cards out or the view shows hidden
-   * columns' cards faint, so the cards that don't match fade.
+   * Whether the search has words or its tag filter leaves cards out, so the cards that don't
+   * match fade.
    */
   readonly searching: boolean;
   readonly matches: ReadonlySet<string>;
@@ -78,11 +78,11 @@ export function useBoardSearch(
   cards: readonly Card[],
   query: string,
   tagFilter: TagFilter,
-  hidden: HiddenColumns = NO_HIDDEN_COLUMNS,
+  hidden: ReadonlySet<string> = NO_COLUMNS,
 ): BoardSearch {
   const words = useMemo(() => searchWordsOf(query), [query]);
   const searching = words.length > 0;
-  const marking = searching || isTagFiltering(tagFilter) || fadesHiddenCards(hidden);
+  const marking = searching || isTagFiltering(tagFilter);
   const [shownOrder, setShownOrder] = useState<readonly string[]>([]);
   const [picked, setPicked] = useState<RevealedMatch | undefined>(undefined);
   if (!searching && picked !== undefined) {
@@ -92,9 +92,7 @@ export function useBoardSearch(
     () =>
       marking
         ? searchMatches(
-            cards.filter(
-              (card) => passesTagFilter(card, tagFilter) && !hidden.ids.has(card.columnId),
-            ),
+            cards.filter((card) => passesTagFilter(card, tagFilter) && !hidden.has(card.columnId)),
             shownOrder,
             words,
           )

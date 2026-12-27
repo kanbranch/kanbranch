@@ -605,6 +605,8 @@ export interface SavedTreeGroup extends SavedTreeSpot {
   /** Shown as dots by its name: a column category, and colors such as those of tags. */
   category?: ColumnCategory | undefined;
   colors?: LevelColor[] | undefined;
+  /** Keeps it, and the cards in it, from being moved. */
+  locked?: boolean | undefined;
 }
 
 /**

@@ -1,5 +1,6 @@
 import { z } from "@hono/zod-openapi";
 import type { AuthSettings } from "./auth";
+import { DEFAULT_DELETED_KEEP_DAYS } from "./deletion-expiry";
 import type { SmtpSettings } from "./mail";
 import type { OidcSettings } from "./oidc";
 
@@ -19,6 +20,8 @@ export interface Config {
   readonly smtp: SmtpSettings | undefined;
   /** How many proxies requests pass through before the server, each adding to X-Forwarded-For. */
   readonly proxyHops: number;
+  /** For how many days what is deleted from boards can be restored. */
+  readonly deletedKeepDays: number;
 }
 
 /** Better Auth's own floor for a secret it signs cookies with. */
@@ -46,6 +49,13 @@ const environmentSchema = z
     OIDC_CLIENT_SECRET: z.string().min(1).optional(),
     OIDC_NAME: z.string().trim().min(1).max(40).default("single sign-on"),
     PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+    // At least a day, as undoing a delete restores too.
+    DELETED_KEEP_DAYS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(36_500)
+      .default(DEFAULT_DELETED_KEEP_DAYS),
   })
   .refine(({ SMTP_URL, MAIL_FROM }) => SMTP_URL === undefined || MAIL_FROM !== undefined, {
     path: ["MAIL_FROM"],
@@ -98,6 +108,7 @@ export function loadConfig(environment: Record<string, string | undefined>): Con
         ? undefined
         : { url: result.data.SMTP_URL, from: result.data.MAIL_FROM },
     proxyHops: result.data.PROXY_HOPS,
+    deletedKeepDays: result.data.DELETED_KEEP_DAYS,
   };
 }
 

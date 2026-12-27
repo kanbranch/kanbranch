@@ -6,6 +6,7 @@ import {
   changedPlacement,
   closedColumns,
   mayDropInto,
+  movesTogether,
   moveVerdict,
   withArrangement,
   withDragged,
@@ -119,6 +120,26 @@ describe("mayDropInto", () => {
 
   it("lets a card that is no longer on the board pass", () => {
     expect(mayDropInto(fixtureBoard(), "gone", "done")).toBe(true);
+  });
+});
+
+describe("movesTogether", () => {
+  const board = fixtureBoard();
+  const idsOf = (moves: ReturnType<typeof movesTogether>) => moves?.map(({ cardId }) => cardId);
+
+  it("takes cards forward after those they require, which may unlock them", () => {
+    expect(movesTogether(board, ["api"], "done")).toBeUndefined();
+    expect(idsOf(movesTogether(board, ["api", "repo"], "done"))).toEqual(["repo", "api"]);
+    expect(movesTogether(board, ["launch", "api"], "done")).toBeUndefined();
+  });
+
+  it("takes them back in the other order, and leaves those already there", () => {
+    const done = {
+      ...board,
+      cards: board.cards.map((card) => ({ ...card, columnId: "done", locked: false })),
+    };
+    expect(idsOf(movesTogether(done, ["repo", "api"], "todo"))).toEqual(["api", "repo"]);
+    expect(movesTogether(done, ["repo", "api"], "done")).toEqual([]);
   });
 });
 

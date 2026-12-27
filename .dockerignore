@@ -5,6 +5,7 @@
 .env.*
 deploy
 docs
+assets
 .vscode
 .claude
 CLAUDE.md

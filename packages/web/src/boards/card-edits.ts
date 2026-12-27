@@ -390,7 +390,23 @@ export function withoutCard(board: BoardDetail, cardId: string): BoardDetail {
   return withLocks({ ...board, cards, dependencies });
 }
 
-/** How many cards on the board require `cardId`. */
-export function dependentCount(board: BoardDetail, cardId: string): number {
-  return board.dependencies.filter((edge) => edge.prerequisiteId === cardId).length;
+/** How many other cards on the board require any of `cardIds`. */
+export function dependentCount(board: BoardDetail, cardIds: readonly string[]): number {
+  const required = new Set(cardIds);
+  return new Set(
+    board.dependencies
+      .filter((edge) => required.has(edge.prerequisiteId) && !required.has(edge.dependentId))
+      .map((edge) => edge.dependentId),
+  ).size;
+}
+
+/** What deleting `cardIds` does to the cards that require them, and how to get them back. */
+export function deletionText(board: BoardDetail, cardIds: readonly string[]): string {
+  const them = cardIds.length === 1 ? "it" : "them";
+  const count = dependentCount(board, cardIds);
+  const effect =
+    count === 0
+      ? `No other card requires ${them}.`
+      : `${count === 1 ? "1 card requires" : `${count} cards require`} ${them} and will stop waiting on ${them}.`;
+  return `${effect} You can restore ${them} from the board's history.`;
 }

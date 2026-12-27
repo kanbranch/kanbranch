@@ -36,6 +36,7 @@ describe("the viewer's own tree", () => {
     const opened = withTreeSpots(board, spotsFrom(board, SAVED));
     expect(isAsSaved(opened, [GROUP], SAVED)).toBe(true);
     expect(isAsSaved(opened, [{ ...GROUP, name: "API" }], SAVED)).toBe(false);
+    expect(isAsSaved(opened, [{ ...GROUP, locked: true }], SAVED)).toBe(false);
     expect(isAsSaved(withTreeSpots(opened, { api: { x: 0, y: 0 } }), [GROUP], SAVED)).toBe(false);
     expect(isAsSaved(withTreeSpots(opened, { spec: null }), [GROUP], SAVED)).toBe(false);
   });

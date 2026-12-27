@@ -1,15 +1,18 @@
-import type { LevelColor, TreeGroup } from "@kanbranch/api-client";
+import type { Column, LevelColor, TreeGroup } from "@kanbranch/api-client";
 import { type MouseEvent, useState } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { CategoryDot } from "./category-dot";
 import { ColorChoices } from "./level-colors";
 import { GROUP_BAR } from "./tree-group-boxes";
 import type { Point } from "./tree-shape";
@@ -62,16 +65,23 @@ export function useTreeContextMenu() {
 }
 
 /**
- * Over the bar of a group, `group`, changes the color of the dot by its name or deletes it, keeping
- * its cards. Anywhere else, adds a group to the tree: around `cardIds`, those selected or the one
+ * Over the bar of a group, `group`, changes the color of the dot by its name, locks it or deletes it, keeping
+ * its cards. Over a card, moves it to another column or
+ * deletes it, with those selected if it is one of them. On the background, adds a card. Anywhere but on a bar, adds a group to the tree: around `cardIds`, those selected or the one
  * under the pointer, or without any, an empty one where the menu opened.
  */
 export function TreeContextMenu({
   menu: { open, setOpen, at },
   group,
   onGroupColorChange,
+  onLockGroup,
   onDeleteGroup,
+  canAddCard,
+  onAddCard,
   cardIds,
+  columns,
+  onMoveCards,
+  onDeleteCards,
   canAddGroup,
   onAddGroup,
 }: {
@@ -80,8 +90,17 @@ export function TreeContextMenu({
   group: TreeGroup | undefined;
   /** Gives it a dot of the color, or none. */
   onGroupColorChange: (group: TreeGroup, color: LevelColor | undefined) => void;
+  /** Locks it where it is with its cards, or unlocks it. */
+  onLockGroup: (group: TreeGroup, locked: boolean) => void;
   onDeleteGroup: (group: TreeGroup) => void;
+  canAddCard: boolean;
+  /** Adds a card where the menu opened, `at` on the screen. */
+  onAddCard: (at: Point) => void;
   cardIds: readonly string[];
+  /** The columns the cards may go to. */
+  columns: readonly ColumnChoice[];
+  onMoveCards: (cardIds: readonly string[], columnId: string) => void;
+  onDeleteCards: (cardIds: readonly string[]) => void;
   canAddGroup: boolean;
   /** Adds a group around the cards, or without any, with its corner at `at`, on the screen. */
   onAddGroup: (cardIds: readonly string[], at: Point) => void;
@@ -101,12 +120,26 @@ export function TreeContextMenu({
         aria-label="Tree"
         sideOffset={0}
         className="w-auto min-w-44"
-        finalFocus={() => (at.focused instanceof HTMLElement ? at.focused : false)}
+        finalFocus={() => focusAfterClosing(at.focused)}
       >
+        {at.groupId === undefined && at.cardId === undefined && (
+          <DropdownMenuItem disabled={!canAddCard} onClick={() => onAddCard(at)}>
+            Add card
+          </DropdownMenuItem>
+        )}
         {at.groupId === undefined && (
           <DropdownMenuItem disabled={!canAddGroup} onClick={() => onAddGroup(cardIds, at)}>
             {newGroupText(cardIds.length)}
           </DropdownMenuItem>
+        )}
+        {at.cardId !== undefined && cardIds.length > 0 && (
+          <>
+            <ColumnMenu columns={columns} onChoose={(columnId) => onMoveCards(cardIds, columnId)} />
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onClick={() => onDeleteCards(cardIds)}>
+              {cardIds.length === 1 ? "Delete card" : `Delete ${cardIds.length} cards`}
+            </DropdownMenuItem>
+          </>
         )}
         {group !== undefined && (
           <>
@@ -114,6 +147,9 @@ export function TreeContextMenu({
               group={group}
               onColorChange={(color) => onGroupColorChange(group, color)}
             />
+            <DropdownMenuItem onClick={() => onLockGroup(group, !group.locked)}>
+              {group.locked ? "Unlock group" : "Lock group"}
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={() => onDeleteGroup(group)}>
               Delete group
@@ -122,6 +158,67 @@ export function TreeContextMenu({
         )}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/**
+ * What gets the focus when the menu closes: `focused`, which had it before, or false for nothing.
+ * The menu closes with an animation, by whose end what an item opened, such as a dialog, may have
+ * the focus, and keeps it. The page's body stands for nothing: given it, Base UI focuses the
+ * page's first link.
+ */
+function focusAfterClosing(focused: Element | null): HTMLElement | false {
+  const { activeElement, body } = document;
+  const movedOn =
+    activeElement !== null &&
+    activeElement !== body &&
+    activeElement.closest("[role=menu]") === null;
+  return !movedOn && focused instanceof HTMLElement && focused !== body ? focused : false;
+}
+
+/** A column cards may be moved to from the menu. */
+export interface ColumnChoice {
+  readonly column: Column;
+  /** Whether all of the cards are in it. */
+  readonly isCurrent: boolean;
+  /** Whether the board's lock policy keeps any of them out of it. */
+  readonly isClosed: boolean;
+  /** Whether the tree hides its cards. */
+  readonly isHidden: boolean;
+}
+
+/** An item leading to the columns the cards may go to. */
+function ColumnMenu({
+  columns,
+  onChoose,
+}: {
+  columns: readonly ColumnChoice[];
+  onChoose: (columnId: string) => void;
+}) {
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>Change column</DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="w-auto min-w-36 max-w-72">
+        <DropdownMenuRadioGroup
+          value={columns.find(({ isCurrent }) => isCurrent)?.column.id ?? ""}
+          onValueChange={onChoose}
+        >
+          {columns.map(({ column, isClosed, isHidden }) => (
+            <DropdownMenuRadioItem
+              key={column.id}
+              value={column.id}
+              disabled={isClosed}
+              closeOnClick
+            >
+              <CategoryDot category={column.category} />
+              <span className="min-w-0 truncate">{column.name}</span>
+              {isClosed && <span className="text-muted-foreground text-xs">Locked</span>}
+              {isHidden && <span className="text-muted-foreground text-xs">Hidden</span>}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   );
 }
 
@@ -161,10 +258,10 @@ function GroupColorMenu({
 function newGroupText(cardCount: number): string {
   switch (cardCount) {
     case 0:
-      return "New group...";
+      return "New group";
     case 1:
-      return "New group with this card...";
+      return "New group with this card";
     default:
-      return `New group with ${cardCount} cards...`;
+      return `New group with ${cardCount} cards`;
   }
 }

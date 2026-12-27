@@ -101,7 +101,8 @@ const deleteColumnRoute = createRoute({
   path: "/columns/{columnId}",
   tags,
   summary: "Delete an empty column",
-  description: "Its board keeps it for 30 days, for `POST /columns/{columnId}/restore`.",
+  description:
+    "Its board keeps it for 30 days, or as long as the server is set to, for `POST /columns/{columnId}/restore`.",
   request: { params: columnParams },
   responses: {
     204: { description: "The column is gone." },

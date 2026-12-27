@@ -1,5 +1,6 @@
 import { type Card, ensureOk, type MovedCard, unwrap } from "@kanbranch/api-client";
-import { api } from "@/api/client";
+import { toast } from "sonner";
+import { api, errorMessage } from "@/api/client";
 import {
   addingStep,
   deletingStep,
@@ -11,11 +12,15 @@ import {
 import {
   type CardEdit,
   type NewCard,
+  pendingCardId,
   withCardAdded,
   withCardEdited,
   withoutCard,
 } from "./card-edits";
 import { applyPlacement, type CardPlacement } from "./card-moves";
+import { putTreeSpots } from "./tree-queries";
+import type { Point } from "./tree-shape";
+import { withTreeSpots } from "./tree-spots";
 import { useBoardMutation } from "./use-board-mutation";
 import { sendMove } from "./use-move-card";
 
@@ -42,16 +47,51 @@ export class CardNotMoved extends Error {
 /** Adds a card last in its column on `boardId`, showing it at once. */
 export function useCreateCard(boardId: string) {
   return useBoardMutation(boardId, {
-    mutationFn: ({ columnId, title, tagIds }: NewCard) =>
-      unwrap(
-        api.POST("/api/v1/boards/{boardId}/cards", {
-          params: { path: { boardId } },
-          body: { columnId, title, ...(tagIds !== undefined && { tagIds: [...tagIds] }) },
-        }),
-      ),
+    mutationFn: (card: NewCard) => createCard(boardId, card),
     expected: withCardAdded,
     undoStep: (_card, created) => addingStep(created),
   });
+}
+
+/** A new card, and where the viewer puts it in the tree. */
+export interface PlacedNewCard {
+  readonly card: NewCard;
+  readonly spot: Point;
+}
+
+/**
+ * Adds a card to `boardId` at a place in the viewer's own arrangement of its tree, showing it
+ * there at once, with every other card staying where they see it.
+ */
+export function useCreateCardAt(boardId: string) {
+  return useBoardMutation(boardId, {
+    mutationFn: async ({ card, spot }: PlacedNewCard): Promise<Card> => {
+      const created = await createCard(boardId, card);
+      try {
+        await putTreeSpots(boardId, { [created.id]: spot });
+        return { ...created, treeSpot: spot };
+      } catch (error) {
+        // The card is there all the same: failing would have people add it twice.
+        toast.error(`Added "${created.title}", but could not place it there.`, {
+          description: errorMessage(error),
+        });
+        return created;
+      }
+    },
+    expected: (board, { card, spot }) =>
+      withTreeSpots(withCardAdded(board, card), { [pendingCardId(card.columnId)]: spot }),
+    undoStep: (_card, created) => addingStep(created),
+    keepsTree: () => true,
+  });
+}
+
+function createCard(boardId: string, { columnId, title, tagIds }: NewCard): Promise<Card> {
+  return unwrap(
+    api.POST("/api/v1/boards/{boardId}/cards", {
+      params: { path: { boardId } },
+      body: { columnId, title, ...(tagIds !== undefined && { tagIds: [...tagIds] }) },
+    }),
+  );
 }
 
 /**

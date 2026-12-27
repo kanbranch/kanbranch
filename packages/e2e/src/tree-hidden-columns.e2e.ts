@@ -12,10 +12,7 @@ async function hideColumn(page: Page, name: string): Promise<void> {
 }
 
 test.describe("hiding columns in the tree", () => {
-  test("shows their cards faint, or leaves them out as the settings say", async ({
-    page,
-    makeBoard,
-  }) => {
+  test("leaves their cards out, and shows them again", async ({ page, makeBoard }) => {
     const board = await makeBoard({
       cards: [
         { title: "Design", column: "To do" },
@@ -28,20 +25,12 @@ test.describe("hiding columns in the tree", () => {
     await expect(ship).toBeVisible();
 
     await hideColumn(page, "Done");
-    await expect(ship).toHaveAttribute("data-search", "other");
-    await expect(cardIn(page, board.card("Design"))).toHaveAttribute("data-search", "match");
-
-    await page.getByRole("button", { name: "End to end" }).last().click();
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    const settings = page.getByRole("dialog", { name: "Settings" });
-    await settings.getByRole("tab", { name: "Appearance" }).click();
-    await settings.getByLabel("Hidden columns in the tree").click();
-    await page.getByRole("option", { name: "Not shown" }).click();
-    await page.keyboard.press("Escape");
-    await expect(settings).toHaveCount(0);
-
     await expect(ship).toHaveCount(0);
-    await expect(cardIn(page, board.card("Design"))).not.toHaveAttribute("data-search");
+    await expect(cardIn(page, board.card("Design"))).toBeVisible();
+
+    await page.getByRole("button", { name: "1 column hidden in the tree" }).click();
+    await page.getByRole("menuitem", { name: "Show all columns" }).click();
+    await expect(ship).toBeVisible();
   });
 
   test("moves a card dropped where a card it leaves out sits off its place", async ({
@@ -68,7 +57,6 @@ test.describe("hiding columns in the tree", () => {
     await api.call("PUT", `/api/v1/boards/${board.id}/preferences/tree-hidden-columns`, {
       value: JSON.stringify([done?.id]),
     });
-    await api.call("PUT", "/api/v1/preferences/tree-hidden-cards", { value: "gone" });
     await page.goto(`/boards/${board.id}/tree`);
     const design = cardIn(page, board.card("Design"));
     const build = cardIn(page, board.card("Build"));
@@ -84,7 +72,7 @@ test.describe("hiding columns in the tree", () => {
     await page.mouse.move(start.x - 60, start.y);
     await page.mouse.down();
     await page.mouse.move(target.x - 60 + ship.x * zoom, target.y, { steps: 20 });
-    await expect(page.locator(".react-flow__viewport-portal").getByText("Ship")).toBeVisible();
+    await expect(page.getByText("Ship", { exact: true })).toHaveCount(0);
     await page.mouse.up();
 
     await expect
@@ -100,6 +88,5 @@ test.describe("hiding columns in the tree", () => {
         );
       })
       .toBe(true);
-    await expect(page.locator(".react-flow__viewport-portal").getByText("Ship")).toHaveCount(0);
   });
 });

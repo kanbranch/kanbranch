@@ -135,7 +135,7 @@ const deleteLevelRoute = createRoute({
   tags,
   summary: "Delete a level",
   description:
-    "Owners and admins only. The cards rated with it move to `moveCardsTo`, or have no level of its scale without it. A board keeps its own for 30 days, for `POST /levels/{levelId}/restore`.",
+    "Owners and admins only. The cards rated with it move to `moveCardsTo`, or have no level of its scale without it. A board keeps its own for 30 days, or as long as the server is set to, for `POST /levels/{levelId}/restore`.",
   request: {
     params: levelParams,
     query: z.object({
@@ -175,7 +175,7 @@ const sharedScaleRoute = createRoute({
   tags,
   summary: "Put a board back on its workspace's levels",
   description:
-    "Owners and admins only. The board's own levels of this kind go. Its cards keep a level whose name the workspace's levels have too, whatever its case, and lose the others. The board keeps its own for 30 days, for `POST /scales/{scaleId}/restore`.",
+    "Owners and admins only. The board's own levels of this kind go. Its cards keep a level whose name the workspace's levels have too, whatever its case, and lose the others. The board keeps its own for 30 days, or as long as the server is set to, for `POST /scales/{scaleId}/restore`.",
   request: { params: boardScaleParams },
   responses: {
     204: { description: "The board rates its cards with its workspace's levels." },

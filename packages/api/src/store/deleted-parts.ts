@@ -1,6 +1,5 @@
 import { type Database, type DeletedPartContents, deletedParts } from "@kanbranch/db";
 import { and, eq, lt, sql } from "drizzle-orm";
-import { DELETED_CARD_DAYS } from "./deleted-cards";
 import { inWorkspacesOf } from "./workspaces";
 
 type PartKind = DeletedPartContents["kind"];
@@ -14,8 +13,8 @@ export interface DeletedPart<Kind extends PartKind> {
 }
 
 /**
- * Keeps what a part of a board held as it is deleted, and forgets the parts its board deleted
- * longer ago than it keeps its deleted cards.
+ * Keeps what a part of a board held as it is deleted, until it is restored or expires
+ * (`forgetExpiredDeletions`).
  */
 export async function saveDeletedPart(
   db: Database,
@@ -32,10 +31,6 @@ export async function saveDeletedPart(
     .insert(deletedParts)
     .values(values)
     .onConflictDoUpdate({ target: deletedParts.id, set: { ...values, deletedAt: new Date() } });
-  const expired = new Date(Date.now() - DELETED_CARD_DAYS * 24 * 60 * 60 * 1000);
-  await db
-    .delete(deletedParts)
-    .where(and(eq(deletedParts.boardId, part.boardId), lt(deletedParts.deletedAt, expired)));
 }
 
 /** The deleted part `id` if it is a `kind`, and `userId` a member of its workspace. */
@@ -57,6 +52,11 @@ export async function findDeletedPart<Kind extends PartKind>(
     );
   // The query only takes parts of this kind.
   return row as DeletedPart<Kind> | undefined;
+}
+
+/** Forgets the parts of every board deleted before `time`. */
+export async function forgetPartsDeletedBefore(db: Database, time: Date): Promise<void> {
+  await db.delete(deletedParts).where(lt(deletedParts.deletedAt, time));
 }
 
 /** Forgets the deleted part, once restored. False if nothing kept it, as when restored already. */

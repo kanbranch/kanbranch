@@ -1,5 +1,5 @@
-import type { BoardDetail } from "@kanbranch/api-client";
-import { judgeMove, type MoveVerdict } from "@kanbranch/core";
+import type { BoardDetail, Card } from "@kanbranch/api-client";
+import { advancesCategory, judgeMove, type MoveVerdict } from "@kanbranch/core";
 import { type CardOrder, cardOrder, categoryOfColumn } from "./board-lanes";
 import { withLocks } from "./board-locks";
 
@@ -131,6 +131,61 @@ export function applyPlacement(board: BoardDetail, placement: CardPlacement): Bo
   const moved = { ...moving, columnId: placement.columnId, updatedAt: new Date().toISOString() };
   const cards = others.toSpliced(insertAt, 0, moved);
   return withLocks({ ...board, cards });
+}
+
+/**
+ * The moves that take `cardIds` into `columnId` together, one after the other, or undefined when
+ * the board's lock policy refuses one. Cards there already stay. Those moving forward go after
+ * the cards they require, which may unlock them, and those moving back before, so undoing the
+ * moves, last first, meets no lock either.
+ */
+export function movesTogether(
+  board: BoardDetail,
+  cardIds: readonly string[],
+  columnId: string,
+): CardPlacement[] | undefined {
+  const wanted = new Set(cardIds);
+  const to = categoryOfColumn(board, columnId);
+  const moving = prerequisitesFirst(board).filter(
+    (card) => wanted.has(card.id) && card.columnId !== columnId,
+  );
+  const advances = (card: Card) => advancesCategory(categoryOfColumn(board, card.columnId), to);
+  const inOrder = [
+    ...moving.filter(advances),
+    ...moving.filter((card) => !advances(card)).toReversed(),
+  ];
+  const placements: CardPlacement[] = [];
+  let current = board;
+  for (const { id: cardId } of inOrder) {
+    if (moveVerdict(current, cardId, columnId) === "blocked") {
+      return undefined;
+    }
+    const placement = { cardId, columnId, beforeId: undefined };
+    placements.push(placement);
+    current = applyPlacement(current, placement);
+  }
+  return placements;
+}
+
+/** The board's cards, each after those it requires. */
+function prerequisitesFirst({ cards, dependencies }: BoardDetail): Card[] {
+  const byId = new Map(cards.map((card) => [card.id, card]));
+  const required = Map.groupBy(dependencies, ({ dependentId }) => dependentId);
+  const ordered = new Set<Card>();
+  function put(card: Card): void {
+    if (ordered.has(card)) {
+      return;
+    }
+    for (const { prerequisiteId } of required.get(card.id) ?? []) {
+      const prerequisite = byId.get(prerequisiteId);
+      if (prerequisite !== undefined) {
+        put(prerequisite);
+      }
+    }
+    ordered.add(card);
+  }
+  cards.forEach(put);
+  return [...ordered];
 }
 
 /** A column's cards in a new custom order, as the card order endpoint takes it. */

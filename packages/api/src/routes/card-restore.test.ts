@@ -1,8 +1,5 @@
-import { deletedCards } from "@kanbranch/db";
-import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { InProcessClient } from "../in-process-client";
-import { DELETED_CARD_DAYS } from "../store/deleted-cards";
 import { hasTestDatabase, type Ids, seedBoard, seedCards, useRollbackClient } from "../testing";
 
 interface CardBody {
@@ -207,25 +204,6 @@ describe.skipIf(!hasTestDatabase)("restoring deleted cards", () => {
 
       await client.post(`/cards/${card}/restore`);
       expect((await client.get(path)).status).toBe(404);
-    });
-  });
-
-  it(`forgets cards deleted more than ${DELETED_CARD_DAYS} days ago`, async () => {
-    await withClient(async (client, { db }) => {
-      const { boardId, columnIds } = await seedBoard(client);
-      const [old = "", recent = "", next = ""] = await seedCards(client, boardId, columnIds[0], [
-        "Old",
-        "Recent",
-        "Next",
-      ]);
-      await client.delete(`/cards/${old}`);
-      await client.delete(`/cards/${recent}`);
-      const longAgo = new Date(Date.now() - (DELETED_CARD_DAYS + 1) * 24 * 60 * 60 * 1000);
-      await db.update(deletedCards).set({ deletedAt: longAgo }).where(eq(deletedCards.cardId, old));
-      await client.delete(`/cards/${next}`);
-
-      expect((await client.post(`/cards/${old}/restore`)).status).toBe(404);
-      expect((await client.post(`/cards/${recent}/restore`)).status).toBe(201);
     });
   });
 });

@@ -15,7 +15,7 @@ import {
 } from "@/testing";
 import { fixtureBoard } from "./board-fixture";
 import { CardActionsProvider } from "./card-actions";
-import { NO_HIDDEN_COLUMNS } from "./hidden-columns";
+import { NO_COLUMNS } from "./hidden-columns";
 import { TreeView } from "./tree-view";
 
 function renderTree(board = fixtureBoard()): HTMLElement {
@@ -25,7 +25,7 @@ function renderTree(board = fixtureBoard()): HTMLElement {
   const { container } = render(
     <QueryClientProvider client={new QueryClient()}>
       <CardActionsProvider actions={{ editCard: () => {} }}>
-        <TreeView board={board} tagFilter={NO_TAG_FILTER} hidden={NO_HIDDEN_COLUMNS} />
+        <TreeView board={board} tagFilter={NO_TAG_FILTER} hidden={NO_COLUMNS} />
       </CardActionsProvider>
     </QueryClientProvider>,
   );
@@ -96,42 +96,6 @@ describe("TreeView", () => {
       .map((chip) => chip.querySelector("svg")?.getAttribute("class"));
     expect(icons[0]).toContain("text-level-red");
     expect(icons[1]).toContain("text-level-gray");
-  });
-
-  it("explains how to use it until the viewer closes the help, for good", async () => {
-    stubReactFlowApis();
-    const api = apiFor(fixtureBoard());
-    renderApp("/boards/board/tree", api);
-
-    const help = await screen.findByRole("complementary", { name: "How to use the tree" });
-    expect(help.textContent).toMatch(/^Left mouse button: Drag a card to move it/);
-    fireEvent.click(within(help).getByRole("button", { name: "Close help" }));
-
-    expect(screen.queryByRole("complementary", { name: "How to use the tree" })).toBeNull();
-    await waitFor(() =>
-      expect(api.sent("PUT")).toEqual([
-        expect.objectContaining({
-          path: "/api/v1/preferences/tree-help-closed",
-          body: { value: "true" },
-        }),
-      ]),
-    );
-  });
-
-  it("leaves the help out for accounts that closed it", async () => {
-    stubReactFlowApis();
-    const api = apiFor(fixtureBoard());
-    api.preferences.push({
-      name: "tree-help-closed",
-      workspaceId: null,
-      boardId: null,
-      value: "true",
-      updatedAt: "2026-12-06T10:00:00.000Z",
-    });
-    renderApp("/boards/board/tree", api);
-
-    expect(await screen.findByText("Write the spec")).toBeDefined();
-    expect(screen.queryByRole("complementary", { name: "How to use the tree" })).toBeNull();
   });
 });
 
@@ -325,7 +289,7 @@ describe("groups and saved arrangements", () => {
 
     await screen.findByRole("button", { name: "Arrange cards: Custom" });
     fireEvent.contextMenu(document.querySelector(".react-flow__pane") as Element);
-    fireEvent.click(await screen.findByRole("menuitem", { name: "New group..." }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "New group" }));
     fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), {
       target: { value: "Backend" },
     });
@@ -578,7 +542,7 @@ describe("the list of saved arrangements", () => {
     fireEvent.click(within(question).getByRole("button", { name: "Delete" }));
 
     await waitFor(() => expect(api.sent("DELETE")).toHaveLength(1));
-    fireEvent.click(await screen.findByRole("button", { name: "Arrange cards: Custom" }));
+    // The menu is still open, with the others.
     await waitFor(() => expect(screen.queryByRole("menuitemradio", { name: "Team" })).toBeNull());
     expect(screen.getByRole("menuitemradio", { name: "Release" })).toBeDefined();
   });
@@ -646,25 +610,22 @@ describe("searching the tree", () => {
 });
 
 describe("hiding columns in the tree", () => {
-  /** Keeps on the account that the tree of the fixture board hides `columnIds`, as `look` says. */
-  function hiding(api: FakeApi, columnIds: readonly string[], look: "faint" | "gone"): void {
+  /** Keeps on the account that the tree of the fixture board hides `columnIds`. */
+  function hiding(api: FakeApi, columnIds: readonly string[]): void {
     const updatedAt = "2026-12-06T10:00:00.000Z";
-    api.preferences.push(
-      {
-        name: "tree-hidden-columns",
-        workspaceId: "workspace",
-        boardId: "board",
-        value: JSON.stringify(columnIds),
-        updatedAt,
-      },
-      { name: "tree-hidden-cards", workspaceId: null, boardId: null, value: look, updatedAt },
-    );
+    api.preferences.push({
+      name: "tree-hidden-columns",
+      workspaceId: "workspace",
+      boardId: "board",
+      value: JSON.stringify(columnIds),
+      updatedAt,
+    });
   }
 
   const searchMarkOf = (title: string) =>
     screen.getByText(title).closest("[data-card-id]")?.getAttribute("data-search");
 
-  it("fades the cards of the columns its menu hides, which the viewer's account keeps", async () => {
+  it("leaves out the cards of the columns its menu hides, which the viewer's account keeps", async () => {
     stubReactFlowApis();
     const api = apiFor(fixtureBoard());
     renderApp("/boards/board/tree", api);
@@ -678,8 +639,8 @@ describe("hiding columns in the tree", () => {
     ).toEqual(["To do", "In progress", "Done", "Archive"]);
     fireEvent.click(within(menu).getByRole("menuitemcheckbox", { name: "Done" }));
 
-    await waitFor(() => expect(searchMarkOf("Write the spec")).toBe("other"));
-    expect(searchMarkOf("Write the docs")).toBe("match");
+    await waitFor(() => expect(screen.queryByText("Write the spec")).toBeNull());
+    expect(screen.getByText("Write the docs")).toBeDefined();
     expect(screen.getByRole("button", { name: "1 column hidden in the tree" })).toBeDefined();
     await waitFor(() =>
       expect(api.sent("PUT")).toEqual([
@@ -691,10 +652,10 @@ describe("hiding columns in the tree", () => {
     );
   });
 
-  it("leaves those cards out when the account says so, and searches the others", async () => {
+  it("searches only the cards it shows", async () => {
     stubReactFlowApis();
     const api = apiFor(fixtureBoard());
-    hiding(api, ["done"], "gone");
+    hiding(api, ["done"]);
     renderApp("/boards/board/tree?q=write", api);
 
     await waitFor(() => expect(searchMarkOf("Write the docs")).toBe("current"));
@@ -705,7 +666,7 @@ describe("hiding columns in the tree", () => {
   it("opens the window of a card it leaves out instead of showing it", async () => {
     stubReactFlowApis();
     const api = apiFor(fixtureBoard());
-    hiding(api, ["todo"], "gone");
+    hiding(api, ["todo"]);
     renderApp("/boards/board/tree", api);
 
     fireEvent.click(
@@ -720,7 +681,7 @@ describe("hiding columns in the tree", () => {
     stubReactFlowApis();
     const info = vi.spyOn(toast, "info");
     const api = apiFor(fixtureBoard());
-    hiding(api, ["todo"], "gone");
+    hiding(api, ["todo"]);
     renderApp("/boards/board/tree", api);
 
     fireEvent.click(await screen.findByRole("button", { name: "Add card" }));

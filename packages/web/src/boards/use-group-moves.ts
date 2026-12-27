@@ -8,9 +8,11 @@ import { sameGroups } from "./own-tree";
 import {
   cardsInGroup,
   groupsMovingWith,
+  heldCards,
   resizedGroup,
   shifted,
   withGroupColor,
+  withGroupLocked,
   withGroupsReplaced,
 } from "./tree-groups";
 import type { Point, TreeLayout } from "./tree-shape";
@@ -32,7 +34,8 @@ const NO_CARDS: Readonly<Record<string, Point>> = {};
  * resized, renamed or recolored, and until the API has taken the change.
  *
  * The cards of the columns `leftOut`, which the tree doesn't show, move with their group too in the viewer's own (`isCustom`).
- * When the others would land on one that stays, the whole group moves off it, up or down.
+ * Locked groups neither move nor resize, and keep the cards in them where they are when a group
+ * around them moves. When the others would land on one that stays, the whole group moves off it, up or down.
  */
 export function useGroupMoves(
   board: BoardDetail,
@@ -56,23 +59,29 @@ export function useGroupMoves(
   }
 
   function move(group: TreeGroup, by: Point): void {
+    if (group.locked) {
+      return;
+    }
     const step = snapped(by);
     const hidden = Object.fromEntries(
       keptOut.flatMap(({ id, treeSpot }) => (treeSpot === null ? [] : [[id, treeSpot]])),
     );
-    const places = cardsInGroup(group, { ...layout.cards, ...hidden });
+    const everyPlace = { ...layout.cards, ...hidden };
+    const held = heldCards(groups, everyPlace);
+    const places = Object.entries(cardsInGroup(group, everyPlace)).filter(([id]) => !held.has(id));
     show({
       action: `moving the group ${group.name} in the tree`,
       groups: Object.fromEntries(
         groupsMovingWith(group, groups).map((moving) => [moving.id, shifted(moving, step)]),
       ),
-      cards: Object.fromEntries(
-        Object.entries(places).map(([id, spot]) => [id, shifted(snapped(spot), step)]),
-      ),
+      cards: Object.fromEntries(places.map(([id, spot]) => [id, shifted(snapped(spot), step)])),
     });
   }
 
   function resize(group: TreeGroup, side: Side, by: Point): void {
+    if (group.locked) {
+      return;
+    }
     show({
       action: `resizing the group ${group.name}`,
       groups: { [group.id]: resizedGroup(group, side, by) },
@@ -95,6 +104,16 @@ export function useGroupMoves(
     show({
       action: `changing the color of the group ${group.name}`,
       groups: { [group.id]: withGroupColor(group, color) },
+      cards: NO_CARDS,
+    });
+    void drop();
+  }
+
+  /** Locks the group and the cards in it where they are, or lets them move again. */
+  function lock(group: TreeGroup, locked: boolean): void {
+    show({
+      action: `${locked ? "locking" : "unlocking"} the group ${group.name}`,
+      groups: { [group.id]: withGroupLocked(group, locked) },
       cards: NO_CARDS,
     });
     void drop();
@@ -172,6 +191,7 @@ export function useGroupMoves(
     resize,
     rename,
     recolor,
+    lock,
     nudge,
     drop,
     cancel,

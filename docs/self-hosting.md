@@ -2,6 +2,8 @@
 
 KanBranch runs as three containers: one serving the web app and its API, one running PostgreSQL, and one backing it up. You need Docker with Compose v2.
 
+The web app is static files once built, so the API server serves them itself. That keeps both at one address, which session cookies and the Content-Security-Policy rely on, and always at matching versions.
+
 ## Start
 
 From a clone of the repository:
@@ -133,6 +135,10 @@ To go back to an older version of KanBranch, restore a backup made with it, and 
 Owners and admins can also download one workspace as a JSON file, from its settings: its boards, cards and history, without accounts or agents' tokens. Anyone can make a new workspace from such a file, on the same server or another, when creating one. It doesn't replace backups, which hold every workspace and account.
 
 If your proxy limits the size of requests, let it take 20 MB for imports. nginx allows 1 MB unless told: add `client_max_body_size 20m;`.
+
+## Keep deleted cards for longer, or less
+
+People can restore a deleted card from its board's history, and undo deleting a column or a board's own levels, for 30 days. After that, KanBranch erases what they held, and the history only says that they were deleted. Set another number of days, at least 1, with `DELETED_KEEP_DAYS` in `.env`, then restart with `docker compose up --detach`. A lower number erases what is already older within moments of starting. Backups still hold it until they are deleted too.
 
 ## Agents
 

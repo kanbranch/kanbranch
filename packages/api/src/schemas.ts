@@ -383,6 +383,9 @@ const treeGroupSchema = z
       .max(MAX_GROUP_COLORS)
       .optional()
       .openapi({ description: "Shown as dots by its name, such as the colors of tags." }),
+    locked: z.boolean().optional().openapi({
+      description: "Whether the viewer keeps it, and the cards in it, from being moved or resized.",
+    }),
   })
   .openapi("TreeGroup", {
     description:

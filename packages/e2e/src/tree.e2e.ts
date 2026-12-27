@@ -238,8 +238,6 @@ test.describe("tree", () => {
       Locator,
     ];
     await waitUntilStill(design);
-    // The help covers the first card.
-    await page.getByRole("button", { name: "Close help" }).click();
     const menu = page.getByRole("menu");
     const selected = page.locator(".react-flow__node.selected");
     /** Presses the right button on `card` and moves it by `by` pixels before letting go. */
@@ -259,11 +257,15 @@ test.describe("tree", () => {
     await design.click({ position: { x: 60, y: 14 } });
     await build.click({ position: { x: 60, y: 14 }, modifiers: ["Control"] });
     await rightPress(build, 0);
-    await expect(page.getByRole("menuitem", { name: "New group with 2 cards..." })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "New group with 2 cards" })).toBeVisible();
     await expect(selected).toHaveCount(2);
     await rightPress(tested, 0);
-    await expect(page.getByRole("menuitem", { name: "New group with this card..." })).toBeVisible();
-    await expect(page.getByRole("menuitem")).toHaveCount(1);
+    await expect(page.getByRole("menuitem", { name: "New group with this card" })).toBeVisible();
+    await expect(page.getByRole("menuitem")).toHaveText([
+      "New group with this card",
+      "Change column",
+      "Delete card",
+    ]);
     await expect(selected).toHaveCount(1);
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
@@ -273,7 +275,7 @@ test.describe("tree", () => {
     await expect(selected).toHaveCount(0);
     const corner = { x: 300, y: 560 };
     await page.mouse.click(corner.x, corner.y, { button: "right" });
-    await page.getByRole("menuitem", { name: "New group...", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New group", exact: true }).click();
     await page.getByRole("textbox", { name: "Name" }).fill("Later");
     await page.keyboard.press("Enter");
     const box = await page.getByRole("region", { name: "Group Later" }).boundingBox();
@@ -750,7 +752,7 @@ test.describe("the tree by touch", () => {
 
     const start = await middleOf(design);
     await touch("touchStart", start);
-    await expect(page.getByRole("menuitem", { name: "New group with this card..." })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "New group with this card" })).toBeVisible();
     // The finger that opened it neither drags the card nor closes the menu.
     await touch("touchMove", { x: start.x + 60, y: start.y + 60 });
     await touch("touchEnd");
@@ -758,7 +760,7 @@ test.describe("the tree by touch", () => {
     await expect(menu).toBeVisible();
     expect(await middleOf(design)).toEqual(start);
     expect(await spots()).toEqual([null, null]);
-    await page.getByRole("menuitem", { name: "New group with this card..." }).tap();
+    await page.getByRole("menuitem", { name: "New group with this card" }).tap();
     await page.getByRole("textbox", { name: "Name" }).fill("Later");
     await page.keyboard.press("Enter");
     const group = page.getByRole("region", { name: "Group Later" });

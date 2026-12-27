@@ -5,6 +5,7 @@ import { arrangingTreeTransition, ownTreeTransition } from "./board-undo";
 import { cardsIn } from "./hidden-columns";
 import { hasUnsavedTree, type OwnTree, sameGroups, spotsFrom } from "./own-tree";
 import { CUSTOM_ARRANGEMENT, sameArrangement, type TreeArrangement } from "./tree-arrangement";
+import { withGroupRaised } from "./tree-groups";
 import { treeLayoutQuery } from "./tree-queries";
 import type { TreeLayout } from "./tree-shape";
 import { spotsShown, spotsToKeep, type TreeSpots } from "./tree-spots";
@@ -159,6 +160,23 @@ export function useTreeEdits(
   }
 
   /**
+   * Brings a group in front of those it overlaps. It isn't a change to undo or to save, and lanes,
+   * which don't overlap, stay as they are.
+   */
+  function raiseGroup(id: string): Promise<void> {
+    return inTurn(async () => {
+      if (treeNow().arrangement.kind !== "custom") {
+        return;
+      }
+      const own = ownTreeNow(queryClient, board.id);
+      const groups = withGroupRaised(own.groups, id);
+      if (groups !== own.groups) {
+        onOwnTreeChange({ ...own, groups });
+      }
+    });
+  }
+
+  /**
    * Puts the cards and groups where `saved` has them, asking first when that loses changes,
    * unless the viewer is `sure`.
    *
@@ -177,7 +195,7 @@ export function useTreeEdits(
     }
   }
 
-  return { edit, open, isUnsaved };
+  return { edit, raiseGroup, open, isUnsaved };
 }
 
 export type TreeEdits = ReturnType<typeof useTreeEdits>;

@@ -290,6 +290,48 @@ export function movingStep(board: BoardDetail, placement: CardPlacement): UndoSt
   };
 }
 
+/** The step that takes back deleting the cards `cardIds` from `board`, one after the other. */
+export function deletingCardsStep(
+  board: BoardDetail,
+  cardIds: readonly string[],
+): UndoStep | undefined {
+  return stepsTogether(board, cardIds, deletingStep, withoutCard, "deleting");
+}
+
+/** The step that takes back moving cards of `board` to `placements`, one after the other. */
+export function movingCardsStep(
+  board: BoardDetail,
+  placements: readonly CardPlacement[],
+): UndoStep | undefined {
+  return stepsTogether(board, placements, movingStep, applyPlacement, "moving");
+}
+
+/** One step for `changes`, made one after the other, each to the board the ones before leave. */
+function stepsTogether<Change>(
+  board: BoardDetail,
+  changes: readonly Change[],
+  stepOf: (board: BoardDetail, change: Change) => UndoStep | undefined,
+  after: (board: BoardDetail, change: Change) => BoardDetail,
+  doing: string,
+): UndoStep | undefined {
+  const steps: UndoStep[] = [];
+  let current = board;
+  for (const change of changes) {
+    const step = stepOf(current, change);
+    if (step !== undefined) {
+      steps.push(step);
+      current = after(current, change);
+    }
+  }
+  const [first] = steps;
+  return first === undefined || steps.length === 1
+    ? first
+    : {
+        action: `${doing} ${steps.length} cards`,
+        transitions: steps.flatMap(({ transitions }) => transitions),
+      };
+}
+
 /** The step that takes back putting a column of `board` in a new custom order. */
 export function arrangingStep(board: BoardDetail, arrangement: ColumnArrangement): UndoStep {
   return {

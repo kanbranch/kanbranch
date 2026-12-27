@@ -13,14 +13,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import type { HiddenCardLook } from "@/settings/tree-hidden-cards";
 import { CategoryDot } from "./category-dot";
 import { hiddenColumnsLabel, NO_COLUMNS, withColumnHidden } from "./hidden-columns";
-
-const LOOK_TEXT: Readonly<Record<HiddenCardLook, string>> = {
-  faint: "Cards of hidden columns show faint. Settings can leave them out.",
-  gone: "Cards of hidden columns are left out. Settings can show them faint.",
-};
 
 /**
  * The button in a board's bar that hides the cards of some of its `columns` in the tree, from a
@@ -30,12 +24,10 @@ const LOOK_TEXT: Readonly<Record<HiddenCardLook, string>> = {
 export function ColumnFilterMenu({
   columns,
   hidden,
-  look,
   onHiddenChange,
 }: {
   columns: readonly Column[];
   hidden: ReadonlySet<string>;
-  look: HiddenCardLook;
   onHiddenChange: (hidden: ReadonlySet<string>) => void;
 }) {
   const hiding = hidden.size > 0;
@@ -83,8 +75,6 @@ export function ColumnFilterMenu({
             </DropdownMenuItem>
           </>
         )}
-        <DropdownMenuSeparator />
-        <p className="px-1.5 py-1 text-muted-foreground text-xs">{LOOK_TEXT[look]}</p>
       </DropdownMenuContent>
     </DropdownMenu>
   );

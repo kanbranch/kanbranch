@@ -142,6 +142,22 @@ export function withNodesMoved(
   });
 }
 
+/** The nodes with the cards `held` in place, which can't be dragged nor moved with the keys. */
+export function withNodesHeld(nodes: readonly CardNode[], held: ReadonlySet<string>): CardNode[] {
+  return nodes.map((node) => (held.has(node.id) ? { ...node, draggable: false } : node));
+}
+
+/** The nodes as far in front of the others as `levels` says, by card id. */
+export function withNodesStacked(
+  nodes: readonly CardNode[],
+  levels: Readonly<Record<string, number>>,
+): CardNode[] {
+  return nodes.map((node) => {
+    const zIndex = levels[node.id];
+    return zIndex === undefined ? node : { ...node, zIndex };
+  });
+}
+
 /**
  * The edges without the routes of those of the `moved` cards, which no longer lead to them:
  * they are drawn straight to their cards until the cards settle.

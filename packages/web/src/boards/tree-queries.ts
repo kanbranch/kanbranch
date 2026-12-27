@@ -5,7 +5,7 @@ import type { TreeArrangement } from "./tree-arrangement";
 import { layoutTree } from "./tree-layout";
 import { type Point, type TreeLayout, treeShape } from "./tree-shape";
 import { spotsToKeep, type TreeSpots } from "./tree-spots";
-import { leftOutColumnsNow } from "./use-hidden-columns";
+import { hiddenColumnsNow } from "./use-hidden-columns";
 import { arrangementNow } from "./use-tree-arrangement";
 
 /**
@@ -52,7 +52,7 @@ export function shownSpotsToKeep(
   if (arrangement.kind !== "custom") {
     return {};
   }
-  const { queryKey } = treeLayoutQuery(board, arrangement, leftOutColumnsNow(queryClient, board));
+  const { queryKey } = treeLayoutQuery(board, arrangement, hiddenColumnsNow(queryClient, board));
   const layout = queryClient.getQueryData<TreeLayout>(queryKey);
   return layout === undefined ? {} : spotsToKeep(board, layout);
 }

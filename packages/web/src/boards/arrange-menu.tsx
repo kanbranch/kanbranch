@@ -200,6 +200,10 @@ export function ArrangeMenu({
       <DropdownMenu
         open={open}
         onOpenChange={(next) => {
+          // The question whether to delete one shows over the menu, which stays for the others.
+          if (question === "delete") {
+            return;
+          }
           setOpen(next);
           setRenamingId(undefined);
         }}
@@ -437,7 +441,6 @@ function SavedChoices({
                 }}
                 action="Rename"
                 name={saved.name}
-                closesMenu={false}
                 onClick={() => onRenamingChange(saved.id)}
               >
                 <PencilIcon aria-hidden />
@@ -463,7 +466,6 @@ function SavedAction({
   action,
   name,
   variant,
-  closesMenu = true,
   onClick,
   ref,
   children,
@@ -471,7 +473,6 @@ function SavedAction({
   action: string;
   name: string;
   variant?: "destructive";
-  closesMenu?: boolean;
   onClick: () => void;
   ref?: Ref<HTMLDivElement>;
   children: ReactNode;
@@ -481,7 +482,7 @@ function SavedAction({
       aria-label={`${action} arrangement ${name}`}
       title={`${action} arrangement`}
       variant={variant}
-      closeOnClick={closesMenu}
+      closeOnClick={false}
       ref={ref}
       className="opacity-0 focus:opacity-100 group-hover/saved:opacity-100 pointer-coarse:opacity-100"
       onClick={onClick}

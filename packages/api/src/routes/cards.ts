@@ -280,7 +280,7 @@ const deleteCardRoute = createRoute({
   tags,
   summary: "Delete a card and its dependencies",
   description:
-    "Cards that required it have it removed from their unlock rules. Its board keeps what it held for 30 days, so `POST /cards/{cardId}/restore` can put it back.",
+    "Cards that required it have it removed from their unlock rules. Its board keeps what it held for 30 days, or as long as the server is set to, so `POST /cards/{cardId}/restore` can put it back.",
   request: { params: cardParams },
   responses: {
     204: { description: "The card is gone." },
@@ -294,7 +294,7 @@ const getDeletedCardByNumberRoute = createRoute({
   tags,
   summary: "Get a deleted card by its number",
   description:
-    "Finds a deleted card its board still keeps, for 30 days, to restore it with `POST /cards/{cardId}/restore`.",
+    "Finds a deleted card its board still keeps, for 30 days, or as long as the server is set to, to restore it with `POST /cards/{cardId}/restore`.",
   request: { params: cardNumberParams },
   responses: {
     200: jsonResponse("The deleted card.", deletedCardSchema),

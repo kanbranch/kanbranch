@@ -213,7 +213,7 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
     {
       title: "Delete a card",
       description:
-        "Delete a card and its links. Cards that required it drop it from their unlock rules. restore_card brings it back within 30 days.",
+        "Delete a card and its links. Cards that required it drop it from their unlock rules. restore_card brings it back for a time, usually 30 days.",
       inputSchema: listed(z.object({ cardId })),
       outputSchema: listed(z.object({ deletedCardId: z.string() })),
       annotations: { ...WRITES, destructiveHint: true, idempotentHint: true },
@@ -232,7 +232,7 @@ export function registerWriteTools(server: McpServer, api: ApiClient, cards: Car
     {
       title: "Restore a deleted card",
       description:
-        "Put back a card deleted in the last 30 days, by anyone, with its number, contents and links. What it could not get back, such as a column or links that would now close a loop, is in notRestored. get_board_history shows what was deleted.",
+        "Put back a card deleted lately, usually in the last 30 days, whoever deleted it, with its number, contents and links. What it could not get back, such as a column or links that would now close a loop, is in notRestored. get_board_history shows what was deleted.",
       inputSchema: listed(z.object({ cardId: cardRefInput("The deleted card.") })),
       outputSchema: listedBriefly(restoredCardSchema),
       annotations: { ...WRITES, destructiveHint: false, idempotentHint: false },
