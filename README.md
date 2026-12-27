@@ -5,12 +5,13 @@ A self-hosted kanban board where cards form a dependency graph.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/kanban-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="assets/kanban-light.png">
-  <img width="49%" alt="The kanban view of a board: columns of cards with their priority, complexity and tags, and what the locked ones wait on" src="assets/kanban-dark.png">
+  <img alt="The kanban view of a board: columns of cards with their priority, complexity and tags, and what the locked ones wait on" src="assets/kanban-dark.png">
 </picture>
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/tree-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="assets/tree-light.png">
-  <img width="49%" alt="The tree view of a board: its cards in lanes by tag, joined by links from each prerequisite to the cards that require it" src="assets/tree-dark.png">
+  <img alt="The tree view of a board: its cards in lanes by tag, joined by links from each prerequisite to the cards that require it" src="assets/tree-dark.png">
 </picture>
 
 <br>
