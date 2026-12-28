@@ -3,7 +3,7 @@
   "info": {
     "title": "KanBranch API",
     "version": "0.0.0",
-    "description": "Kanban boards whose cards unlock through dependency trees.\n\nPeople sign up and in through Better Auth under `/api/auth` and send its session cookie. Agents send an API token as `Authorization: Bearer <token>`. Every route that needs one or the other answers 401 without it.\n\nRows in workspaces you are not a member of answer 404, as if they did not exist."
+    "description": "Kanban boards whose cards unlock through dependency trees.\n\nPeople sign up and in through Better Auth under `/api/auth` and send its session cookie. Agents send an API token as `Authorization: Bearer <token>`. Every route that needs one or the other answers 401 without it.\n\nEach person and agent may make 1200 requests a minute; more answer 429.\n\nRows in workspaces you are not a member of answer 404, as if they did not exist."
   },
   "security": [
     {
@@ -3459,6 +3459,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "You own 100 workspaces, the most a person may.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       },
@@ -3532,6 +3542,16 @@
           },
           "403": {
             "description": "Agents can't create workspaces, and your email has to be confirmed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "You own 100 workspaces, the most a person may.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4516,6 +4536,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The workspace has 200 agents, the most it may.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -4725,6 +4755,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The agent has 50 tokens, the most it may.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -4852,6 +4892,16 @@
           },
           "404": {
             "description": "No such workspace.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The workspace has 500 boards, the most it may.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5185,6 +5235,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "You have 50 streams open.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -5222,6 +5282,16 @@
           },
           "404": {
             "description": "No such board.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "You have 50 streams open.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5308,6 +5378,16 @@
           },
           "404": {
             "description": "No such board.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The board has 100 columns, the most it may.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5671,6 +5751,16 @@
           },
           "404": {
             "description": "No such board.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The board has 10000 cards, the most it may.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6363,7 +6453,7 @@
             }
           },
           "409": {
-            "description": "Its board has no column to put it in.",
+            "description": "Its board has no column to put it in, or 10000 cards, the most it may.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6728,6 +6818,16 @@
           },
           "404": {
             "description": "No such scale.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The scale has 100 levels, the most it may.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7366,7 +7466,7 @@
             }
           },
           "409": {
-            "description": "Another tag got the name at the same moment.",
+            "description": "Another tag got the name at the same moment, or the workspace has 1000 tags, the most it may.",
             "content": {
               "application/problem+json": {
                 "schema": {

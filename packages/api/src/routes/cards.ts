@@ -12,6 +12,7 @@ import type { Database } from "@kanbranch/db";
 import { cardRestoration, restorationLoss } from "../card-restoration";
 import { cardRevision, matchesRevision } from "../card-revision";
 import { cardAtChange, recordCardEdit, setChange } from "../history";
+import { assertRoomFor, LIMITS } from "../limits";
 import { graphOf, lockedCardsOf, stripCardFromRules } from "../locks";
 import { arrangedOrder, orderWithBefore, withSequentialPositions } from "../positions";
 import { type AppEnv, principalOf } from "../principal";
@@ -122,6 +123,7 @@ const createCardRoute = createRoute({
     201: jsonResponse("The new card.", cardSchema),
     400: problemContent("The body is invalid."),
     404: problemContent("No such board."),
+    409: problemContent(`The board has ${LIMITS.cards} cards, the most it may.`),
   },
 });
 
@@ -314,7 +316,9 @@ const restoreCardRoute = createRoute({
   responses: {
     201: jsonResponse("The card, back on its board.", restoredCardSchema),
     404: problemContent("No deleted card with this id, or it was restored already."),
-    409: problemContent("Its board has no column to put it in."),
+    409: problemContent(
+      `Its board has no column to put it in, or ${LIMITS.cards} cards, the most it may.`,
+    ),
   },
 });
 
@@ -520,7 +524,9 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       const card = await db.transaction(async (tx) => {
         await checkLevels(tx, board, fields);
         await checkTags(tx, board.workspaceId, tagIds);
-        const siblings = cardIdsIn(await loadBoardContents(tx, boardId, userId), column.id);
+        const contents = await loadBoardContents(tx, boardId, userId);
+        assertRoomFor("cards", contents.cards.length);
+        const siblings = cardIdsIn(contents, column.id);
         if (beforeId !== undefined && !siblings.includes(beforeId)) {
           throw invalidField("beforeId", BEFORE_ID_MESSAGE);
         }
@@ -848,6 +854,7 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
           listBoardScales(tx, board),
           listTags(tx, board.workspaceId),
         ]);
+        assertRoomFor("cards", contents.cards.length);
         const levelIdsOf = (kind: CardScale) => new Set(scales[kind].levels.map(({ id }) => id));
         const restoration = cardRestoration(cardId, deleted.contents, {
           contents,

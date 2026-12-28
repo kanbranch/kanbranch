@@ -1,9 +1,10 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Database } from "@kanbranch/db";
+import type { Context } from "hono";
 import { type SSEStreamingApi, streamSSE } from "hono/streaming";
 import type { LiveEvents } from "../live-events";
 import { type AppEnv, principalOf } from "../principal";
-import { createRouter, notFound, problemContent } from "../problem";
+import { createRouter, notFound, ProblemError, problemContent } from "../problem";
 import { findBoard } from "../store/boards";
 import { listWorkspaces } from "../store/workspaces";
 
@@ -16,11 +17,14 @@ export interface StreamLimits {
   readonly heartbeatMs: number;
   /** Age at which a stream ends. The client reconnects, which checks its access again. */
   readonly maxDurationMs: number;
+  /** How many a person or agent may have open at once. */
+  readonly maxPerAccount: number;
 }
 
 export const DEFAULT_STREAM_LIMITS: StreamLimits = {
   heartbeatMs: 15_000,
   maxDurationMs: 5 * 60_000,
+  maxPerAccount: 50,
 };
 
 /** How long browsers wait before reconnecting a stream that ended. */
@@ -47,6 +51,7 @@ const boardEventsRoute = createRoute({
       content: { "text/event-stream": { schema: z.string() } },
     },
     404: problemContent("No such board."),
+    429: problemContent(`You have ${DEFAULT_STREAM_LIMITS.maxPerAccount} streams open.`),
   },
 });
 
@@ -72,6 +77,7 @@ const viewerEventsRoute = createRoute({
       content: { "text/event-stream": { schema: z.string() } },
     },
     404: problemContent("No such board."),
+    429: problemContent(`You have ${DEFAULT_STREAM_LIMITS.maxPerAccount} streams open.`),
   },
 });
 
@@ -84,6 +90,8 @@ export function eventRoutes({
   events: LiveEvents;
   limits: StreamLimits;
 }): OpenAPIHono<AppEnv> {
+  const open = new OpenStreams(limits.maxPerAccount);
+
   return createRouter()
     .openapi(boardEventsRoute, async (c) => {
       const { boardId } = c.req.valid("param");
@@ -91,7 +99,7 @@ export function eventRoutes({
         throw notFound("Board", boardId);
       }
       const data = JSON.stringify({ boardId });
-      return eventStream(c, limits, (send, end) =>
+      return eventStream(c, limits, open, (send, end) =>
         events.boards.watch(boardId, { changed: () => void send("change", data), closed: end }),
       );
     })
@@ -102,7 +110,7 @@ export function eventRoutes({
         throw notFound("Board", boardId);
       }
       const workspaceIds = (await listWorkspaces(db, userId)).map(({ id }) => id);
-      return eventStream(c, limits, (send, end) => {
+      return eventStream(c, limits, open, (send, end) => {
         const stops = workspaceIds.map((workspaceId) => {
           const data = JSON.stringify({ workspaceId });
           return events.workspaces.watch(workspaceId, {
@@ -139,21 +147,55 @@ export function eventRoutes({
  */
 type Follow = (send: (event: string, data: string) => Promise<void>, end: () => void) => () => void;
 
+/** Counts the streams each person and agent has open in this process. */
+class OpenStreams {
+  readonly #counts = new Map<string, number>();
+  readonly #max: number;
+
+  constructor(max: number) {
+    this.#max = max;
+  }
+
+  /**
+   * Counts one more of `userId`'s, and returns how to stop counting it.
+   *
+   * @throws ProblemError 429 when they have as many as they may.
+   */
+  open(userId: string): () => void {
+    const count = this.#counts.get(userId) ?? 0;
+    if (count >= this.#max) {
+      throw new ProblemError(429, `You have ${this.#max} event streams open. Close one first.`);
+    }
+    this.#counts.set(userId, count + 1);
+    return () => {
+      const left = (this.#counts.get(userId) ?? 1) - 1;
+      if (left === 0) {
+        this.#counts.delete(userId);
+      } else {
+        this.#counts.set(userId, left);
+      }
+    };
+  }
+}
+
 /**
  * Starts what `follow` sends as a stream of server-sent events, with a `ping` every so often,
  * until the client leaves, the stream reaches its age limit or `follow` ends it.
  *
  * @param follow Starts watching, and returns how to stop. It runs before the stream's first
  *   `await`, so no change is missed once the response exists.
+ * @throws ProblemError 429 when the viewer has as many streams open as they may.
  */
 function eventStream(
-  c: Parameters<typeof streamSSE>[0],
+  c: Context<AppEnv>,
   limits: StreamLimits,
+  open: OpenStreams,
   follow: Follow,
 ): Response {
+  const close = open.open(principalOf(c).userId);
   // nginx buffers responses by default, which would hold events back.
   c.header("X-Accel-Buffering", "no");
-  return streamSSE(c, (stream) => keepStreaming(stream, limits, follow));
+  return streamSSE(c, (stream) => keepStreaming(stream, limits, follow).finally(close));
 }
 
 async function keepStreaming(

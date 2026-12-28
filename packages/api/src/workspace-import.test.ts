@@ -111,6 +111,11 @@ describe("importIssues", () => {
     ).toEqual(["The rule of card #2 names cards it doesn't require: #1."]);
   });
 
+  it("tells of more cards than a board may have", () => {
+    const cards = Array.from({ length: 10_001 }, (_, index) => card(index + 1));
+    expect(messages(exportOf(...cards))[0]).toBe("It has 10001 cards, and may have 10000.");
+  });
+
   it("stops looking after a hundred problems", () => {
     const strangers = Array.from({ length: 1000 }, (_, index) => index + 2);
     expect(messages(exportOf(card(1, { prerequisites: strangers })))).toHaveLength(100);

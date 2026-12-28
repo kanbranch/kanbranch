@@ -2,6 +2,7 @@ import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { judgeMove } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import { changesAnything, valueChange, withoutUnchanged } from "../history";
+import { assertRoomFor, LIMITS } from "../limits";
 import { lockedAfterRecategorizing } from "../locks";
 import { positionAgain, positionBefore } from "../positions";
 import { type AppEnv, principalOf } from "../principal";
@@ -51,6 +52,7 @@ const createColumnRoute = createRoute({
     201: jsonResponse("The new column.", columnSchema),
     400: problemContent("The body is invalid."),
     404: problemContent("No such board."),
+    409: problemContent(`The board has ${LIMITS.columns} columns, the most it may.`),
   },
 });
 
@@ -135,7 +137,9 @@ export function columnRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       if (board === undefined) {
         throw notFound("Board", boardId);
       }
-      const position = positionBefore(await listColumnPositions(db, boardId), beforeId);
+      const others = await listColumnPositions(db, boardId);
+      assertRoomFor("columns", others.length);
+      const position = positionBefore(others, beforeId);
       if (position === undefined) {
         throw invalidField("beforeId", BEFORE_ID_MESSAGE);
       }
@@ -272,13 +276,15 @@ export function columnRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
           throw notFound("Deleted column", columnId);
         }
         const { name, category, position } = deleted.contents;
+        const others = await listColumnPositions(tx, board.id);
+        assertRoomFor("columns", others.length);
         const restored = await insertColumn(tx, {
           id: columnId,
           workspaceId: board.workspaceId,
           boardId: board.id,
           name,
           category,
-          position: positionAgain(await listColumnPositions(tx, board.id), position),
+          position: positionAgain(others, position),
         });
         await recordChange(tx, board, userId, { kind: "columnRestored", column: name });
         return restored;

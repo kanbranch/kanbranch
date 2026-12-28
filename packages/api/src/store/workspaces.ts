@@ -7,7 +7,7 @@ import {
   workspaceMembers,
   workspaces,
 } from "@kanbranch/db";
-import { and, asc, eq, getTableColumns, inArray, or, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, getTableColumns, inArray, or, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { singleRow } from "./rows";
 import { insertDefaultScales } from "./scales";
@@ -40,6 +40,14 @@ export async function insertWorkspace(
     await insertDefaultScales(tx, workspace.id);
     return { ...workspace, role: member.role };
   });
+}
+
+export async function countOwnedWorkspaces(db: Database, userId: string): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(workspaceMembers)
+    .where(and(eq(workspaceMembers.userId, userId), eq(workspaceMembers.role, "owner")));
+  return row?.total ?? 0;
 }
 
 const memberWorkspaceColumns = { ...getTableColumns(workspaces), role: workspaceMembers.role };

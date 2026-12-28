@@ -2,6 +2,7 @@ import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { BoardChange } from "@kanbranch/core";
 import type { Database, DeletedLevel } from "@kanbranch/db";
 import { changesAnything, valueChange, withoutUnchanged } from "../history";
+import { assertRoomFor, LIMITS } from "../limits";
 import { positionAgain, positionBefore } from "../positions";
 import { type AppEnv, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
@@ -85,6 +86,7 @@ const createLevelRoute = createRoute({
     400: problemContent("The body is invalid, or another level has the name."),
     403: problemContent(FORBIDDEN),
     404: problemContent("No such scale."),
+    409: problemContent(`The scale has ${LIMITS.levels} levels, the most it may.`),
   },
 });
 
@@ -309,7 +311,9 @@ export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         }
         await requireWorkspace(tx, scale.workspaceId, userId, "manageScales");
         await checkNameIsFree(tx, scaleId, name);
-        const position = positionBefore(await listLevels(tx, scaleId), beforeId);
+        const others = await listLevels(tx, scaleId);
+        assertRoomFor("levels", others.length);
+        const position = positionBefore(others, beforeId);
         if (position === undefined) {
           throw invalidField("beforeId", BEFORE_ID_MESSAGE);
         }

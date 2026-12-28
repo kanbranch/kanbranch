@@ -10,6 +10,7 @@ import {
   type SetChange,
   type UnlockCondition,
 } from "@kanbranch/core";
+import { LIMITS, type Limited } from "./limits";
 import type { Issue } from "./problem";
 import type {
   ExportedBoard,
@@ -50,6 +51,19 @@ export function importIssues(file: WorkspaceExport): Issue[] {
 
 /** Finds the issues one by one, so that whoever has enough of them can stop. */
 function* findIssues({ workspace, boards }: WorkspaceExport): Generator<Issue> {
+  yield* tooMany("boards", boards, "boards");
+  yield* tooMany("workspace.tags", workspace.tags, "tags");
+  for (const kind of CARD_SCALES) {
+    yield* tooMany(`workspace.levels.${kind}`, workspace.levels[kind], "levels");
+  }
+  for (const [index, board] of boards.entries()) {
+    yield* tooMany(`boards.${index}.columns`, board.columns, "columns");
+    yield* tooMany(`boards.${index}`, cardsOf(board), "cards");
+    for (const kind of CARD_SCALES) {
+      yield* tooMany(`boards.${index}.levels.${kind}`, board.levels[kind] ?? [], "levels");
+    }
+  }
+
   for (const kind of CARD_SCALES) {
     yield* repeatedNames(
       `workspace.levels.${kind}`,
@@ -109,6 +123,12 @@ function* findIssues({ workspace, boards }: WorkspaceExport): Generator<Issue> {
     for (const message of linkProblems(board)) {
       yield { path, message };
     }
+  }
+}
+
+function* tooMany(path: string, items: readonly unknown[], what: Limited): Generator<Issue> {
+  if (items.length > LIMITS[what]) {
+    yield { path, message: `It has ${items.length} ${what}, and may have ${LIMITS[what]}.` };
   }
 }
 

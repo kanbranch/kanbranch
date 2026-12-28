@@ -1,6 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Database } from "@kanbranch/db";
 import type { MiddlewareHandler } from "hono";
+import { assertRoomFor, LIMITS } from "../limits";
 import { type AppEnv, type Principal, principalOf } from "../principal";
 import { createRouter, notFound, ProblemError, problemContent } from "../problem";
 import { RateLimit } from "../rate-limit";
@@ -20,6 +21,7 @@ import { findUser } from "../store/users";
 import { loadWorkspaceContents } from "../store/workspace-contents";
 import { importWorkspace } from "../store/workspace-import";
 import {
+  countOwnedWorkspaces,
   deleteWorkspace,
   findWorkspace,
   insertWorkspace,
@@ -44,6 +46,7 @@ const createWorkspaceRoute = createRoute({
     201: jsonResponse("The new workspace.", workspaceSchema),
     400: problemContent("The body is invalid."),
     403: problemContent("Agents can't create workspaces."),
+    409: problemContent(`You own ${LIMITS.workspaces} workspaces, the most a person may.`),
   },
 });
 
@@ -63,6 +66,7 @@ const importWorkspaceRoute = createRoute({
     201: jsonResponse("The new workspace.", workspaceSchema),
     400: problemContent("It is not an exported workspace, or its parts don't fit together."),
     403: problemContent("Agents can't create workspaces, and your email has to be confirmed."),
+    409: problemContent(`You own ${LIMITS.workspaces} workspaces, the most a person may.`),
     413: problemContent("The body is too big."),
     429: problemContent("You are importing another workspace, or imported too many lately."),
   },
@@ -150,7 +154,8 @@ const deleteWorkspaceRoute = createRoute({
  * before the body is read: reading and checking such big ones is the most work a request can ask
  * of the server.
  *
- * @throws ProblemError 403 for agents and people whose email isn't confirmed, 429 for those who
+ * @throws ProblemError 403 for agents and people whose email isn't confirmed, 409 for those who own
+ *   as many workspaces as they may, 429 for those who
  *   have an import in progress or made too many in the last hour, failed ones included.
  */
 export function importGuard({ db }: { db: Database }): MiddlewareHandler<AppEnv> {
@@ -166,6 +171,7 @@ export function importGuard({ db }: { db: Database }): MiddlewareHandler<AppEnv>
         "Confirm your email before you import a workspace: Settings can send you a new link.",
       );
     }
+    assertRoomFor("workspaces", await countOwnedWorkspaces(db, userId));
     if (importing.has(userId)) {
       throw new ProblemError(429, "You are importing a workspace already. Wait until it is done.");
     }
@@ -188,7 +194,9 @@ export function workspaceRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
   return createRouter()
     .openapi(createWorkspaceRoute, async (c) => {
       const { name } = c.req.valid("json");
-      const workspace = await insertWorkspace(db, { name, ownerId: newOwner(principalOf(c)) });
+      const ownerId = newOwner(principalOf(c));
+      assertRoomFor("workspaces", await countOwnedWorkspaces(db, ownerId));
+      const workspace = await insertWorkspace(db, { name, ownerId });
       return c.json(toWorkspace(workspace), 201);
     })
     .openapi(importWorkspaceRoute, async (c) => {

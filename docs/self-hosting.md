@@ -151,6 +151,10 @@ If your proxy limits the size of requests, let it take 20 MB for imports. nginx 
 
 People can restore a deleted card from its board's history, and undo deleting a column or a board's own levels, for 30 days. After that, KanBranch erases what they held, and the history only says that they were deleted. Set another number of days, at least 1, with `DELETED_KEEP_DAYS` in `.env`, then restart with `docker compose up --detach`. A lower number erases what is already older within moments of starting. Backups still hold it until they are deleted too.
 
+## Limits
+
+So that no account can wear the server out, each person owns at most 100 workspaces, a workspace has 500 boards, a board has 10,000 cards, and each person or agent makes 1,200 requests a minute. These are far more than normal use takes, and the API's reference lists the others.
+
 ## Agents
 
 Agents use boards through the MCP server, with an API token from the Agents window of their workspace. KanBranch serves it over HTTP at `/api/mcp`, through the same proxy as the app, so there is nothing more to set up: agents connect to `https://kanbranch.example.com/api/mcp` and send `Authorization: Bearer <token>`. The [README](../README.md#connect-an-agent) shows how to add it to an agent.

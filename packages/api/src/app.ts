@@ -10,6 +10,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { bearerToken } from "./api-tokens";
 import { AUTH_PREFIX, type AuthSettings, createAuth, SESSION_COOKIE } from "./auth";
 import { clientAddresses, peerAddress, withClientAddress } from "./client-address";
+import { limitRequests, REQUESTS_PER_MINUTE } from "./limits";
 import { LiveEvents } from "./live-events";
 import { type Logger, stdoutLogger } from "./log";
 import { logMailer, type Mailer } from "./mail";
@@ -139,6 +140,7 @@ export function createApp({
 }: AppOptions): OpenAPIHono<AppEnv> {
   const app = createRouter();
   const auth = createAuth(db, authSettings, mailer, log);
+  const limitRequestsPerAccount = limitRequests();
   const requirePrincipal = authenticate({ auth, db });
 
   app.use(requestId());
@@ -161,9 +163,11 @@ export function createApp({
     const address = clientAddressOf(c.req.header("X-Forwarded-For"), peerAddress(c));
     return auth.handler(withClientAddress(c.req.raw, address));
   });
-  app.use(`${API_PREFIX}/*`, (c, next) =>
-    PUBLIC_PATHS.has(c.req.path) ? next() : requirePrincipal(c, next),
-  );
+  for (const guard of [requirePrincipal, limitRequestsPerAccount]) {
+    app.use(`${API_PREFIX}/*`, (c, next) =>
+      PUBLIC_PATHS.has(c.req.path) ? next() : guard(c, next),
+    );
+  }
   // Only once they may import, as reading so much from anyone would be too generous.
   app.use(`${API_PREFIX}${IMPORT_PATH}`, importGuard({ db }), bodiesUpTo(MAX_IMPORT_BYTES));
 
@@ -178,7 +182,9 @@ export function createApp({
     },
     { once: true },
   );
-  app.all(MCP_PATH, authenticateAgent({ db }), (c) => mcp.fetch(c.req.raw, mcpAgent(c)));
+  app.all(MCP_PATH, authenticateAgent({ db }), limitRequestsPerAccount, (c) =>
+    mcp.fetch(c.req.raw, mcpAgent(c)),
+  );
 
   app.route("/", healthRoutes({ db, log }));
   app.route(API_PREFIX, aboutRoutes({ db, sourceUrl, auth: authSettings }));
@@ -220,6 +226,7 @@ export function createApp({
       description: [
         "Kanban boards whose cards unlock through dependency trees.",
         `People sign up and in through Better Auth under \`${AUTH_PREFIX}\` and send its session cookie. Agents send an API token as \`Authorization: Bearer <token>\`. Every route that needs one or the other answers 401 without it.`,
+        `Each person and agent may make ${REQUESTS_PER_MINUTE} requests a minute; more answer 429.`,
         "Rows in workspaces you are not a member of answer 404, as if they did not exist.",
       ].join("\n\n"),
     },

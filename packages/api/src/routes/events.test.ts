@@ -106,7 +106,7 @@ describe.skipIf(!hasTestDatabase)("GET /boards/{boardId}/events", () => {
 });
 
 describe.skipIf(!hasTestDatabase)("GET /boards/{boardId}/events with short limits", () => {
-  const withClient = useRollbackClient({ heartbeatMs: 20, maxDurationMs: 150 });
+  const withClient = useRollbackClient({ heartbeatMs: 20, maxDurationMs: 150, maxPerAccount: 2 });
 
   it("sends ping events, then ends at its age limit", async () => {
     await withClient(async (ada, { events }) => {
@@ -123,6 +123,36 @@ describe.skipIf(!hasTestDatabase)("GET /boards/{boardId}/events with short limit
       expect(received[0]).toBe("retry: 2000");
       expect(received).toContain("event: ping\ndata: ");
       expect(events.boards.watcherCount(boardId)).toBe(0);
+    });
+  });
+});
+
+describe.skipIf(!hasTestDatabase)("open event streams", () => {
+  const withClient = useRollbackClient({
+    heartbeatMs: 1000,
+    maxDurationMs: 60_000,
+    maxPerAccount: 2,
+  });
+
+  it("are limited per account, until one closes", async () => {
+    await withClient(async (ada, { signUp }) => {
+      const { boardId } = await seedBoard(ada);
+      const board = readMessages(await ada.stream(`/boards/${boardId}/events`));
+      const viewer = readMessages(await ada.stream("/events"));
+      const bob = await signUp("Bob");
+      try {
+        expect((await ada.stream("/events")).status).toBe(429);
+        await (await bob.stream("/events")).body?.cancel();
+
+        await board.cancel();
+        await vi.waitFor(async () => {
+          const again = await ada.stream("/events");
+          await again.body?.cancel();
+          expect(again.status).toBe(200);
+        });
+      } finally {
+        await viewer.cancel();
+      }
     });
   });
 });

@@ -1,6 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { nextTagColor } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
+import { assertRoomFor, LIMITS } from "../limits";
 import { type AppEnv, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, problemContent } from "../problem";
 import {
@@ -67,7 +68,9 @@ const createTagRoute = createRoute({
     201: jsonResponse("The new tag.", tagSchema),
     400: problemContent("The body is invalid, or another tag has the name."),
     404: problemContent("No such workspace."),
-    409: problemContent("Another tag got the name at the same moment."),
+    409: problemContent(
+      `Another tag got the name at the same moment, or the workspace has ${LIMITS.tags} tags, the most it may.`,
+    ),
   },
 });
 
@@ -139,8 +142,9 @@ export function tagRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       const { name, color } = c.req.valid("json");
       await requireWorkspace(db, workspaceId, principalOf(c).userId);
       await checkNameIsFree(workspaceId, name);
-      const chosen =
-        color ?? nextTagColor((await listTags(db, workspaceId)).map((tag) => tag.color));
+      const others = await listTags(db, workspaceId);
+      assertRoomFor("tags", others.length);
+      const chosen = color ?? nextTagColor(others.map((tag) => tag.color));
       const tag = await insertTag(db, { workspaceId, name, color: chosen });
       return c.json(toTag(tag), 201);
     })
