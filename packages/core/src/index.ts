@@ -58,6 +58,7 @@ export {
   removeCard,
   unlockConditionSchema,
 } from "./unlock-condition";
+export { KANBRANCH_VERSION } from "./version";
 export type { AgentRole, WorkspaceAction, WorkspaceRole } from "./workspace-role";
 export {
   AGENT_ROLES,

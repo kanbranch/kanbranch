@@ -1,4 +1,5 @@
 import type { ApiClient } from "@kanbranch/api-client";
+import { KANBRANCH_VERSION } from "@kanbranch/core";
 import { McpServer } from "@modelcontextprotocol/server";
 import { registerBoardTools } from "./board-tools";
 import { CardRefs } from "./card-refs";
@@ -22,7 +23,7 @@ To plan work, create a card per step with create_card, link steps with add_prere
  */
 export function createKanbranchServer(api: ApiClient): McpServer {
   const server = new McpServer(
-    { name: "kanbranch", title: "KanBranch", version: "0.0.0" },
+    { name: "kanbranch", title: "KanBranch", version: KANBRANCH_VERSION },
     { instructions: INSTRUCTIONS },
   );
   const cards = new CardRefs(api);

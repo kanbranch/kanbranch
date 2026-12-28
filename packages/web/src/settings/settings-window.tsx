@@ -1,3 +1,4 @@
+import { KANBRANCH_VERSION } from "@kanbranch/core";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { useState } from "react";
 import { FloatingWindow } from "@/components/floating-window";
@@ -16,7 +17,6 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { WindowTab, WindowTabs } from "@/components/window-tabs";
 import { choiceOf } from "@/lib/choice";
-import { version } from "../../package.json";
 import { AccountNameSetting, PasswordSetting } from "./account-settings";
 import { ColorChoice } from "./color-choice";
 import { DEFAULT_THEME_COLOR, THEME_COLORS } from "./custom-theme";
@@ -115,7 +115,7 @@ export function SettingsWindow({
         </TabsContent>
         <TabsContent value="about" className="flex flex-col gap-3">
           <SettingRow
-            label={`KanBranch ${version}`}
+            label={`KanBranch ${KANBRANCH_VERSION}`}
             detail="Free software under the GNU AGPL, version 3."
           >
             <SourceLinks />

@@ -1,5 +1,5 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import { createUnlockConditionShape } from "@kanbranch/core";
+import { createUnlockConditionShape, KANBRANCH_VERSION } from "@kanbranch/core";
 import { type Database, violatedConstraint } from "@kanbranch/db";
 import { type Agent, createKanbranchHttpHandler } from "@kanbranch/mcp";
 import type { Context } from "hono";
@@ -222,7 +222,7 @@ export function createApp({
     openapi: "3.1.0",
     info: {
       title: "KanBranch API",
-      version: "0.0.0",
+      version: KANBRANCH_VERSION,
       description: [
         "Kanban boards whose cards unlock through dependency trees.",
         `People sign up and in through Better Auth under \`${AUTH_PREFIX}\` and send its session cookie. Agents send an API token as \`Authorization: Bearer <token>\`. Every route that needs one or the other answers 401 without it.`,

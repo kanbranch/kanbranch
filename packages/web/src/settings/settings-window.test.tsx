@@ -1,7 +1,7 @@
+import { KANBRANCH_VERSION } from "@kanbranch/core";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type FakeApi, fakeApi, fixtureWorkspace, json, renderApp } from "@/testing";
-import { version } from "../../package.json";
 import themeScript from "../../public/theme.js?raw";
 import styles from "../index.css?raw";
 import { customTheme, DEFAULT_THEME_COLOR } from "./custom-theme";
@@ -306,7 +306,7 @@ describe("SettingsWindow", () => {
     expect(source.getAttribute("href")).toBe(sourceUrl);
     const licenses = screen.getByRole("link", { name: "Third-party licenses" });
     expect(licenses.getAttribute("href")).toBe("/third-party-notices.txt");
-    expect(screen.getByText(`KanBranch ${version}`)).toBeDefined();
+    expect(screen.getByText(`KanBranch ${KANBRANCH_VERSION}`)).toBeDefined();
     const reactFlow = screen.getByRole("link", { name: "React Flow" });
     expect(reactFlow.getAttribute("href")).toBe("https://reactflow.dev");
   });
