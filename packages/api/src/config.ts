@@ -1,6 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import type { AuthSettings } from "./auth";
 import { DEFAULT_DELETED_KEEP_DAYS } from "./deletion-expiry";
+import { EMAIL_CONFIRMATIONS } from "./email-confirmation";
 import type { SmtpSettings } from "./mail";
 import type { OidcSettings } from "./oidc";
 import { SIGN_UP_POLICIES } from "./sign-ups";
@@ -50,6 +51,7 @@ const environmentSchema = z
     OIDC_CLIENT_SECRET: z.string().min(1).optional(),
     OIDC_NAME: z.string().trim().min(1).max(40).default("single sign-on"),
     SIGN_UPS: z.enum(SIGN_UP_POLICIES).default("open"),
+    EMAIL_CONFIRMATION: z.enum(EMAIL_CONFIRMATIONS).default("optional"),
     PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
     // At least a day, as undoing a delete restores too.
     DELETED_KEEP_DAYS: z.coerce
@@ -102,6 +104,7 @@ export function loadConfig(environment: Record<string, string | undefined>): Con
       publicUrl: result.data.PUBLIC_URL,
       oidc: oidcOf(result.data),
       signUps: result.data.SIGN_UPS,
+      emailConfirmation: result.data.EMAIL_CONFIRMATION,
     },
     webRoot: result.data.WEB_ROOT,
     migrationsDir: result.data.MIGRATIONS_DIR,

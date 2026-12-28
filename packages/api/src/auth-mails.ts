@@ -43,17 +43,44 @@ export function passwordResetMail(user: Recipient, link: string, publicUrl: stri
 
 /**
  * The email with the link that confirms `email`, which workspace owners need before they can add
- * its account. It doesn't name who signed up, as the address may be someone else's.
+ * its account, and its person to sign in where that is `required`. It doesn't name who signed up,
+ * as the address may be someone else's.
  */
-export function confirmEmailMail(email: string, link: string, publicUrl: string): Mail {
+export function confirmEmailMail(
+  email: string,
+  link: string,
+  publicUrl: string,
+  { required = false }: { required?: boolean } = {},
+): Mail {
   return {
     to: email,
     subject: "Confirm your email for KanBranch",
     text: [
       NAMELESS_GREETING,
-      `Confirm that ${email} is yours, so that people can add you to their workspaces on KanBranch at ${publicUrl}. Open this link within ${CONFIRM_LINK_HOURS} hours, in a browser where you are signed in:`,
+      required
+        ? `Confirm that ${email} is yours to use your account on KanBranch at ${publicUrl}. Open this link within ${CONFIRM_LINK_HOURS} hours, and sign in with your password:`
+        : `Confirm that ${email} is yours, so that people can add you to their workspaces on KanBranch at ${publicUrl}. Open this link within ${CONFIRM_LINK_HOURS} hours, in a browser where you are signed in:`,
       link,
       "If you didn't create this account, ignore this email.",
+    ].join("\n\n"),
+  };
+}
+
+/**
+ * The email to the owner of `email` when someone signs up with it though it has an account, on
+ * servers that don't tell whoever signs up.
+ */
+export function alreadySignedUpMail(email: string, publicUrl: string): Mail {
+  return {
+    to: email,
+    subject: "You already have a KanBranch account",
+    text: [
+      NAMELESS_GREETING,
+      `Someone tried to create an account with ${email} on KanBranch at ${publicUrl}, but there is one already. If it was you, sign in:`,
+      new URL("/sign-in", publicUrl).href,
+      "If you don't know its password, choose a new one:",
+      new URL("/forgot-password", publicUrl).href,
+      "If it wasn't you, ignore this email: nothing changed.",
     ].join("\n\n"),
   };
 }

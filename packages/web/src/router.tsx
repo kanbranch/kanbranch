@@ -119,6 +119,8 @@ const confirmEmailRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): ConfirmEmailSearch => ({
     error: typeof search.error === "string" ? search.error : undefined,
     change: typeof search.change === "string" ? search.change : undefined,
+    token: typeof search.token === "string" ? search.token : undefined,
+    email: typeof search.email === "string" ? search.email : undefined,
   }),
   component: ConfirmEmailRoute,
 });
@@ -126,11 +128,13 @@ const confirmEmailRoute = createRoute({
 interface ConfirmEmailSearch {
   readonly error?: string | undefined;
   readonly change?: string | undefined;
+  /** The link's token and address, where confirming one takes signing in. */
+  readonly token?: string | undefined;
+  readonly email?: string | undefined;
 }
 
 function ConfirmEmailRoute(): JSX.Element {
-  const { error, change } = confirmEmailRoute.useSearch();
-  return <ConfirmEmailPage error={error} change={change} />;
+  return <ConfirmEmailPage {...confirmEmailRoute.useSearch()} />;
 }
 
 /** What a problem's `type` means: the API's answers lead here. */

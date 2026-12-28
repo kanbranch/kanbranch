@@ -2,10 +2,16 @@ import { createHmac } from "node:crypto";
 import { accounts, type Database, sessions, users, verifications } from "@kanbranch/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import {
+  APIError,
+  createAuthMiddleware,
+  getSessionFromCtx,
+  sendVerificationEmailFn,
+} from "better-auth/api";
 import { verifyJWT } from "better-auth/crypto";
 import { accountNameProblem } from "./account-name";
 import {
+  alreadySignedUpMail,
   approveEmailChangeMail,
   CONFIRM_LINK_HOURS,
   confirmEmailMail,
@@ -16,6 +22,7 @@ import {
   withoutCallbackQuery,
 } from "./auth-mails";
 import { CLIENT_ADDRESS_HEADER } from "./client-address";
+import { EMAIL_TOKEN_HEADER, type EmailConfirmation } from "./email-confirmation";
 import { GrowingWait } from "./growing-wait";
 import type { Logger } from "./log";
 import { type Mailer, sendInBackground } from "./mail";
@@ -60,6 +67,9 @@ const NO_PROVIDER_TOKENS = { accessToken: null, refreshToken: null, idToken: nul
 /** What Better Auth names the verification rows that hold password reset tokens. */
 const RESET_TOKEN_PREFIX = "reset-password:";
 
+/** What Better Auth's hooks get. */
+type SignInContext = Parameters<typeof sendVerificationEmailFn>[0];
+
 export interface AuthSettings {
   /** Signs session cookies. At least 32 random characters; changing it signs everyone out. */
   readonly secret: string;
@@ -77,6 +87,8 @@ export interface AuthSettings {
   readonly oidc?: OidcSettings | undefined;
   /** Who may make an account with an email and a password. Defaults to `open`: anyone. */
   readonly signUps?: SignUpPolicy | undefined;
+  /** Whether signing in with a password takes a confirmed email. Defaults to `optional`: no. */
+  readonly emailConfirmation?: EmailConfirmation | undefined;
 }
 
 /**
@@ -93,6 +105,12 @@ export interface AuthSettings {
  * With `signUps` as `invited`, signing up with an email and a password takes the code from an
  * invitation's link and the address it was sent to. The address alone isn't enough, as anyone may
  * know who is invited. People from the provider need none.
+ *
+ * With `emailConfirmation` as `required`, nobody signs in with a password before confirming their
+ * email, and nothing tells whether an address has an account: signing up answers the same either
+ * way, emailing its owner instead, and so do a wrong password and an unconfirmed email. The link
+ * then leads to a page that asks for the password, since nobody is signed in yet: opening it isn't
+ * enough, as whoever signed up may not own the address.
  *
  * Agents and the authors of imports get no reset link and no account of any kind, so nobody ever
  * signs in as one.
@@ -124,7 +142,14 @@ export interface AuthSettings {
  */
 export function createAuth(
   db: Database,
-  { secret, publicUrl, rateLimit, oidc, signUps = "open" }: AuthSettings,
+  {
+    secret,
+    publicUrl,
+    rateLimit,
+    oidc,
+    signUps = "open",
+    emailConfirmation = "optional",
+  }: AuthSettings,
   mailer: Mailer,
   log: Logger,
 ) {
@@ -138,6 +163,7 @@ export function createAuth(
   }
 
   const passwordWaits = new GrowingWait();
+  const needsConfirmedEmail = emailConfirmation === "required";
 
   /** What a browser that signed in as `email` keeps in its cookie. */
   function knownBrowserMark(email: string): string {
@@ -169,6 +195,48 @@ export function createAuth(
     }
   }
 
+  /**
+   * Before a password sign-in to an account with an unconfirmed email: confirms it, given the
+   * token of its link and the right password, or else refuses, with a new link for whoever knows
+   * the password. Better Auth would refuse with a status of its own, which tells the account is
+   * there. It checks the password once either way, as for any other address, so the time taken
+   * tells nothing.
+   *
+   * @throws APIError 401 when the email stays unconfirmed.
+   */
+  async function checkConfirmed(ctx: SignInContext): Promise<void> {
+    const { email, password } = ctx.body ?? {};
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      password.length > MAX_PASSWORD_LENGTH
+    ) {
+      return;
+    }
+    const { internalAdapter, password: passwords } = ctx.context;
+    const found = await internalAdapter.findUserByEmail(email.toLowerCase(), {
+      includeAccounts: true,
+    });
+    const hash = found?.accounts.find(({ providerId }) => providerId === "credential")?.password;
+    if (!found || !hash || found.user.emailVerified) {
+      return;
+    }
+    if (await passwords.verify({ hash, password })) {
+      const claims = await verifyJWT(ctx.headers?.get(EMAIL_TOKEN_HEADER) ?? "", secret);
+      if (
+        claims !== null &&
+        confirmsEmail(claims) &&
+        claims.userId === found.user.id &&
+        claims.email === found.user.email
+      ) {
+        await internalAdapter.updateUser(found.user.id, { emailVerified: true });
+        return;
+      }
+      await sendVerificationEmailFn(ctx, found.user);
+    }
+    throw signInRefused();
+  }
+
   /** @throws APIError 403 when only invited people may sign up and this isn't one. */
   async function checkSignUp(email: unknown, code: string | null | undefined): Promise<void> {
     if ((await signUpPolicyNow(db, signUps)) === "open") {
@@ -197,6 +265,13 @@ export function createAuth(
       enabled: true,
       resetPasswordTokenExpiresIn: RESET_LINK_MINUTES * 60,
       revokeSessionsOnPasswordReset: true,
+      requireEmailVerification: needsConfirmedEmail,
+      // Better Auth only runs it where a confirmed email is required.
+      onExistingUserSignUp: async ({ user }) => {
+        if (!(await isUserWithoutSignIn(db, user.id))) {
+          sendInBackground(mailer, log, alreadySignedUpMail(user.email, publicUrl));
+        }
+      },
       sendResetPassword: async ({ user, url }) => {
         sendInBackground(mailer, log, passwordResetMail(user, url, publicUrl));
       },
@@ -212,6 +287,7 @@ export function createAuth(
               user.email,
               leadingTo(url, new URL(CONFIRM_EMAIL_PATH, publicUrl).href),
               publicUrl,
+              { required: needsConfirmedEmail },
             );
         sendInBackground(mailer, log, mail);
       },
@@ -229,6 +305,18 @@ export function createAuth(
     account: { updateAccountOnSignIn: false },
     hooks: {
       after: createAuthMiddleware(async (ctx) => {
+        if (needsConfirmedEmail && ctx.path === PASSWORD_SIGN_IN_PATH) {
+          const { returned } = ctx.context;
+          if (returned instanceof APIError && returned.body?.code === WRONG_PASSWORD_CODE) {
+            throw signInRefused();
+          }
+        }
+        if (needsConfirmedEmail && ctx.path === SIGN_UP_PATH) {
+          // Better Auth makes up a user for an address with an account, which shows by its id.
+          return ctx.context.returned instanceof APIError
+            ? undefined
+            : ctx.json({ token: null, user: null });
+        }
         const signedIn = ctx.context.newSession;
         if (!signedIn || (ctx.path !== PASSWORD_SIGN_IN_PATH && ctx.path !== SIGN_UP_PATH)) {
           return;
@@ -247,10 +335,17 @@ export function createAuth(
         if (ctx.path === PASSWORD_SIGN_IN_PATH) {
           const { name } = ctx.context.createAuthCookie(KNOWN_BROWSER_COOKIE);
           checkPasswordWait(passwordWaitKey(ctx.body?.email, ctx.getCookie(name)));
+          if (needsConfirmedEmail) {
+            await checkConfirmed(ctx);
+          }
           return;
         }
         if (ctx.path === SIGN_UP_PATH) {
           await checkSignUp(ctx.body?.email, ctx.headers?.get(INVITATION_HEADER));
+          // Checked before looking for an account, so a bad name doesn't tell whether there is one.
+          if (typeof ctx.body?.name === "string") {
+            withCheckedName({ name: ctx.body.name });
+          }
           return;
         }
         if (ctx.path !== VERIFY_EMAIL_PATH) {
@@ -270,7 +365,12 @@ export function createAuth(
         if (claims.requestType === "change-email-confirmation") {
           page.searchParams.set("change", "approved");
         }
-        page.searchParams.set("error", session === null ? SIGN_IN_FIRST : INVALID_USER);
+        if (session === null && needsConfirmedEmail && confirmsEmail(claims)) {
+          page.searchParams.set("token", String(ctx.query?.token));
+          page.searchParams.set("email", claims.email);
+        } else {
+          page.searchParams.set("error", session === null ? SIGN_IN_FIRST : INVALID_USER);
+        }
         throw ctx.redirect(page.href);
       }),
     },
@@ -321,6 +421,43 @@ export function createAuth(
     },
   });
 }
+
+/** What the token of a link that confirms an account's own address says. */
+interface ConfirmationClaims {
+  readonly email: string;
+  readonly userId: string;
+}
+
+/** Whether a token's claims are of a link that confirms an address, not one that changes it. */
+function confirmsEmail<Claims extends object>(
+  claims: Claims,
+): claims is Claims & ConfirmationClaims {
+  return (
+    "email" in claims &&
+    typeof claims.email === "string" &&
+    "userId" in claims &&
+    typeof claims.userId === "string" &&
+    !("updateTo" in claims) &&
+    !("requestType" in claims)
+  );
+}
+
+const WRONG_PASSWORD_CODE = "INVALID_EMAIL_OR_PASSWORD";
+
+/**
+ * Refuses a sign-in the same whether the password is wrong or the email isn't confirmed:
+ * otherwise signing up and then in would tell whether the address had an account before.
+ */
+function signInRefused(): APIError {
+  return new APIError("UNAUTHORIZED", {
+    message:
+      "Wrong email or password, or an email you haven't confirmed yet. If it is the last, we just sent you a new link.",
+    code: WRONG_PASSWORD_CODE,
+  });
+}
+
+/** Better Auth's default. */
+const MAX_PASSWORD_LENGTH = 128;
 
 /** The longest an email address may be. */
 const MAX_EMAIL_LENGTH = 320;

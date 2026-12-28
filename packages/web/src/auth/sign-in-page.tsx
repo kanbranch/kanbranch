@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { toast } from "sonner";
 import { aboutQuery, forgetViewer } from "@/api/queries";
 import { AuthForm, type AuthMode } from "./auth-form";
@@ -24,7 +25,8 @@ const PAGE_TEXT = {
  * Sign-in or sign-up, by email and password or through the server's providers, then on to
  * `redirect`: the page that sent the person here. `error` is why a provider's sign-in failed, and
  * `email` the address an invitation was sent to and `invitation` its code. Servers that only take
- * invited people show the sign-up form with one, and otherwise say so.
+ * invited people show the sign-up form with one, and otherwise say so. Servers where people confirm
+ * their email before signing in lead from signing up to their inbox.
  */
 export function SignInPage({
   mode,
@@ -46,18 +48,36 @@ export function SignInPage({
   const text = PAGE_TEXT[mode];
   const needsInvitation = about?.signUps === "invited" && invitation === undefined;
   const search = { redirect, email, invitation };
+  const [confirmationSentTo, setConfirmationSentTo] = useState<string | undefined>(undefined);
+
+  /** The first account may close sign-ups to anyone not invited. */
+  function refreshSignUps(): void {
+    void queryClient.invalidateQueries({ queryKey: aboutQuery().queryKey });
+  }
 
   async function signedIn(): Promise<void> {
     // Whatever is cached belonged to whoever used this tab before.
     forgetViewer(queryClient);
     if (mode === "sign-up") {
-      // The first account may close sign-ups to anyone not invited.
-      void queryClient.invalidateQueries({ queryKey: aboutQuery().queryKey });
+      refreshSignUps();
       toast("Welcome! We emailed you a link to confirm your address.");
     }
     await navigate({ href: safeRedirect(redirect) });
   }
 
+  if (mode === "sign-up" && confirmationSentTo !== undefined) {
+    return (
+      <AuthPage title="Check your email">
+        <p role="status" className="wrap-anywhere text-sm">
+          We emailed {confirmationSentTo}. Open the link in it to confirm the address and start
+          using KanBranch.
+        </p>
+        <Link to="/sign-in" className={`${AUTH_LINK_CLASS} self-start text-sm`}>
+          Back to sign in
+        </Link>
+      </AuthPage>
+    );
+  }
   return (
     <AuthPage title={text.title}>
       {error !== undefined && (
@@ -78,6 +98,10 @@ export function SignInPage({
           email={email}
           invitation={invitation}
           onSignedIn={signedIn}
+          onConfirmationSent={(address) => {
+            refreshSignUps();
+            setConfirmationSentTo(address);
+          }}
         />
       )}
       {mode === "sign-in" && (

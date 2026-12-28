@@ -13,8 +13,8 @@ const connection = createDatabase(config.databaseUrl);
 try {
   const app = createApp({
     db: connection.db,
-    // Nobody invites the demo user.
-    auth: { ...config.auth, signUps: "open" },
+    // Nobody invites the demo user, nor confirms their address before the first sign-in.
+    auth: { ...config.auth, signUps: "open", emailConfirmation: "optional" },
     // Their address is made up: there is no one to email.
     mailer: { send: async () => {} },
   });

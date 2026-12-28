@@ -54,6 +54,16 @@ Anyone who can open KanBranch can create an account. To take only people you or 
 - People who have an account keep it. Invitations sent by versions before this setting have no code in their link: send those again.
 - It doesn't cover people who come through your own provider, below: the provider decides who gets in. With one that anyone can have an account at, such as Google, limit the client to your organization.
 
+## Require a confirmed email
+
+People can use KanBranch as soon as they sign up, before they confirm their email. That lets anyone find out whether an address has an account, by signing up with it. On a server open to the public, set `EMAIL_CONFIRMATION=required` in `.env` and restart:
+
+- Signing up answers the same either way. A new address gets a link to confirm it, and one with an account an email saying so.
+- People open the link and enter their password to start. Signing in before that sends a new link.
+- It needs a [mail server](#send-email): without one, you have to pass on every link from the log, your own first.
+- People who never confirmed their email have to the next time they sign in.
+- It doesn't cover people who come through your own provider, below.
+
 ## Sign in through your own provider
 
 People can also sign in through an OpenID Connect provider, such as Keycloak, authentik, Authelia, Entra ID or Google. Register KanBranch there as a confidential web client with:

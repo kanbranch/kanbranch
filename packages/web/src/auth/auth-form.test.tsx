@@ -45,7 +45,7 @@ describe("AuthForm", () => {
   it("signs in with an email and a password", async () => {
     answer(200, { redirect: false, token: "t", user: { id: "u1", name: "Ada" } });
     const onSignedIn = vi.fn();
-    render(<AuthForm mode="sign-in" onSignedIn={onSignedIn} />);
+    render(<AuthForm mode="sign-in" onSignedIn={onSignedIn} onConfirmationSent={vi.fn()} />);
 
     fill("Email", "ada@example.com");
     fill("Password", "correct horse");
@@ -61,7 +61,7 @@ describe("AuthForm", () => {
   it("shows why Better Auth refused, and lets the person try again", async () => {
     answer(401, { code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid email or password" });
     const onSignedIn = vi.fn();
-    render(<AuthForm mode="sign-in" onSignedIn={onSignedIn} />);
+    render(<AuthForm mode="sign-in" onSignedIn={onSignedIn} onConfirmationSent={vi.fn()} />);
 
     fill("Email", "ada@example.com");
     fill("Password", "wrong");
@@ -75,7 +75,7 @@ describe("AuthForm", () => {
   it("signs up with a name too, asking for a link back to the page that confirms the email", async () => {
     answer(200, { token: "t", user: { id: "u1", name: "Ada" } });
     const onSignedIn = vi.fn();
-    render(<AuthForm mode="sign-up" onSignedIn={onSignedIn} />);
+    render(<AuthForm mode="sign-up" onSignedIn={onSignedIn} onConfirmationSent={vi.fn()} />);
 
     fill("Name", "Ada");
     fill("Email", "ada@example.com");
@@ -92,5 +92,22 @@ describe("AuthForm", () => {
         callbackURL: `${window.location.origin}/confirm-email`,
       },
     });
+  });
+
+  it("says where the link went when signing up doesn't sign in", async () => {
+    answer(200, { token: null, user: null });
+    const onSignedIn = vi.fn();
+    const onConfirmationSent = vi.fn();
+    render(
+      <AuthForm mode="sign-up" onSignedIn={onSignedIn} onConfirmationSent={onConfirmationSent} />,
+    );
+
+    fill("Name", "Ada");
+    fill("Email", "ada@example.com");
+    fill("Password", "correct horse");
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    await vi.waitFor(() => expect(onConfirmationSent).toHaveBeenCalledWith("ada@example.com"));
+    expect(onSignedIn).not.toHaveBeenCalled();
   });
 });

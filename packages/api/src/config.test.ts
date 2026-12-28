@@ -22,7 +22,12 @@ describe("loadConfig", () => {
       databaseUrl: REQUIRED.DATABASE_URL,
       host: "127.0.0.1",
       port: 3000,
-      auth: { secret: REQUIRED.AUTH_SECRET, publicUrl: REQUIRED.PUBLIC_URL, signUps: "open" },
+      auth: {
+        secret: REQUIRED.AUTH_SECRET,
+        publicUrl: REQUIRED.PUBLIC_URL,
+        signUps: "open",
+        emailConfirmation: "optional",
+      },
       proxyHops: 0,
       deletedKeepDays: 30,
     });
@@ -42,6 +47,9 @@ describe("loadConfig", () => {
 
   it("reads who may sign up", () => {
     expect(loadConfig({ ...REQUIRED, SIGN_UPS: "invited" }).auth.signUps).toBe("invited");
+    expect(loadConfig({ ...REQUIRED, EMAIL_CONFIRMATION: "required" }).auth.emailConfirmation).toBe(
+      "required",
+    );
     expect(String(configError({ ...REQUIRED, SIGN_UPS: "closed" }))).toContain("SIGN_UPS");
   });
 
