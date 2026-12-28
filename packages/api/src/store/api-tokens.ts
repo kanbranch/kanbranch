@@ -7,6 +7,8 @@ export interface ApiTokenRow {
   readonly id: string;
   readonly agentId: string;
   readonly hint: string;
+  /** Who issued it; null once their account is gone, or for tokens older than this record. */
+  readonly createdBy: string | null;
   readonly createdAt: Date;
   readonly lastUsedAt: Date | null;
   readonly expiresAt: Date | null;
@@ -16,6 +18,7 @@ const tokenColumns = {
   id: apiTokens.id,
   agentId: apiTokens.agentId,
   hint: apiTokens.hint,
+  createdBy: apiTokens.createdBy,
   createdAt: apiTokens.createdAt,
   lastUsedAt: apiTokens.lastUsedAt,
   expiresAt: apiTokens.expiresAt,
@@ -28,6 +31,7 @@ export async function insertApiToken(
     agentId: string;
     tokenHash: string;
     hint: string;
+    createdBy: string;
     expiresAt: Date | null;
   },
 ): Promise<ApiTokenRow> {
@@ -81,6 +85,17 @@ export async function touchApiToken(db: Database, id: string): Promise<void> {
         ),
       ),
     );
+}
+
+/** Revokes the tokens the user issued for the workspace's agents, whose secrets they saw. */
+export async function deleteApiTokensBy(
+  db: Database,
+  workspaceId: string,
+  userId: string,
+): Promise<void> {
+  await db
+    .delete(apiTokens)
+    .where(and(eq(apiTokens.workspaceId, workspaceId), eq(apiTokens.createdBy, userId)));
 }
 
 /** False if the agent has no such token. */

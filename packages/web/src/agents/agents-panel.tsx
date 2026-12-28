@@ -24,11 +24,11 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { useReturnFocus } from "@/components/use-return-focus";
 import { useAppWindows } from "@/layout/app-windows";
 import { choiceOf } from "@/lib/choice";
-import { timeAgo } from "@/lib/relative-time";
 import { ROLE_LABELS } from "@/members/member-rows";
 import { RoleMenu } from "@/members/role-menu";
 import {
   agentRoleChoices,
+  createdText,
   expiryOf,
   hasExpired,
   TOKEN_LIFETIME_LABELS,
@@ -282,9 +282,7 @@ function AgentItem({
           ) : (
             <span className="truncate font-medium">{agent.name}</span>
           )}
-          <span className="text-muted-foreground text-xs">
-            Created {timeAgo(agent.createdAt, new Date())}
-          </span>
+          <span className="text-muted-foreground text-xs">{createdText(agent, new Date())}</span>
         </div>
         {canManage && (
           <DropdownMenu>
@@ -393,7 +391,7 @@ function TokenItem({
   return (
     <li className="flex flex-wrap items-center gap-x-3 rounded-md bg-muted/50 px-2 py-1 text-xs">
       <code className="font-mono">{token.hint}...</code>
-      <span className="text-muted-foreground">Created {timeAgo(token.createdAt, now)}</span>
+      <span className="text-muted-foreground">{createdText(token, now)}</span>
       <span className="text-muted-foreground">{tokenUseText(token.lastUsedAt, now)}</span>
       {token.expiresAt !== null && (
         <span

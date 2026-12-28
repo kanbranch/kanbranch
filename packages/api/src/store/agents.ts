@@ -13,6 +13,8 @@ export interface AgentRow {
   readonly workspaceId: string;
   readonly name: string;
   readonly role: WorkspaceRole;
+  /** Null once their account is gone. */
+  readonly createdBy: string | null;
   readonly createdAt: Date;
 }
 
@@ -21,6 +23,7 @@ const agentColumns = {
   workspaceId: agents.workspaceId,
   name: users.name,
   role: workspaceMembers.role,
+  createdBy: agents.createdBy,
   createdAt: agents.createdAt,
 };
 
@@ -95,6 +98,7 @@ export async function insertAgent(
       workspaceId: agent.workspaceId,
       name: user.name,
       role: member.role,
+      createdBy: agent.createdBy,
       createdAt: agent.createdAt,
     };
   });

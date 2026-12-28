@@ -5,6 +5,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { type FakeApi, fakeApi, fixtureWorkspace, json, renderApp } from "@/testing";
 
 const PAGE = "/workspaces/workspace";
+const MEMBER = "/api/v1/workspaces/workspace/members/bea";
 
 const ADA: Member = {
   userId: "ada",
@@ -168,6 +169,68 @@ describe("WorkspaceWindow", () => {
         },
       ]),
     );
+  });
+
+  it.each([
+    {
+      does: "demoted",
+      item: { role: "menuitemradio", name: "Member" },
+      fate: /^Revoke them/,
+      confirm: "Change role",
+      sends: { method: "PATCH", path: MEMBER, body: { role: "member", revokeTokens: true } },
+    },
+    {
+      does: "removed",
+      item: { role: "menuitem", name: "Remove from workspace" },
+      fate: /^Revoke them/,
+      confirm: "Remove",
+      sends: { method: "DELETE", path: `${MEMBER}?revokeTokens=true` },
+    },
+    {
+      does: "removed, keeping them",
+      item: { role: "menuitem", name: "Remove from workspace" },
+      fate: /^Keep them/,
+      confirm: "Remove",
+      sends: { method: "DELETE", path: MEMBER },
+    },
+  ])("offers to revoke the tokens of someone $does", async ({ item, fate, confirm, sends }) => {
+    const admin: Member = { ...BEA, role: "admin" };
+    const agent: Agent = {
+      id: "planner",
+      workspaceId: "workspace",
+      name: "Planner",
+      role: "admin",
+      createdAt: "2026-12-06T10:00:00.000Z",
+      tokens: [
+        {
+          id: "token",
+          hint: "kb_ab",
+          createdBy: { id: "bea", name: "Bea", kind: "person" },
+          createdAt: "2026-12-06T10:00:00.000Z",
+          lastUsedAt: null,
+          expiresAt: null,
+        },
+      ],
+    };
+    const removed = () => new Response(null, { status: 204 });
+    const api = apiFor()
+      .on("GET /api/v1/workspaces/workspace/members", () => json({ items: [ADA, admin] }))
+      .on("GET /api/v1/workspaces/workspace/agents", () => json({ items: [agent] }))
+      .on(`PATCH ${MEMBER}`, () => json(BEA))
+      .on(`DELETE ${MEMBER}`, removed)
+      .on(`DELETE ${MEMBER}?revokeTokens=true`, removed);
+    renderApp(PAGE, api);
+
+    const window = within(await openPanel(/^Members/));
+    fireEvent.click(await window.findByRole("button", { name: "Role of Bea: Admin" }));
+    fireEvent.click(await screen.findByRole(item.role, { name: item.name }));
+    const question = within(await screen.findByRole("alertdialog"));
+    await waitFor(() => expect(screen.queryByRole("menu", { hidden: true })).toBeNull());
+    expect(await question.findByText("Bea issued tokens for Planner.")).toBeDefined();
+    fireEvent.click(question.getByRole("radio", { name: fate }));
+    fireEvent.click(question.getByRole("button", { name: confirm }));
+
+    await waitFor(() => expect(api.sent(sends.method)).toMatchObject([sends]));
   });
 
   it("adds an agent from the empty list and shows its token once", async () => {

@@ -68,7 +68,7 @@ export function RoleMenu<Role extends WorkspaceRole>({
             onValueChange={(value) => onRoleChange(choiceOf(String(value), roleChoices))}
           >
             {roleChoices.map((choice) => (
-              <DropdownMenuRadioItem key={choice} value={choice}>
+              <DropdownMenuRadioItem key={choice} value={choice} closeOnClick>
                 {ROLE_LABELS[choice]}
               </DropdownMenuRadioItem>
             ))}

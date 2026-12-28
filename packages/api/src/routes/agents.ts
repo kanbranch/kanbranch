@@ -2,14 +2,16 @@ import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { WorkspaceRole } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import { createApiToken } from "../api-tokens";
-import { type AppEnv, principalOf } from "../principal";
+import { type AppEnv, type Principal, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, problemContent } from "../problem";
 import {
+  type AgentResponse,
   agentRoleSchema,
   agentSchema,
   createdAgentSchema,
   EMPTY_PATCH_MESSAGE,
   hasAnyField,
+  type IssuedApiTokenResponse,
   issuedApiTokenSchema,
   jsonBody,
   jsonResponse,
@@ -26,14 +28,11 @@ import {
   listAgents,
   updateAgent,
 } from "../store/agents";
-import {
-  type ApiTokenRow,
-  deleteApiToken,
-  insertApiToken,
-  listApiTokens,
-} from "../store/api-tokens";
+import { deleteApiToken, insertApiToken, listApiTokens } from "../store/api-tokens";
+import { findAuthors } from "../store/authors";
+import { singleRow } from "../store/rows";
 import { lockWorkspace } from "../store/workspaces";
-import { assertCanManageRole, requireWorkspace } from "../workspace-access";
+import { assertCanManageRole, requireMemberManager, requireWorkspace } from "../workspace-access";
 
 const tags = ["Agents"];
 const workspaceParams = z.object({ workspaceId: z.uuid() });
@@ -61,7 +60,7 @@ const createAgentRoute = createRoute({
   tags,
   summary: "Create an agent with its first token",
   description:
-    "Owners and admins only, and only with a role up to their own. The response is the only place the token appears.",
+    "Only people who are owners or admins, and only with a role up to their own. The response is the only place the token appears.",
   request: {
     params: workspaceParams,
     body: jsonBody(
@@ -86,7 +85,7 @@ const updateAgentRoute = createRoute({
   tags,
   summary: "Rename an agent or change its role",
   description:
-    "Owners and admins only, for agents whose old and new roles are both up to their own.",
+    "Only people who are owners or admins, for agents whose old and new roles are both up to their own.",
   request: {
     params: agentParams,
     body: jsonBody(
@@ -108,7 +107,7 @@ const deleteAgentRoute = createRoute({
   path: "/agents/{agentId}",
   tags,
   summary: "Delete an agent, which revokes its tokens",
-  description: "Owners and admins only.",
+  description: "Only people who are owners or admins.",
   request: { params: agentParams },
   responses: {
     204: { description: "The agent is gone." },
@@ -123,7 +122,7 @@ const issueTokenRoute = createRoute({
   tags,
   summary: "Issue another token for an agent",
   description:
-    "Owners and admins only. To replace a token without downtime, issue a new one, switch the agent to it, then revoke the old one.",
+    "Only people who are owners or admins. To replace a token without downtime, issue a new one, switch the agent to it, then revoke the old one.",
   request: {
     params: agentParams,
     body: jsonBody(z.strictObject({ expiresAt: tokenExpirySchema })),
@@ -141,7 +140,8 @@ const revokeTokenRoute = createRoute({
   path: "/agents/{agentId}/tokens/{tokenId}",
   tags,
   summary: "Revoke one of an agent's tokens",
-  description: "Owners and admins only. Requests with the token answer 401 from now on.",
+  description:
+    "Only people who are owners or admins. Requests with the token answer 401 from now on.",
   request: { params: tokenParams },
   responses: {
     204: { description: "The token no longer works." },
@@ -156,35 +156,27 @@ export function agentRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       const { workspaceId } = c.req.valid("param");
       await requireWorkspace(db, workspaceId, principalOf(c).userId);
       const agents = await listAgents(db, workspaceId);
-      const allTokens = await listApiTokens(
-        db,
-        agents.map((agent) => agent.id),
-      );
-      const tokens = Map.groupBy(allTokens, (token) => token.agentId);
-      return c.json(
-        { items: agents.map((agent) => toAgent(agent, tokens.get(agent.id) ?? [])) },
-        200,
-      );
+      return c.json({ items: await agentResponses(db, agents) }, 200);
     })
     .openapi(createAgentRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
       const { name, role, tokenExpiresAt } = c.req.valid("json");
       const expiresAt = tokenExpiry(tokenExpiresAt, "tokenExpiresAt");
-      const actorId = principalOf(c).userId;
+      const principal = principalOf(c);
       const created = await db.transaction(async (tx) => {
         await lockWorkspace(tx, workspaceId);
-        const workspace = await requireWorkspace(tx, workspaceId, actorId, "manageMembers");
+        const workspace = await requireMemberManager(tx, workspaceId, principal);
         assertCanManageRole(workspace.role, role);
-        const agent = await insertAgent(tx, { workspaceId, name, role, createdBy: actorId });
-        return { agent, ...(await issueToken(tx, agent, expiresAt)) };
+        const agent = await insertAgent(tx, {
+          workspaceId,
+          name,
+          role,
+          createdBy: principal.userId,
+        });
+        const token = await issueToken(tx, agent, expiresAt, principal);
+        return { agent: await agentResponse(tx, agent), token };
       });
-      return c.json(
-        {
-          agent: toAgent(created.agent, [created.token]),
-          token: { ...toApiToken(created.token), secret: created.secret },
-        },
-        201,
-      );
+      return c.json(created, 201);
     })
     .openapi(updateAgentRoute, async (c) => {
       const { agentId } = c.req.valid("param");
@@ -192,27 +184,24 @@ export function agentRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       const changed = await manageAgent(
         db,
         agentId,
-        principalOf(c).userId,
+        principalOf(c),
         async (tx, agent, actorRole) => {
           if (changes.role !== undefined) {
             assertCanManageRole(actorRole, changes.role);
           }
           await updateAgent(tx, agentId, changes);
-          return {
-            agent: {
-              ...agent,
-              name: changes.name ?? agent.name,
-              role: changes.role ?? agent.role,
-            },
-            tokens: await listApiTokens(tx, [agentId]),
-          };
+          return agentResponse(tx, {
+            ...agent,
+            name: changes.name ?? agent.name,
+            role: changes.role ?? agent.role,
+          });
         },
       );
-      return c.json(toAgent(changed.agent, changed.tokens), 200);
+      return c.json(changed, 200);
     })
     .openapi(deleteAgentRoute, async (c) => {
       const { agentId } = c.req.valid("param");
-      await manageAgent(db, agentId, principalOf(c).userId, async (tx) => {
+      await manageAgent(db, agentId, principalOf(c), async (tx) => {
         await deleteAgent(tx, agentId);
       });
       return c.body(null, 204);
@@ -220,14 +209,15 @@ export function agentRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     .openapi(issueTokenRoute, async (c) => {
       const { agentId } = c.req.valid("param");
       const expiresAt = tokenExpiry(c.req.valid("json").expiresAt, "expiresAt");
-      const issued = await manageAgent(db, agentId, principalOf(c).userId, (tx, agent) =>
-        issueToken(tx, agent, expiresAt),
+      const principal = principalOf(c);
+      const issued = await manageAgent(db, agentId, principal, (tx, agent) =>
+        issueToken(tx, agent, expiresAt, principal),
       );
-      return c.json({ ...toApiToken(issued.token), secret: issued.secret }, 201);
+      return c.json(issued, 201);
     })
     .openapi(revokeTokenRoute, async (c) => {
       const { agentId, tokenId } = c.req.valid("param");
-      await manageAgent(db, agentId, principalOf(c).userId, async (tx) => {
+      await manageAgent(db, agentId, principalOf(c), async (tx) => {
         if (!(await deleteApiToken(tx, agentId, tokenId))) {
           throw notFound("API token", tokenId);
         }
@@ -236,28 +226,46 @@ export function agentRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
     });
 }
 
+/** The agents as the API shows them, with their tokens and who made both. */
+async function agentResponses(db: Database, agents: readonly AgentRow[]): Promise<AgentResponse[]> {
+  const tokens = await listApiTokens(
+    db,
+    agents.map((agent) => agent.id),
+  );
+  const authors = await findAuthors(
+    db,
+    [...agents, ...tokens].flatMap(({ createdBy }) => createdBy ?? []),
+  );
+  const tokensByAgent = Map.groupBy(tokens, (token) => token.agentId);
+  return agents.map((agent) => toAgent(agent, tokensByAgent.get(agent.id) ?? [], authors));
+}
+
+async function agentResponse(db: Database, agent: AgentRow): Promise<AgentResponse> {
+  return singleRow(await agentResponses(db, [agent]), "Agent response");
+}
+
 /**
  * Runs `work` in a transaction holding the agent's workspace lock, once the actor is shown to
  * be allowed to manage the agent. `work` gets the agent as read under the lock, and the
  * actor's role in its workspace.
  *
  * @throws ProblemError 404 when the agent is in none of the actor's workspaces, 403 when the
- *   actor's role does not allow managing it.
+ *   actor is an agent or their role does not allow managing it.
  */
 async function manageAgent<Result>(
   db: Database,
   agentId: string,
-  actorId: string,
+  actor: Principal,
   work: (tx: Database, agent: AgentRow, actorRole: WorkspaceRole) => Promise<Result>,
 ): Promise<Result> {
   return db.transaction(async (tx) => {
-    const unlocked = await findAgent(tx, agentId, actorId);
+    const unlocked = await findAgent(tx, agentId, actor.userId);
     if (unlocked === undefined) {
       throw notFound("Agent", agentId);
     }
     await lockWorkspace(tx, unlocked.workspaceId);
-    const workspace = await requireWorkspace(tx, unlocked.workspaceId, actorId, "manageMembers");
-    const agent = await findAgent(tx, agentId, actorId);
+    const workspace = await requireMemberManager(tx, unlocked.workspaceId, actor);
+    const agent = await findAgent(tx, agentId, actor.userId);
     if (agent === undefined) {
       throw notFound("Agent", agentId);
     }
@@ -283,21 +291,24 @@ function tokenExpiry(requested: string | null | undefined, field: string): Date 
 }
 
 /**
- * Makes a token for the agent, which stops working at `expiresAt` unless that is null. Its
- * secret is in the result and nowhere else.
+ * Makes a token for the agent, issued by `issuer`, which stops working at `expiresAt` unless that
+ * is null. Its secret is in the result and nowhere else.
  */
 async function issueToken(
   db: Database,
   agent: AgentRow,
   expiresAt: Date | null,
-): Promise<{ token: ApiTokenRow; secret: string }> {
+  issuer: Principal,
+): Promise<IssuedApiTokenResponse> {
   const { secret, hash, hint } = createApiToken();
   const token = await insertApiToken(db, {
     workspaceId: agent.workspaceId,
     agentId: agent.id,
     tokenHash: hash,
     hint,
+    createdBy: issuer.userId,
     expiresAt,
   });
-  return { token, secret };
+  const authors = await findAuthors(db, [issuer.userId]);
+  return { ...toApiToken(token, authors), secret };
 }

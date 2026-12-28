@@ -267,6 +267,8 @@ export const apiTokens = pgTable(
     tokenHash: text("token_hash").notNull(),
     /** The token's first characters, to tell tokens apart. */
     hint: text("hint").notNull(),
+    /** Who issued it, and so saw its secret. */
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     /** When the token stops working; null for never. */

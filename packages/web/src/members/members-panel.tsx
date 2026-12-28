@@ -1,10 +1,12 @@
-import type { Workspace, WorkspaceRole } from "@kanbranch/api-client";
+import type { Agent, Workspace, WorkspaceRole } from "@kanbranch/api-client";
 import { roleAllows } from "@kanbranch/core";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+import { agentsWithTokensOf } from "@/agents/agent-text";
 import { errorMessage } from "@/api/client";
-import { sessionQuery, workspaceMembersQuery } from "@/api/queries";
+import { sessionQuery, workspaceAgentsQuery, workspaceMembersQuery } from "@/api/queries";
+import { ChoiceRadios, type ChoiceText } from "@/components/choice-radios";
 import { ConfirmDialog } from "@/components/confirm-button";
 import { ErrorMessage } from "@/components/error-message";
 import { NameInitial } from "@/components/name-initial";
@@ -25,6 +27,8 @@ import { useAddMember, useChangeRole, useRemoveMember } from "./use-member-edits
 export function MembersPanel({ workspace }: { workspace: Workspace }) {
   const members = useQuery(workspaceMembersQuery(workspace.id));
   const session = useQuery(sessionQuery());
+  const managesMembers = roleAllows(workspace.role, "manageMembers");
+  const agents = useQuery({ ...workspaceAgentsQuery(workspace.id), enabled: managesMembers });
 
   if (members.isError) {
     return <ErrorMessage title="Could not load the members." error={members.error} />;
@@ -34,14 +38,18 @@ export function MembersPanel({ workspace }: { workspace: Workspace }) {
   }
   const viewer: Viewer = { userId: session.data.user.id, role: workspace.role };
   const rows = memberRows(members.data.items, viewer);
-  const managesMembers = roleAllows(viewer.role, "manageMembers");
   const viewerIsSoleOwner = rows.some((row) => row.isViewer && row.isSoleOwner);
 
   return (
     <div className="flex flex-col gap-4">
       <ul aria-label="Members" className="flex flex-col gap-1">
         {rows.map((row) => (
-          <MemberItem key={row.member.userId} row={row} workspace={workspace} />
+          <MemberItem
+            key={row.member.userId}
+            row={row}
+            workspace={workspace}
+            agents={agents.data?.items}
+          />
         ))}
       </ul>
       {managesMembers && <InvitationList workspace={workspace} />}
@@ -108,16 +116,69 @@ function InviteForm({ workspaceId }: { workspaceId: string }) {
   );
 }
 
-function MemberItem({ row, workspace }: { row: MemberRow; workspace: Workspace }) {
+/** What becomes of the agent tokens someone issued when they stop managing the workspace. */
+const TOKEN_FATES = ["revoke", "keep"] as const;
+type TokenFate = (typeof TOKEN_FATES)[number];
+
+const TOKEN_FATE_TEXT: Record<TokenFate, ChoiceText> = {
+  revoke: {
+    label: "Revoke them",
+    detail: "Agents using them stop working until they get new ones.",
+  },
+  keep: {
+    label: "Keep them",
+    detail: "Whoever has a copy can still use the workspace through them.",
+  },
+};
+
+function MemberItem({
+  row,
+  workspace,
+  agents,
+}: {
+  row: MemberRow;
+  workspace: Workspace;
+  /** The workspace's agents, unless they aren't loaded or the viewer doesn't manage them. */
+  agents: readonly Agent[] | undefined;
+}) {
   const { member } = row;
   const changeRole = useChangeRole(workspace.id);
   const exitWorkspace = useExitWorkspace(workspace.id);
   const removeMember = useRemoveMember(workspace.id, row.isViewer ? exitWorkspace : undefined);
   const [confirming, setConfirming] = useState(false);
+  const [demoting, setDemoting] = useState(false);
+  const [demotedTo, setDemotedTo] = useState<WorkspaceRole>("member");
+  const [tokenFate, setTokenFate] = useState<TokenFate>("revoke");
+  const agentNames = agents && agentsWithTokensOf(member.userId, agents, new Date());
+  const mayHaveTokens = agentNames === undefined || agentNames.length > 0;
+  const tokenChoice = mayHaveTokens && (
+    <div className="flex flex-col gap-2 text-sm">
+      <p className="wrap-anywhere">{issuedTokensText(member.name, agentNames)}</p>
+      <ChoiceRadios
+        choices={TOKEN_FATES}
+        text={TOKEN_FATE_TEXT}
+        value={tokenFate}
+        onChange={setTokenFate}
+      />
+    </div>
+  );
+  const revokeTokens = mayHaveTokens && tokenFate === "revoke";
 
-  async function chooseRole(choice: WorkspaceRole): Promise<void> {
+  function chooseRole(choice: WorkspaceRole): void {
+    const stopsManaging =
+      roleAllows(member.role, "manageMembers") && !roleAllows(choice, "manageMembers");
+    if (stopsManaging && mayHaveTokens) {
+      setTokenFate("revoke");
+      setDemotedTo(choice);
+      setDemoting(true);
+    } else {
+      void switchRole(choice, false);
+    }
+  }
+
+  async function switchRole(role: WorkspaceRole, revokeTokens: boolean): Promise<void> {
     try {
-      await changeRole.mutateAsync({ userId: member.userId, role: choice });
+      await changeRole.mutateAsync({ userId: member.userId, role, revokeTokens });
     } catch (error) {
       toast.error(`Could not change the role of ${member.name}.`, {
         description: errorMessage(error),
@@ -125,9 +186,9 @@ function MemberItem({ row, workspace }: { row: MemberRow; workspace: Workspace }
     }
   }
 
-  async function exit(): Promise<void> {
+  async function exit(revokeTokens: boolean): Promise<void> {
     try {
-      await removeMember.mutateAsync(member.userId);
+      await removeMember.mutateAsync({ userId: member.userId, revokeTokens });
     } catch (error) {
       toast.error(
         row.isViewer ? `Could not leave ${workspace.name}.` : `Could not remove ${member.name}.`,
@@ -157,10 +218,16 @@ function MemberItem({ row, workspace }: { row: MemberRow; workspace: Workspace }
         roleChoices={row.roleChoices}
         name={member.name}
         disabled={changeRole.isPending || removeMember.isPending}
-        onRoleChange={(choice) => void chooseRole(choice)}
+        onRoleChange={chooseRole}
         actions={
           row.exit === undefined ? undefined : (
-            <DropdownMenuItem variant="destructive" onClick={() => setConfirming(true)}>
+            <DropdownMenuItem
+              variant="destructive"
+              onClick={() => {
+                setTokenFate("revoke");
+                setConfirming(true);
+              }}
+            >
               {row.exit === "leave" ? "Leave workspace" : "Remove from workspace"}
             </DropdownMenuItem>
           )
@@ -173,7 +240,7 @@ function MemberItem({ row, workspace }: { row: MemberRow; workspace: Workspace }
           title={`Leave ${workspace.name}?`}
           description="You lose access to its boards until someone adds you again."
           confirmLabel="Leave"
-          onConfirm={() => void exit()}
+          onConfirm={() => void exit(false)}
         />
       )}
       {row.exit === "remove" && (
@@ -183,9 +250,30 @@ function MemberItem({ row, workspace }: { row: MemberRow; workspace: Workspace }
           title={`Remove ${member.name}?`}
           description="They lose access to this workspace's boards. You can add them again later."
           confirmLabel="Remove"
-          onConfirm={() => void exit()}
+          details={tokenChoice}
+          onConfirm={() => void exit(revokeTokens)}
         />
       )}
+      <ConfirmDialog
+        open={demoting}
+        onOpenChange={setDemoting}
+        title={`Make ${member.name} a ${ROLE_LABELS[demotedTo].toLowerCase()}?`}
+        description={
+          row.isViewer
+            ? "You stop managing this workspace's members and agents."
+            : "They stop managing this workspace's members and agents."
+        }
+        confirmLabel="Change role"
+        details={tokenChoice}
+        onConfirm={() => void switchRole(demotedTo, revokeTokens)}
+      />
     </li>
   );
+}
+
+/** Which agents have tokens `name` issued, as far as known. */
+function issuedTokensText(name: string, agentNames: readonly string[] | undefined): string {
+  return agentNames === undefined
+    ? `${name} may have issued tokens for this workspace's agents.`
+    : `${name} issued tokens for ${new Intl.ListFormat("en").format(agentNames)}.`;
 }

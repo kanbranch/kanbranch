@@ -161,12 +161,23 @@ export const agentRoleSchema = z.enum(AGENT_ROLES).openapi("AgentRole", {
   description: "The roles an agent may hold. Owners are always people.",
 });
 
+export const contributorSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    kind: z.enum(["person", "agent"]),
+  })
+  .openapi("Contributor", { description: "A person or agent who added or changed something." });
+
 export const apiTokenSchema = z
   .object({
     id: z.uuid(),
     hint: z
       .string()
       .openapi({ description: "The token's first characters, to tell tokens apart." }),
+    createdBy: contributorSchema.optional().openapi({
+      description: "Who issued it, and so saw the token. Left out when that isn't known.",
+    }),
     createdAt: z.iso.datetime(),
     lastUsedAt: z.iso.datetime().nullable().openapi({
       description: "Null until the token is first used. Updated at most once a minute.",
@@ -192,6 +203,9 @@ export const agentSchema = z
     workspaceId: z.uuid(),
     name: z.string(),
     role: workspaceRoleSchema,
+    createdBy: contributorSchema.optional().openapi({
+      description: "Who made it, a member still or not. Left out when their account is gone.",
+    }),
     createdAt: z.iso.datetime(),
     tokens: z.array(apiTokenSchema).openapi({ description: "Oldest first." }),
   })
@@ -534,14 +548,6 @@ export const dependencySchema = z
   })
   .openapi("Dependency");
 
-export const contributorSchema = z
-  .object({
-    id: z.uuid(),
-    name: z.string(),
-    kind: z.enum(["person", "agent"]),
-  })
-  .openapi("Contributor", { description: "A person or agent who added or changed cards." });
-
 const cardAtChangeSchema = z
   .object({ id: z.uuid(), number: z.int().positive(), title: z.string() })
   .openapi("CardAtChange", {
@@ -711,6 +717,7 @@ export function listOf<Item extends z.ZodType>(item: Item) {
 export type WorkspaceResponse = z.infer<typeof workspaceSchema>;
 export type MemberResponse = z.infer<typeof memberSchema>;
 export type ApiTokenResponse = z.infer<typeof apiTokenSchema>;
+export type IssuedApiTokenResponse = z.infer<typeof issuedApiTokenSchema>;
 export type AgentResponse = z.infer<typeof agentSchema>;
 export type BoardResponse = z.infer<typeof boardSchema>;
 export type BoardSummaryResponse = z.infer<typeof boardSummarySchema>;
@@ -768,24 +775,41 @@ export function toInvitation(row: InvitationRow): z.infer<typeof invitationSchem
   };
 }
 
-export function toApiToken(row: ApiTokenRow): ApiTokenResponse {
+/** Those `createdBy` names in the rows to show, by id. */
+type Authors = ReadonlyMap<string, AuthorRow>;
+
+function creatorOf(
+  { createdBy }: { readonly createdBy: string | null },
+  authors: Authors,
+): { createdBy?: ContributorResponse } {
+  const author = createdBy === null ? undefined : authors.get(createdBy);
+  return author === undefined ? {} : { createdBy: toContributor(author) };
+}
+
+export function toApiToken(row: ApiTokenRow, authors: Authors): ApiTokenResponse {
   return {
     id: row.id,
     hint: row.hint,
+    ...creatorOf(row, authors),
     createdAt: row.createdAt.toISOString(),
     lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
     expiresAt: row.expiresAt?.toISOString() ?? null,
   };
 }
 
-export function toAgent(row: AgentRow, tokens: readonly ApiTokenRow[]): AgentResponse {
+export function toAgent(
+  row: AgentRow,
+  tokens: readonly ApiTokenRow[],
+  authors: Authors,
+): AgentResponse {
   return {
     id: row.id,
     workspaceId: row.workspaceId,
     name: row.name,
     role: row.role,
+    ...creatorOf(row, authors),
     createdAt: row.createdAt.toISOString(),
-    tokens: tokens.map(toApiToken),
+    tokens: tokens.map((token) => toApiToken(token, authors)),
   };
 }
 

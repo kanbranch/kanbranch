@@ -1,4 +1,4 @@
-import type { WorkspaceRole } from "@kanbranch/api-client";
+import type { Agent, Contributor, WorkspaceRole } from "@kanbranch/api-client";
 import { AGENT_ROLES, type AgentRole, canManageRole } from "@kanbranch/core";
 import { timeAgo, timeUntil } from "@/lib/relative-time";
 
@@ -21,6 +21,24 @@ export function tokenExpiryText(expiresAt: string, now: Date): string {
   return hasExpired(expiresAt, now)
     ? `Expired ${timeAgo(expiresAt, now)}`
     : `Expires ${timeUntil(expiresAt, now)}`;
+}
+
+/** When an agent or token was made and by whom, in words. */
+export function createdText(
+  { createdAt, createdBy }: { readonly createdAt: string; readonly createdBy?: Contributor },
+  now: Date,
+): string {
+  const made = `Created ${timeAgo(createdAt, now)}`;
+  return createdBy === undefined ? made : `${made} by ${createdBy.name}`;
+}
+
+/** The names of the agents that have a working token the user issued. */
+export function agentsWithTokensOf(userId: string, agents: readonly Agent[], now: Date): string[] {
+  return agents
+    .filter(({ tokens }) =>
+      tokens.some((token) => token.createdBy?.id === userId && !hasExpired(token.expiresAt, now)),
+    )
+    .map(({ name }) => name);
 }
 
 /** How long a new token may last, as managers choose it. */

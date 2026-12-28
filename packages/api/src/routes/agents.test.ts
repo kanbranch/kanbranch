@@ -148,21 +148,51 @@ describe.skipIf(!hasTestDatabase)("agent routes", () => {
     });
   });
 
-  it("lets admin agents manage people and agents up to admin", async () => {
+  it("keeps agents, admins too, from letting anyone in or out", async () => {
     await withClient(async (ada, { signUp, withToken }) => {
       const workspaceId = await workspaceOf(ada);
       const bob = await signUp("Bob");
-      const butler = withToken((await addAgent(ada, workspaceId, "admin", "Butler")).secret);
+      const cy = await signUp("Cy");
+      await addMember(ada, workspaceId, cy, "member");
+      const { agentId, tokenId, secret } = await addAgent(ada, workspaceId, "admin", "Butler");
+      const butler = withToken(secret);
       const members = `/workspaces/${workspaceId}/members`;
+      const person = { email: bob.email, role: "member" };
+      const helper = { name: "Helper", role: "member" };
 
-      expect((await butler.post(members, { email: bob.email, role: "owner" })).status).toBe(403);
-      expect((await butler.post(members, { email: bob.email, role: "admin" })).status).toBe(201);
-      expect((await butler.delete(`${members}/${ada.userId}`)).status).toBe(403);
-      const helper = await butler.post(`/workspaces/${workspaceId}/agents`, {
-        name: "Helper",
-        role: "member",
+      const refused = [
+        await butler.post(members, person),
+        await butler.patch(`${members}/${cy.userId}`, { role: "admin" }),
+        await butler.delete(`${members}/${cy.userId}`),
+        await butler.get(`/workspaces/${workspaceId}/invitations`),
+        await butler.post(`/workspaces/${workspaceId}/agents`, helper),
+        await butler.patch(`/agents/${agentId}`, { name: "Boss" }),
+        await butler.post(`/agents/${agentId}/tokens`, {}),
+        await butler.delete(`/agents/${agentId}/tokens/${tokenId}`),
+        await butler.delete(`/agents/${agentId}`),
+      ];
+
+      expect(refused.map(({ status }) => status)).toEqual(refused.map(() => 403));
+      expect(refused[0]?.body).toMatchObject({ detail: expect.stringContaining("Only people") });
+    });
+  });
+
+  it("says who made each agent and issued each token", async () => {
+    await withClient(async (ada, { signUp }) => {
+      const workspaceId = await workspaceOf(ada);
+      const bob = await signUp("Bob");
+      await addMember(ada, workspaceId, bob, "admin");
+      const { agentId } = await addAgent(ada, workspaceId, "member");
+      const byAda = { id: ada.userId, name: "Ada", kind: "person" };
+      const byBob = { id: bob.userId, name: "Bob", kind: "person" };
+
+      const issued = await bob.post(`/agents/${agentId}/tokens`, {});
+      expect(issued.body).toMatchObject({ createdBy: byBob });
+      await ada.delete(`/workspaces/${workspaceId}/members/${bob.userId}`);
+
+      expect((await ada.get(`/workspaces/${workspaceId}/agents`)).body).toMatchObject({
+        items: [{ createdBy: byAda, tokens: [{ createdBy: byAda }, { createdBy: byBob }] }],
       });
-      expect(helper.status).toBe(201);
     });
   });
 

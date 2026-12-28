@@ -329,6 +329,42 @@ describe.skipIf(!hasTestDatabase)("invitations", () => {
     });
   });
 
+  it("revokes the tokens someone issued here when they are removed or demoted, if asked", async () => {
+    await withClient(async (ada, { signUp, withToken }) => {
+      const workspaceId = await workspaceOf(ada);
+      const bob = await signUp("Bob");
+      await addMember(ada, workspaceId, bob, "admin");
+      const adas = await addAgent(ada, workspaceId, "admin", "Ada's");
+      const bobs = await addAgent(bob, workspaceId, "admin", "Bob's");
+      const elsewhere = await addAgent(bob, await workspaceOf(bob), "admin");
+      const extra = await bob.post<{ secret: string }>(`/agents/${adas.agentId}/tokens`, {});
+      const member = `/workspaces/${workspaceId}/members/${bob.userId}`;
+      const works = async (secrets: string[]) => {
+        const answers = [];
+        for (const secret of secrets) {
+          answers.push((await withToken(secret).get("/workspaces")).status === 200);
+        }
+        return answers;
+      };
+      const secrets = [adas.secret, bobs.secret, extra.body.secret, elsewhere.secret];
+
+      expect((await ada.patch(member, { role: "member" })).status).toBe(200);
+      expect(await works(secrets)).toEqual([true, true, true, true]);
+      expect((await ada.patch(member, { role: "member", revokeTokens: true })).status).toBe(200);
+      expect(await works(secrets)).toEqual([true, false, false, true]);
+
+      await ada.patch(member, { role: "admin" });
+      const again = await bob.post<{ secret: string }>(`/agents/${adas.agentId}/tokens`, {});
+      expect((await ada.delete(`${member}?revokeTokens=maybe`)).status).toBe(400);
+      expect((await ada.delete(`${member}?revokeTokens=true`)).status).toBe(204);
+      expect(await works([adas.secret, again.body.secret, elsewhere.secret])).toEqual([
+        true,
+        false,
+        true,
+      ]);
+    });
+  });
+
   it("lets only managers with a confirmed email invite", async () => {
     await withClient(async (ada, session) => {
       const workspaceId = await workspaceOf(ada);

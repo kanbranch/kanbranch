@@ -1,6 +1,9 @@
+import type { Agent, ApiToken } from "@kanbranch/api-client";
 import { describe, expect, it } from "vitest";
 import {
   agentRoleChoices,
+  agentsWithTokensOf,
+  createdText,
   expiryOf,
   hasExpired,
   tokenExpiryText,
@@ -12,6 +15,41 @@ describe("agentRoleChoices", () => {
     expect(agentRoleChoices("owner")).toEqual(["admin", "member"]);
     expect(agentRoleChoices("admin")).toEqual(["admin", "member"]);
     expect(agentRoleChoices("member")).toEqual([]);
+  });
+});
+
+describe("who made agents and tokens", () => {
+  const now = new Date("2026-12-06T12:00:00.000Z");
+  const createdAt = "2026-12-06T09:00:00.000Z";
+  const token = (by: string, expiresAt: string | null = null): ApiToken => ({
+    id: by,
+    hint: "kb_ab",
+    createdBy: { id: by, name: by, kind: "person" },
+    createdAt,
+    lastUsedAt: null,
+    expiresAt,
+  });
+  const agent = (name: string, tokens: ApiToken[]): Agent => ({
+    id: name,
+    workspaceId: "workspace",
+    name,
+    role: "member",
+    createdAt,
+    tokens,
+  });
+
+  it("names who made one, when known", () => {
+    expect(createdText(token("Bea"), now)).toBe("Created 3 hours ago by Bea");
+    expect(createdText({ createdAt }, now)).toBe("Created 3 hours ago");
+  });
+
+  it("finds the agents with a working token someone issued", () => {
+    const agents = [
+      agent("Planner", [token("ada"), token("bea")]),
+      agent("Butler", [token("ada")]),
+      agent("Old", [token("bea", createdAt)]),
+    ];
+    expect(agentsWithTokensOf("bea", agents, now)).toEqual(["Planner"]);
   });
 });
 

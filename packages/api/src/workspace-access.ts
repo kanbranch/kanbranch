@@ -6,6 +6,7 @@ import {
   type WorkspaceRole,
 } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
+import type { Principal } from "./principal";
 import { notFound, ProblemError } from "./problem";
 import { findWorkspace, type MemberWorkspaceRow } from "./store/workspaces";
 
@@ -40,6 +41,26 @@ export async function requireWorkspace(
       403,
       `Your role in workspace ${workspaceId}, ${workspace.role}, does not allow you to ${ACTION_TEXT[action]}.`,
     );
+  }
+  return workspace;
+}
+
+/**
+ * The workspace, for handlers that change who gets into it: its members, invitations, agents and
+ * tokens. People only, whatever an agent's role, as whoever holds an agent's token could
+ * otherwise let themselves back in after they were removed.
+ *
+ * @throws ProblemError 404 when the workspace does not exist or the principal is not in it, 403
+ *   for agents and roles that don't manage members.
+ */
+export async function requireMemberManager(
+  db: Database,
+  workspaceId: string,
+  { userId, kind }: Principal,
+): Promise<MemberWorkspaceRow> {
+  const workspace = await requireWorkspace(db, workspaceId, userId, "manageMembers");
+  if (kind === "agent") {
+    throw new ProblemError(403, "Only people manage a workspace's members and agents, not agents.");
   }
   return workspace;
 }

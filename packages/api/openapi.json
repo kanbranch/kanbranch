@@ -1588,6 +1588,9 @@
           "role": {
             "$ref": "#/components/schemas/WorkspaceRole"
           },
+          "createdBy": {
+            "$ref": "#/components/schemas/Contributor"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -1610,6 +1613,31 @@
         ],
         "description": "A service account for software, such as an AI agent. It belongs to one workspace, holds a role there like a person, and calls the API with its tokens. Agents are never owners."
       },
+      "Contributor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "person",
+              "agent"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "description": "Who made it, a member still or not. Left out when their account is gone."
+      },
       "ApiToken": {
         "type": "object",
         "properties": {
@@ -1620,6 +1648,16 @@
           "hint": {
             "type": "string",
             "description": "The token's first characters, to tell tokens apart."
+          },
+          "createdBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Contributor"
+              },
+              {
+                "description": "Who issued it, and so saw the token. Left out when that isn't known."
+              }
+            ]
           },
           "createdAt": {
             "type": "string",
@@ -1749,7 +1787,14 @@
               "contributors": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/Contributor"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Contributor"
+                    },
+                    {
+                      "description": "A person or agent who added or changed something."
+                    }
+                  ]
                 },
                 "description": "Everyone its cards' `createdBy` and `updatedBy` name, by name, members of its workspace or not."
               }
@@ -2062,31 +2107,6 @@
           "color"
         ],
         "description": "A free label for cards, shared by a workspace's boards."
-      },
-      "Contributor": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "person",
-              "agent"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "kind"
-        ],
-        "description": "A person or agent who added or changed cards."
       },
       "Board": {
         "type": "object",
@@ -2429,7 +2449,14 @@
             "format": "date-time"
           },
           "actor": {
-            "$ref": "#/components/schemas/Contributor"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Contributor"
+              },
+              {
+                "description": "A person or agent who added or changed something."
+              }
+            ]
           },
           "change": {
             "$ref": "#/components/schemas/BoardChange"
@@ -3834,7 +3861,7 @@
           "Members"
         ],
         "summary": "Add someone to a workspace, or invite them",
-        "description": "Owners and admins only, and only with a role up to their own. Someone whose account has confirmed the email becomes a member at once. Anyone else gets an email inviting them, and becomes one when they confirm it within 30 days; adding them again sends it again. Only people with a confirmed email invite, not agents.",
+        "description": "Only people who are owners or admins, and only with a role up to their own. Someone whose account has confirmed the email becomes a member at once. Anyone else gets an email inviting them, and becomes one when they confirm it within 30 days; adding them again sends it again. Inviting takes a confirmed email.",
         "parameters": [
           {
             "schema": {
@@ -3902,7 +3929,7 @@
             }
           },
           "403": {
-            "description": "Your role does not allow giving this role, or you may not invite people without an account.",
+            "description": "Your role does not allow giving this role, or you have to confirm your email to invite people without an account.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3950,7 +3977,7 @@
           "Members"
         ],
         "summary": "Change a member's role",
-        "description": "Owners and admins only, for members whose old and new roles are both up to their own. A workspace always keeps an owner.",
+        "description": "Only people who are owners or admins, for members whose old and new roles are both up to their own. A workspace always keeps an owner.",
         "parameters": [
           {
             "schema": {
@@ -3980,6 +4007,10 @@
                 "properties": {
                   "role": {
                     "$ref": "#/components/schemas/WorkspaceRole"
+                  },
+                  "revokeTokens": {
+                    "type": "boolean",
+                    "description": "Whether to revoke the agent tokens they issued in this workspace too. Otherwise those keep working, for them as well if they kept one."
                   }
                 },
                 "required": [
@@ -4048,7 +4079,7 @@
           "Members"
         ],
         "summary": "Remove a member, or leave with your own user id",
-        "description": "Removing others takes an owner or admin, and admins can't remove owners. Anyone may leave. A workspace always keeps an owner.",
+        "description": "Removing others takes a person who is an owner or admin, and admins can't remove owners. Anyone may leave. A workspace always keeps an owner.",
         "parameters": [
           {
             "schema": {
@@ -4067,11 +4098,35 @@
             "required": true,
             "name": "userId",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "Whether to revoke the agent tokens they issued in this workspace too. Otherwise those keep working, for them as well if they kept one."
+            },
+            "required": false,
+            "description": "Whether to revoke the agent tokens they issued in this workspace too. Otherwise those keep working, for them as well if they kept one.",
+            "name": "revokeTokens",
+            "in": "query"
           }
         ],
         "responses": {
           "204": {
             "description": "The member is gone."
+          },
+          "400": {
+            "description": "The query is invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "403": {
             "description": "Your role does not allow removing this member.",
@@ -4112,7 +4167,7 @@
           "Members"
         ],
         "summary": "List who is invited to a workspace and hasn't joined yet",
-        "description": "Owners and admins only. Adding a member by an email no account has confirmed invites them.",
+        "description": "Only people who are owners or admins. Adding a member by an email no account has confirmed invites them.",
         "parameters": [
           {
             "schema": {
@@ -4175,7 +4230,7 @@
           "Members"
         ],
         "summary": "Change the role an invited person gets",
-        "description": "Owners and admins only, for roles up to their own.",
+        "description": "Only people who are owners or admins, for roles up to their own.",
         "parameters": [
           {
             "schema": {
@@ -4263,7 +4318,7 @@
           "Members"
         ],
         "summary": "Cancel an invitation",
-        "description": "Owners and admins only, for roles up to their own.",
+        "description": "Only people who are owners or admins, for roles up to their own.",
         "parameters": [
           {
             "schema": {
@@ -4367,7 +4422,7 @@
           "Agents"
         ],
         "summary": "Create an agent with its first token",
-        "description": "Owners and admins only, and only with a role up to their own. The response is the only place the token appears.",
+        "description": "Only people who are owners or admins, and only with a role up to their own. The response is the only place the token appears.",
         "parameters": [
           {
             "schema": {
@@ -4462,7 +4517,7 @@
           "Agents"
         ],
         "summary": "Rename an agent or change its role",
-        "description": "Owners and admins only, for agents whose old and new roles are both up to their own.",
+        "description": "Only people who are owners or admins, for agents whose old and new roles are both up to their own.",
         "parameters": [
           {
             "schema": {
@@ -4543,7 +4598,7 @@
           "Agents"
         ],
         "summary": "Delete an agent, which revokes its tokens",
-        "description": "Owners and admins only.",
+        "description": "Only people who are owners or admins.",
         "parameters": [
           {
             "schema": {
@@ -4588,7 +4643,7 @@
           "Agents"
         ],
         "summary": "Issue another token for an agent",
-        "description": "Owners and admins only. To replace a token without downtime, issue a new one, switch the agent to it, then revoke the old one.",
+        "description": "Only people who are owners or admins. To replace a token without downtime, issue a new one, switch the agent to it, then revoke the old one.",
         "parameters": [
           {
             "schema": {
@@ -4671,7 +4726,7 @@
           "Agents"
         ],
         "summary": "Revoke one of an agent's tokens",
-        "description": "Owners and admins only. Requests with the token answer 401 from now on.",
+        "description": "Only people who are owners or admins. Requests with the token answer 401 from now on.",
         "parameters": [
           {
             "schema": {

@@ -3,7 +3,7 @@ import type { Database } from "@kanbranch/db";
 import { invitationMail } from "../auth-mails";
 import type { Logger } from "../log";
 import { type Mailer, sendInBackground } from "../mail";
-import { type AppEnv, type Principal, principalOf } from "../principal";
+import { type AppEnv, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
 import { RateLimit } from "../rate-limit";
 import {
@@ -16,6 +16,7 @@ import {
   toMember,
   workspaceRoleSchema,
 } from "../schemas";
+import { deleteApiTokensBy } from "../store/api-tokens";
 import {
   forgetInvitation,
   INVITATION_DAYS,
@@ -33,7 +34,7 @@ import {
 } from "../store/members";
 import { findPersonByEmail, findUser, type UserRow } from "../store/users";
 import { lockWorkspace } from "../store/workspaces";
-import { assertCanManageRole, requireWorkspace } from "../workspace-access";
+import { assertCanManageRole, requireMemberManager, requireWorkspace } from "../workspace-access";
 
 const tags = ["Members"];
 const workspaceParams = z.object({ workspaceId: z.uuid() });
@@ -52,12 +53,15 @@ const listMembersRoute = createRoute({
   },
 });
 
+const REVOKE_TOKENS_TEXT =
+  "Whether to revoke the agent tokens they issued in this workspace too. Otherwise those keep working, for them as well if they kept one.";
+
 const addMemberRoute = createRoute({
   method: "post",
   path: "/workspaces/{workspaceId}/members",
   tags,
   summary: "Add someone to a workspace, or invite them",
-  description: `Owners and admins only, and only with a role up to their own. Someone whose account has confirmed the email becomes a member at once. Anyone else gets an email inviting them, and becomes one when they confirm it within ${INVITATION_DAYS} days; adding them again sends it again. Only people with a confirmed email invite, not agents.`,
+  description: `Only people who are owners or admins, and only with a role up to their own. Someone whose account has confirmed the email becomes a member at once. Anyone else gets an email inviting them, and becomes one when they confirm it within ${INVITATION_DAYS} days; adding them again sends it again. Inviting takes a confirmed email.`,
   request: {
     params: workspaceParams,
     body: jsonBody(z.strictObject({ email: z.email(), role: workspaceRoleSchema })),
@@ -70,7 +74,7 @@ const addMemberRoute = createRoute({
     ),
     400: problemContent("The body is invalid, or nobody can get email at the address."),
     403: problemContent(
-      "Your role does not allow giving this role, or you may not invite people without an account.",
+      "Your role does not allow giving this role, or you have to confirm your email to invite people without an account.",
     ),
     404: problemContent("No such workspace."),
     409: problemContent("The account is already a member, or too many people are invited."),
@@ -84,10 +88,15 @@ const updateMemberRoute = createRoute({
   tags,
   summary: "Change a member's role",
   description:
-    "Owners and admins only, for members whose old and new roles are both up to their own. A workspace always keeps an owner.",
+    "Only people who are owners or admins, for members whose old and new roles are both up to their own. A workspace always keeps an owner.",
   request: {
     params: memberParams,
-    body: jsonBody(z.strictObject({ role: workspaceRoleSchema })),
+    body: jsonBody(
+      z.strictObject({
+        role: workspaceRoleSchema,
+        revokeTokens: z.boolean().optional().openapi({ description: REVOKE_TOKENS_TEXT }),
+      }),
+    ),
   },
   responses: {
     200: jsonResponse("The member with their new role.", memberSchema),
@@ -104,10 +113,19 @@ const removeMemberRoute = createRoute({
   tags,
   summary: "Remove a member, or leave with your own user id",
   description:
-    "Removing others takes an owner or admin, and admins can't remove owners. Anyone may leave. A workspace always keeps an owner.",
-  request: { params: memberParams },
+    "Removing others takes a person who is an owner or admin, and admins can't remove owners. Anyone may leave. A workspace always keeps an owner.",
+  request: {
+    params: memberParams,
+    query: z.object({
+      revokeTokens: z
+        .enum(["true", "false"])
+        .optional()
+        .openapi({ description: REVOKE_TOKENS_TEXT }),
+    }),
+  },
   responses: {
     204: { description: "The member is gone." },
+    400: problemContent("The query is invalid."),
     403: problemContent("Your role does not allow removing this member."),
     404: problemContent("No such workspace or member."),
     409: problemContent("The workspace would have no owner left."),
@@ -146,12 +164,7 @@ export function memberRoutes({
       const principal = principalOf(c);
       const added = await db.transaction(async (tx) => {
         await lockWorkspace(tx, workspaceId);
-        const workspace = await requireWorkspace(
-          tx,
-          workspaceId,
-          principal.userId,
-          "manageMembers",
-        );
+        const workspace = await requireMemberManager(tx, workspaceId, principal);
         assertCanManageRole(workspace.role, role);
         const user = await findPersonByEmail(tx, email);
         const existing =
@@ -172,7 +185,7 @@ export function memberRoutes({
         if (email.toLowerCase().endsWith(".invalid")) {
           throw invalidField("email", "Nobody can get email at this address.");
         }
-        const inviter = await inviterOf(tx, principal);
+        const inviter = await inviterOf(tx, principal.userId);
         const open = await listInvitations(tx, workspaceId);
         const earlier = open.find((invitation) => invitation.email === email.toLowerCase());
         if (earlier !== undefined) {
@@ -213,15 +226,10 @@ export function memberRoutes({
     })
     .openapi(updateMemberRoute, async (c) => {
       const { workspaceId, userId } = c.req.valid("param");
-      const { role } = c.req.valid("json");
+      const { role, revokeTokens } = c.req.valid("json");
       const member = await db.transaction(async (tx) => {
         await lockWorkspace(tx, workspaceId);
-        const workspace = await requireWorkspace(
-          tx,
-          workspaceId,
-          principalOf(c).userId,
-          "manageMembers",
-        );
+        const workspace = await requireMemberManager(tx, workspaceId, principalOf(c));
         const member = await memberOf(tx, workspaceId, userId);
         assertCanManageRole(workspace.role, member.role);
         assertCanManageRole(workspace.role, role);
@@ -229,28 +237,32 @@ export function memberRoutes({
           await assertOwnerRemains(tx, workspaceId, member);
         }
         await updateMemberRole(tx, workspaceId, userId, role);
+        if (revokeTokens) {
+          await deleteApiTokensBy(tx, workspaceId, userId);
+        }
         return { ...member, role };
       });
       return c.json(toMember(member), 200);
     })
     .openapi(removeMemberRoute, async (c) => {
       const { workspaceId, userId } = c.req.valid("param");
-      const actorId = principalOf(c).userId;
-      const leaving = userId === actorId;
+      const { revokeTokens } = c.req.valid("query");
+      const principal = principalOf(c);
+      const leaving = userId === principal.userId;
       await db.transaction(async (tx) => {
         await lockWorkspace(tx, workspaceId);
-        const workspace = await requireWorkspace(
-          tx,
-          workspaceId,
-          actorId,
-          leaving ? undefined : "manageMembers",
-        );
+        const workspace = leaving
+          ? await requireWorkspace(tx, workspaceId, userId)
+          : await requireMemberManager(tx, workspaceId, principal);
         const member = await memberOf(tx, workspaceId, userId);
         if (!leaving) {
           assertCanManageRole(workspace.role, member.role);
         }
         await assertOwnerRemains(tx, workspaceId, member);
         await deleteMember(tx, workspaceId, userId);
+        if (revokeTokens === "true") {
+          await deleteApiTokensBy(tx, workspaceId, userId);
+        }
       });
       return c.body(null, 204);
     });
@@ -260,17 +272,11 @@ export function memberRoutes({
  * The account an invitation comes from. Its email has to be confirmed, so the server emails
  * strangers only for people it can tell apart.
  *
- * @throws ProblemError 403 when it isn't, or for an agent.
+ * @throws ProblemError 403 when it isn't.
  */
-async function inviterOf(db: Database, { userId, kind }: Principal): Promise<UserRow> {
+async function inviterOf(db: Database, userId: string): Promise<UserRow> {
   const inviter = await findUser(db, userId);
-  if (kind === "agent" || inviter === undefined) {
-    throw new ProblemError(
-      403,
-      "No account has confirmed this email yet, and only people can invite someone, not agents.",
-    );
-  }
-  if (!inviter.emailVerified) {
+  if (!inviter?.emailVerified) {
     throw new ProblemError(
       403,
       "Confirm your own email before you invite people: Settings can send you a new link.",

@@ -508,7 +508,7 @@ export interface paths {
         put?: never;
         /**
          * Add someone to a workspace, or invite them
-         * @description Owners and admins only, and only with a role up to their own. Someone whose account has confirmed the email becomes a member at once. Anyone else gets an email inviting them, and becomes one when they confirm it within 30 days; adding them again sends it again. Only people with a confirmed email invite, not agents.
+         * @description Only people who are owners or admins, and only with a role up to their own. Someone whose account has confirmed the email becomes a member at once. Anyone else gets an email inviting them, and becomes one when they confirm it within 30 days; adding them again sends it again. Inviting takes a confirmed email.
          */
         post: {
             parameters: {
@@ -556,7 +556,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Your role does not allow giving this role, or you may not invite people without an account. */
+                /** @description Your role does not allow giving this role, or you have to confirm your email to invite people without an account. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -612,11 +612,14 @@ export interface paths {
         post?: never;
         /**
          * Remove a member, or leave with your own user id
-         * @description Removing others takes an owner or admin, and admins can't remove owners. Anyone may leave. A workspace always keeps an owner.
+         * @description Removing others takes a person who is an owner or admin, and admins can't remove owners. Anyone may leave. A workspace always keeps an owner.
          */
         delete: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Whether to revoke the agent tokens they issued in this workspace too. Otherwise those keep working, for them as well if they kept one. */
+                    revokeTokens?: "true" | "false";
+                };
                 header?: never;
                 path: {
                     workspaceId: string;
@@ -632,6 +635,15 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content?: never;
+                };
+                /** @description The query is invalid. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
                 };
                 /** @description Your role does not allow removing this member. */
                 403: {
@@ -666,7 +678,7 @@ export interface paths {
         head?: never;
         /**
          * Change a member's role
-         * @description Owners and admins only, for members whose old and new roles are both up to their own. A workspace always keeps an owner.
+         * @description Only people who are owners or admins, for members whose old and new roles are both up to their own. A workspace always keeps an owner.
          */
         patch: {
             parameters: {
@@ -682,6 +694,8 @@ export interface paths {
                 content: {
                     "application/json": {
                         role: components["schemas"]["WorkspaceRole"];
+                        /** @description Whether to revoke the agent tokens they issued in this workspace too. Otherwise those keep working, for them as well if they kept one. */
+                        revokeTokens?: boolean;
                     };
                 };
             };
@@ -744,7 +758,7 @@ export interface paths {
         };
         /**
          * List who is invited to a workspace and hasn't joined yet
-         * @description Owners and admins only. Adding a member by an email no account has confirmed invites them.
+         * @description Only people who are owners or admins. Adding a member by an email no account has confirmed invites them.
          */
         get: {
             parameters: {
@@ -808,7 +822,7 @@ export interface paths {
         post?: never;
         /**
          * Cancel an invitation
-         * @description Owners and admins only, for roles up to their own.
+         * @description Only people who are owners or admins, for roles up to their own.
          */
         delete: {
             parameters: {
@@ -853,7 +867,7 @@ export interface paths {
         head?: never;
         /**
          * Change the role an invited person gets
-         * @description Owners and admins only, for roles up to their own.
+         * @description Only people who are owners or admins, for roles up to their own.
          */
         patch: {
             parameters: {
@@ -957,7 +971,7 @@ export interface paths {
         put?: never;
         /**
          * Create an agent with its first token
-         * @description Owners and admins only, and only with a role up to their own. The response is the only place the token appears.
+         * @description Only people who are owners or admins, and only with a role up to their own. The response is the only place the token appears.
          */
         post: {
             parameters: {
@@ -1038,7 +1052,7 @@ export interface paths {
         post?: never;
         /**
          * Delete an agent, which revokes its tokens
-         * @description Owners and admins only.
+         * @description Only people who are owners or admins.
          */
         delete: {
             parameters: {
@@ -1082,7 +1096,7 @@ export interface paths {
         head?: never;
         /**
          * Rename an agent or change its role
-         * @description Owners and admins only, for agents whose old and new roles are both up to their own.
+         * @description Only people who are owners or admins, for agents whose old and new roles are both up to their own.
          */
         patch: {
             parameters: {
@@ -1153,7 +1167,7 @@ export interface paths {
         put?: never;
         /**
          * Issue another token for an agent
-         * @description Owners and admins only. To replace a token without downtime, issue a new one, switch the agent to it, then revoke the old one.
+         * @description Only people who are owners or admins. To replace a token without downtime, issue a new one, switch the agent to it, then revoke the old one.
          */
         post: {
             parameters: {
@@ -1232,7 +1246,7 @@ export interface paths {
         post?: never;
         /**
          * Revoke one of an agent's tokens
-         * @description Owners and admins only. Requests with the token answer 401 from now on.
+         * @description Only people who are owners or admins. Requests with the token answer 401 from now on.
          */
         delete: {
             parameters: {
@@ -4571,10 +4585,19 @@ export interface components {
             workspaceId: string;
             name: string;
             role: components["schemas"]["WorkspaceRole"];
+            createdBy?: components["schemas"]["Contributor"];
             /** Format: date-time */
             createdAt: string;
             /** @description Oldest first. */
             tokens: components["schemas"]["ApiToken"][];
+        };
+        /** @description Who made it, a member still or not. Left out when their account is gone. */
+        Contributor: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "person" | "agent";
         };
         /** @description An agent's API token, without the token itself. */
         ApiToken: {
@@ -4582,6 +4605,7 @@ export interface components {
             id: string;
             /** @description The token's first characters, to tell tokens apart. */
             hint: string;
+            createdBy?: components["schemas"]["Contributor"] & unknown;
             /** Format: date-time */
             createdAt: string;
             /**
@@ -4624,7 +4648,7 @@ export interface components {
             /** @description Its workspace's tags, which its cards may have, by name. */
             tags: components["schemas"]["Tag"][];
             /** @description Everyone its cards' `createdBy` and `updatedBy` name, by name, members of its workspace or not. */
-            contributors: components["schemas"]["Contributor"][];
+            contributors: (components["schemas"]["Contributor"] & unknown)[];
         };
         Column: {
             /** Format: uuid */
@@ -4734,14 +4758,6 @@ export interface components {
             name: string;
             color: components["schemas"]["LevelColor"];
         };
-        /** @description A person or agent who added or changed cards. */
-        Contributor: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            /** @enum {string} */
-            kind: "person" | "agent";
-        };
         Board: {
             /** Format: uuid */
             id: string;
@@ -4843,7 +4859,7 @@ export interface components {
             id: string;
             /** Format: date-time */
             at: string;
-            actor?: components["schemas"]["Contributor"];
+            actor?: components["schemas"]["Contributor"] & unknown;
             change: components["schemas"]["BoardChange"];
             /** @description Whether the change deleted a card that `POST /cards/{cardId}/restore` can still put back. Only a card's last delete says so. */
             restorable: boolean;

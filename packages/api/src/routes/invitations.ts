@@ -1,7 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { WorkspaceRole } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
-import { type AppEnv, principalOf } from "../principal";
+import { type AppEnv, type Principal, principalOf } from "../principal";
 import { createRouter, notFound, problemContent } from "../problem";
 import {
   invitationSchema,
@@ -19,7 +19,7 @@ import {
   updateInvitationRole,
 } from "../store/invitations";
 import { lockWorkspace } from "../store/workspaces";
-import { assertCanManageRole, requireWorkspace } from "../workspace-access";
+import { assertCanManageRole, requireMemberManager } from "../workspace-access";
 
 const tags = ["Members"];
 const workspaceParams = z.object({ workspaceId: z.uuid() });
@@ -31,7 +31,7 @@ const listInvitationsRoute = createRoute({
   tags,
   summary: "List who is invited to a workspace and hasn't joined yet",
   description:
-    "Owners and admins only. Adding a member by an email no account has confirmed invites them.",
+    "Only people who are owners or admins. Adding a member by an email no account has confirmed invites them.",
   request: { params: workspaceParams },
   responses: {
     200: jsonResponse("The invitations that still work, oldest first.", listOf(invitationSchema)),
@@ -45,7 +45,7 @@ const updateInvitationRoute = createRoute({
   path: "/workspaces/{workspaceId}/invitations/{invitationId}",
   tags,
   summary: "Change the role an invited person gets",
-  description: "Owners and admins only, for roles up to their own.",
+  description: "Only people who are owners or admins, for roles up to their own.",
   request: {
     params: invitationParams,
     body: jsonBody(z.strictObject({ role: workspaceRoleSchema })),
@@ -63,7 +63,7 @@ const deleteInvitationRoute = createRoute({
   path: "/workspaces/{workspaceId}/invitations/{invitationId}",
   tags,
   summary: "Cancel an invitation",
-  description: "Owners and admins only, for roles up to their own.",
+  description: "Only people who are owners or admins, for roles up to their own.",
   request: { params: invitationParams },
   responses: {
     204: { description: "The invitation no longer lets anyone in." },
@@ -74,18 +74,18 @@ const deleteInvitationRoute = createRoute({
 
 export function invitationRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
   /**
-   * Runs `change` on an invitation the user may manage, while nobody joins or changes it.
+   * Runs `change` on an invitation the principal may manage, while nobody joins or changes it.
    *
-   * @throws ProblemError 404 when there is none, 403 when their role doesn't allow it.
+   * @throws ProblemError 404 when there is none, 403 for agents and when their role doesn't allow it.
    */
   function changeInvitation<Result>(
     { workspaceId, invitationId }: z.infer<typeof invitationParams>,
-    userId: string,
+    principal: Principal,
     change: (tx: Database, invitation: InvitationRow, role: WorkspaceRole) => Promise<Result>,
   ): Promise<Result> {
     return db.transaction(async (tx) => {
       await lockWorkspace(tx, workspaceId);
-      const { role } = await requireWorkspace(tx, workspaceId, userId, "manageMembers");
+      const { role } = await requireMemberManager(tx, workspaceId, principal);
       const invitation = await findInvitation(tx, workspaceId, invitationId);
       if (invitation === undefined) {
         throw notFound("Invitation", invitationId);
@@ -98,7 +98,7 @@ export function invitationRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> 
   return createRouter()
     .openapi(listInvitationsRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
-      await requireWorkspace(db, workspaceId, principalOf(c).userId, "manageMembers");
+      await requireMemberManager(db, workspaceId, principalOf(c));
       const invitations = await listInvitations(db, workspaceId);
       return c.json({ items: invitations.map(toInvitation) }, 200);
     })
@@ -106,7 +106,7 @@ export function invitationRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> 
       const { role } = c.req.valid("json");
       const updated = await changeInvitation(
         c.req.valid("param"),
-        principalOf(c).userId,
+        principalOf(c),
         async (tx, invitation, managerRole) => {
           assertCanManageRole(managerRole, role);
           await updateInvitationRole(tx, invitation.id, role);
@@ -116,7 +116,7 @@ export function invitationRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> 
       return c.json(toInvitation(updated), 200);
     })
     .openapi(deleteInvitationRoute, async (c) => {
-      await changeInvitation(c.req.valid("param"), principalOf(c).userId, (tx, { id }) =>
+      await changeInvitation(c.req.valid("param"), principalOf(c), (tx, { id }) =>
         deleteInvitation(tx, id),
       );
       return c.body(null, 204);

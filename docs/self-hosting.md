@@ -144,6 +144,8 @@ People can restore a deleted card from its board's history, and undo deleting a 
 
 Agents use boards through the MCP server, with an API token from the Agents window of their workspace. KanBranch serves it over HTTP at `/api/mcp`, through the same proxy as the app, so there is nothing more to set up: agents connect to `https://kanbranch.example.com/api/mcp` and send `Authorization: Bearer <token>`. The [README](../README.md#connect-an-agent) shows how to add it to an agent.
 
+Whoever issues a token sees it, and it keeps working after they leave. The Agents tab shows who issued each one, and removing someone from a workspace, or making them a member, offers to revoke theirs. Agents can't manage members or other agents, even as admins.
+
 ## License
 
 KanBranch is licensed under the [GNU Affero General Public License v3.0](../LICENSE). Running it as it is asks nothing of you. If you change it and let people use your changed version over a network, offer them its source code under the same license. Publish it and set its address as `SOURCE_URL` in `.env`: the sign-in page and the settings then link to it.
