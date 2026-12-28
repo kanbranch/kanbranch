@@ -3,13 +3,20 @@
 # Named apart from the development database's project, so the two never share a volume.
 name: kanbranch-server
 
+# What every container gives up: gaining privileges, and root's powers but those it adds back.
+x-hardened: &hardened
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
 services:
   kanbranch:
+    <<: *hardened
+    read_only: true
     image: kanbranch:latest
     build:
       context: ..
     environment:
-      DATABASE_URL: postgres://kanbranch:${POSTGRES_PASSWORD:?set it in .env}@postgres:5432/kanbranch
+      DATABASE_URL: postgres://kanbranch_app:${APP_DATABASE_PASSWORD:?set it in .env}@postgres:5432/kanbranch
       AUTH_SECRET: ${AUTH_SECRET:?set it in .env}
       PUBLIC_URL: ${PUBLIC_URL:?set it in .env}
       # One proxy in front, as the port below expects; 0 if clients connect directly.
@@ -28,11 +35,14 @@ services:
       # Loopback only: put a TLS proxy in front, or change the address to open it up.
       - "127.0.0.1:${PORT:-3000}:3000"
     depends_on:
-      postgres:
-        condition: service_healthy
+      app-user:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   postgres:
+    <<: *hardened
+    # It starts as root to own its files, and becomes the postgres user.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     image: postgres:19.0-alpine
     environment:
       POSTGRES_USER: kanbranch
@@ -47,8 +57,32 @@ services:
       retries: 12
     restart: unless-stopped
 
+  # Gives the app a database user of its own, on every start, and exits.
+  app-user:
+    <<: *hardened
+    # Reads its script, whoever owns it.
+    cap_add: [DAC_READ_SEARCH]
+    read_only: true
+    image: postgres:19.0-alpine
+    entrypoint: ["sh", "/app-user.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: kanbranch
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      PGDATABASE: kanbranch
+      APP_DATABASE_PASSWORD: ${APP_DATABASE_PASSWORD:?set it in .env}
+    volumes:
+      - ./app-user.sh:/app-user.sh:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   # Backs up the database into the backups folder beside this file.
   backup:
+    <<: *hardened
+    # Reads and writes the backups, whoever owns their folder.
+    cap_add: [DAC_OVERRIDE]
+    read_only: true
     # The same version as the database: pg_dump can't read a newer one.
     image: postgres:19.0-alpine
     entrypoint: ["sh", "/backup.sh"]
@@ -63,8 +97,9 @@ services:
       - ./backup.sh:/backup.sh:ro
       - ./backups:/backups
     depends_on:
-      postgres:
-        condition: service_healthy
+      # Backups name the app's user, so restoring one needs it there.
+      app-user:
+        condition: service_completed_successfully
     restart: unless-stopped
 
 volumes:

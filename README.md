@@ -32,7 +32,7 @@ KanBranch runs in containers: the app, PostgreSQL and a service that backs it up
 
 ```sh
 cd deploy
-cp .env.example .env   # set PUBLIC_URL, AUTH_SECRET and POSTGRES_PASSWORD
+cp .env.example .env   # set PUBLIC_URL, AUTH_SECRET and both database passwords
 docker compose up --detach --build
 ```
 

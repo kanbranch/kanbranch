@@ -1,6 +1,6 @@
 # Self-hosting KanBranch
 
-KanBranch runs as three containers: one serving the web app and its API, one running PostgreSQL, and one backing it up. You need Docker with Compose v2.
+KanBranch runs as three containers: one serving the web app and its API, one running PostgreSQL, and one backing it up. A fourth, `app-user`, runs for a moment on every start: it gives KanBranch a database user of its own, which owns KanBranch's database and has no power over the rest of the server. You need Docker with Compose v2.
 
 The web app is static files once built, so the API server serves them itself. That keeps both at one address, which session cookies and the Content-Security-Policy rely on, and always at matching versions.
 
@@ -17,7 +17,8 @@ Fill in `.env`:
 
 - `PUBLIC_URL`: the address people type to open KanBranch, such as `https://kanbranch.example.com`. Sign-in only accepts requests from it.
 - `AUTH_SECRET`: signs session cookies. Generate one with `openssl rand -base64 32`.
-- `POSTGRES_PASSWORD`: letters and digits only, since it goes into a URL. Generate one with `openssl rand -hex 24`.
+- `POSTGRES_PASSWORD`: the password of the database's administrator. Generate one with `openssl rand -hex 24`.
+- `APP_DATABASE_PASSWORD`: the password KanBranch itself connects with. Make another one the same way, with letters and digits only, since it goes into a URL.
 
 Then build and start:
 
@@ -120,6 +121,8 @@ Every line has `time`, `level` (`info`, `warn` or `error`) and `message`. Reques
 git pull
 docker compose up --detach --build
 ```
+
+If it says that `APP_DATABASE_PASSWORD` is missing, your install is from before KanBranch had a database user of its own. Add it to `.env`, as in [Start](#start), and run the second command again: what is in the database moves to that user by itself. Leave `POSTGRES_PASSWORD` as it is.
 
 ## Back up and restore
 
