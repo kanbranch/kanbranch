@@ -171,6 +171,7 @@ interface InvitationBody {
   readonly id: string;
   readonly email: string;
   readonly role: string;
+  readonly createdBy?: { readonly id: string; readonly name: string };
 }
 
 describe.skipIf(!hasTestDatabase)("invitations", () => {
@@ -362,6 +363,41 @@ describe.skipIf(!hasTestDatabase)("invitations", () => {
         false,
         true,
       ]);
+    });
+  });
+
+  it("says who sent an invitation, and cancels those of someone removed or demoted, if asked", async () => {
+    await withClient(async (ada, { signUp }) => {
+      const workspaceId = await workspaceOf(ada);
+      const bob = await signUp("Bob");
+      await addMember(ada, workspaceId, bob, "admin");
+      const elsewhere = await workspaceOf(bob);
+      const [adas, bobs] = [testEmail("cy"), testEmail("dee")];
+      const sent = await invite(bob, workspaceId, bobs);
+      expect(sent.body.createdBy).toEqual({ id: bob.userId, name: "Bob", kind: "person" });
+      await invite(ada, workspaceId, adas);
+      await invite(bob, elsewhere, bobs);
+      const member = `/workspaces/${workspaceId}/members/${bob.userId}`;
+      const senders = async () => {
+        const { body } = await ada.get<{ items: InvitationBody[] }>(
+          `/workspaces/${workspaceId}/invitations`,
+        );
+        return body.items.map(({ email, createdBy }) => [email, createdBy?.id]);
+      };
+
+      await ada.patch(member, { role: "member" });
+      expect(await senders()).toEqual([
+        [bobs, bob.userId],
+        [adas, ada.userId],
+      ]);
+      await ada.patch(member, { role: "member", cancelInvitations: true });
+      expect(await senders()).toEqual([[adas, ada.userId]]);
+
+      await ada.patch(member, { role: "admin" });
+      await invite(bob, workspaceId, bobs);
+      expect((await ada.delete(`${member}?cancelInvitations=true`)).status).toBe(204);
+      expect(await senders()).toEqual([[adas, ada.userId]]);
+      expect(await invited(bob, elsewhere)).toEqual([`${bobs} member`]);
     });
   });
 

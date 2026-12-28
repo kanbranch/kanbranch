@@ -19,7 +19,9 @@ import {
 } from "../schemas";
 import { invitationCode } from "../sign-ups";
 import { deleteApiTokensBy } from "../store/api-tokens";
+import { findAuthors } from "../store/authors";
 import {
+  deleteInvitationsBy,
   forgetInvitation,
   INVITATION_DAYS,
   listInvitations,
@@ -64,6 +66,9 @@ const listMembersRoute = createRoute({
 const REVOKE_TOKENS_TEXT =
   "Whether to revoke the agent tokens they issued in this workspace too. Otherwise those keep working, for them as well if they kept one.";
 
+const CANCEL_INVITATIONS_TEXT =
+  "Whether to cancel the invitations they sent to this workspace too. Otherwise those keep letting people in, themselves as well if they invited an address of theirs.";
+
 const addMemberRoute = createRoute({
   method: "post",
   path: "/workspaces/{workspaceId}/members",
@@ -103,6 +108,7 @@ const updateMemberRoute = createRoute({
       z.strictObject({
         role: workspaceRoleSchema,
         revokeTokens: z.boolean().optional().openapi({ description: REVOKE_TOKENS_TEXT }),
+        cancelInvitations: z.boolean().optional().openapi({ description: CANCEL_INVITATIONS_TEXT }),
       }),
     ),
   },
@@ -129,6 +135,10 @@ const removeMemberRoute = createRoute({
         .enum(["true", "false"])
         .optional()
         .openapi({ description: REVOKE_TOKENS_TEXT }),
+      cancelInvitations: z
+        .enum(["true", "false"])
+        .optional()
+        .openapi({ description: CANCEL_INVITATIONS_TEXT }),
     }),
   },
   responses: {
@@ -234,11 +244,12 @@ export function memberRoutes({
           publicUrl,
         ),
       );
-      return c.json(toInvitation(invitation), 202);
+      const authors = await findAuthors(db, [inviter.id]);
+      return c.json(toInvitation(invitation, authors), 202);
     })
     .openapi(updateMemberRoute, async (c) => {
       const { workspaceId, userId } = c.req.valid("param");
-      const { role, revokeTokens } = c.req.valid("json");
+      const { role, revokeTokens, cancelInvitations } = c.req.valid("json");
       const member = await db.transaction(async (tx) => {
         await lockWorkspace(tx, workspaceId);
         const workspace = await requireMemberManager(tx, workspaceId, principalOf(c));
@@ -252,13 +263,16 @@ export function memberRoutes({
         if (revokeTokens) {
           await deleteApiTokensBy(tx, workspaceId, userId);
         }
+        if (cancelInvitations) {
+          await deleteInvitationsBy(tx, workspaceId, userId);
+        }
         return { ...member, role };
       });
       return c.json(toMember(member), 200);
     })
     .openapi(removeMemberRoute, async (c) => {
       const { workspaceId, userId } = c.req.valid("param");
-      const { revokeTokens } = c.req.valid("query");
+      const { revokeTokens, cancelInvitations } = c.req.valid("query");
       const principal = principalOf(c);
       const leaving = userId === principal.userId;
       await db.transaction(async (tx) => {
@@ -274,6 +288,9 @@ export function memberRoutes({
         await deleteMember(tx, workspaceId, userId);
         if (revokeTokens === "true") {
           await deleteApiTokensBy(tx, workspaceId, userId);
+        }
+        if (cancelInvitations === "true") {
+          await deleteInvitationsBy(tx, workspaceId, userId);
         }
       });
       return c.body(null, 204);

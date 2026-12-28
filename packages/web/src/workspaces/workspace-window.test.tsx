@@ -233,6 +233,37 @@ describe("WorkspaceWindow", () => {
     await waitFor(() => expect(api.sent(sends.method)).toMatchObject([sends]));
   });
 
+  it("says who sent invitations, and offers to cancel those of someone removed", async () => {
+    const invitation = {
+      id: "invitation",
+      email: "cy@example.com",
+      role: "member",
+      createdBy: { id: "bea", name: "Bea", kind: "person" },
+      sentAt: "2026-12-26T10:00:00.000Z",
+      expiresAt: "2027-01-25T10:00:00.000Z",
+    };
+    const api = apiFor()
+      .on("GET /api/v1/workspaces/workspace/invitations", () => json({ items: [invitation] }))
+      .on(`DELETE ${MEMBER}?cancelInvitations=true`, () => new Response(null, { status: 204 }));
+    renderApp(PAGE, api);
+
+    const window = within(await openPanel(/^Members/));
+    expect(await window.findByText(/^Invited by Bea, until/)).toBeDefined();
+    fireEvent.click(window.getByRole("button", { name: "Role of Bea: Member" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from workspace" }));
+    const question = within(await screen.findByRole("alertdialog"));
+    await waitFor(() => expect(screen.queryByRole("menu", { hidden: true })).toBeNull());
+    const choice = question.getByRole("group", {
+      name: "Bea invited cy@example.com, not joined yet.",
+    });
+    expect(within(choice).getByRole("radio", { name: /^Cancel them/ }).ariaChecked).toBe("true");
+    fireEvent.click(question.getByRole("button", { name: "Remove" }));
+
+    await waitFor(() =>
+      expect(api.sent("DELETE")).toMatchObject([{ path: `${MEMBER}?cancelInvitations=true` }]),
+    );
+  });
+
   it("adds an agent from the empty list and shows its token once", async () => {
     const agent: Agent = {
       id: "planner",

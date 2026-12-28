@@ -637,6 +637,8 @@ export interface paths {
                 query?: {
                     /** @description Whether to revoke the agent tokens they issued in this workspace too. Otherwise those keep working, for them as well if they kept one. */
                     revokeTokens?: "true" | "false";
+                    /** @description Whether to cancel the invitations they sent to this workspace too. Otherwise those keep letting people in, themselves as well if they invited an address of theirs. */
+                    cancelInvitations?: "true" | "false";
                 };
                 header?: never;
                 path: {
@@ -714,6 +716,8 @@ export interface paths {
                         role: components["schemas"]["WorkspaceRole"];
                         /** @description Whether to revoke the agent tokens they issued in this workspace too. Otherwise those keep working, for them as well if they kept one. */
                         revokeTokens?: boolean;
+                        /** @description Whether to cancel the invitations they sent to this workspace too. Otherwise those keep letting people in, themselves as well if they invited an address of theirs. */
+                        cancelInvitations?: boolean;
                     };
                 };
             };
@@ -4664,10 +4668,19 @@ export interface components {
             /** Format: email */
             email: string;
             role: components["schemas"]["WorkspaceRole"] & unknown;
+            createdBy?: components["schemas"]["Contributor"];
             /** Format: date-time */
             sentAt: string;
             /** Format: date-time */
             expiresAt: string;
+        };
+        /** @description Who sent it last. Left out when their account is gone. */
+        Contributor: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "person" | "agent";
         };
         /** @description A service account for software, such as an AI agent. It belongs to one workspace, holds a role there like a person, and calls the API with its tokens. Agents are never owners. */
         Agent: {
@@ -4680,19 +4693,11 @@ export interface components {
             workspaceId: string;
             name: string;
             role: components["schemas"]["WorkspaceRole"];
-            createdBy?: components["schemas"]["Contributor"];
+            createdBy?: components["schemas"]["Contributor"] & unknown;
             /** Format: date-time */
             createdAt: string;
             /** @description Oldest first. */
             tokens: components["schemas"]["ApiToken"][];
-        };
-        /** @description Who made it, a member still or not. Left out when their account is gone. */
-        Contributor: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            /** @enum {string} */
-            kind: "person" | "agent";
         };
         /** @description An agent's API token, without the token itself. */
         ApiToken: {

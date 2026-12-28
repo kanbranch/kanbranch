@@ -11,6 +11,7 @@ import {
   toInvitation,
   workspaceRoleSchema,
 } from "../schemas";
+import { findAuthors } from "../store/authors";
 import {
   deleteInvitation,
   findInvitation,
@@ -100,7 +101,11 @@ export function invitationRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> 
       const { workspaceId } = c.req.valid("param");
       await requireMemberManager(db, workspaceId, principalOf(c));
       const invitations = await listInvitations(db, workspaceId);
-      return c.json({ items: invitations.map(toInvitation) }, 200);
+      const authors = await findAuthors(
+        db,
+        invitations.flatMap(({ createdBy }) => createdBy ?? []),
+      );
+      return c.json({ items: invitations.map((row) => toInvitation(row, authors)) }, 200);
     })
     .openapi(updateInvitationRoute, async (c) => {
       const { role } = c.req.valid("json");
@@ -113,7 +118,8 @@ export function invitationRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> 
           return { ...invitation, role };
         },
       );
-      return c.json(toInvitation(updated), 200);
+      const authors = await findAuthors(db, updated.createdBy ? [updated.createdBy] : []);
+      return c.json(toInvitation(updated, authors), 200);
     })
     .openapi(deleteInvitationRoute, async (c) => {
       await changeInvitation(c.req.valid("param"), principalOf(c), (tx, { id }) =>

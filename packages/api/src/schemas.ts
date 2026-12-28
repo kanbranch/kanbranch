@@ -144,19 +144,6 @@ export const memberSchema = z
   })
   .openapi("Member", { description: "Someone who can use a workspace, and their role in it." });
 
-export const invitationSchema = z
-  .object({
-    id: z.uuid(),
-    email: z.email(),
-    role: workspaceRoleSchema.openapi({ description: "The role they get once they join." }),
-    sentAt: z.iso.datetime(),
-    expiresAt: z.iso.datetime(),
-  })
-  .openapi("Invitation", {
-    description:
-      "Someone invited to a workspace by email. They become a member once an account confirms it.",
-  });
-
 export const agentRoleSchema = z.enum(AGENT_ROLES).openapi("AgentRole", {
   description: "The roles an agent may hold. Owners are always people.",
 });
@@ -168,6 +155,22 @@ export const contributorSchema = z
     kind: z.enum(["person", "agent"]),
   })
   .openapi("Contributor", { description: "A person or agent who added or changed something." });
+
+export const invitationSchema = z
+  .object({
+    id: z.uuid(),
+    email: z.email(),
+    role: workspaceRoleSchema.openapi({ description: "The role they get once they join." }),
+    createdBy: contributorSchema.optional().openapi({
+      description: "Who sent it last. Left out when their account is gone.",
+    }),
+    sentAt: z.iso.datetime(),
+    expiresAt: z.iso.datetime(),
+  })
+  .openapi("Invitation", {
+    description:
+      "Someone invited to a workspace by email. They become a member once an account confirms it.",
+  });
 
 export const apiTokenSchema = z
   .object({
@@ -765,11 +768,15 @@ export function toMember(row: MemberRow): MemberResponse {
   };
 }
 
-export function toInvitation(row: InvitationRow): z.infer<typeof invitationSchema> {
+export function toInvitation(
+  row: InvitationRow,
+  authors: Authors,
+): z.infer<typeof invitationSchema> {
   return {
     id: row.id,
     email: row.email,
     role: row.role,
+    ...creatorOf(row, authors),
     sentAt: row.sentAt.toISOString(),
     expiresAt: row.expiresAt.toISOString(),
   };

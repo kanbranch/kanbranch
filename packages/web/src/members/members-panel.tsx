@@ -1,11 +1,16 @@
-import type { Agent, Workspace, WorkspaceRole } from "@kanbranch/api-client";
+import type { Agent, Invitation, Workspace, WorkspaceRole } from "@kanbranch/api-client";
 import { roleAllows } from "@kanbranch/core";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { agentsWithTokensOf } from "@/agents/agent-text";
 import { errorMessage } from "@/api/client";
-import { sessionQuery, workspaceAgentsQuery, workspaceMembersQuery } from "@/api/queries";
+import {
+  sessionQuery,
+  workspaceAgentsQuery,
+  workspaceInvitationsQuery,
+  workspaceMembersQuery,
+} from "@/api/queries";
 import { ChoiceRadios, type ChoiceText } from "@/components/choice-radios";
 import { ConfirmDialog } from "@/components/confirm-button";
 import { ErrorMessage } from "@/components/error-message";
@@ -17,7 +22,7 @@ import { useExitWorkspace } from "@/workspaces/use-workspace-edits";
 import { InvitationList } from "./invitation-list";
 import { type MemberRow, memberRows, ROLE_LABELS, type Viewer } from "./member-rows";
 import { RoleMenu } from "./role-menu";
-import { useAddMember, useChangeRole, useRemoveMember } from "./use-member-edits";
+import { type Aftermath, useAddMember, useChangeRole, useRemoveMember } from "./use-member-edits";
 
 /**
  * A workspace's members with their roles, which a pill beside each changes, with leaving or
@@ -29,6 +34,10 @@ export function MembersPanel({ workspace }: { workspace: Workspace }) {
   const session = useQuery(sessionQuery());
   const managesMembers = roleAllows(workspace.role, "manageMembers");
   const agents = useQuery({ ...workspaceAgentsQuery(workspace.id), enabled: managesMembers });
+  const invitations = useQuery({
+    ...workspaceInvitationsQuery(workspace.id),
+    enabled: managesMembers,
+  });
 
   if (members.isError) {
     return <ErrorMessage title="Could not load the members." error={members.error} />;
@@ -49,6 +58,7 @@ export function MembersPanel({ workspace }: { workspace: Workspace }) {
             row={row}
             workspace={workspace}
             agents={agents.data?.items}
+            invitations={invitations.data?.items}
           />
         ))}
       </ul>
@@ -116,12 +126,12 @@ function InviteForm({ workspaceId }: { workspaceId: string }) {
   );
 }
 
-/** What becomes of the agent tokens someone issued when they stop managing the workspace. */
-const TOKEN_FATES = ["revoke", "keep"] as const;
-type TokenFate = (typeof TOKEN_FATES)[number];
+/** What becomes of what someone leaves behind when they stop managing the workspace. */
+const FATES = ["end", "keep"] as const;
+type Fate = (typeof FATES)[number];
 
-const TOKEN_FATE_TEXT: Record<TokenFate, ChoiceText> = {
-  revoke: {
+const TOKEN_FATE_TEXT: Record<Fate, ChoiceText> = {
+  end: {
     label: "Revoke them",
     detail: "Agents using them stop working until they get new ones.",
   },
@@ -131,15 +141,51 @@ const TOKEN_FATE_TEXT: Record<TokenFate, ChoiceText> = {
   },
 };
 
+const INVITATION_FATE_TEXT: Record<Fate, ChoiceText> = {
+  end: {
+    label: "Cancel them",
+    detail: "They no longer let anyone in.",
+  },
+  keep: {
+    label: "Keep them",
+    detail: "Whoever has one of these addresses can still join.",
+  },
+};
+
+const NO_AFTERMATH: Aftermath = { revokeTokens: false, cancelInvitations: false };
+
+/** Asks what becomes of something someone leaves behind, which `about` names. */
+function FateChoice({
+  about,
+  text,
+  value,
+  onChange,
+}: {
+  about: string;
+  text: Record<Fate, ChoiceText>;
+  value: Fate;
+  onChange: (fate: Fate) => void;
+}) {
+  return (
+    <fieldset className="text-sm">
+      <legend className="mb-2 wrap-anywhere">{about}</legend>
+      <ChoiceRadios choices={FATES} text={text} value={value} onChange={onChange} />
+    </fieldset>
+  );
+}
+
 function MemberItem({
   row,
   workspace,
   agents,
+  invitations,
 }: {
   row: MemberRow;
   workspace: Workspace;
   /** The workspace's agents, unless they aren't loaded or the viewer doesn't manage them. */
   agents: readonly Agent[] | undefined;
+  /** Its open invitations, unless likewise. */
+  invitations: readonly Invitation[] | undefined;
 }) {
   const { member } = row;
   const changeRole = useChangeRole(workspace.id);
@@ -148,37 +194,60 @@ function MemberItem({
   const [confirming, setConfirming] = useState(false);
   const [demoting, setDemoting] = useState(false);
   const [demotedTo, setDemotedTo] = useState<WorkspaceRole>("member");
-  const [tokenFate, setTokenFate] = useState<TokenFate>("revoke");
+  const [tokenFate, setTokenFate] = useState<Fate>("end");
+  const [invitationFate, setInvitationFate] = useState<Fate>("end");
   const agentNames = agents && agentsWithTokensOf(member.userId, agents, new Date());
   const mayHaveTokens = agentNames === undefined || agentNames.length > 0;
-  const tokenChoice = mayHaveTokens && (
-    <div className="flex flex-col gap-2 text-sm">
-      <p className="wrap-anywhere">{issuedTokensText(member.name, agentNames)}</p>
-      <ChoiceRadios
-        choices={TOKEN_FATES}
-        text={TOKEN_FATE_TEXT}
-        value={tokenFate}
-        onChange={setTokenFate}
-      />
+  const invitedEmails = invitations
+    ?.filter(({ createdBy }) => createdBy?.id === member.userId)
+    .map(({ email }) => email);
+  const mayHaveInvited = invitedEmails === undefined || invitedEmails.length > 0;
+  const leavesBehind = mayHaveTokens || mayHaveInvited;
+  const fateChoices = leavesBehind && (
+    <div className="flex flex-col gap-4">
+      {mayHaveTokens && (
+        <FateChoice
+          about={issuedTokensText(member.name, agentNames)}
+          text={TOKEN_FATE_TEXT}
+          value={tokenFate}
+          onChange={setTokenFate}
+        />
+      )}
+      {mayHaveInvited && (
+        <FateChoice
+          about={sentInvitationsText(member.name, invitedEmails)}
+          text={INVITATION_FATE_TEXT}
+          value={invitationFate}
+          onChange={setInvitationFate}
+        />
+      )}
     </div>
   );
-  const revokeTokens = mayHaveTokens && tokenFate === "revoke";
+  const aftermath: Aftermath = {
+    revokeTokens: mayHaveTokens && tokenFate === "end",
+    cancelInvitations: mayHaveInvited && invitationFate === "end",
+  };
+
+  function resetFates(): void {
+    setTokenFate("end");
+    setInvitationFate("end");
+  }
 
   function chooseRole(choice: WorkspaceRole): void {
     const stopsManaging =
       roleAllows(member.role, "manageMembers") && !roleAllows(choice, "manageMembers");
-    if (stopsManaging && mayHaveTokens) {
-      setTokenFate("revoke");
+    if (stopsManaging && leavesBehind) {
+      resetFates();
       setDemotedTo(choice);
       setDemoting(true);
     } else {
-      void switchRole(choice, false);
+      void switchRole(choice, NO_AFTERMATH);
     }
   }
 
-  async function switchRole(role: WorkspaceRole, revokeTokens: boolean): Promise<void> {
+  async function switchRole(role: WorkspaceRole, aftermath: Aftermath): Promise<void> {
     try {
-      await changeRole.mutateAsync({ userId: member.userId, role, revokeTokens });
+      await changeRole.mutateAsync({ userId: member.userId, role, ...aftermath });
     } catch (error) {
       toast.error(`Could not change the role of ${member.name}.`, {
         description: errorMessage(error),
@@ -186,9 +255,9 @@ function MemberItem({
     }
   }
 
-  async function exit(revokeTokens: boolean): Promise<void> {
+  async function exit(aftermath: Aftermath): Promise<void> {
     try {
-      await removeMember.mutateAsync({ userId: member.userId, revokeTokens });
+      await removeMember.mutateAsync({ userId: member.userId, ...aftermath });
     } catch (error) {
       toast.error(
         row.isViewer ? `Could not leave ${workspace.name}.` : `Could not remove ${member.name}.`,
@@ -224,7 +293,7 @@ function MemberItem({
             <DropdownMenuItem
               variant="destructive"
               onClick={() => {
-                setTokenFate("revoke");
+                resetFates();
                 setConfirming(true);
               }}
             >
@@ -240,7 +309,7 @@ function MemberItem({
           title={`Leave ${workspace.name}?`}
           description="You lose access to its boards until someone adds you again."
           confirmLabel="Leave"
-          onConfirm={() => void exit(false)}
+          onConfirm={() => void exit(NO_AFTERMATH)}
         />
       )}
       {row.exit === "remove" && (
@@ -250,8 +319,8 @@ function MemberItem({
           title={`Remove ${member.name}?`}
           description="They lose access to this workspace's boards. You can add them again later."
           confirmLabel="Remove"
-          details={tokenChoice}
-          onConfirm={() => void exit(revokeTokens)}
+          details={fateChoices}
+          onConfirm={() => void exit(aftermath)}
         />
       )}
       <ConfirmDialog
@@ -264,11 +333,18 @@ function MemberItem({
             : "They stop managing this workspace's members and agents."
         }
         confirmLabel="Change role"
-        details={tokenChoice}
-        onConfirm={() => void switchRole(demotedTo, revokeTokens)}
+        details={fateChoices}
+        onConfirm={() => void switchRole(demotedTo, aftermath)}
       />
     </li>
   );
+}
+
+/** Whom `name` invited who hasn't joined yet, as far as known. */
+function sentInvitationsText(name: string, emails: readonly string[] | undefined): string {
+  return emails === undefined
+    ? `${name} may have invited people who haven't joined yet.`
+    : `${name} invited ${new Intl.ListFormat("en").format(emails)}, not joined yet.`;
 }
 
 /** Which agents have tokens `name` issued, as far as known. */

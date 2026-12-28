@@ -63,8 +63,16 @@ export function useCancelInvitation(workspaceId: string) {
   });
 }
 
+/** What goes along with someone who is removed or stops managing the workspace. */
+export interface Aftermath {
+  /** Revoke the agent tokens they issued. */
+  readonly revokeTokens: boolean;
+  /** Cancel the invitations they sent. */
+  readonly cancelInvitations: boolean;
+}
+
 /**
- * Changes a member's role, and with `revokeTokens` revokes the agent tokens they issued.
+ * Changes a member's role, with what goes along with it.
  * Refreshes every workspace, since the viewer's own role may change.
  */
 export function useChangeRole(workspaceId: string) {
@@ -74,15 +82,16 @@ export function useChangeRole(workspaceId: string) {
       userId,
       role,
       revokeTokens,
-    }: {
-      userId: string;
-      role: WorkspaceRole;
-      revokeTokens: boolean;
-    }) =>
+      cancelInvitations,
+    }: { userId: string; role: WorkspaceRole } & Aftermath) =>
       unwrap(
         api.PATCH("/api/v1/workspaces/{workspaceId}/members/{userId}", {
           params: { path: { workspaceId, userId } },
-          body: { role, ...(revokeTokens && { revokeTokens }) },
+          body: {
+            role,
+            ...(revokeTokens && { revokeTokens }),
+            ...(cancelInvitations && { cancelInvitations }),
+          },
         }),
       ),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["workspaces"] }),
@@ -90,8 +99,8 @@ export function useChangeRole(workspaceId: string) {
 }
 
 /**
- * Removes a member, or the viewer themselves, which is leaving. With `revokeTokens`, revokes the
- * agent tokens they issued too.
+ * Removes a member, or the viewer themselves, which is leaving, with what goes along
+ * with them.
  *
  * @param onRemoved Runs once the API removed them, before the removal counts as done, so live
  *   updates leave the workspace alone meanwhile: e.g. leaving its pages after leaving it.
@@ -100,12 +109,15 @@ export function useRemoveMember(workspaceId: string, onRemoved?: () => Promise<v
   const queryClient = useQueryClient();
   return useMutation({
     mutationKey: workspaceQuery(workspaceId).queryKey,
-    mutationFn: ({ userId, revokeTokens }: { userId: string; revokeTokens: boolean }) =>
+    mutationFn: ({ userId, revokeTokens, cancelInvitations }: { userId: string } & Aftermath) =>
       ensureOk(
         api.DELETE("/api/v1/workspaces/{workspaceId}/members/{userId}", {
           params: {
             path: { workspaceId, userId },
-            query: revokeTokens ? { revokeTokens: "true" } : {},
+            query: {
+              ...(revokeTokens && { revokeTokens: "true" as const }),
+              ...(cancelInvitations && { cancelInvitations: "true" as const }),
+            },
           },
         }),
       ),
@@ -114,6 +126,9 @@ export function useRemoveMember(workspaceId: string, onRemoved?: () => Promise<v
       Promise.all([
         queryClient.invalidateQueries({ queryKey: workspaceMembersQuery(workspaceId).queryKey }),
         queryClient.invalidateQueries({ queryKey: workspaceAgentsQuery(workspaceId).queryKey }),
+        queryClient.invalidateQueries({
+          queryKey: workspaceInvitationsQuery(workspaceId).queryKey,
+        }),
       ]),
   });
 }

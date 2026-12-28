@@ -162,7 +162,7 @@ So that no account can wear the server out, each person owns at most 100 workspa
 
 Agents use boards through the MCP server, with an API token from the Agents window of their workspace. KanBranch serves it over HTTP at `/api/mcp`, through the same proxy as the app, so there is nothing more to set up: agents connect to `https://kanbranch.example.com/api/mcp` and send `Authorization: Bearer <token>`. The [README](../README.md#connect-an-agent) shows how to add it to an agent.
 
-Whoever issues a token sees it, and it keeps working after they leave. The Agents tab shows who issued each one, and removing someone from a workspace, or making them a member, offers to revoke theirs. Agents can't manage members or other agents, even as admins.
+Whoever issues a token sees it, and it keeps working after they leave. The Agents tab shows who issued each one, and removing someone from a workspace, or making them a member, offers to revoke theirs, and to cancel the invitations they sent. Agents can't manage members or other agents, even as admins.
 
 ## License
 

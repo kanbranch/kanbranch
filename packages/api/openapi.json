@@ -1561,6 +1561,9 @@
               }
             ]
           },
+          "createdBy": {
+            "$ref": "#/components/schemas/Contributor"
+          },
           "sentAt": {
             "type": "string",
             "format": "date-time"
@@ -1578,49 +1581,6 @@
           "expiresAt"
         ],
         "description": "Someone invited to a workspace by email. They become a member once an account confirms it."
-      },
-      "Agent": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The agent's user id, which acts in the workspace."
-          },
-          "workspaceId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "role": {
-            "$ref": "#/components/schemas/WorkspaceRole"
-          },
-          "createdBy": {
-            "$ref": "#/components/schemas/Contributor"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "tokens": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ApiToken"
-            },
-            "description": "Oldest first."
-          }
-        },
-        "required": [
-          "id",
-          "workspaceId",
-          "name",
-          "role",
-          "createdAt",
-          "tokens"
-        ],
-        "description": "A service account for software, such as an AI agent. It belongs to one workspace, holds a role there like a person, and calls the API with its tokens. Agents are never owners."
       },
       "Contributor": {
         "type": "object",
@@ -1645,7 +1605,57 @@
           "name",
           "kind"
         ],
-        "description": "Who made it, a member still or not. Left out when their account is gone."
+        "description": "Who sent it last. Left out when their account is gone."
+      },
+      "Agent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The agent's user id, which acts in the workspace."
+          },
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/WorkspaceRole"
+          },
+          "createdBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Contributor"
+              },
+              {
+                "description": "Who made it, a member still or not. Left out when their account is gone."
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiToken"
+            },
+            "description": "Oldest first."
+          }
+        },
+        "required": [
+          "id",
+          "workspaceId",
+          "name",
+          "role",
+          "createdAt",
+          "tokens"
+        ],
+        "description": "A service account for software, such as an AI agent. It belongs to one workspace, holds a role there like a person, and calls the API with its tokens. Agents are never owners."
       },
       "ApiToken": {
         "type": "object",
@@ -4040,6 +4050,10 @@
                   "revokeTokens": {
                     "type": "boolean",
                     "description": "Whether to revoke the agent tokens they issued in this workspace too. Otherwise those keep working, for them as well if they kept one."
+                  },
+                  "cancelInvitations": {
+                    "type": "boolean",
+                    "description": "Whether to cancel the invitations they sent to this workspace too. Otherwise those keep letting people in, themselves as well if they invited an address of theirs."
                   }
                 },
                 "required": [
@@ -4140,6 +4154,20 @@
             "required": false,
             "description": "Whether to revoke the agent tokens they issued in this workspace too. Otherwise those keep working, for them as well if they kept one.",
             "name": "revokeTokens",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "Whether to cancel the invitations they sent to this workspace too. Otherwise those keep letting people in, themselves as well if they invited an address of theirs."
+            },
+            "required": false,
+            "description": "Whether to cancel the invitations they sent to this workspace too. Otherwise those keep letting people in, themselves as well if they invited an address of theirs.",
+            "name": "cancelInvitations",
             "in": "query"
           }
         ],

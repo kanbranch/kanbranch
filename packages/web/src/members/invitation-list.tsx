@@ -34,7 +34,7 @@ export function InvitationList({ workspace }: { workspace: Workspace }) {
 }
 
 function InvitationItem({
-  invitation: { id, email, role, expiresAt },
+  invitation: { id, email, role, createdBy, expiresAt },
   workspace,
 }: {
   invitation: Invitation;
@@ -70,7 +70,7 @@ function InvitationItem({
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate font-medium">{email}</span>
         <span className="truncate text-muted-foreground text-xs">
-          Invited, until{" "}
+          Invited{createdBy && ` by ${createdBy.name}`}, until{" "}
           {new Date(expiresAt).toLocaleDateString(undefined, { dateStyle: "medium" })}
         </span>
       </div>

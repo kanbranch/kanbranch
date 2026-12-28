@@ -79,6 +79,17 @@ export async function deleteInvitation(db: Database, id: string): Promise<void> 
   await db.delete(invitations).where(eq(invitations.id, id));
 }
 
+/** Cancels the invitations to the workspace that the user sent. */
+export async function deleteInvitationsBy(
+  db: Database,
+  workspaceId: string,
+  userId: string,
+): Promise<void> {
+  await db
+    .delete(invitations)
+    .where(and(eq(invitations.workspaceId, workspaceId), eq(invitations.createdBy, userId)));
+}
+
 /** Forgets the workspace's invitation of `email`, if any, as when they were added. */
 export async function forgetInvitation(
   db: Database,
