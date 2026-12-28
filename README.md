@@ -64,7 +64,30 @@ Agents use KanBranch through its MCP server, which KanBranch serves at `/api/mcp
    }
    ```
 
-Clients that only start local servers can run the MCP server from a clone of this repository instead, with Node 22.12 or newer and pnpm. Run `pnpm install` there, then add it with the address and token in its environment:
+Clients that only start local servers, such as Claude Desktop through its configuration file, reach it through [mcp-remote](https://github.com/punkpeye/mcp-remote), which needs Node:
+
+```json
+{
+  "mcpServers": {
+    "kanbranch": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote@0.20.0",
+        "https://kanbranch.example.com/api/mcp",
+        "--no-oauth",
+        "--header",
+        "Authorization:${AUTH_HEADER}"
+      ],
+      "env": { "AUTH_HEADER": "Bearer kb_..." }
+    }
+  }
+}
+```
+
+For a KanBranch without HTTPS, add `"--allow-http"` to `args`.
+
+They can also run the MCP server from a clone of this repository, with Node 22.12 or newer and pnpm. Run `pnpm install` there, then add it with the address and token in its environment:
 
 ```sh
 claude mcp add kanbranch \
