@@ -28,6 +28,7 @@ const app = createApp({
   db: connection.db,
   auth: config.auth,
   events,
+  limits: config.limits,
   webRoot: config.webRoot,
   sourceUrl: config.sourceUrl,
   log,

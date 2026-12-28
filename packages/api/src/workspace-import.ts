@@ -10,7 +10,7 @@ import {
   type SetChange,
   type UnlockCondition,
 } from "@kanbranch/core";
-import { LIMITS, type Limited } from "./limits";
+import type { Limited, Limits } from "./limits";
 import type { Issue } from "./problem";
 import type {
   ExportedBoard,
@@ -32,15 +32,16 @@ function numberIn(ref: string): number | undefined {
 const MAX_ISSUES = 100;
 
 /**
- * What keeps the parts of a well-formed export from fitting together, worded for people: names
- * and numbers used twice or naming nothing, links closing a loop, rules on cards that aren't
- * prerequisites. The database or the app would break on each; the API makes none of them.
+ * What keeps a well-formed export out, worded for people: more of something than `limits` allow, or
+ * parts that don't fit together, such as names and numbers used twice or naming nothing, links
+ * closing a loop, and rules on cards that aren't prerequisites. The database or the app would break
+ * on each of those; the API makes none of them.
  *
  * @returns The first ones found, at most `MAX_ISSUES`.
  */
-export function importIssues(file: WorkspaceExport): Issue[] {
+export function importIssues(file: WorkspaceExport, limits: Limits): Issue[] {
   const issues: Issue[] = [];
-  for (const issue of findIssues(file)) {
+  for (const issue of findIssues(file, limits)) {
     issues.push(issue);
     if (issues.length === MAX_ISSUES) {
       break;
@@ -50,17 +51,22 @@ export function importIssues(file: WorkspaceExport): Issue[] {
 }
 
 /** Finds the issues one by one, so that whoever has enough of them can stop. */
-function* findIssues({ workspace, boards }: WorkspaceExport): Generator<Issue> {
-  yield* tooMany("boards", boards, "boards");
-  yield* tooMany("workspace.tags", workspace.tags, "tags");
+function* findIssues({ workspace, boards }: WorkspaceExport, limits: Limits): Generator<Issue> {
+  yield* tooMany("boards", boards, "boards", limits.boards);
+  yield* tooMany("workspace.tags", workspace.tags, "tags", limits.tags);
   for (const kind of CARD_SCALES) {
-    yield* tooMany(`workspace.levels.${kind}`, workspace.levels[kind], "levels");
+    yield* tooMany(`workspace.levels.${kind}`, workspace.levels[kind], "levels", limits.levels);
   }
   for (const [index, board] of boards.entries()) {
-    yield* tooMany(`boards.${index}.columns`, board.columns, "columns");
-    yield* tooMany(`boards.${index}`, cardsOf(board), "cards");
+    yield* tooMany(`boards.${index}.columns`, board.columns, "columns", limits.columns);
+    yield* tooMany(`boards.${index}`, cardsOf(board), "cards", limits.cards);
     for (const kind of CARD_SCALES) {
-      yield* tooMany(`boards.${index}.levels.${kind}`, board.levels[kind] ?? [], "levels");
+      yield* tooMany(
+        `boards.${index}.levels.${kind}`,
+        board.levels[kind] ?? [],
+        "levels",
+        limits.levels,
+      );
     }
   }
 
@@ -126,9 +132,14 @@ function* findIssues({ workspace, boards }: WorkspaceExport): Generator<Issue> {
   }
 }
 
-function* tooMany(path: string, items: readonly unknown[], what: Limited): Generator<Issue> {
-  if (items.length > LIMITS[what]) {
-    yield { path, message: `It has ${items.length} ${what}, and may have ${LIMITS[what]}.` };
+function* tooMany(
+  path: string,
+  items: readonly unknown[],
+  what: Limited,
+  most: number,
+): Generator<Issue> {
+  if (items.length > most) {
+    yield { path, message: `It has ${items.length} ${what}, and may have ${most}.` };
   }
 }
 

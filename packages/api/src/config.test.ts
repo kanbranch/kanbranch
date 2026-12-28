@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ConfigError, loadConfig } from "./config";
+import { DEFAULT_LIMITS } from "./limits";
 
 const REQUIRED = {
   DATABASE_URL: "postgres://user:secret@localhost:5432/kanbranch",
@@ -30,7 +31,22 @@ describe("loadConfig", () => {
       },
       proxyHops: 0,
       deletedKeepDays: 30,
+      limits: DEFAULT_LIMITS,
     });
+  });
+
+  it("takes other limits on what accounts make and ask, each on its own", () => {
+    const { limits } = loadConfig({
+      ...REQUIRED,
+      MAX_WORKSPACES_PER_PERSON: "3",
+      MAX_REQUESTS_PER_MINUTE: "600",
+    });
+    expect(limits).toEqual({ ...DEFAULT_LIMITS, workspaces: 3, requestsPerMinute: 600 });
+    for (const wrong of ["0", "", "1.5", "many"]) {
+      expect(String(configError({ ...REQUIRED, MAX_CARDS_PER_BOARD: wrong }))).toContain(
+        "MAX_CARDS_PER_BOARD",
+      );
+    }
   });
 
   it("reads how many proxies requests pass through", () => {

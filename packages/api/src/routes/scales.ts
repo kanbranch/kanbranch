@@ -2,7 +2,7 @@ import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { BoardChange } from "@kanbranch/core";
 import type { Database, DeletedLevel } from "@kanbranch/db";
 import { changesAnything, valueChange, withoutUnchanged } from "../history";
-import { assertRoomFor, LIMITS } from "../limits";
+import { assertRoomFor, DEFAULT_LIMITS, type Limits } from "../limits";
 import { positionAgain, positionBefore } from "../positions";
 import { type AppEnv, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
@@ -86,7 +86,9 @@ const createLevelRoute = createRoute({
     400: problemContent("The body is invalid, or another level has the name."),
     403: problemContent(FORBIDDEN),
     404: problemContent("No such scale."),
-    409: problemContent(`The scale has ${LIMITS.levels} levels, the most it may.`),
+    409: problemContent(
+      `The scale has ${DEFAULT_LIMITS.levels} levels, the most it may unless the server sets another limit.`,
+    ),
   },
 });
 
@@ -220,7 +222,7 @@ const restoreScaleRoute = createRoute({
   },
 });
 
-export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
+export function scaleRoutes({ db, limits }: { db: Database; limits: Limits }): OpenAPIHono<AppEnv> {
   /**
    * The level, if the caller may change it. The board whose own it is, or every board of the
    * workspace that shares it when `reachesCards`, stays locked until the transaction ends.
@@ -312,7 +314,7 @@ export function scaleRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         await requireWorkspace(tx, scale.workspaceId, userId, "manageScales");
         await checkNameIsFree(tx, scaleId, name);
         const others = await listLevels(tx, scaleId);
-        assertRoomFor("levels", others.length);
+        assertRoomFor(limits, "levels", others.length);
         const position = positionBefore(others, beforeId);
         if (position === undefined) {
           throw invalidField("beforeId", BEFORE_ID_MESSAGE);

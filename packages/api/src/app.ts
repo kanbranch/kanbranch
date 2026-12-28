@@ -10,7 +10,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { bearerToken } from "./api-tokens";
 import { AUTH_PREFIX, type AuthSettings, createAuth, SESSION_COOKIE } from "./auth";
 import { clientAddresses, peerAddress, withClientAddress } from "./client-address";
-import { limitRequests, REQUESTS_PER_MINUTE } from "./limits";
+import { DEFAULT_LIMITS, type Limits, limitRequests } from "./limits";
 import { LiveEvents } from "./live-events";
 import { type Logger, stdoutLogger } from "./log";
 import { logMailer, type Mailer } from "./mail";
@@ -98,6 +98,8 @@ export interface AppOptions {
   readonly events?: LiveEvents;
   /** Defaults to `DEFAULT_STREAM_LIMITS`. */
   readonly streamLimits?: StreamLimits;
+  /** What accounts may make and ask of the server. Defaults to `DEFAULT_LIMITS`. */
+  readonly limits?: Limits;
   /** The web app's build to serve beside the API, as the production image does. */
   readonly webRoot?: string | undefined;
   /** Where this server's source code is. Without it, the app links to none. */
@@ -131,6 +133,7 @@ export function createApp({
   log = stdoutLogger,
   events = new LiveEvents(log),
   streamLimits = DEFAULT_STREAM_LIMITS,
+  limits = DEFAULT_LIMITS,
   webRoot,
   sourceUrl,
   mailer = logMailer(log),
@@ -140,7 +143,7 @@ export function createApp({
 }: AppOptions): OpenAPIHono<AppEnv> {
   const app = createRouter();
   const auth = createAuth(db, authSettings, mailer, log);
-  const limitRequestsPerAccount = limitRequests();
+  const limitRequestsPerAccount = limitRequests(limits.requestsPerMinute);
   const requirePrincipal = authenticate({ auth, db });
 
   app.use(requestId());
@@ -169,7 +172,7 @@ export function createApp({
     );
   }
   // Only once they may import, as reading so much from anyone would be too generous.
-  app.use(`${API_PREFIX}${IMPORT_PATH}`, importGuard({ db }), bodiesUpTo(MAX_IMPORT_BYTES));
+  app.use(`${API_PREFIX}${IMPORT_PATH}`, importGuard({ db, limits }), bodiesUpTo(MAX_IMPORT_BYTES));
 
   const mcp = createKanbranchHttpHandler(
     async (request) => app.request(request),
@@ -188,18 +191,18 @@ export function createApp({
 
   app.route("/", healthRoutes({ db, log }));
   app.route(API_PREFIX, aboutRoutes({ db, sourceUrl, auth: authSettings }));
-  app.route(API_PREFIX, workspaceRoutes({ db }));
+  app.route(API_PREFIX, workspaceRoutes({ db, limits }));
   app.route(API_PREFIX, memberRoutes({ db, log, mailer, auth: authSettings }));
   app.route(API_PREFIX, invitationRoutes({ db }));
-  app.route(API_PREFIX, agentRoutes({ db }));
-  app.route(API_PREFIX, boardRoutes({ db }));
+  app.route(API_PREFIX, agentRoutes({ db, limits }));
+  app.route(API_PREFIX, boardRoutes({ db, limits }));
   app.route(API_PREFIX, eventRoutes({ db, events, limits: streamLimits }));
-  app.route(API_PREFIX, columnRoutes({ db }));
-  app.route(API_PREFIX, cardRoutes({ db }));
+  app.route(API_PREFIX, columnRoutes({ db, limits }));
+  app.route(API_PREFIX, cardRoutes({ db, limits }));
   app.route(API_PREFIX, dependencyRoutes({ db }));
   app.route(API_PREFIX, historyRoutes({ db }));
-  app.route(API_PREFIX, scaleRoutes({ db }));
-  app.route(API_PREFIX, tagRoutes({ db }));
+  app.route(API_PREFIX, scaleRoutes({ db, limits }));
+  app.route(API_PREFIX, tagRoutes({ db, limits }));
   app.route(API_PREFIX, preferenceRoutes({ db }));
   app.route(API_PREFIX, savedTreeRoutes({ db }));
 
@@ -226,7 +229,7 @@ export function createApp({
       description: [
         "Kanban boards whose cards unlock through dependency trees.",
         `People sign up and in through Better Auth under \`${AUTH_PREFIX}\` and send its session cookie. Agents send an API token as \`Authorization: Bearer <token>\`. Every route that needs one or the other answers 401 without it.`,
-        `Each person and agent may make ${REQUESTS_PER_MINUTE} requests a minute; more answer 429.`,
+        `Each person and agent may make ${limits.requestsPerMinute} requests a minute; more answer 429.`,
         "Rows in workspaces you are not a member of answer 404, as if they did not exist.",
       ].join("\n\n"),
     },

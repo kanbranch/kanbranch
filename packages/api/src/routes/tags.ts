@@ -1,7 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { nextTagColor } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
-import { assertRoomFor, LIMITS } from "../limits";
+import { assertRoomFor, DEFAULT_LIMITS, type Limits } from "../limits";
 import { type AppEnv, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, problemContent } from "../problem";
 import {
@@ -69,7 +69,7 @@ const createTagRoute = createRoute({
     400: problemContent("The body is invalid, or another tag has the name."),
     404: problemContent("No such workspace."),
     409: problemContent(
-      `Another tag got the name at the same moment, or the workspace has ${LIMITS.tags} tags, the most it may.`,
+      `Another tag got the name at the same moment, or the workspace has ${DEFAULT_LIMITS.tags} tags, the most it may unless the server sets another limit.`,
     ),
   },
 });
@@ -110,7 +110,7 @@ const deleteTagRoute = createRoute({
   },
 });
 
-export function tagRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
+export function tagRoutes({ db, limits }: { db: Database; limits: Limits }): OpenAPIHono<AppEnv> {
   /** @throws ProblemError 404 when the tag doesn't exist or is in another workspace. */
   async function tagOf(tx: Database, tagId: string, userId: string): Promise<TagRow> {
     const tag = await findTag(tx, tagId, userId);
@@ -143,7 +143,7 @@ export function tagRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       await requireWorkspace(db, workspaceId, principalOf(c).userId);
       await checkNameIsFree(workspaceId, name);
       const others = await listTags(db, workspaceId);
-      assertRoomFor("tags", others.length);
+      assertRoomFor(limits, "tags", others.length);
       const chosen = color ?? nextTagColor(others.map((tag) => tag.color));
       const tag = await insertTag(db, { workspaceId, name, color: chosen });
       return c.json(toTag(tag), 201);

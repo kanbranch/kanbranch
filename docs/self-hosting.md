@@ -166,7 +166,21 @@ People can restore a deleted card from its board's history, and undo deleting a 
 
 ## Limits
 
-So that no account can wear the server out, each person owns at most 100 workspaces, a workspace has 500 boards, a board has 10,000 cards, and each person or agent makes 1,200 requests a minute. These are far more than normal use takes, and the API's reference lists the others.
+So that no account can wear the server out, what each one makes and asks is limited, far past what normal use takes. To change a limit, set it in `.env`, to 1 or more, and restart:
+
+| Variable                    | Default | Limits                                          |
+| --------------------------- | ------- | ----------------------------------------------- |
+| `MAX_WORKSPACES_PER_PERSON` | 100     | Workspaces a person owns                        |
+| `MAX_BOARDS_PER_WORKSPACE`  | 500     | Boards in a workspace                           |
+| `MAX_AGENTS_PER_WORKSPACE`  | 200     | Agents in a workspace                           |
+| `MAX_TOKENS_PER_AGENT`      | 50      | Tokens an agent has                             |
+| `MAX_TAGS_PER_WORKSPACE`    | 1000    | Tags in a workspace                             |
+| `MAX_LEVELS_PER_SCALE`      | 100     | Levels of priority, and of complexity           |
+| `MAX_COLUMNS_PER_BOARD`     | 100     | Columns on a board                              |
+| `MAX_CARDS_PER_BOARD`       | 10000   | Cards on a board                                |
+| `MAX_REQUESTS_PER_MINUTE`   | 1200    | Requests each person or agent makes in a minute |
+
+A lower limit deletes nothing: who is past it only can't add more. Pages load a board's cards all at once, so more than 10,000 make it slow, and arranging them all in the tree may not fit in one request, which holds 1 MB.
 
 ## Agents
 

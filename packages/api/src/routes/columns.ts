@@ -2,7 +2,7 @@ import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { judgeMove } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import { changesAnything, valueChange, withoutUnchanged } from "../history";
-import { assertRoomFor, LIMITS } from "../limits";
+import { assertRoomFor, DEFAULT_LIMITS, type Limits } from "../limits";
 import { lockedAfterRecategorizing } from "../locks";
 import { positionAgain, positionBefore } from "../positions";
 import { type AppEnv, principalOf } from "../principal";
@@ -52,7 +52,9 @@ const createColumnRoute = createRoute({
     201: jsonResponse("The new column.", columnSchema),
     400: problemContent("The body is invalid."),
     404: problemContent("No such board."),
-    409: problemContent(`The board has ${LIMITS.columns} columns, the most it may.`),
+    409: problemContent(
+      `The board has ${DEFAULT_LIMITS.columns} columns, the most it may unless the server sets another limit.`,
+    ),
   },
 });
 
@@ -127,7 +129,13 @@ const restoreColumnRoute = createRoute({
   },
 });
 
-export function columnRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
+export function columnRoutes({
+  db,
+  limits,
+}: {
+  db: Database;
+  limits: Limits;
+}): OpenAPIHono<AppEnv> {
   return createRouter()
     .openapi(createColumnRoute, async (c) => {
       const { boardId } = c.req.valid("param");
@@ -138,7 +146,7 @@ export function columnRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         throw notFound("Board", boardId);
       }
       const others = await listColumnPositions(db, boardId);
-      assertRoomFor("columns", others.length);
+      assertRoomFor(limits, "columns", others.length);
       const position = positionBefore(others, beforeId);
       if (position === undefined) {
         throw invalidField("beforeId", BEFORE_ID_MESSAGE);
@@ -277,7 +285,7 @@ export function columnRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         }
         const { name, category, position } = deleted.contents;
         const others = await listColumnPositions(tx, board.id);
-        assertRoomFor("columns", others.length);
+        assertRoomFor(limits, "columns", others.length);
         const restored = await insertColumn(tx, {
           id: columnId,
           workspaceId: board.workspaceId,

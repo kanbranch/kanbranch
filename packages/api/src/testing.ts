@@ -11,6 +11,7 @@ import {
   type SignedInClient,
   signUp,
 } from "./in-process-client";
+import type { Limits } from "./limits";
 import { LiveEvents } from "./live-events";
 import type { LogFields, LogLevel } from "./log";
 import type { Mail } from "./mail";
@@ -87,9 +88,11 @@ export interface TestSession {
  * user, Ada. Call it at the top of a `describe`.
  *
  * @param streamLimits Replaces the app's event stream limits, e.g. to see them end quickly.
+ * @param limits Replaces how much accounts may make and ask, e.g. to reach the most quickly.
  */
 export function useRollbackClient(
   streamLimits?: StreamLimits,
+  limits?: Limits,
 ): (work: (client: TestUser, session: TestSession) => Promise<void>) => Promise<void> {
   let connection: DatabaseConnection;
   vi.setConfig({ testTimeout: DATABASE_TEST_TIMEOUT_MS });
@@ -108,7 +111,7 @@ export function useRollbackClient(
         const events = new LiveEvents();
         const mails: Mail[] = [];
         const mailer = { send: async (mail: Mail) => void mails.push(mail) };
-        const app = createApp({ db: tx, auth: TEST_AUTH, events, streamLimits, mailer });
+        const app = createApp({ db: tx, auth: TEST_AUTH, events, streamLimits, limits, mailer });
         const session: TestSession = {
           db: tx,
           events,

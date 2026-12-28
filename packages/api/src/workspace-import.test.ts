@@ -2,6 +2,7 @@ import { historyEntries, importedAuthors, users, verifications } from "@kanbranc
 import { eq, inArray } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { InProcessClient } from "./in-process-client";
+import { DEFAULT_LIMITS } from "./limits";
 import { createRouter, type Problem, ProblemError } from "./problem";
 import { importGuard } from "./routes/workspaces";
 import { isUserWithoutSignIn } from "./store/agents";
@@ -65,7 +66,8 @@ function exportOf(...cards: ExportedCard[]): WorkspaceExport {
   };
 }
 
-const messages = (file: WorkspaceExport) => importIssues(file).map(({ message }) => message);
+const messages = (file: WorkspaceExport) =>
+  importIssues(file, DEFAULT_LIMITS).map(({ message }) => message);
 
 describe("importIssues", () => {
   it("finds none in a file whose parts fit together", () => {
@@ -349,7 +351,7 @@ describe.skipIf(!hasTestDatabase)("workspace import", () => {
         c.set("principal", { userId, kind: "person" });
         return next();
       });
-      app.use(importGuard({ db }));
+      app.use(importGuard({ db, limits: DEFAULT_LIMITS }));
       app.post("/", async (c) => {
         started.resolve();
         await finish.promise;

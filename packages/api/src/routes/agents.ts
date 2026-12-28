@@ -2,7 +2,7 @@ import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { WorkspaceRole } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import { createApiToken } from "../api-tokens";
-import { assertRoomFor, LIMITS } from "../limits";
+import { assertRoomFor, DEFAULT_LIMITS, type Limits } from "../limits";
 import { type AppEnv, type Principal, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, problemContent } from "../problem";
 import {
@@ -77,7 +77,9 @@ const createAgentRoute = createRoute({
     400: problemContent("The body is invalid."),
     403: problemContent("Your role does not allow giving this role."),
     404: problemContent("No such workspace."),
-    409: problemContent(`The workspace has ${LIMITS.agents} agents, the most it may.`),
+    409: problemContent(
+      `The workspace has ${DEFAULT_LIMITS.agents} agents, the most it may unless the server sets another limit.`,
+    ),
   },
 });
 
@@ -134,7 +136,9 @@ const issueTokenRoute = createRoute({
     400: problemContent("The body is invalid."),
     403: problemContent("Your role does not allow managing this agent."),
     404: problemContent("No such agent."),
-    409: problemContent(`The agent has ${LIMITS.tokens} tokens, the most it may.`),
+    409: problemContent(
+      `The agent has ${DEFAULT_LIMITS.tokens} tokens, the most it may unless the server sets another limit.`,
+    ),
   },
 });
 
@@ -153,7 +157,7 @@ const revokeTokenRoute = createRoute({
   },
 });
 
-export function agentRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
+export function agentRoutes({ db, limits }: { db: Database; limits: Limits }): OpenAPIHono<AppEnv> {
   return createRouter()
     .openapi(listAgentsRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
@@ -170,7 +174,7 @@ export function agentRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         await lockWorkspace(tx, workspaceId);
         const workspace = await requireMemberManager(tx, workspaceId, principal);
         assertCanManageRole(workspace.role, role);
-        assertRoomFor("agents", (await listAgents(tx, workspaceId)).length);
+        assertRoomFor(limits, "agents", (await listAgents(tx, workspaceId)).length);
         const agent = await insertAgent(tx, {
           workspaceId,
           name,
@@ -215,7 +219,7 @@ export function agentRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
       const expiresAt = tokenExpiry(c.req.valid("json").expiresAt, "expiresAt");
       const principal = principalOf(c);
       const issued = await manageAgent(db, agentId, principal, async (tx, agent) => {
-        assertRoomFor("tokens", (await listApiTokens(tx, [agentId])).length);
+        assertRoomFor(limits, "tokens", (await listApiTokens(tx, [agentId])).length);
         return issueToken(tx, agent, expiresAt, principal);
       });
       return c.json(issued, 201);

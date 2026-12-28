@@ -2,7 +2,7 @@ import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { DEFAULT_BOARD_COLUMNS, guardedArray } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import { changesAnything, valueChange, withoutUnchanged } from "../history";
-import { assertRoomFor, LIMITS } from "../limits";
+import { assertRoomFor, DEFAULT_LIMITS, type Limits } from "../limits";
 import { lockedCardsOf } from "../locks";
 import { type AppEnv, principalOf } from "../principal";
 import { createRouter, notFound, problemContent } from "../problem";
@@ -60,7 +60,9 @@ const createBoardRoute = createRoute({
     201: jsonResponse("The new board, with its columns.", boardDetailSchema),
     400: problemContent("The body is invalid."),
     404: problemContent("No such workspace."),
-    409: problemContent(`The workspace has ${LIMITS.boards} boards, the most it may.`),
+    409: problemContent(
+      `The workspace has ${DEFAULT_LIMITS.boards} boards, the most it may unless the server sets another limit.`,
+    ),
   },
 });
 
@@ -153,13 +155,13 @@ const placeCardsRoute = createRoute({
   },
 });
 
-export function boardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
+export function boardRoutes({ db, limits }: { db: Database; limits: Limits }): OpenAPIHono<AppEnv> {
   return createRouter()
     .openapi(createBoardRoute, async (c) => {
       const { workspaceId } = c.req.valid("param");
       const { name, lockPolicy } = c.req.valid("json");
       const workspace = await requireWorkspace(db, workspaceId, principalOf(c).userId);
-      assertRoomFor("boards", (await listBoards(db, workspaceId)).length);
+      assertRoomFor(limits, "boards", (await listBoards(db, workspaceId)).length);
       const { board, columns } = await insertBoard(db, {
         workspaceId,
         name,

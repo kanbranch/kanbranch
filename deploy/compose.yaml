@@ -32,6 +32,15 @@ services:
       OIDC_CLIENT_ID:
       OIDC_CLIENT_SECRET:
       OIDC_NAME:
+      MAX_WORKSPACES_PER_PERSON:
+      MAX_BOARDS_PER_WORKSPACE:
+      MAX_AGENTS_PER_WORKSPACE:
+      MAX_TOKENS_PER_AGENT:
+      MAX_TAGS_PER_WORKSPACE:
+      MAX_LEVELS_PER_SCALE:
+      MAX_COLUMNS_PER_BOARD:
+      MAX_CARDS_PER_BOARD:
+      MAX_REQUESTS_PER_MINUTE:
     ports:
       # Loopback only: put a TLS proxy in front, or change the address to open it up.
       - "127.0.0.1:${PORT:-3000}:3000"

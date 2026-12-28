@@ -162,7 +162,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description You own 100 workspaces, the most a person may. */
+                /** @description You own 100 workspaces, the most a person may unless the server sets another limit. */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -232,7 +232,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description You own 100 workspaces, the most a person may. */
+                /** @description You own 100 workspaces, the most a person may unless the server sets another limit. */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1054,7 +1054,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The workspace has 200 agents, the most it may. */
+                /** @description The workspace has 200 agents, the most it may unless the server sets another limit. */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1257,7 +1257,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The agent has 50 tokens, the most it may. */
+                /** @description The agent has 50 tokens, the most it may unless the server sets another limit. */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1424,7 +1424,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The workspace has 500 boards, the most it may. */
+                /** @description The workspace has 500 boards, the most it may unless the server sets another limit. */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1827,7 +1827,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The board has 100 columns, the most it may. */
+                /** @description The board has 100 columns, the most it may unless the server sets another limit. */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2160,7 +2160,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The board has 10000 cards, the most it may. */
+                /** @description The board has 10000 cards, the most it may unless the server sets another limit. */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2727,7 +2727,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Its board has no column to put it in, or 10000 cards, the most it may. */
+                /** @description Its board has no column to put it in, or 10000 cards, the most it may unless the server sets another limit. */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -3047,7 +3047,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The scale has 100 levels, the most it may. */
+                /** @description The scale has 100 levels, the most it may unless the server sets another limit. */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -3633,7 +3633,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Another tag got the name at the same moment, or the workspace has 1000 tags, the most it may. */
+                /** @description Another tag got the name at the same moment, or the workspace has 1000 tags, the most it may unless the server sets another limit. */
                 409: {
                     headers: {
                         [name: string]: unknown;

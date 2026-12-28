@@ -12,7 +12,7 @@ import type { Database } from "@kanbranch/db";
 import { cardRestoration, restorationLoss } from "../card-restoration";
 import { cardRevision, matchesRevision } from "../card-revision";
 import { cardAtChange, recordCardEdit, setChange } from "../history";
-import { assertRoomFor, LIMITS } from "../limits";
+import { assertRoomFor, DEFAULT_LIMITS, type Limits } from "../limits";
 import { graphOf, lockedCardsOf, stripCardFromRules } from "../locks";
 import { arrangedOrder, orderWithBefore, withSequentialPositions } from "../positions";
 import { type AppEnv, principalOf } from "../principal";
@@ -123,7 +123,9 @@ const createCardRoute = createRoute({
     201: jsonResponse("The new card.", cardSchema),
     400: problemContent("The body is invalid."),
     404: problemContent("No such board."),
-    409: problemContent(`The board has ${LIMITS.cards} cards, the most it may.`),
+    409: problemContent(
+      `The board has ${DEFAULT_LIMITS.cards} cards, the most it may unless the server sets another limit.`,
+    ),
   },
 });
 
@@ -317,12 +319,12 @@ const restoreCardRoute = createRoute({
     201: jsonResponse("The card, back on its board.", restoredCardSchema),
     404: problemContent("No deleted card with this id, or it was restored already."),
     409: problemContent(
-      `Its board has no column to put it in, or ${LIMITS.cards} cards, the most it may.`,
+      `Its board has no column to put it in, or ${DEFAULT_LIMITS.cards} cards, the most it may unless the server sets another limit.`,
     ),
   },
 });
 
-export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
+export function cardRoutes({ db, limits }: { db: Database; limits: Limits }): OpenAPIHono<AppEnv> {
   /** The column a body names, if it is on the board, which `userId` can reach. */
   async function columnOnBoard(
     columnId: string,
@@ -525,7 +527,7 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
         await checkLevels(tx, board, fields);
         await checkTags(tx, board.workspaceId, tagIds);
         const contents = await loadBoardContents(tx, boardId, userId);
-        assertRoomFor("cards", contents.cards.length);
+        assertRoomFor(limits, "cards", contents.cards.length);
         const siblings = cardIdsIn(contents, column.id);
         if (beforeId !== undefined && !siblings.includes(beforeId)) {
           throw invalidField("beforeId", BEFORE_ID_MESSAGE);
@@ -854,7 +856,7 @@ export function cardRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
           listBoardScales(tx, board),
           listTags(tx, board.workspaceId),
         ]);
-        assertRoomFor("cards", contents.cards.length);
+        assertRoomFor(limits, "cards", contents.cards.length);
         const levelIdsOf = (kind: CardScale) => new Set(scales[kind].levels.map(({ id }) => id));
         const restoration = cardRestoration(cardId, deleted.contents, {
           contents,
