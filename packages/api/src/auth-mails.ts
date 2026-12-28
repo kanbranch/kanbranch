@@ -39,7 +39,7 @@ export function confirmEmailMail(user: Recipient, link: string, publicUrl: strin
     subject: "Confirm your email for KanBranch",
     text: [
       `Hello ${user.name},`,
-      `Confirm that ${user.email} is yours, so that people can add you to their workspaces on KanBranch at ${publicUrl}. Open this link within ${CONFIRM_LINK_HOURS} hours:`,
+      `Confirm that ${user.email} is yours, so that people can add you to their workspaces on KanBranch at ${publicUrl}. Open this link within ${CONFIRM_LINK_HOURS} hours, in a browser where you are signed in:`,
       link,
       "If you didn't create this account, ignore this email.",
     ].join("\n\n"),
@@ -61,7 +61,7 @@ export function approveEmailChangeMail(
     subject: "Approve your new email for KanBranch",
     text: [
       `Hello ${user.name},`,
-      `Someone asked to change the email of your KanBranch account at ${publicUrl} from ${user.email} to ${newEmail}. To approve it, open this link within ${CONFIRM_LINK_HOURS} hours:`,
+      `Someone asked to change the email of your KanBranch account at ${publicUrl} from ${user.email} to ${newEmail}. To approve it, open this link within ${CONFIRM_LINK_HOURS} hours, in a browser where you are signed in:`,
       link,
       `We'll then email ${newEmail} a link to confirm it, and your email changes once it is opened.`,
       "If it wasn't you, ignore this email, and change your password: your email stays as it is.",
@@ -76,7 +76,7 @@ export function confirmNewEmailMail(user: Recipient, link: string, publicUrl: st
     subject: "Confirm your new email for KanBranch",
     text: [
       `Hello ${user.name},`,
-      `Confirm that ${user.email} is yours to make it the email of your KanBranch account at ${publicUrl}. Open this link within ${CONFIRM_LINK_HOURS} hours:`,
+      `Confirm that ${user.email} is yours to make it the email of your KanBranch account at ${publicUrl}. Open this link within ${CONFIRM_LINK_HOURS} hours, in a browser where you are signed in:`,
       link,
       "If you didn't ask for this, ignore this email.",
     ].join("\n\n"),

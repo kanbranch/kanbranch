@@ -42,7 +42,7 @@ Without a mail server, each email goes to KanBranch's log instead, in a line wit
 docker compose logs kanbranch | grep "Email not sent"
 ```
 
-A confirmation link works for a day; people ask for a new one in their settings. A reset link works for an hour, once, and signs the account out everywhere.
+A confirmation link works for a day, in a browser signed in to the account it is for; people ask for a new one in their settings. Someone who finds their address already taken can reset its password, which signs out whoever used it. A reset link works for an hour, once, and signs the account out everywhere.
 
 ## Sign in through your own provider
 

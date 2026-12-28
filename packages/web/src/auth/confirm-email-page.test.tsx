@@ -20,6 +20,15 @@ describe("ConfirmEmailPage", () => {
     );
   });
 
+  it("asks people who aren't signed in to do so first", async () => {
+    renderApp("/confirm-email?error=SIGN_IN_FIRST", fakeApi(), { signedIn: false });
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Sign in to the account this link is for",
+    );
+    expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/sign-in");
+  });
+
   it("says an email change was approved, and what comes next", async () => {
     renderApp("/confirm-email?change=approved", fakeApi(), { signedIn: false });
 

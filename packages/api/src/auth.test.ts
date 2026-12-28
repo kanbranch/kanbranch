@@ -55,8 +55,12 @@ async function postAuth(
 }
 
 /** Signs in as `email` and returns the session's cookie, for Better Auth's own endpoints. */
-async function sessionCookie(session: TestSession, email: string): Promise<string> {
-  const response = await postAuth(session, "/sign-in/email", { email, password: TEST_PASSWORD });
+async function sessionCookie(
+  session: TestSession,
+  email: string,
+  password = TEST_PASSWORD,
+): Promise<string> {
+  const response = await postAuth(session, "/sign-in/email", { email, password });
   expect(response.status).toBe(200);
   return response.headers
     .getSetCookie()
@@ -64,11 +68,23 @@ async function sessionCookie(session: TestSession, email: string): Promise<strin
     .join("; ");
 }
 
-/** Opens the link in an email, as a browser would, and returns where it leads. */
-async function openLink(session: TestSession, mail: Mail | undefined): Promise<URL> {
+/**
+ * Opens the link in an email, as a browser would, signed in with `cookie` when given, and
+ * returns where it leads.
+ */
+async function openLink(
+  session: TestSession,
+  mail: Mail | undefined,
+  cookie?: string,
+): Promise<URL> {
   const link = mail?.text.match(/https?:\/\/\S+\/api\/auth\/\S+/)?.[0];
   expect(link).toBeDefined();
-  const response = await session.fetch(new Request(link ?? "", { redirect: "manual" }));
+  const response = await session.fetch(
+    new Request(link ?? "", {
+      redirect: "manual",
+      ...(cookie !== undefined && { headers: { Cookie: cookie } }),
+    }),
+  );
   expect(response.status).toBe(302);
   return new URL(response.headers.get("Location") ?? "", TEST_AUTH.publicUrl);
 }
@@ -171,9 +187,50 @@ describe.skipIf(!hasTestDatabase)("email confirmation", () => {
       expect(others).toEqual([]);
       expect(await isConfirmed(session, grace.userId)).toBe(false);
 
-      await openLink(session, mail);
+      const cookie = await sessionCookie(session, grace.email);
+      expect((await openLink(session, mail, cookie)).href).toBe(CONFIRM_PAGE);
 
       expect(await isConfirmed(session, grace.userId)).toBe(true);
+    });
+  });
+
+  it("confirms nothing unless signed in to the link's account", async () => {
+    await withClient(async (ada, session) => {
+      const squatter = await session.signUp("Grace", { emailVerified: false });
+      const mail = mailsAbout(session, CONFIRM_SUBJECT).find(({ to }) => to === squatter.email);
+
+      expect((await openLink(session, mail)).href).toBe(`${CONFIRM_PAGE}?error=SIGN_IN_FIRST`);
+      const others = await sessionCookie(session, ada.email);
+      expect((await openLink(session, mail, others)).href).toBe(
+        `${CONFIRM_PAGE}?error=INVALID_USER`,
+      );
+
+      expect(await isConfirmed(session, squatter.userId)).toBe(false);
+    });
+  });
+
+  it("lets an address's owner take over an account someone else made with it", async () => {
+    await withClient(async (_ada, session) => {
+      const squatter = await session.signUp("Grace", { emailVerified: false });
+      await requestReset(session, squatter.email);
+      const token = await resetToken(session);
+      await postAuth(session, "/reset-password", { token, newPassword: NEW_PASSWORD });
+      expect((await squatter.get("/workspaces")).status).toBe(401);
+
+      const cookie = await sessionCookie(session, squatter.email, NEW_PASSWORD);
+      const mail = mailsAbout(session, CONFIRM_SUBJECT).find(({ to }) => to === squatter.email);
+      await openLink(session, mail, cookie);
+
+      expect(await isConfirmed(session, squatter.userId)).toBe(true);
+    });
+  });
+
+  it("leaves an invalid link to Better Auth, which says so", async () => {
+    await withClient(async (_ada, session) => {
+      const link = `${TEST_AUTH.publicUrl}${AUTH_PREFIX}/verify-email?token=nonsense&callbackURL=%2Fconfirm-email`;
+      const response = await session.fetch(new Request(link, { redirect: "manual" }));
+
+      expect(response.headers.get("Location")).toBe("/confirm-email?error=INVALID_TOKEN");
     });
   });
 
@@ -218,12 +275,18 @@ describe.skipIf(!hasTestDatabase)("account changes", () => {
       expect(approval?.to).toBe(ada.email);
       expect(approval?.text).toContain(newEmail);
 
-      expect((await openLink(session, approval)).href).toBe(approvedPage);
+      expect((await openLink(session, approval)).href).toBe(`${approvedPage}&error=SIGN_IN_FIRST`);
+      expect(mailsAbout(session, NEW_EMAIL_SUBJECT)).toEqual([]);
+      expect((await openLink(session, approval, cookie)).href).toBe(approvedPage);
       expect(await userRow(session, ada.userId)).toMatchObject({ email: ada.email });
 
       const confirmation = mailsAbout(session, NEW_EMAIL_SUBJECT);
       expect(confirmation.map(({ to }) => to)).toEqual([newEmail]);
-      expect((await openLink(session, confirmation[0])).href).toBe(CONFIRM_PAGE);
+      expect((await openLink(session, confirmation[0])).href).toBe(
+        `${CONFIRM_PAGE}?error=SIGN_IN_FIRST`,
+      );
+      expect(await userRow(session, ada.userId)).toMatchObject({ email: ada.email });
+      expect((await openLink(session, confirmation[0], cookie)).href).toBe(CONFIRM_PAGE);
       expect(await userRow(session, ada.userId)).toMatchObject({
         email: newEmail,
         emailVerified: true,
@@ -251,7 +314,7 @@ describe.skipIf(!hasTestDatabase)("account changes", () => {
       });
 
       const mail = mailsAbout(session, CONFIRM_SUBJECT).find(({ to }) => to === newEmail);
-      expect((await openLink(session, mail)).href).toBe(CONFIRM_PAGE);
+      expect((await openLink(session, mail, cookie)).href).toBe(CONFIRM_PAGE);
       expect(await userRow(session, grace.userId)).toMatchObject({ emailVerified: true });
     });
   });

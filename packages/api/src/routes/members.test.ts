@@ -207,13 +207,21 @@ describe.skipIf(!hasTestDatabase)("invitations", () => {
     );
   }
 
-  /** Opens the last link emailed to `email` that confirms it. */
-  async function confirmEmail(session: TestSession, email: string): Promise<void> {
+  /** Opens the last link emailed to `email` that confirms it, signed in with `cookie` if given. */
+  async function openConfirmation(session: TestSession, email: string, cookie = ""): Promise<void> {
     const mail = session.mails.findLast(
       ({ to, subject }) => to === email && subject.startsWith("Confirm"),
     );
     const link = mail?.text.match(/http\S+\/api\/auth\/\S+/)?.[0] ?? "";
-    expect((await session.fetch(new Request(link))).status).toBe(302);
+    const request = new Request(link, { headers: { Cookie: cookie } });
+    expect((await session.fetch(request)).status).toBe(302);
+  }
+
+  /** Signs in to the account of `email` and confirms the address there. */
+  async function confirmEmail(session: TestSession, email: string): Promise<void> {
+    const signedIn = await postAuth(session, "/sign-in/email", { email, password: TEST_PASSWORD });
+    const cookies = signedIn.headers.getSetCookie().map((cookie) => cookie.split(";", 1)[0]);
+    await openConfirmation(session, email, cookies.join("; "));
   }
 
   it("invites someone without an account, who joins once they confirm the address", async () => {
@@ -249,6 +257,19 @@ describe.skipIf(!hasTestDatabase)("invitations", () => {
       await confirmEmail(session, bob.email);
 
       expect((await bob.get(`/workspaces/${workspaceId}`)).status).toBe(200);
+    });
+  });
+
+  it("keeps out someone who signed up with the invited address, though its owner opens the link", async () => {
+    await withClient(async (ada, session) => {
+      const workspaceId = await workspaceOf(ada);
+      const squatter = await session.signUp("Bob", { emailVerified: false });
+      await invite(ada, workspaceId, squatter.email, "admin");
+
+      await openConfirmation(session, squatter.email);
+
+      expect((await squatter.get(`/workspaces/${workspaceId}`)).status).toBe(404);
+      expect(await invited(ada, workspaceId)).toEqual([`${squatter.email} admin`]);
     });
   });
 

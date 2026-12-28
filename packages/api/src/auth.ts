@@ -1,6 +1,8 @@
 import { accounts, type Database, sessions, users, verifications } from "@kanbranch/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { verifyJWT } from "better-auth/crypto";
 import {
   approveEmailChangeMail,
   CONFIRM_LINK_HOURS,
@@ -28,6 +30,13 @@ export const SESSION_COOKIE = `${COOKIE_PREFIX}.session_token`;
 
 /** The web app's page that says whether a link confirmed an address. */
 const CONFIRM_EMAIL_PATH = "/confirm-email";
+
+/** Better Auth's endpoint that emailed links to confirm an address or approve changing it open. */
+const VERIFY_EMAIL_PATH = "/verify-email";
+
+/** What the confirmation page is told when nobody is signed in, or someone else is. */
+const SIGN_IN_FIRST = "SIGN_IN_FIRST";
+const INVALID_USER = "INVALID_USER";
 
 /** The web app's page for signing in, which words the `error` it is given. */
 const SIGN_IN_PATH = "/sign-in";
@@ -72,6 +81,10 @@ export interface AuthSettings {
  * the change from a link sent there, then confirms the new address from a link sent to it, which
  * leads to the page the change named without its query, so that page can tell the two apart. An
  * unconfirmed one changes at once, and the new address gets a link to confirm it.
+ *
+ * Those links only work in a browser signed in to the account they are for. Anyone can sign up with
+ * an address they don't own, so its owner opening the link must not confirm it for them. An owner
+ * who finds their address taken resets its password, which signs the other person out.
  *
  * It takes each request's client address, which its limits count by, from
  * `CLIENT_ADDRESS_HEADER` alone, which the app sets.
@@ -140,6 +153,29 @@ export function createAuth(
       },
     },
     account: { updateAccountOnSignIn: false },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== VERIFY_EMAIL_PATH) {
+          return;
+        }
+        const claims = await verifyJWT(String(ctx.query?.token), secret);
+        // Better Auth words what is wrong with a token itself.
+        if (claims === null) {
+          return;
+        }
+        const session = await getSessionFromCtx(ctx);
+        if (session !== null && session.user.id === claims.userId) {
+          return;
+        }
+        // Never to the link's own `callbackURL`, which nothing has checked yet.
+        const page = new URL(CONFIRM_EMAIL_PATH, publicUrl);
+        if (claims.requestType === "change-email-confirmation") {
+          page.searchParams.set("change", "approved");
+        }
+        page.searchParams.set("error", session === null ? SIGN_IN_FIRST : INVALID_USER);
+        throw ctx.redirect(page.href);
+      }),
+    },
     databaseHooks: {
       user: { update: { after: (user) => joinInvited(user.id) } },
       session: { create: { after: (session) => joinInvited(session.userId) } },
