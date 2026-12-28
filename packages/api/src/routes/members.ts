@@ -5,6 +5,7 @@ import type { Logger } from "../log";
 import { type Mailer, sendInBackground } from "../mail";
 import { type AppEnv, type Principal, principalOf } from "../principal";
 import { createRouter, invalidField, notFound, ProblemError, problemContent } from "../problem";
+import { RateLimit } from "../rate-limit";
 import {
   invitationSchema,
   jsonBody,
@@ -15,7 +16,6 @@ import {
   toMember,
   workspaceRoleSchema,
 } from "../schemas";
-import { SendLimit } from "../send-limit";
 import {
   forgetInvitation,
   INVITATION_DAYS,
@@ -131,7 +131,7 @@ export function memberRoutes({
   /** Where invitations lead. */
   publicUrl: string;
 }): OpenAPIHono<AppEnv> {
-  const sendLimit = new SendLimit({ limit: INVITATIONS_PER_HOUR, windowMs: 60 * 60 * 1000 });
+  const invitationLimit = new RateLimit({ limit: INVITATIONS_PER_HOUR, windowMs: 60 * 60 * 1000 });
 
   return createRouter()
     .openapi(listMembersRoute, async (c) => {
@@ -183,7 +183,7 @@ export function memberRoutes({
             `${MAX_INVITATIONS} people are invited already, the most a workspace may have. Cancel some first.`,
           );
         }
-        if (!sendLimit.take(principal.userId)) {
+        if (!invitationLimit.take(principal.userId)) {
           throw new ProblemError(
             429,
             `You sent ${INVITATIONS_PER_HOUR} invitations in the last hour. Try again later.`,

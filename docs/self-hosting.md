@@ -132,7 +132,7 @@ docker compose up --detach
 
 To go back to an older version of KanBranch, restore a backup made with it, and start that version instead of the newer one.
 
-Owners and admins can also download one workspace as a JSON file, from its settings: its boards, cards and history, without accounts or agents' tokens. Anyone can make a new workspace from such a file, on the same server or another, when creating one. It doesn't replace backups, which hold every workspace and account.
+Owners and admins can also download one workspace as a JSON file, from its settings: its boards, cards and history, without accounts or agents' tokens. Anyone who confirmed their email can make a new workspace from such a file, on the same server or another, when creating one, up to 20 an hour. It doesn't replace backups, which hold every workspace and account.
 
 If your proxy limits the size of requests, let it take 20 MB for imports. nginx allows 1 MB unless told: add `client_max_body_size 20m;`.
 

@@ -31,7 +31,7 @@ async function readExport(file: File): Promise<WorkspaceExport> {
 
 /**
  * Why an import failed, in words for people: the first thing wrong with the file, with where it
- * is in it, and how many more there are. One wrong file can have thousands.
+ * is in it, and whether there are more. The API stops looking after some, so not how many.
  */
 export function importErrorMessage(error: unknown): string {
   const issues = error instanceof ApiError ? (error.problem?.issues ?? []) : [];
@@ -44,5 +44,5 @@ export function importErrorMessage(error: unknown): string {
     return first.message;
   }
   const where = `${first.message} (in ${first.path})`;
-  return issues.length === 1 ? where : `${where} More problems: ${issues.length - 1}.`;
+  return issues.length === 1 ? where : `${where} There are more problems.`;
 }

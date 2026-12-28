@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ColumnCategory } from "./column-category";
+import { guardedArray } from "./guarded-array";
 
 /** Met when the card sits in a column of the `done` category. */
 export interface CardDoneCondition<Id extends string = string> {
@@ -59,17 +60,17 @@ function conditionUnion(children: z.ZodType<UnlockCondition>) {
     cardDoneSchema,
     z.strictObject({
       type: z.literal("all"),
-      conditions: z.array(children),
+      conditions: guardedArray(children),
     }),
     z.strictObject({
       type: z.literal("any"),
-      conditions: z.array(children).min(1),
+      conditions: guardedArray(children).min(1),
     }),
     z
       .strictObject({
         type: z.literal("atLeast"),
         count: z.int().min(1),
-        conditions: z.array(children).min(1),
+        conditions: guardedArray(children).min(1),
       })
       .refine((condition) => condition.count <= condition.conditions.length, {
         message: "count cannot exceed the number of conditions.",
@@ -184,7 +185,10 @@ export function referencedCards<Id extends string>(condition: UnlockCondition<Id
       case "all":
       case "any":
       case "atLeast":
-        pending.push(...current.conditions);
+        // One by one, as spreading very many into a call overflows the stack.
+        for (const child of current.conditions) {
+          pending.push(child);
+        }
         break;
       default: {
         const unhandled: never = current;

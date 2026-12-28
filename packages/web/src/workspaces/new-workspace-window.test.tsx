@@ -112,7 +112,7 @@ describe("NewWorkspaceWindow", () => {
     });
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toBe(
-        "Card #1 requires #2, which is not on its board. (in boards.0) More problems: 1.",
+        "Card #1 requires #2, which is not on its board. (in boards.0) There are more problems.",
       ),
     );
     expect(screen.getByRole("dialog", { name: "New workspace" })).toBeDefined();

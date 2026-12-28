@@ -2,7 +2,8 @@ import { historyEntries, importedAuthors, users, verifications } from "@kanbranc
 import { eq, inArray } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { InProcessClient } from "./in-process-client";
-import type { Problem } from "./problem";
+import { createRouter, type Problem, ProblemError } from "./problem";
+import { importGuard } from "./routes/workspaces";
 import { isUserWithoutSignIn } from "./store/agents";
 import {
   addAgent,
@@ -108,6 +109,11 @@ describe("importIssues", () => {
     expect(
       messages(exportOf(card(1), card(2, { unlockCondition: { type: "cardDone", card: "#1" } }))),
     ).toEqual(["The rule of card #2 names cards it doesn't require: #1."]);
+  });
+
+  it("stops looking after a hundred problems", () => {
+    const strangers = Array.from({ length: 1000 }, (_, index) => index + 2);
+    expect(messages(exportOf(card(1, { prerequisites: strangers })))).toHaveLength(100);
   });
 });
 
@@ -286,6 +292,73 @@ describe.skipIf(!hasTestDatabase)("workspace import", () => {
       });
       const { body } = await client.get<{ items: Ids[] }>("/workspaces");
       expect(body.items).toEqual([]);
+    });
+  });
+
+  it("tells of one wrong item per list, however many there are", async () => {
+    await withClient(async (client) => {
+      const many = <Item>(item: Item) => Array.from({ length: 200_000 }, () => item);
+      const wrongCard = (fields: object) => exportOf({ ...card(1), ...fields });
+      const files: unknown[] = [
+        { boards: many(0) },
+        { ...exportOf(), boards: many({}) },
+        wrongCard({ prerequisites: many(0) }),
+        wrongCard({ tags: many(0) }),
+        wrongCard({ unlockCondition: { type: "all", conditions: many(0) } }),
+      ];
+      for (const file of files) {
+        const { status, body } = await client.post<Problem>("/workspaces/import", file);
+        expect(status).toBe(400);
+        expect(body.issues?.length).toBeLessThan(20);
+      }
+
+      const unknown = Object.fromEntries(many(0).map((value, index) => [`key ${index}`, value]));
+      const { body } = await client.post<Problem>("/workspaces/import", unknown);
+      expect(JSON.stringify(body).length).toBeLessThan(5000);
+    });
+  });
+
+  it("is only for people with a confirmed email, a number of times an hour", async () => {
+    await withClient(async (client, { signUp }) => {
+      const unconfirmed = await signUp("Grace", { emailVerified: false });
+      expect(await unconfirmed.post("/workspaces/import", exportOf())).toMatchObject({
+        status: 403,
+        body: { detail: expect.stringContaining("Confirm your email") },
+      });
+
+      const statuses: number[] = [];
+      for (let count = 0; count < 21; count++) {
+        statuses.push((await client.post("/workspaces/import", {})).status);
+      }
+      expect(statuses).toEqual([...Array(20).fill(400), 429]);
+      expect((await (await signUp("Bob")).post("/workspaces/import", {})).status).toBe(400);
+    });
+  });
+
+  it("takes one import at a time from each person", async () => {
+    await withClient(async ({ userId }, { db }) => {
+      const started = Promise.withResolvers<void>();
+      const finish = Promise.withResolvers<void>();
+      const app = createRouter();
+      app.use((c, next) => {
+        c.set("principal", { userId, kind: "person" });
+        return next();
+      });
+      app.use(importGuard({ db }));
+      app.post("/", async (c) => {
+        started.resolve();
+        await finish.promise;
+        return c.body(null, 204);
+      });
+      app.onError((error, c) => c.body(null, error instanceof ProblemError ? error.status : 500));
+      const send = () => Promise.resolve(app.request("/", { method: "POST" }));
+
+      const first = send();
+      await started.promise;
+      expect((await send()).status).toBe(429);
+      finish.resolve();
+      expect((await first).status).toBe(204);
+      expect((await send()).status).toBe(204);
     });
   });
 

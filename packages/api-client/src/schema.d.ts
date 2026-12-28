@@ -181,7 +181,7 @@ export interface paths {
         put?: never;
         /**
          * Make a workspace from an exported one, with you as its owner
-         * @description Always a new workspace, saved whole or not at all. Cards keep their numbers. People and agents it names show as authors of what they did, by name only: they are not members, nor linked to accounts here. People only, as when creating a workspace.
+         * @description Always a new workspace, saved whole or not at all. Cards keep their numbers. People and agents it names show as authors of what they did, by name only: they are not members, nor linked to accounts here. People with a confirmed email only, one at a time and at most 20 an hour.
          */
         post: {
             parameters: {
@@ -214,7 +214,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Agents can't create workspaces. */
+                /** @description Agents can't create workspaces, and your email has to be confirmed. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -225,6 +225,15 @@ export interface paths {
                 };
                 /** @description The body is too big. */
                 413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description You are importing another workspace, or imported too many lately. */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };

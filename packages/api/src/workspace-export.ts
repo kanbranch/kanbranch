@@ -4,6 +4,7 @@ import {
   type CardAtChange,
   type CardEdits,
   type CardScale,
+  guardedArray,
   mapCards,
   type SetChange,
   type UnlockCondition,
@@ -69,7 +70,7 @@ const exportedCardSchema = z
     number: cardNumberSchema,
     title: titleSchema,
     description: descriptionSchema,
-    prerequisites: z.array(cardNumberSchema).openapi({
+    prerequisites: guardedArray(cardNumberSchema).openapi({
       description: "The numbers of the cards of its board it requires, oldest link first.",
     }),
     unlockCondition: unlockConditionField.openapi({
@@ -80,7 +81,7 @@ const exportedCardSchema = z
       description: "A level of its board's `levels`, or of the workspace's when those are null.",
     }),
     complexity: z.string().nullable().openapi({ description: "As `priority`." }),
-    tags: z.array(z.string()),
+    tags: guardedArray(z.string()),
     createdAt: z.iso.datetime(),
     createdBy: exportedAuthorSchema,
     updatedAt: z.iso.datetime(),
@@ -93,13 +94,13 @@ const exportedColumnSchema = z
   .strictObject({
     name: nameSchema,
     category: categorySchema,
-    cards: z.array(exportedCardSchema).openapi({
+    cards: guardedArray(exportedCardSchema).openapi({
       description: "Newest to the column first. Each person's own order is not included.",
     }),
   })
   .openapi("ExportedColumn");
 
-const levelsSchema = z.array(exportedLevelSchema);
+const levelsSchema = guardedArray(exportedLevelSchema);
 const boardLevelsSchema = levelsSchema.nullable().openapi({
   description: "Its own levels, lowest first, or null while it uses the workspace's.",
 });
@@ -110,16 +111,14 @@ const exportedBoardSchema = z
     lockPolicy: lockPolicySchema,
     createdAt: z.iso.datetime(),
     levels: z.strictObject({ priority: boardLevelsSchema, complexity: boardLevelsSchema }),
-    columns: z.array(exportedColumnSchema).openapi({ description: "In display order." }),
-    history: z
-      .array(
-        z.strictObject({
-          at: z.iso.datetime(),
-          by: exportedAuthorSchema,
-          change: exportedChangeSchema,
-        }),
-      )
-      .openapi({ description: "Its changes, oldest first." }),
+    columns: guardedArray(exportedColumnSchema).openapi({ description: "In display order." }),
+    history: guardedArray(
+      z.strictObject({
+        at: z.iso.datetime(),
+        by: exportedAuthorSchema,
+        change: exportedChangeSchema,
+      }),
+    ).openapi({ description: "Its changes, oldest first." }),
   })
   .openapi("ExportedBoard");
 
@@ -143,9 +142,9 @@ export const workspaceExportSchema = z
       levels: z
         .strictObject({ priority: levelsSchema, complexity: levelsSchema })
         .openapi({ description: "Lowest first." }),
-      tags: z.array(exportedTagSchema),
+      tags: guardedArray(exportedTagSchema),
     }),
-    boards: z.array(exportedBoardSchema).openapi({ description: "Oldest first." }),
+    boards: guardedArray(exportedBoardSchema).openapi({ description: "Oldest first." }),
   })
   .openapi("WorkspaceExport", {
     description:

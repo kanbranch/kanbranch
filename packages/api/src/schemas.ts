@@ -6,6 +6,7 @@ import {
   COLUMN_CATEGORIES,
   DEFAULT_BOARD_COLUMNS,
   type Dependency,
+  guardedArray,
   LEVEL_COLORS,
   LOCK_POLICIES,
   MAX_PRESET_COLUMNS,
@@ -552,7 +553,7 @@ function valueChangeOf<Value extends z.ZodType>(value: Value) {
 }
 
 function setChangeOf<Item extends z.ZodType>(item: Item) {
-  return z.object({ added: z.array(item).readonly(), removed: z.array(item).readonly() });
+  return z.object({ added: guardedArray(item).readonly(), removed: guardedArray(item).readonly() });
 }
 
 const levelNameChange = valueChangeOf(z.string().nullable()).optional().openapi({

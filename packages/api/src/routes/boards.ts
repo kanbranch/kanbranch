@@ -1,5 +1,5 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
-import { DEFAULT_BOARD_COLUMNS } from "@kanbranch/core";
+import { DEFAULT_BOARD_COLUMNS, guardedArray } from "@kanbranch/core";
 import type { Database } from "@kanbranch/db";
 import { changesAnything, valueChange, withoutUnchanged } from "../history";
 import { lockedCardsOf } from "../locks";
@@ -132,8 +132,7 @@ const placeCardsRoute = createRoute({
     params: boardParams,
     body: jsonBody(
       z.strictObject({
-        spots: z
-          .array(cardTreeSpotSchema)
+        spots: guardedArray(cardTreeSpotSchema)
           .min(1)
           .refine(
             (spots) => new Set(spots.map(({ cardId }) => cardId)).size === spots.length,

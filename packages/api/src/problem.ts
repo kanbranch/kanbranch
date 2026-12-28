@@ -102,19 +102,29 @@ export function problemContent(description: string) {
   return { description, content: { [PROBLEM_CONTENT_TYPE]: { schema: problemSchema } } };
 }
 
+/** Longer than any message for people. Some name what a request holds, which may be megabytes. */
+const MAX_ISSUE_MESSAGE_LENGTH = 1000;
+
+function shortened({ path, message }: Issue): Issue {
+  return message.length <= MAX_ISSUE_MESSAGE_LENGTH
+    ? { path, message }
+    : { path, message: `${message.slice(0, MAX_ISSUE_MESSAGE_LENGTH)}...` };
+}
+
 export function problemResponse(
   c: Context,
   status: ContentfulStatusCode,
   detail?: string,
   options: ProblemOptions = {},
 ): Response {
-  const { kind, ...extensions } = options;
+  const { kind, issues, ...extensions } = options;
   const problem: Problem = {
     ...(kind === undefined
       ? { type: "about:blank", title: STATUS_CODES[status] ?? "Error" }
       : { type: PROBLEM_TYPES[kind].type, title: PROBLEM_TYPES[kind].title }),
     status,
     ...(detail === undefined ? {} : { detail }),
+    ...(issues === undefined ? {} : { issues: issues.map(shortened) }),
     ...extensions,
   };
   return c.body(JSON.stringify(problem), status, { "Content-Type": PROBLEM_CONTENT_TYPE });

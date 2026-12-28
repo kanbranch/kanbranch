@@ -4,6 +4,7 @@ import {
   type CardEdits,
   type CardScale,
   type Dependency,
+  guardedArray,
   invalidReferences,
   judgeMove,
 } from "@kanbranch/core";
@@ -257,8 +258,7 @@ const arrangeCardsRoute = createRoute({
     params: z.object({ columnId: z.uuid() }),
     body: jsonBody(
       z.strictObject({
-        cardIds: z
-          .array(z.uuid())
+        cardIds: guardedArray(z.uuid())
           .min(1)
           .refine((ids) => new Set(ids).size === ids.length, "Must name each card once."),
       }),

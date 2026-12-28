@@ -31,7 +31,7 @@ import { preferenceRoutes } from "./routes/preferences";
 import { savedTreeRoutes } from "./routes/saved-trees";
 import { scaleRoutes } from "./routes/scales";
 import { tagRoutes } from "./routes/tags";
-import { IMPORT_PATH, workspaceRoutes } from "./routes/workspaces";
+import { IMPORT_PATH, importGuard, workspaceRoutes } from "./routes/workspaces";
 import { UNLOCK_CONDITION_COMPONENT } from "./schemas";
 import { webApp } from "./web-app";
 
@@ -164,8 +164,8 @@ export function createApp({
   app.use(`${API_PREFIX}/*`, (c, next) =>
     PUBLIC_PATHS.has(c.req.path) ? next() : requirePrincipal(c, next),
   );
-  // Only once signed in, as reading so much from anyone would be too generous.
-  app.use(`${API_PREFIX}${IMPORT_PATH}`, bodiesUpTo(MAX_IMPORT_BYTES));
+  // Only once they may import, as reading so much from anyone would be too generous.
+  app.use(`${API_PREFIX}${IMPORT_PATH}`, importGuard({ db }), bodiesUpTo(MAX_IMPORT_BYTES));
 
   const mcp = createKanbranchHttpHandler(
     async (request) => app.request(request),

@@ -1,6 +1,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "@hono/zod-openapi";
+import { GuardedArray, unlockConditionSchema } from "@kanbranch/core";
 import { createDatabase, type DatabaseConnection } from "@kanbranch/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { API_PREFIX, createApp } from "./app";
@@ -136,6 +138,50 @@ describe("app without a reachable database", () => {
 
   it("serves the same document as the committed openapi.json (else run `pnpm generate:api`)", async () => {
     expect(await servedOpenApiDocument()).toEqual(await readOpenApiFile());
+  });
+
+  it("bounds every array a request may hold, by length or by stopping at a wrong item", async () => {
+    const app = createApp({ db: connection.db, auth: TEST_AUTH });
+    const unbounded: string[] = [];
+    function visit(schema: unknown, path: string, seen: ReadonlySet<unknown>): void {
+      if (!(schema instanceof z.core.$ZodType) || seen.has(schema)) {
+        return;
+      }
+      const { def } = schema._zod;
+      const isArray = def.type === "array";
+      if (isArray && !(schema instanceof GuardedArray) && !hasMaxLength(schema)) {
+        unbounded.push(path);
+      }
+      const inside = new Set([...seen, schema]);
+      const parts = Object.entries(def.type === "object" ? { ...def, ...shapeOf(schema) } : def);
+      for (const [name, part] of parts) {
+        for (const each of Array.isArray(part) ? part : [part]) {
+          visit(each, `${path}.${name}`, inside);
+        }
+      }
+    }
+    function hasMaxLength(schema: z.core.$ZodType): boolean {
+      return (schema._zod.def.checks ?? []).some(({ _zod }) => _zod.def.check === "max_length");
+    }
+    function shapeOf(schema: z.core.$ZodType): object {
+      return schema instanceof z.core.$ZodObject ? schema._zod.def.shape : {};
+    }
+    let bodies = 0;
+    for (const definition of app.openAPIRegistry.definitions) {
+      if (definition.type === "route") {
+        const { method, path, request } = definition.route;
+        const content = request?.body?.content["application/json"];
+        const schema = content && "schema" in content ? content.schema : undefined;
+        if (schema !== undefined) {
+          bodies += 1;
+          visit(schema, `${method} ${path}`, new Set());
+        }
+      }
+    }
+    visit(unlockConditionSchema, "unlock rule", new Set());
+
+    expect(bodies).toBeGreaterThan(20);
+    expect(unbounded).toEqual([]);
   });
 
   it("rejects bodies over the size limit with a 413 problem", async () => {

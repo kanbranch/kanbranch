@@ -27,30 +27,37 @@ function numberIn(ref: string): number | undefined {
   return match?.[1] === undefined ? undefined : Number(match[1]);
 }
 
+/** How many problems of a file are told at most. A wrong one could have millions. */
+const MAX_ISSUES = 100;
+
 /**
  * What keeps the parts of a well-formed export from fitting together, worded for people: names
  * and numbers used twice or naming nothing, links closing a loop, rules on cards that aren't
  * prerequisites. The database or the app would break on each; the API makes none of them.
+ *
+ * @returns The first ones found, at most `MAX_ISSUES`.
  */
 export function importIssues(file: WorkspaceExport): Issue[] {
-  const { workspace, boards } = file;
   const issues: Issue[] = [];
-  const report = (path: string, message: string) => issues.push({ path, message });
-
-  function reportRepeated(path: string, what: string, names: readonly string[]): void {
-    for (const name of repeated(names.map((each) => each.toLowerCase()))) {
-      report(path, `${what} "${name}" is there twice.`);
+  for (const issue of findIssues(file)) {
+    issues.push(issue);
+    if (issues.length === MAX_ISSUES) {
+      break;
     }
   }
+  return issues;
+}
 
+/** Finds the issues one by one, so that whoever has enough of them can stop. */
+function* findIssues({ workspace, boards }: WorkspaceExport): Generator<Issue> {
   for (const kind of CARD_SCALES) {
-    reportRepeated(
+    yield* repeatedNames(
       `workspace.levels.${kind}`,
       `The ${kind} level`,
       workspace.levels[kind].map(({ name }) => name),
     );
   }
-  reportRepeated(
+  yield* repeatedNames(
     "workspace.tags",
     "The tag",
     workspace.tags.map(({ name }) => name),
@@ -58,17 +65,20 @@ export function importIssues(file: WorkspaceExport): Issue[] {
 
   const numbers = boards.flatMap((board) => cardsOf(board).map(({ number }) => number));
   for (const number of repeated(numbers)) {
-    report("boards", `Two cards have the number #${number}.`);
+    yield { path: "boards", message: `Two cards have the number #${number}.` };
   }
   if (numbers.some((number) => number > workspace.lastCardNumber)) {
-    report("workspace.lastCardNumber", "Some cards have a number after the last one given.");
+    yield {
+      path: "workspace.lastCardNumber",
+      message: "Some cards have a number after the last one given.",
+    };
   }
 
   const tagNames = new Set(workspace.tags.map(({ name }) => name));
   for (const [index, board] of boards.entries()) {
     const path = `boards.${index}`;
     for (const kind of CARD_SCALES) {
-      reportRepeated(
+      yield* repeatedNames(
         `${path}.levels.${kind}`,
         `The ${kind} level`,
         (board.levels[kind] ?? []).map(({ name }) => name),
@@ -79,35 +89,54 @@ export function importIssues(file: WorkspaceExport): Issue[] {
       for (const card of cardsOf(board)) {
         const level = card[kind];
         if (level !== null && !levels.has(level)) {
-          report(path, `Card #${card.number} has a ${kind} its board lacks: "${level}".`);
+          yield {
+            path,
+            message: `Card #${card.number} has a ${kind} its board lacks: "${level}".`,
+          };
         }
       }
     }
     for (const card of cardsOf(board)) {
-      for (const tag of card.tags.filter((name) => !tagNames.has(name))) {
-        report(path, `Card #${card.number} has a tag the workspace lacks: "${tag}".`);
+      for (const tag of card.tags) {
+        if (!tagNames.has(tag)) {
+          yield { path, message: `Card #${card.number} has a tag the workspace lacks: "${tag}".` };
+        }
       }
       for (const tag of repeated(card.tags)) {
-        report(path, `Card #${card.number} has the tag "${tag}" twice.`);
+        yield { path, message: `Card #${card.number} has the tag "${tag}" twice.` };
       }
     }
-    issues.push(...linkIssues(board, path));
+    for (const message of linkProblems(board)) {
+      yield { path, message };
+    }
   }
-  return issues;
 }
 
-function linkIssues(board: ExportedBoard, path: string): Issue[] {
+function* repeatedNames(path: string, what: string, names: readonly string[]): Generator<Issue> {
+  for (const name of repeated(names.map((each) => each.toLowerCase()))) {
+    yield { path, message: `${what} "${name}" is there twice.` };
+  }
+}
+
+function* linkProblems(board: ExportedBoard): Generator<string> {
   const cards = cardsOf(board);
   const onBoard = new Set(cards.map(({ number }) => number));
-  const broken = cards.flatMap(({ number, prerequisites }) => [
-    ...prerequisites
-      .filter((prerequisite) => !onBoard.has(prerequisite))
-      .map((stranger) => `Card #${number} requires #${stranger}, which is not on its board.`),
-    ...repeated(prerequisites).map((twice) => `Card #${number} requires #${twice} twice.`),
-  ]);
+  let broken = false;
+  for (const { number, prerequisites } of cards) {
+    for (const prerequisite of prerequisites) {
+      if (!onBoard.has(prerequisite)) {
+        broken = true;
+        yield `Card #${number} requires #${prerequisite}, which is not on its board.`;
+      }
+    }
+    for (const twice of repeated(prerequisites)) {
+      broken = true;
+      yield `Card #${number} requires #${twice} twice.`;
+    }
+  }
   // The graph takes no such links, nor two cards with a number, which has been reported already.
-  if (broken.length > 0 || onBoard.size < cards.length) {
-    return broken.map((message) => ({ path, message }));
+  if (broken || onBoard.size < cards.length) {
+    return;
   }
   const graph = new DependencyGraph({
     nodes: cards.map(({ number }) => refOf(number)),
@@ -119,18 +148,16 @@ function linkIssues(board: ExportedBoard, path: string): Issue[] {
     ),
   });
   const cycle = graph.findCycle();
-  const messages =
-    cycle === undefined ? [] : [`Its cards require each other: ${cycle.join(", ")}.`];
+  if (cycle !== undefined) {
+    yield `Its cards require each other: ${cycle.join(", ")}.`;
+  }
   for (const { number, unlockCondition } of cards) {
     const strangers =
       unlockCondition === null ? [] : invalidReferences(refOf(number), unlockCondition, graph);
     if (strangers.length > 0) {
-      messages.push(
-        `The rule of card #${number} names cards it doesn't require: ${strangers.join(", ")}.`,
-      );
+      yield `The rule of card #${number} names cards it doesn't require: ${strangers.join(", ")}.`;
     }
   }
-  return messages.map((message) => ({ path, message }));
 }
 
 /** A board's cards, column by column. */

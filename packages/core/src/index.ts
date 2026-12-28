@@ -28,6 +28,7 @@ export {
   GraphError,
   UnknownNodeError,
 } from "./graph";
+export { GuardedArray, guardedArray } from "./guarded-array";
 export type { HistoryActor, HistoryLine, HistoryPart } from "./history-text";
 export { actorText, changeDetails, changeHeadline, lineText } from "./history-text";
 export type { CardMove, LockPolicy, MoveVerdict } from "./lock-policy";

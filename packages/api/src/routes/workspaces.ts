@@ -1,7 +1,9 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Database } from "@kanbranch/db";
+import type { MiddlewareHandler } from "hono";
 import { type AppEnv, type Principal, principalOf } from "../principal";
 import { createRouter, notFound, ProblemError, problemContent } from "../problem";
+import { RateLimit } from "../rate-limit";
 import {
   descriptionSchema,
   EMPTY_PATCH_MESSAGE,
@@ -14,6 +16,7 @@ import {
   toWorkspace,
   workspaceSchema,
 } from "../schemas";
+import { findUser } from "../store/users";
 import { loadWorkspaceContents } from "../store/workspace-contents";
 import { importWorkspace } from "../store/workspace-import";
 import {
@@ -47,19 +50,21 @@ const createWorkspaceRoute = createRoute({
 /** Relative to the API's prefix. Its bodies have a limit of their own, set in `createApp`. */
 export const IMPORT_PATH = "/workspaces/import";
 
+const IMPORTS_PER_HOUR = 20;
+
 const importWorkspaceRoute = createRoute({
   method: "post",
   path: IMPORT_PATH,
   tags,
   summary: "Make a workspace from an exported one, with you as its owner",
-  description:
-    "Always a new workspace, saved whole or not at all. Cards keep their numbers. People and agents it names show as authors of what they did, by name only: they are not members, nor linked to accounts here. People only, as when creating a workspace.",
+  description: `Always a new workspace, saved whole or not at all. Cards keep their numbers. People and agents it names show as authors of what they did, by name only: they are not members, nor linked to accounts here. People with a confirmed email only, one at a time and at most ${IMPORTS_PER_HOUR} an hour.`,
   request: { body: jsonBody(workspaceExportSchema) },
   responses: {
     201: jsonResponse("The new workspace.", workspaceSchema),
     400: problemContent("It is not an exported workspace, or its parts don't fit together."),
-    403: problemContent("Agents can't create workspaces."),
+    403: problemContent("Agents can't create workspaces, and your email has to be confirmed."),
     413: problemContent("The body is too big."),
+    429: problemContent("You are importing another workspace, or imported too many lately."),
   },
 });
 
@@ -139,6 +144,45 @@ const deleteWorkspaceRoute = createRoute({
     404: problemContent("No such workspace."),
   },
 });
+
+/**
+ * Lets a request to import a workspace through only when its sender may make one now. It goes
+ * before the body is read: reading and checking such big ones is the most work a request can ask
+ * of the server.
+ *
+ * @throws ProblemError 403 for agents and people whose email isn't confirmed, 429 for those who
+ *   have an import in progress or made too many in the last hour, failed ones included.
+ */
+export function importGuard({ db }: { db: Database }): MiddlewareHandler<AppEnv> {
+  const limit = new RateLimit({ limit: IMPORTS_PER_HOUR, windowMs: 60 * 60 * 1000 });
+  const importing = new Set<string>();
+
+  return async (c, next) => {
+    const userId = newOwner(principalOf(c));
+    const user = await findUser(db, userId);
+    if (!user?.emailVerified) {
+      throw new ProblemError(
+        403,
+        "Confirm your email before you import a workspace: Settings can send you a new link.",
+      );
+    }
+    if (importing.has(userId)) {
+      throw new ProblemError(429, "You are importing a workspace already. Wait until it is done.");
+    }
+    if (!limit.take(userId)) {
+      throw new ProblemError(
+        429,
+        `You imported ${IMPORTS_PER_HOUR} workspaces in the last hour. Try again later.`,
+      );
+    }
+    importing.add(userId);
+    try {
+      await next();
+    } finally {
+      importing.delete(userId);
+    }
+  };
+}
 
 export function workspaceRoutes({ db }: { db: Database }): OpenAPIHono<AppEnv> {
   return createRouter()

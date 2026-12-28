@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { SendLimit } from "./send-limit";
+import { RateLimit } from "./rate-limit";
 
-describe("SendLimit", () => {
-  it("counts each sender apart, and forgets what they sent once the window passes", () => {
-    const limit = new SendLimit({ limit: 2, windowMs: 1000 });
+describe("RateLimit", () => {
+  it("counts each person apart, and forgets what they did once the window passes", () => {
+    const limit = new RateLimit({ limit: 2, windowMs: 1000 });
 
     expect([limit.take("ada", 0), limit.take("ada", 500), limit.take("ada", 900)]).toEqual([
       true,
