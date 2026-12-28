@@ -5,3 +5,6 @@ allowBuilds:
   # Its install script picks Vue 2 or 3 support, and Vue 3, which Scalar uses, is its default.
   vue-demi: false
 saveExact: true
+overrides:
+  # Drizzle Kit's config loader asks for a version whose dev server any website could read.
+  "@esbuild-kit/core-utils>esbuild": 0.25.12
