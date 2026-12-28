@@ -88,7 +88,7 @@ pnpm install
 cp .env.example .env
 pnpm db:up        # development PostgreSQL, and Mailpit for emails at http://127.0.0.1:8025
 pnpm db:migrate
-pnpm db:seed      # optional: a demo board for demo@kanbranch.dev / kanbranch-demo
+pnpm db:seed      # optional: a demo board for demo@kanbranch.com / kanbranch-demo
 pnpm dev:api      # API on http://127.0.0.1:3000
 pnpm dev:web      # web app on http://127.0.0.1:5173
 ```

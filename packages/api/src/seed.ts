@@ -6,7 +6,7 @@ import { createDemoBoard } from "./demo-board";
 import { type InProcessClient, SignInError, signIn, signUp } from "./in-process-client";
 
 /** Development only: anyone who reads this file can sign in as the demo user. */
-const DEMO_USER = { name: "Demo", email: "demo@kanbranch.dev", password: "kanbranch-demo" };
+const DEMO_USER = { name: "Demo", email: "demo@kanbranch.com", password: "kanbranch-demo" };
 
 const config = loadConfig(process.env);
 const connection = createDatabase(config.databaseUrl);
