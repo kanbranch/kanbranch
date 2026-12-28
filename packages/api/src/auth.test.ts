@@ -169,6 +169,52 @@ describe.skipIf(!hasTestDatabase)("password reset", () => {
   });
 });
 
+describe.skipIf(!hasTestDatabase)("wrong passwords", () => {
+  const withClient = useRollbackClient();
+
+  /** Signs in as `email` `times` times, one after another, and returns the statuses. */
+  async function guess(session: TestSession, email: string, times: number): Promise<number[]> {
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt < times; attempt++) {
+      const body = { email, password: `wrong ${attempt}` };
+      statuses.push((await postAuth(session, "/sign-in/email", body)).status);
+    }
+    return statuses;
+  }
+
+  it("make the next try wait, whether or not the email has an account", async () => {
+    await withClient(async (ada, session) => {
+      for (const email of [ada.email, testEmail("nobody")]) {
+        expect(await guess(session, email, 6)).toEqual([401, 401, 401, 401, 401, 429]);
+        const right = await postAuth(session, "/sign-in/email", {
+          email: email.toUpperCase(),
+          password: TEST_PASSWORD,
+        });
+        expect(right.status).toBe(429);
+        expect(await right.json()).toMatchObject({
+          code: "TOO_MANY_WRONG_PASSWORDS",
+          message: expect.stringMatching(/Try again in \d seconds/),
+        });
+      }
+    });
+  });
+
+  it("from others don't keep out a browser that signed in before", async () => {
+    await withClient(async (ada, session) => {
+      const cookie = await sessionCookie(session, ada.email);
+      await guess(session, ada.email, 6);
+
+      const signIn = (email: string) =>
+        postAuth(session, "/sign-in/email", { email, password: TEST_PASSWORD }, cookie);
+      expect((await signIn(ada.email)).status).toBe(200);
+
+      const bob = await session.signUp("Bob");
+      await guess(session, bob.email, 6);
+      expect((await signIn(bob.email)).status).toBe(429);
+    });
+  });
+});
+
 describe.skipIf(!hasTestDatabase)("account names", () => {
   const withClient = useRollbackClient();
   const BAIT = "you won, visit evil.example";

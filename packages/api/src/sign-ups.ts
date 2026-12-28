@@ -1,5 +1,6 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
 import type { Database } from "@kanbranch/db";
+import { isSameSecret } from "./same-secret";
 import { listInvitationsOf } from "./store/invitations";
 import { hasPeople } from "./store/users";
 
@@ -35,10 +36,6 @@ export async function isInvited(
   db: Database,
   { email, code, secret }: { email: string; code: string; secret: string },
 ): Promise<boolean> {
-  const given = Buffer.from(code);
   const invitations = await listInvitationsOf(db, email);
-  return invitations.some(({ id }) => {
-    const expected = Buffer.from(invitationCode(id, secret));
-    return given.length === expected.length && timingSafeEqual(given, expected);
-  });
+  return invitations.some(({ id }) => isSameSecret(code, invitationCode(id, secret)));
 }

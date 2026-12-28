@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { accounts, type Database, sessions, users, verifications } from "@kanbranch/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -15,9 +16,11 @@ import {
   withoutCallbackQuery,
 } from "./auth-mails";
 import { CLIENT_ADDRESS_HEADER } from "./client-address";
+import { GrowingWait } from "./growing-wait";
 import type { Logger } from "./log";
 import { type Mailer, sendInBackground } from "./mail";
 import { type OidcSettings, oidcSignIn } from "./oidc";
+import { isSameSecret } from "./same-secret";
 import { INVITATION_HEADER, isInvited, type SignUpPolicy, signUpPolicyNow } from "./sign-ups";
 import { isUserWithoutSignIn } from "./store/agents";
 import { acceptInvitations } from "./store/invitations";
@@ -38,6 +41,12 @@ const VERIFY_EMAIL_PATH = "/verify-email";
 
 /** Better Auth's endpoint that makes an account with an email and a password. */
 const SIGN_UP_PATH = "/sign-up/email";
+
+const PASSWORD_SIGN_IN_PATH = "/sign-in/email";
+
+/** The cookie a browser keeps that signed in with a password before. */
+const KNOWN_BROWSER_COOKIE = "known_browser";
+const KNOWN_BROWSER_SECONDS = 365 * 24 * 60 * 60;
 
 /** What the confirmation page is told when nobody is signed in, or someone else is. */
 const SIGN_IN_FIRST = "SIGN_IN_FIRST";
@@ -100,6 +109,10 @@ export interface AuthSettings {
  * an address they don't own, so its owner opening the link must not confirm it for them. An owner
  * who finds their address taken resets its password, which signs the other person out.
  *
+ * Wrong passwords for one address, with or without an account, make the next try wait longer and
+ * longer, wherever they come from (`GrowingWait`). Browsers that signed in to the account before
+ * are known by a cookie and wait apart from the others, so guesses don't keep its owner out.
+ *
  * It takes each request's client address, which its limits count by, from
  * `CLIENT_ADDRESS_HEADER` alone, which the app sets.
  *
@@ -121,6 +134,38 @@ export function createAuth(
       await acceptInvitations(db, userId);
     } catch (error) {
       log.error("Could not accept someone's invitations", { userId, error });
+    }
+  }
+
+  const passwordWaits = new GrowingWait();
+
+  /** What a browser that signed in as `email` keeps in its cookie. */
+  function knownBrowserMark(email: string): string {
+    return createHmac("sha256", secret).update(`known-browser:${email}`).digest("base64url");
+  }
+
+  /**
+   * What wrong passwords for `email` count under, from a browser with this cookie, or undefined
+   * when they aren't worth counting, as no account has such an email.
+   */
+  function passwordWaitKey(email: unknown, cookie: string | null | undefined): string | undefined {
+    if (typeof email !== "string" || email.length > MAX_EMAIL_LENGTH) {
+      return undefined;
+    }
+    const address = email.toLowerCase();
+    const known = cookie ? isSameSecret(cookie, knownBrowserMark(address)) : false;
+    return `${known ? "known" : "any"}:${address}`;
+  }
+
+  /** @throws APIError 429 while wrong passwords for this email ask for a wait. */
+  function checkPasswordWait(key: string | undefined): void {
+    const wait = key === undefined ? undefined : passwordWaits.try(key);
+    if (wait !== undefined) {
+      const seconds = Math.ceil(wait / 1000);
+      throw new APIError("TOO_MANY_REQUESTS", {
+        message: `Too many wrong passwords for this email. Try again in ${seconds === 1 ? "a second" : `${seconds} seconds`}, or reset your password.`,
+        code: "TOO_MANY_WRONG_PASSWORDS",
+      });
     }
   }
 
@@ -183,7 +228,27 @@ export function createAuth(
     },
     account: { updateAccountOnSignIn: false },
     hooks: {
+      after: createAuthMiddleware(async (ctx) => {
+        const signedIn = ctx.context.newSession;
+        if (!signedIn || (ctx.path !== PASSWORD_SIGN_IN_PATH && ctx.path !== SIGN_UP_PATH)) {
+          return;
+        }
+        const email = signedIn.user.email.toLowerCase();
+        const { name, attributes } = ctx.context.createAuthCookie(KNOWN_BROWSER_COOKIE, {
+          maxAge: KNOWN_BROWSER_SECONDS,
+        });
+        const key = passwordWaitKey(email, ctx.getCookie(name));
+        if (key !== undefined) {
+          passwordWaits.succeed(key);
+        }
+        ctx.setCookie(name, knownBrowserMark(email), attributes);
+      }),
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === PASSWORD_SIGN_IN_PATH) {
+          const { name } = ctx.context.createAuthCookie(KNOWN_BROWSER_COOKIE);
+          checkPasswordWait(passwordWaitKey(ctx.body?.email, ctx.getCookie(name)));
+          return;
+        }
         if (ctx.path === SIGN_UP_PATH) {
           await checkSignUp(ctx.body?.email, ctx.headers?.get(INVITATION_HEADER));
           return;
@@ -256,6 +321,9 @@ export function createAuth(
     },
   });
 }
+
+/** The longest an email address may be. */
+const MAX_EMAIL_LENGTH = 320;
 
 /**
  * What is about to be written to a user, with its name, if any, trimmed.

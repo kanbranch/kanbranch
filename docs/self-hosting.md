@@ -83,7 +83,9 @@ kanbranch.example.com {
 }
 ```
 
-KanBranch allows each client 3 sign-in attempts in 10 seconds, and reads who the client is from the `X-Forwarded-For` header the proxy sets. Caddy sets it as it is. With nginx, add `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`: without it, every client looks like the proxy, and a few attempts lock everyone out for a while (KanBranch's log says so). If requests pass through another proxy or a CDN first, such as Cloudflare, set `PROXY_HOPS=2` in `.env`, and have your proxy keep the address the CDN adds (Caddy's `trusted_proxies`).
+After 5 wrong passwords for one email, wherever they come from, KanBranch asks for a wait before the next try, which grows up to 5 minutes. A browser that signed in to the account before counts apart, so nobody can keep its owner out.
+
+KanBranch also allows each client 3 sign-in attempts in 10 seconds, and reads who the client is from the `X-Forwarded-For` header the proxy sets. Caddy sets it as it is. With nginx, add `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`: without it, every client looks like the proxy, and a few attempts lock everyone out for a while (KanBranch's log says so). If requests pass through another proxy or a CDN first, such as Cloudflare, set `PROXY_HOPS=2` in `.env`, and have your proxy keep the address the CDN adds (Caddy's `trusted_proxies`).
 
 Any proxy works. Boards update live over server-sent events: KanBranch sends `X-Accel-Buffering: no`, which stops nginx from holding them back, and a ping every 15 seconds, so the default read timeouts are fine. Set HSTS in the proxy if the whole site is HTTPS.
 
