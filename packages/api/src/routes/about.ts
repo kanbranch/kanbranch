@@ -1,7 +1,10 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
-import { OIDC_PROVIDER_ID, type OidcSettings } from "../oidc";
+import type { Database } from "@kanbranch/db";
+import type { AuthSettings } from "../auth";
+import { OIDC_PROVIDER_ID } from "../oidc";
 import type { AppEnv } from "../principal";
 import { createRouter } from "../problem";
+import { SIGN_UP_POLICIES, signUpPolicyNow } from "../sign-ups";
 
 /** Below the API's prefix. Answers without a session, so the sign-in page can show it too. */
 export const ABOUT_PATH = "/about";
@@ -22,6 +25,10 @@ const aboutSchema = z
     signInProviders: z.array(signInProviderSchema).openapi({
       description: "Who else people may sign in through, besides an email and a password.",
     }),
+    signUps: z.enum(SIGN_UP_POLICIES).openapi({
+      description:
+        "Who may make an account with an email and a password now: anyone, or only people `invited` to a workspace. A server that takes only those is `open` until it has its first account.",
+    }),
   })
   .openapi("About");
 
@@ -40,14 +47,23 @@ const aboutRoute = createRoute({
 });
 
 export function aboutRoutes({
+  db,
   sourceUrl,
-  oidc,
+  auth: { oidc, signUps = "open" },
 }: {
+  db: Database;
   sourceUrl: string | undefined;
-  oidc: OidcSettings | undefined;
+  auth: AuthSettings;
 }): OpenAPIHono<AppEnv> {
   const signInProviders = oidc === undefined ? [] : [{ id: OIDC_PROVIDER_ID, name: oidc.name }];
-  return createRouter().openapi(aboutRoute, (c) =>
-    c.json({ sourceUrl: sourceUrl ?? null, signInProviders }, 200),
+  return createRouter().openapi(aboutRoute, async (c) =>
+    c.json(
+      {
+        sourceUrl: sourceUrl ?? null,
+        signInProviders,
+        signUps: await signUpPolicyNow(db, signUps),
+      },
+      200,
+    ),
   );
 }

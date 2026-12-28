@@ -4193,6 +4193,11 @@ export interface components {
             sourceUrl: string | null;
             /** @description Who else people may sign in through, besides an email and a password. */
             signInProviders: components["schemas"]["SignInProvider"][];
+            /**
+             * @description Who may make an account with an email and a password now: anyone, or only people `invited` to a workspace. A server that takes only those is `open` until it has its first account.
+             * @enum {string}
+             */
+            signUps: "open" | "invited";
         };
         SignInProvider: {
             /** @description What to start a sign-in with it by. */

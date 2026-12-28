@@ -18,6 +18,7 @@ import { CLIENT_ADDRESS_HEADER } from "./client-address";
 import type { Logger } from "./log";
 import { type Mailer, sendInBackground } from "./mail";
 import { type OidcSettings, oidcSignIn } from "./oidc";
+import { INVITATION_HEADER, isInvited, type SignUpPolicy, signUpPolicyNow } from "./sign-ups";
 import { isUserWithoutSignIn } from "./store/agents";
 import { acceptInvitations } from "./store/invitations";
 
@@ -34,6 +35,9 @@ const CONFIRM_EMAIL_PATH = "/confirm-email";
 
 /** Better Auth's endpoint that emailed links to confirm an address or approve changing it open. */
 const VERIFY_EMAIL_PATH = "/verify-email";
+
+/** Better Auth's endpoint that makes an account with an email and a password. */
+const SIGN_UP_PATH = "/sign-up/email";
 
 /** What the confirmation page is told when nobody is signed in, or someone else is. */
 const SIGN_IN_FIRST = "SIGN_IN_FIRST";
@@ -62,6 +66,8 @@ export interface AuthSettings {
   readonly rateLimit?: boolean;
   /** A provider people may sign in through, besides an email and a password. */
   readonly oidc?: OidcSettings | undefined;
+  /** Who may make an account with an email and a password. Defaults to `open`: anyone. */
+  readonly signUps?: SignUpPolicy | undefined;
 }
 
 /**
@@ -74,6 +80,10 @@ export interface AuthSettings {
  * confirmed, any other gets the link. A person with an account under the same email joins the two
  * only when both sides confirmed it, since anyone can claim an address they don't own. None of
  * the provider's tokens are kept.
+ *
+ * With `signUps` as `invited`, signing up with an email and a password takes the code from an
+ * invitation's link and the address it was sent to. The address alone isn't enough, as anyone may
+ * know who is invited. People from the provider need none.
  *
  * Agents and the authors of imports get no reset link and no account of any kind, so nobody ever
  * signs in as one.
@@ -101,7 +111,7 @@ export interface AuthSettings {
  */
 export function createAuth(
   db: Database,
-  { secret, publicUrl, rateLimit, oidc }: AuthSettings,
+  { secret, publicUrl, rateLimit, oidc, signUps = "open" }: AuthSettings,
   mailer: Mailer,
   log: Logger,
 ) {
@@ -111,6 +121,21 @@ export function createAuth(
       await acceptInvitations(db, userId);
     } catch (error) {
       log.error("Could not accept someone's invitations", { userId, error });
+    }
+  }
+
+  /** @throws APIError 403 when only invited people may sign up and this isn't one. */
+  async function checkSignUp(email: unknown, code: string | null | undefined): Promise<void> {
+    if ((await signUpPolicyNow(db, signUps)) === "open") {
+      return;
+    }
+    // The same whether or not the address is invited or has an account.
+    if (typeof email !== "string" || !code || !(await isInvited(db, { email, code, secret }))) {
+      throw new APIError("FORBIDDEN", {
+        message:
+          "Only invited people can create an account here. Open the link in your invitation, and use the address it was sent to.",
+        code: "INVITATION_NEEDED",
+      });
     }
   }
 
@@ -159,6 +184,10 @@ export function createAuth(
     account: { updateAccountOnSignIn: false },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === SIGN_UP_PATH) {
+          await checkSignUp(ctx.body?.email, ctx.headers?.get(INVITATION_HEADER));
+          return;
+        }
         if (ctx.path !== VERIFY_EMAIL_PATH) {
           return;
         }

@@ -19,15 +19,19 @@ const SUBMIT_TEXT: Record<AuthMode, { idle: string; pending: string }> = {
 
 /**
  * Signs in with an email and a password, or signs up with a name too, which emails a link to
- * confirm the address. `email` fills its field in, as from an invitation. Better Auth sets the session cookie; `onSignedIn` runs once it has.
+ * confirm the address. From an invitation, `email` fills its field in, and `invitation` is its
+ * code, which some servers ask for. Better Auth sets the session cookie; `onSignedIn` runs once it
+ * has.
  */
 export function AuthForm({
   mode,
   email,
+  invitation,
   onSignedIn,
 }: {
   mode: AuthMode;
   email?: string | undefined;
+  invitation?: string | undefined;
   onSignedIn: () => Promise<void> | void;
 }) {
   const [error, setError] = useState<string | undefined>(undefined);
@@ -46,7 +50,10 @@ export function AuthForm({
       } else {
         const name = fieldValue(form, "name");
         await unwrapAuth(
-          authClient.signUp.email({ name, email, password, callbackURL: confirmEmailUrl() }),
+          authClient.signUp.email(
+            { name, email, password, callbackURL: confirmEmailUrl() },
+            invitation === undefined ? {} : { headers: { "X-Invitation": invitation } },
+          ),
         );
       }
       await onSignedIn();

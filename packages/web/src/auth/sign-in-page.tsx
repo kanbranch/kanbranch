@@ -23,29 +23,36 @@ const PAGE_TEXT = {
 /**
  * Sign-in or sign-up, by email and password or through the server's providers, then on to
  * `redirect`: the page that sent the person here. `error` is why a provider's sign-in failed, and
- * `email` the address an invitation was sent to.
+ * `email` the address an invitation was sent to and `invitation` its code. Servers that only take
+ * invited people show the sign-up form with one, and otherwise say so.
  */
 export function SignInPage({
   mode,
   redirect,
   email,
+  invitation,
   error,
 }: {
   mode: AuthMode;
   redirect: string | undefined;
   email?: string | undefined;
+  invitation?: string | undefined;
   error?: string | undefined;
 }) {
-  const { data: about } = useQuery(aboutQuery());
+  const { data: about, isPending } = useQuery(aboutQuery());
   const providers = about?.signInProviders ?? [];
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const text = PAGE_TEXT[mode];
+  const needsInvitation = about?.signUps === "invited" && invitation === undefined;
+  const search = { redirect, email, invitation };
 
   async function signedIn(): Promise<void> {
     // Whatever is cached belonged to whoever used this tab before.
     forgetViewer(queryClient);
     if (mode === "sign-up") {
+      // The first account may close sign-ups to anyone not invited.
+      void queryClient.invalidateQueries({ queryKey: aboutQuery().queryKey });
       toast("Welcome! We emailed you a link to confirm your address.");
     }
     await navigate({ href: safeRedirect(redirect) });
@@ -58,7 +65,21 @@ export function SignInPage({
           {providerErrorText(error)}
         </p>
       )}
-      <AuthForm key={mode} mode={mode} email={email} onSignedIn={signedIn} />
+      {mode === "sign-up" && needsInvitation && (
+        <p className="text-sm">
+          Only invited people can create an account here. If someone invited you, open the link in
+          the email you got.
+        </p>
+      )}
+      {(mode === "sign-in" || !(isPending || needsInvitation)) && (
+        <AuthForm
+          key={mode}
+          mode={mode}
+          email={email}
+          invitation={invitation}
+          onSignedIn={signedIn}
+        />
+      )}
       {mode === "sign-in" && (
         <Link to="/forgot-password" className={`${AUTH_LINK_CLASS} self-start text-sm`}>
           Forgot your password?
@@ -74,12 +95,14 @@ export function SignInPage({
           ))}
         </>
       )}
-      <p className="text-muted-foreground text-sm">
-        {text.prompt}{" "}
-        <Link to={text.other.to} search={{ redirect, email }} className={AUTH_LINK_CLASS}>
-          {text.other.text}
-        </Link>
-      </p>
+      {!(mode === "sign-in" && needsInvitation) && (
+        <p className="text-muted-foreground text-sm">
+          {text.prompt}{" "}
+          <Link to={text.other.to} search={search} className={AUTH_LINK_CLASS}>
+            {text.other.text}
+          </Link>
+        </p>
+      )}
     </AuthPage>
   );
 }

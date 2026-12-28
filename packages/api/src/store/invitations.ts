@@ -22,6 +22,14 @@ export async function listInvitations(db: Database, workspaceId: string): Promis
     .orderBy(asc(invitations.id));
 }
 
+/** The invitations of `email` that still work, to any workspace. */
+export async function listInvitationsOf(db: Database, email: string): Promise<InvitationRow[]> {
+  return db
+    .select()
+    .from(invitations)
+    .where(and(eq(invitations.email, email.toLowerCase()), IS_OPEN));
+}
+
 export async function findInvitation(
   db: Database,
   workspaceId: string,

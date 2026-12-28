@@ -1,5 +1,6 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Database } from "@kanbranch/db";
+import type { AuthSettings } from "../auth";
 import { invitationMail } from "../auth-mails";
 import type { Logger } from "../log";
 import { type Mailer, sendInBackground } from "../mail";
@@ -16,6 +17,7 @@ import {
   toMember,
   workspaceRoleSchema,
 } from "../schemas";
+import { invitationCode } from "../sign-ups";
 import { deleteApiTokensBy } from "../store/api-tokens";
 import {
   forgetInvitation,
@@ -141,13 +143,13 @@ export function memberRoutes({
   db,
   log,
   mailer,
-  publicUrl,
+  auth: { publicUrl, secret },
 }: {
   db: Database;
   log: Logger;
   mailer: Mailer;
-  /** Where invitations lead. */
-  publicUrl: string;
+  /** Where invitations lead, and what signs their codes. */
+  auth: Pick<AuthSettings, "publicUrl" | "secret">;
 }): OpenAPIHono<AppEnv> {
   const invitationLimit = new RateLimit({ limit: INVITATIONS_PER_HOUR, windowMs: 60 * 60 * 1000 });
 
@@ -223,6 +225,7 @@ export function memberRoutes({
             workspaceName,
             inviterEmail: inviter.email,
             days: INVITATION_DAYS,
+            code: invitationCode(invitation.id, secret),
           },
           publicUrl,
         ),

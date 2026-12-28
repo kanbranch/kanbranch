@@ -106,19 +106,22 @@ export interface InvitationDetails {
   readonly inviterEmail: string;
   /** For how many days it works. */
   readonly days: number;
+  /** What lets its address sign up on servers that take only invited people. */
+  readonly code: string;
 }
 
 /**
- * The email that invites someone to a workspace on the server at `publicUrl`. It holds nothing
- * secret: they join by confirming the address it was sent to. It names who invites by their email
+ * The email that invites someone to a workspace on the server at `publicUrl`. Its link lets them
+ * sign up where only invited people may, but not join, which they do by confirming the address it was sent to. It names who invites by their email
  * alone, which they confirmed, as their name may be any text.
  */
 export function invitationMail(
-  { email, workspaceName, inviterEmail, days }: InvitationDetails,
+  { email, workspaceName, inviterEmail, days, code }: InvitationDetails,
   publicUrl: string,
 ): Mail {
   const link = new URL("/sign-up", publicUrl);
   link.searchParams.set("email", email);
+  link.searchParams.set("invitation", code);
   return {
     to: email,
     subject: "You're invited to a workspace on KanBranch",

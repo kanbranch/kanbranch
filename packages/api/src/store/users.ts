@@ -1,6 +1,7 @@
-import { type Database, users } from "@kanbranch/db";
-import { and, eq } from "drizzle-orm";
+import { agents, type Database, importedAuthors, users } from "@kanbranch/db";
+import { and, eq, isNull } from "drizzle-orm";
 import { isPerson } from "./agents";
+import { selectAuthors } from "./authors";
 
 export type UserRow = typeof users.$inferSelect;
 
@@ -19,4 +20,12 @@ export async function findPersonByEmail(db: Database, email: string): Promise<Us
 export async function findUser(db: Database, id: string): Promise<UserRow | undefined> {
   const [row] = await db.select().from(users).where(eq(users.id, id));
   return row;
+}
+
+/** Whether anyone has an account: agents and the authors of imports don't count. */
+export async function hasPeople(db: Database): Promise<boolean> {
+  const rows = await selectAuthors(db)
+    .where(and(isNull(agents.userId), isNull(importedAuthors.userId)))
+    .limit(1);
+  return rows.length > 0;
 }

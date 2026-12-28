@@ -3,6 +3,7 @@ import type { AuthSettings } from "./auth";
 import { DEFAULT_DELETED_KEEP_DAYS } from "./deletion-expiry";
 import type { SmtpSettings } from "./mail";
 import type { OidcSettings } from "./oidc";
+import { SIGN_UP_POLICIES } from "./sign-ups";
 
 export interface Config {
   readonly databaseUrl: string;
@@ -48,6 +49,7 @@ const environmentSchema = z
     OIDC_CLIENT_ID: z.string().min(1).optional(),
     OIDC_CLIENT_SECRET: z.string().min(1).optional(),
     OIDC_NAME: z.string().trim().min(1).max(40).default("single sign-on"),
+    SIGN_UPS: z.enum(SIGN_UP_POLICIES).default("open"),
     PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
     // At least a day, as undoing a delete restores too.
     DELETED_KEEP_DAYS: z.coerce
@@ -99,6 +101,7 @@ export function loadConfig(environment: Record<string, string | undefined>): Con
       secret: result.data.AUTH_SECRET,
       publicUrl: result.data.PUBLIC_URL,
       oidc: oidcOf(result.data),
+      signUps: result.data.SIGN_UPS,
     },
     webRoot: result.data.WEB_ROOT,
     migrationsDir: result.data.MIGRATIONS_DIR,

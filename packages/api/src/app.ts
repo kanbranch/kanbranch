@@ -181,9 +181,9 @@ export function createApp({
   app.all(MCP_PATH, authenticateAgent({ db }), (c) => mcp.fetch(c.req.raw, mcpAgent(c)));
 
   app.route("/", healthRoutes({ db, log }));
-  app.route(API_PREFIX, aboutRoutes({ sourceUrl, oidc: authSettings.oidc }));
+  app.route(API_PREFIX, aboutRoutes({ db, sourceUrl, auth: authSettings }));
   app.route(API_PREFIX, workspaceRoutes({ db }));
-  app.route(API_PREFIX, memberRoutes({ db, log, mailer, publicUrl: authSettings.publicUrl }));
+  app.route(API_PREFIX, memberRoutes({ db, log, mailer, auth: authSettings }));
   app.route(API_PREFIX, invitationRoutes({ db }));
   app.route(API_PREFIX, agentRoutes({ db }));
   app.route(API_PREFIX, boardRoutes({ db }));

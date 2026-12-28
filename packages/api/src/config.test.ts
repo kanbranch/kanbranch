@@ -22,7 +22,7 @@ describe("loadConfig", () => {
       databaseUrl: REQUIRED.DATABASE_URL,
       host: "127.0.0.1",
       port: 3000,
-      auth: { secret: REQUIRED.AUTH_SECRET, publicUrl: REQUIRED.PUBLIC_URL },
+      auth: { secret: REQUIRED.AUTH_SECRET, publicUrl: REQUIRED.PUBLIC_URL, signUps: "open" },
       proxyHops: 0,
       deletedKeepDays: 30,
     });
@@ -38,6 +38,11 @@ describe("loadConfig", () => {
     expect(String(configError({ ...REQUIRED, DELETED_KEEP_DAYS: "0" }))).toContain(
       "DELETED_KEEP_DAYS",
     );
+  });
+
+  it("reads who may sign up", () => {
+    expect(loadConfig({ ...REQUIRED, SIGN_UPS: "invited" }).auth.signUps).toBe("invited");
+    expect(String(configError({ ...REQUIRED, SIGN_UPS: "closed" }))).toContain("SIGN_UPS");
   });
 
   it("reads HOST and PORT", () => {

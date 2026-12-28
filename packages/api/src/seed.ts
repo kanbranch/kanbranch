@@ -11,8 +11,13 @@ const DEMO_USER = { name: "Demo", email: "demo@kanbranch.dev", password: "kanbra
 const config = loadConfig(process.env);
 const connection = createDatabase(config.databaseUrl);
 try {
-  // The demo user's address is made up: there is no one to email.
-  const app = createApp({ db: connection.db, auth: config.auth, mailer: { send: async () => {} } });
+  const app = createApp({
+    db: connection.db,
+    // Nobody invites the demo user.
+    auth: { ...config.auth, signUps: "open" },
+    // Their address is made up: there is no one to email.
+    mailer: { send: async () => {} },
+  });
   const client = await demoUserClient(app);
   await connection.db
     .update(users)

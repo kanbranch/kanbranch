@@ -44,6 +44,15 @@ docker compose logs kanbranch | grep "Email not sent"
 
 A confirmation link works for a day, in a browser signed in to the account it is for; people ask for a new one in their settings. Someone who finds their address already taken can reset its password, which signs out whoever used it. A reset link works for an hour, once, and signs the account out everywhere.
 
+## Choose who signs up
+
+Anyone who can open KanBranch can create an account. To take only people you or others invited, set `SIGN_UPS=invited` in `.env` and restart:
+
+- The first account needs no invitation, so create yours right after starting a new server.
+- Everyone else signs up through the link in an invitation, with the address it was sent to. Workspace owners and admins with a confirmed email send them from the Members tab. Without a mail server, the link is in the log, as above.
+- People who have an account keep it. Invitations sent by versions before this setting have no code in their link: send those again.
+- It doesn't cover people who come through your own provider, below: the provider decides who gets in. With one that anyone can have an account at, such as Google, limit the client to your organization.
+
 ## Sign in through your own provider
 
 People can also sign in through an OpenID Connect provider, such as Keycloak, authentik, Authelia, Entra ID or Google. Register KanBranch there as a confidential web client with:

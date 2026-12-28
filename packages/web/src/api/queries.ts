@@ -32,7 +32,8 @@ export function hasPasswordQuery() {
   });
 }
 
-/** What the server says about itself. It answers without a session, and never changes its mind. */
+/** What the server says about itself. It answers without a session, and only changes its mind
+ * about sign-ups, once someone made its first account. */
 export function aboutQuery() {
   return queryOptions({
     queryKey: ["about"],

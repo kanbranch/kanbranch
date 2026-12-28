@@ -165,11 +165,20 @@
               "$ref": "#/components/schemas/SignInProvider"
             },
             "description": "Who else people may sign in through, besides an email and a password."
+          },
+          "signUps": {
+            "type": "string",
+            "enum": [
+              "open",
+              "invited"
+            ],
+            "description": "Who may make an account with an email and a password now: anyone, or only people `invited` to a workspace. A server that takes only those is `open` until it has its first account."
           }
         },
         "required": [
           "sourceUrl",
-          "signInProviders"
+          "signInProviders",
+          "signUps"
         ]
       },
       "SignInProvider": {

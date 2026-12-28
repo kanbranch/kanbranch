@@ -15,7 +15,18 @@ const authFetch = vi.hoisted(() => {
 /** An API of a server people may sign in to through Acme. */
 function withAcme(): FakeApi {
   return fakeApi().on("GET /api/v1/about", () =>
-    json({ sourceUrl: null, signInProviders: [{ id: "oidc", name: "Acme" }] }),
+    json({
+      sourceUrl: null,
+      signInProviders: [{ id: "oidc", name: "Acme" }],
+      signUps: "open",
+    }),
+  );
+}
+
+/** An API of a server that takes only invited people. */
+function byInvitation(): FakeApi {
+  return fakeApi().on("GET /api/v1/about", () =>
+    json({ sourceUrl: null, signInProviders: [], signUps: "invited" }),
   );
 }
 
@@ -80,6 +91,30 @@ describe("sign-in page", () => {
     fireEvent.click(screen.getByRole("link", { name: "Sign in" }));
     await screen.findByRole("heading", { name: "Sign in to KanBranch" });
     expect(screen.getByLabelText("Email")).toHaveProperty("value", "bob@example.com");
+  });
+
+  it("says that only invited people sign up, where that is so", async () => {
+    renderApp("/sign-up", byInvitation(), { signedIn: false });
+    expect(await screen.findByText(/^Only invited people/)).toBeDefined();
+    expect(screen.queryByLabelText("Email")).toBeNull();
+
+    fireEvent.click(screen.getByRole("link", { name: "Sign in" }));
+    expect(await screen.findByLabelText("Email")).toBeDefined();
+    expect(screen.queryByRole("link", { name: "Create an account" })).toBeNull();
+  });
+
+  it("signs up with the code of an invitation's link", async () => {
+    authFetch.mockResolvedValue(json({ code: "INVITATION_NEEDED", message: "Too late" }, 403));
+    renderApp("/sign-up?email=bob%40example.com&invitation=code", byInvitation(), {
+      signedIn: false,
+    });
+
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Bob" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct horse" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Too late");
+    expect(new Headers(authFetch.mock.calls[0]?.[1]?.headers).get("X-Invitation")).toBe("code");
   });
 
   it("explains a failed sign-in in its own words, never in the address's", async () => {

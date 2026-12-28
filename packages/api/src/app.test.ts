@@ -63,8 +63,8 @@ describe("app without a reachable database", () => {
   it("tells anyone where its source code is, when it knows, and how to sign in", async () => {
     const sourceUrl = "https://git.example.com/kanbranch";
     for (const [options, expected] of [
-      [{ sourceUrl }, { sourceUrl, signInProviders: [] }],
-      [{}, { sourceUrl: null, signInProviders: [] }],
+      [{ sourceUrl }, { sourceUrl, signInProviders: [], signUps: "open" }],
+      [{}, { sourceUrl: null, signInProviders: [], signUps: "open" }],
       [
         {
           auth: {
@@ -78,7 +78,7 @@ describe("app without a reachable database", () => {
           },
           log: fakeLog(),
         },
-        { sourceUrl: null, signInProviders: [{ id: "oidc", name: "Acme" }] },
+        { sourceUrl: null, signInProviders: [{ id: "oidc", name: "Acme" }], signUps: "open" },
       ],
     ] as const) {
       const app = createApp({ db: connection.db, auth: TEST_AUTH, ...options });
