@@ -169,6 +169,67 @@ describe.skipIf(!hasTestDatabase)("password reset", () => {
   });
 });
 
+describe.skipIf(!hasTestDatabase)("account names", () => {
+  const withClient = useRollbackClient();
+  const BAIT = "you won, visit evil.example";
+
+  it("refuses names with line breaks, long ones and empty ones, new or changed", async () => {
+    await withClient(async (ada, session) => {
+      const cookie = await sessionCookie(session, ada.email);
+      for (const name of [`Eve\n\n${BAIT}`, "x".repeat(201), " "]) {
+        const email = testEmail("eve");
+        const signUp = await postAuth(session, "/sign-up/email", {
+          name,
+          email,
+          password: TEST_PASSWORD,
+        });
+        const change = await postAuth(session, "/update-user", { name }, cookie);
+
+        for (const response of [signUp, change]) {
+          expect(response.status).toBe(400);
+          expect(await response.json()).toMatchObject({ code: "INVALID_NAME" });
+        }
+        expect(session.mails.filter(({ to }) => to === email)).toEqual([]);
+      }
+      expect((await postAuth(session, "/update-user", { name: " Ada L. " }, cookie)).status).toBe(
+        200,
+      );
+      const [user] = await session.db.select().from(users).where(eq(users.email, ada.email));
+      expect(user?.name).toBe("Ada L.");
+    });
+  });
+
+  it("leaves names out of emails to addresses nobody confirmed", async () => {
+    await withClient(async (ada, session) => {
+      const victim = testEmail("victim");
+      await postAuth(session, "/sign-up/email", {
+        name: BAIT,
+        email: victim,
+        password: TEST_PASSWORD,
+      });
+      await requestReset(session, victim);
+
+      const cookie = await sessionCookie(session, ada.email);
+      await postAuth(session, "/update-user", { name: BAIT }, cookie);
+      const { body } = await ada.post<Ids>("/workspaces", { name: "Acme" });
+      const invited = testEmail("invited");
+      await ada.post(`/workspaces/${body.id}/members`, { email: invited, role: "member" });
+      const newEmail = testEmail("new");
+      await postAuth(session, "/change-email", { newEmail, callbackURL: CONFIRM_PAGE }, cookie);
+      await openLink(session, mailsAbout(session, APPROVE_SUBJECT).at(-1), cookie);
+
+      const toStrangers = session.mails.filter(({ to }) => to !== ada.email);
+      expect(toStrangers.map(({ to }) => to)).toEqual([victim, victim, invited, newEmail]);
+      for (const { text } of toStrangers) {
+        expect(text).not.toContain(BAIT);
+      }
+
+      await requestReset(session, ada.email);
+      expect(mailsAbout(session, RESET_SUBJECT).at(-1)?.text).toContain(`Hello ${BAIT},`);
+    });
+  });
+});
+
 describe.skipIf(!hasTestDatabase)("email confirmation", () => {
   const withClient = useRollbackClient();
 

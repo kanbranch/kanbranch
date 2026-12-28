@@ -1,4 +1,5 @@
 import { type GenericOAuthUserInfo, genericOAuth } from "better-auth/plugins/generic-oauth";
+import { fittingAccountName } from "./account-name";
 
 /** An OpenID Connect provider people may sign in through, such as a company's. */
 export interface OidcSettings {
@@ -47,12 +48,13 @@ function accountIdOf(issuer: string, { sub }: GenericOAuthUserInfo): string {
   return `${issuer}#${sub}`;
 }
 
-/** The person's name, or what comes closest, as not every provider shares it. */
+/** The person's name, or what comes closest, as not every provider shares it, made to fit. */
 function nameOf({ name, preferred_username, email }: GenericOAuthUserInfo): string {
   for (const candidate of [name, preferred_username]) {
-    if (typeof candidate === "string" && candidate.trim() !== "") {
-      return candidate.trim();
+    const fitting = typeof candidate === "string" ? fittingAccountName(candidate) : "";
+    if (fitting !== "") {
+      return fitting;
     }
   }
-  return email?.split("@", 1)[0] ?? "";
+  return fittingAccountName(email?.split("@", 1)[0] ?? "");
 }

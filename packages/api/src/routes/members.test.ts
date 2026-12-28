@@ -234,7 +234,7 @@ describe.skipIf(!hasTestDatabase)("invitations", () => {
       expect(await invited(ada, workspaceId)).toEqual([`${email} admin`]);
       const mail = session.mails.find(({ subject }) => subject === INVITED);
       expect(mail?.to).toBe(email);
-      expect(mail?.text).toContain(`Ada (${ada.email}) invited you to the workspace "Acme"`);
+      expect(mail?.text).toContain(`\n${ada.email} invited you to the workspace "Acme"`);
       expect(mail?.text).toContain(`/sign-up?email=${encodeURIComponent(email)}`);
 
       await postAuth(session, "/sign-up/email", { name: "Bob", email, password: TEST_PASSWORD });

@@ -1,8 +1,9 @@
 import { accounts, type Database, sessions, users, verifications } from "@kanbranch/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { verifyJWT } from "better-auth/crypto";
+import { accountNameProblem } from "./account-name";
 import {
   approveEmailChangeMail,
   CONFIRM_LINK_HOURS,
@@ -82,6 +83,9 @@ export interface AuthSettings {
  * leads to the page the change named without its query, so that page can tell the two apart. An
  * unconfirmed one changes at once, and the new address gets a link to confirm it.
  *
+ * Names are short and on one line, however they arrive, and emails to addresses nobody confirmed
+ * leave them out: otherwise anyone could have the server send strangers a text of their own.
+ *
  * Those links only work in a browser signed in to the account they are for. Anyone can sign up with
  * an address they don't own, so its owner opening the link must not confirm it for them. An owner
  * who finds their address taken resets its password, which signs the other person out.
@@ -133,9 +137,9 @@ export function createAuth(
       sendVerificationEmail: async ({ user, url }) => {
         // A confirmed account only gets this link for a new address, once it approved the change.
         const mail = user.emailVerified
-          ? confirmNewEmailMail(user, withoutCallbackQuery(url), publicUrl)
+          ? confirmNewEmailMail(user.email, withoutCallbackQuery(url), publicUrl)
           : confirmEmailMail(
-              user,
+              user.email,
               leadingTo(url, new URL(CONFIRM_EMAIL_PATH, publicUrl).href),
               publicUrl,
             );
@@ -177,7 +181,13 @@ export function createAuth(
       }),
     },
     databaseHooks: {
-      user: { update: { after: (user) => joinInvited(user.id) } },
+      user: {
+        create: { before: async (user) => ({ data: withCheckedName(user) }) },
+        update: {
+          before: async (changes) => ({ data: withCheckedName(changes) }),
+          after: (user) => joinInvited(user.id),
+        },
+      },
       session: { create: { after: (session) => joinInvited(session.userId) } },
       account: {
         create: {
@@ -216,6 +226,22 @@ export function createAuth(
       },
     },
   });
+}
+
+/**
+ * What is about to be written to a user, with its name, if any, trimmed.
+ *
+ * @throws APIError 400 when an account can't have that name.
+ */
+function withCheckedName<Values extends { name?: string | undefined }>(values: Values): Values {
+  if (values.name === undefined) {
+    return values;
+  }
+  const problem = accountNameProblem(values.name);
+  if (problem !== undefined) {
+    throw new APIError("BAD_REQUEST", { message: problem, code: "INVALID_NAME" });
+  }
+  return { ...values, name: values.name.trim() };
 }
 
 export type Auth = ReturnType<typeof createAuth>;

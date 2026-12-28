@@ -155,6 +155,20 @@ describe.skipIf(!hasTestDatabase)("signing in through an OIDC provider", () => {
     });
   });
 
+  it("makes a name the provider gives fit an account", async () => {
+    await withClient(async (_ada, session) => {
+      const { signIn } = withProvider(session);
+      const email = testEmail("grace");
+      provider.signsIn({ sub: "grace", email, name: `Grace\n\n${"x".repeat(1000)}` });
+
+      expect(await signIn()).toEqual({ page: HOME, apiStatus: 200 });
+
+      const user = await userWithEmail(session, email);
+      expect(user?.name).toMatch(/^Grace x+$/);
+      expect(user?.name).toHaveLength(200);
+    });
+  });
+
   it("emails a link to confirm an address the provider doesn't vouch for", async () => {
     await withClient(async (_ada, session) => {
       const { signIn, mails } = withProvider(session);

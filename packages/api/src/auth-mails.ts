@@ -10,7 +10,19 @@ export const CONFIRM_LINK_HOURS = 24;
 export interface Recipient {
   readonly name: string;
   readonly email: string;
+  /** Whether the account confirmed `email`. Until then someone else may own it. */
+  readonly emailVerified: boolean;
 }
+
+/**
+ * The first line of an email to `user`. Anyone can sign up with any address and write what they
+ * like as their name, so it names only people who confirmed theirs.
+ */
+function greeting({ name, emailVerified }: Recipient): string {
+  return emailVerified ? `Hello ${onOneLine(name)},` : NAMELESS_GREETING;
+}
+
+const NAMELESS_GREETING = "Hello,";
 
 /**
  * The email with the link that lets `user` choose a new password on the server at `publicUrl`,
@@ -21,7 +33,7 @@ export function passwordResetMail(user: Recipient, link: string, publicUrl: stri
     to: user.email,
     subject: "Reset your KanBranch password",
     text: [
-      `Hello ${user.name},`,
+      greeting(user),
       `Someone asked to reset the password of your KanBranch account at ${publicUrl}. To choose a new one, open this link within ${RESET_LINK_MINUTES} minutes:`,
       link,
       "If it wasn't you, ignore this email: your password stays as it is.",
@@ -30,16 +42,16 @@ export function passwordResetMail(user: Recipient, link: string, publicUrl: stri
 }
 
 /**
- * The email with the link that confirms `user`'s address, which workspace owners need before
- * they can add them.
+ * The email with the link that confirms `email`, which workspace owners need before they can add
+ * its account. It doesn't name who signed up, as the address may be someone else's.
  */
-export function confirmEmailMail(user: Recipient, link: string, publicUrl: string): Mail {
+export function confirmEmailMail(email: string, link: string, publicUrl: string): Mail {
   return {
-    to: user.email,
+    to: email,
     subject: "Confirm your email for KanBranch",
     text: [
-      `Hello ${user.name},`,
-      `Confirm that ${user.email} is yours, so that people can add you to their workspaces on KanBranch at ${publicUrl}. Open this link within ${CONFIRM_LINK_HOURS} hours, in a browser where you are signed in:`,
+      NAMELESS_GREETING,
+      `Confirm that ${email} is yours, so that people can add you to their workspaces on KanBranch at ${publicUrl}. Open this link within ${CONFIRM_LINK_HOURS} hours, in a browser where you are signed in:`,
       link,
       "If you didn't create this account, ignore this email.",
     ].join("\n\n"),
@@ -60,7 +72,7 @@ export function approveEmailChangeMail(
     to: user.email,
     subject: "Approve your new email for KanBranch",
     text: [
-      `Hello ${user.name},`,
+      greeting(user),
       `Someone asked to change the email of your KanBranch account at ${publicUrl} from ${user.email} to ${newEmail}. To approve it, open this link within ${CONFIRM_LINK_HOURS} hours, in a browser where you are signed in:`,
       link,
       `We'll then email ${newEmail} a link to confirm it, and your email changes once it is opened.`,
@@ -69,14 +81,17 @@ export function approveEmailChangeMail(
   };
 }
 
-/** The email with the link that makes `user.email`, a new address, their account's email. */
-export function confirmNewEmailMail(user: Recipient, link: string, publicUrl: string): Mail {
+/**
+ * The email with the link that makes `email`, a new address, an account's email. It doesn't name
+ * whose, as the address may be someone else's.
+ */
+export function confirmNewEmailMail(email: string, link: string, publicUrl: string): Mail {
   return {
-    to: user.email,
+    to: email,
     subject: "Confirm your new email for KanBranch",
     text: [
-      `Hello ${user.name},`,
-      `Confirm that ${user.email} is yours to make it the email of your KanBranch account at ${publicUrl}. Open this link within ${CONFIRM_LINK_HOURS} hours, in a browser where you are signed in:`,
+      NAMELESS_GREETING,
+      `Confirm that ${email} is yours to make it the email of your KanBranch account at ${publicUrl}. Open this link within ${CONFIRM_LINK_HOURS} hours, in a browser where you are signed in:`,
       link,
       "If you didn't ask for this, ignore this email.",
     ].join("\n\n"),
@@ -87,17 +102,19 @@ export function confirmNewEmailMail(user: Recipient, link: string, publicUrl: st
 export interface InvitationDetails {
   readonly email: string;
   readonly workspaceName: string;
-  readonly inviter: Recipient;
+  /** The confirmed email of who invites. */
+  readonly inviterEmail: string;
   /** For how many days it works. */
   readonly days: number;
 }
 
 /**
  * The email that invites someone to a workspace on the server at `publicUrl`. It holds nothing
- * secret: they join by confirming the address it was sent to.
+ * secret: they join by confirming the address it was sent to. It names who invites by their email
+ * alone, which they confirmed, as their name may be any text.
  */
 export function invitationMail(
-  { email, workspaceName, inviter, days }: InvitationDetails,
+  { email, workspaceName, inviterEmail, days }: InvitationDetails,
   publicUrl: string,
 ): Mail {
   const link = new URL("/sign-up", publicUrl);
@@ -107,7 +124,7 @@ export function invitationMail(
     subject: "You're invited to a workspace on KanBranch",
     text: [
       "Hello,",
-      `${onOneLine(inviter.name)} (${inviter.email}) invited you to the workspace "${onOneLine(workspaceName)}" on KanBranch at ${publicUrl}. To join it, create an account with this address:`,
+      `${inviterEmail} invited you to the workspace "${onOneLine(workspaceName)}" on KanBranch at ${publicUrl}. To join it, create an account with this address:`,
       link.href,
       `Then confirm the address with the link we email you. If you have an account with it already, sign in and confirm it in Settings. The invitation works for ${days} days.`,
       "If you don't know who sent it, ignore this email.",

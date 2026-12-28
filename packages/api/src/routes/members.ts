@@ -218,7 +218,12 @@ export function memberRoutes({
         mailer,
         log,
         invitationMail(
-          { email: invitation.email, workspaceName, inviter, days: INVITATION_DAYS },
+          {
+            email: invitation.email,
+            workspaceName,
+            inviterEmail: inviter.email,
+            days: INVITATION_DAYS,
+          },
           publicUrl,
         ),
       );
