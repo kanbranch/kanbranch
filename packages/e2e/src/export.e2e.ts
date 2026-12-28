@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { WorkspaceExport } from "@kanbranch/api-client";
-import { expect, test } from "./fixtures";
+import { confirmEmail, expect, test } from "./fixtures";
 
 test("downloads a workspace from its settings, and makes another from the file", async ({
   page,
@@ -15,6 +15,7 @@ test("downloads a workspace from its settings, and makes another from the file",
     links: [["Plan", "Build"]],
   });
   const { workspaceId } = await api.board(board.id);
+  await confirmEmail(page);
   await page.goto(`/workspaces/${workspaceId}`);
   await page.getByRole("button", { name: "Workspace settings" }).click();
 

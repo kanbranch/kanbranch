@@ -67,6 +67,24 @@ export class Api {
   }
 }
 
+/** Where the development servers' emails end up (Mailpit, in compose.yaml). */
+const MAILPIT_URL = `http://127.0.0.1:${process.env.MAILPIT_WEB_PORT ?? "8025"}`;
+
+/** Opens the link emailed to the page's user on signing up, which some actions wait for. */
+export async function confirmEmail(page: Page): Promise<void> {
+  const session = await page.request.get("/api/auth/get-session");
+  const { user } = (await session.json()) as { user: { email: string } };
+  const query = encodeURIComponent(`to:${user.email}`);
+  let link: string | undefined;
+  await expect(async () => {
+    const mail = await page.request.get(`${MAILPIT_URL}/view/latest.txt?query=${query}`);
+    link = (await mail.text()).match(/http\S+\/verify-email\S+/)?.[0];
+    expect(link).toBeDefined();
+  }).toPass({ timeout: 10_000 });
+  await page.goto(link ?? "");
+  await expect(page).toHaveURL(/\/confirm-email$/);
+}
+
 /** The name of the column holding the card titled `title` on `board`, as the API says. */
 export function columnOf(board: BoardDetail, title: string): string | undefined {
   const card = board.cards.find((candidate) => candidate.title === title);
