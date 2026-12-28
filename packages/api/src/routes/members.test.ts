@@ -365,6 +365,22 @@ describe.skipIf(!hasTestDatabase)("invitations", () => {
     });
   });
 
+  it("counts every try to add someone, as each tells whether an address has an account", async () => {
+    await withClient(async (ada, { signUp }) => {
+      const workspaceId = await workspaceOf(ada);
+      const bob = await signUp("Bob");
+      await addMember(ada, workspaceId, bob, "admin");
+      const statuses = [];
+      for (let tries = 0; tries < 50; tries++) {
+        statuses.push((await invite(bob, workspaceId, ada.email)).status);
+      }
+      expect(new Set(statuses)).toEqual(new Set([409]));
+
+      expect((await invite(bob, workspaceId, ada.email)).status).toBe(429);
+      expect((await invite(ada, workspaceId, bob.email)).status).toBe(409);
+    });
+  });
+
   it("lets only managers with a confirmed email invite", async () => {
     await withClient(async (ada, session) => {
       const workspaceId = await workspaceOf(ada);

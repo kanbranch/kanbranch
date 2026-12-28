@@ -526,7 +526,7 @@ export interface paths {
         put?: never;
         /**
          * Add someone to a workspace, or invite them
-         * @description Only people who are owners or admins, and only with a role up to their own. Someone whose account has confirmed the email becomes a member at once. Anyone else gets an email inviting them, and becomes one when they confirm it within 30 days; adding them again sends it again. Inviting takes a confirmed email.
+         * @description Only people who are owners or admins, and only with a role up to their own. Someone whose account has confirmed the email becomes a member at once. Anyone else gets an email inviting them, and becomes one when they confirm it within 30 days; adding them again sends it again. Inviting takes a confirmed email. Each person makes at most 50 such requests an hour, refused ones included.
          */
         post: {
             parameters: {
@@ -601,7 +601,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description You sent too many invitations. Try again later. */
+                /** @description You tried to add too many people. Try again later. */
                 429: {
                     headers: {
                         [name: string]: unknown;

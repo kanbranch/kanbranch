@@ -42,6 +42,12 @@ const tags = ["Members"];
 const workspaceParams = z.object({ workspaceId: z.uuid() });
 const memberParams = z.object({ workspaceId: z.uuid(), userId: z.uuid() });
 
+/**
+ * How many people someone may add in an hour. Every try counts, also a refused one: the answers
+ * tell whether an address has an account.
+ */
+const ADDITIONS_PER_HOUR = 50;
+
 const listMembersRoute = createRoute({
   method: "get",
   path: "/workspaces/{workspaceId}/members",
@@ -63,7 +69,7 @@ const addMemberRoute = createRoute({
   path: "/workspaces/{workspaceId}/members",
   tags,
   summary: "Add someone to a workspace, or invite them",
-  description: `Only people who are owners or admins, and only with a role up to their own. Someone whose account has confirmed the email becomes a member at once. Anyone else gets an email inviting them, and becomes one when they confirm it within ${INVITATION_DAYS} days; adding them again sends it again. Inviting takes a confirmed email.`,
+  description: `Only people who are owners or admins, and only with a role up to their own. Someone whose account has confirmed the email becomes a member at once. Anyone else gets an email inviting them, and becomes one when they confirm it within ${INVITATION_DAYS} days; adding them again sends it again. Inviting takes a confirmed email. Each person makes at most ${ADDITIONS_PER_HOUR} such requests an hour, refused ones included.`,
   request: {
     params: workspaceParams,
     body: jsonBody(z.strictObject({ email: z.email(), role: workspaceRoleSchema })),
@@ -80,7 +86,7 @@ const addMemberRoute = createRoute({
     ),
     404: problemContent("No such workspace."),
     409: problemContent("The account is already a member, or too many people are invited."),
-    429: problemContent("You sent too many invitations. Try again later."),
+    429: problemContent("You tried to add too many people. Try again later."),
   },
 });
 
@@ -137,8 +143,6 @@ const removeMemberRoute = createRoute({
 /** How many people a workspace may have invited at once. */
 const MAX_INVITATIONS = 200;
 
-const INVITATIONS_PER_HOUR = 50;
-
 export function memberRoutes({
   db,
   log,
@@ -151,7 +155,7 @@ export function memberRoutes({
   /** Where invitations lead, and what signs their codes. */
   auth: Pick<AuthSettings, "publicUrl" | "secret">;
 }): OpenAPIHono<AppEnv> {
-  const invitationLimit = new RateLimit({ limit: INVITATIONS_PER_HOUR, windowMs: 60 * 60 * 1000 });
+  const additionLimit = new RateLimit({ limit: ADDITIONS_PER_HOUR, windowMs: 60 * 60 * 1000 });
 
   return createRouter()
     .openapi(listMembersRoute, async (c) => {
@@ -168,6 +172,12 @@ export function memberRoutes({
         await lockWorkspace(tx, workspaceId);
         const workspace = await requireMemberManager(tx, workspaceId, principal);
         assertCanManageRole(workspace.role, role);
+        if (!additionLimit.take(principal.userId)) {
+          throw new ProblemError(
+            429,
+            `You tried to add ${ADDITIONS_PER_HOUR} people in the last hour, the most you may. Try again later.`,
+          );
+        }
         const user = await findPersonByEmail(tx, email);
         const existing =
           user === undefined ? undefined : await findMember(tx, workspaceId, user.id);
@@ -196,12 +206,6 @@ export function memberRoutes({
           throw new ProblemError(
             409,
             `${MAX_INVITATIONS} people are invited already, the most a workspace may have. Cancel some first.`,
-          );
-        }
-        if (!invitationLimit.take(principal.userId)) {
-          throw new ProblemError(
-            429,
-            `You sent ${INVITATIONS_PER_HOUR} invitations in the last hour. Try again later.`,
           );
         }
         const invitation = await saveInvitation(tx, {
