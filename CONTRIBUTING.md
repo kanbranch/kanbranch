@@ -12,7 +12,7 @@ Follow [Develop](README.md#develop) in the README. Tests for `db` and `api` need
 - Put tests next to the code as `*.test.ts`. What jsdom can't do, such as drag and drop, gets an end-to-end test in `packages/e2e` (`pnpm test:e2e`).
 - To change the database, edit `packages/db/src/schema.ts`, run `pnpm db:generate --name <change>` and commit the migration it writes. Don't edit generated migrations.
 - After changing API routes or schemas, run `pnpm generate:api` and commit `packages/api/openapi.json` and the regenerated client types.
-- Before opening a pull request, check that `pnpm typecheck`, `pnpm lint` and `pnpm test` pass. `pnpm lint:fix` fixes formatting.
+- Before opening a pull request, check that `pnpm typecheck`, `pnpm lint` and `pnpm test` pass. `pnpm lint:fix` fixes formatting. GitHub runs them on every pull request, with the end-to-end tests and a build of the production image.
 - Write commit messages as one line in the [Conventional Commits](https://www.conventionalcommits.org) style, such as `feat(web): add cards from the tree view`.
 
 ## Contributor License Agreement
