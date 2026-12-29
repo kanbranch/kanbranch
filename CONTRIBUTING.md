@@ -1,6 +1,6 @@
 # Contributing to KanBranch
 
-Thanks for helping. For anything bigger than a small fix, open an issue first so we can agree on the approach before you spend time on it.
+Thanks for helping. For anything bigger than a small fix, open an issue first so we can agree on the approach before you spend time on it. Report vulnerabilities in private, as [SECURITY.md](SECURITY.md) says.
 
 ## Set up
 

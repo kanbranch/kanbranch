@@ -131,7 +131,7 @@ Before a pull request, `pnpm typecheck`, `pnpm lint` and `pnpm test` must pass. 
 | `notices`    | Build-time notices of the licenses of the packages bundled into the app              |
 | `e2e`        | End-to-end tests in a real browser, through Playwright                               |
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to send a change.
+See [CONTRIBUTING.md](CONTRIBUTING.md) to send a change, and [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## License
 
@@ -139,6 +139,6 @@ KanBranch is licensed under the [GNU Affero General Public License v3.0](LICENSE
 
 The API client in `packages/api-client` is licensed under the [MIT License](packages/api-client/LICENSE), so it can be built into other software under any license.
 
-To use KanBranch without the AGPL's terms, for example in a product whose changes are kept private, commercial licenses are available from the maintainer.
+To use KanBranch without the AGPL's terms, for example in a product whose changes are kept private, commercial licenses are available: write to [hello@kanbranch.com](mailto:hello@kanbranch.com).
 
 Copyright (C) 2026 Edgar Gracia
