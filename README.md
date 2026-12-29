@@ -31,7 +31,8 @@ A self-hosted kanban board where cards form a dependency graph.
 KanBranch runs in containers: the app, PostgreSQL and a service that backs it up. With Docker and Compose:
 
 ```sh
-cd deploy
+git clone https://github.com/kanbranch/kanbranch.git
+cd kanbranch/deploy
 cp .env.example .env   # set PUBLIC_URL, AUTH_SECRET and both database passwords
 docker compose up --detach --build
 ```
@@ -87,7 +88,7 @@ Clients that only start local servers, such as Claude Desktop through its config
 
 For a KanBranch without HTTPS, add `"--allow-http"` to `args`.
 
-They can also run the MCP server from a clone of this repository, with Node 22.12 or newer and pnpm. Run `pnpm install` there, then add it with the address and token in its environment:
+They can also run the MCP server from a clone of [this repository](https://github.com/kanbranch/kanbranch), with Node 22.12 or newer and pnpm. Run `pnpm install` there, then add it with the address and token in its environment:
 
 ```sh
 claude mcp add kanbranch \
@@ -107,6 +108,8 @@ Everything the app does goes through an HTTP API under `/api/v1`, described by a
 Development needs Node 22.12 or newer, pnpm and Docker.
 
 ```sh
+git clone https://github.com/kanbranch/kanbranch.git
+cd kanbranch
 pnpm install
 cp .env.example .env
 pnpm db:up        # development PostgreSQL, and Mailpit for emails at http://127.0.0.1:8025

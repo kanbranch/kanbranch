@@ -18,7 +18,7 @@ export interface Config {
   /** Migrations to apply on startup. Development leaves it out and runs `pnpm db:migrate`. */
   readonly migrationsDir: string | undefined;
   /** Where the source code of this very server is, for the app to link to. */
-  readonly sourceUrl: string | undefined;
+  readonly sourceUrl: string;
   /** The SMTP server that sends account emails. Without it, they go to the log. */
   readonly smtp: SmtpSettings | undefined;
   /** How many proxies requests pass through before the server, each adding to X-Forwarded-For. */
@@ -28,6 +28,9 @@ export interface Config {
   /** What accounts may make and ask of the server. */
   readonly limits: Limits;
 }
+
+/** Where KanBranch's own source code is, which a server nobody changed links to. */
+export const REPOSITORY_URL = "https://github.com/kanbranch/kanbranch";
 
 /** Better Auth's own floor for a secret it signs cookies with. */
 const MIN_SECRET_LENGTH = 32;
@@ -49,7 +52,7 @@ const environmentSchema = z
     PUBLIC_URL: z.url({ protocol: /^https?$/ }),
     WEB_ROOT: z.string().min(1).optional(),
     MIGRATIONS_DIR: z.string().min(1).optional(),
-    SOURCE_URL: z.url({ protocol: /^https?$/ }).optional(),
+    SOURCE_URL: z.url({ protocol: /^https?$/ }).default(REPOSITORY_URL),
     SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
     MAIL_FROM: z.string().trim().min(1).optional(),
     OIDC_ISSUER: z.url({ protocol: /^https?$/ }).optional(),

@@ -6,10 +6,9 @@ The web app is static files once built, so the API server serves them itself. Th
 
 ## Start
 
-From a clone of the repository:
-
 ```sh
-cd deploy
+git clone https://github.com/kanbranch/kanbranch.git
+cd kanbranch/deploy
 cp .env.example .env
 ```
 
@@ -190,6 +189,6 @@ Whoever issues a token sees it, and it keeps working after they leave. The Agent
 
 ## License
 
-KanBranch is licensed under the [GNU Affero General Public License v3.0](../LICENSE). Running it as it is asks nothing of you. If you change it and let people use your changed version over a network, offer them its source code under the same license. Publish it and set its address as `SOURCE_URL` in `.env`: the sign-in page and the settings then link to it.
+KanBranch is licensed under the [GNU Affero General Public License v3.0](../LICENSE). Running it as it is asks nothing of you. If you change it and let people use your changed version over a network, offer them its source code under the same license. Publish it and set its address as `SOURCE_URL` in `.env`: the sign-in page and the settings then link to it, instead of to [KanBranch's own repository](https://github.com/kanbranch/kanbranch).
 
 The image holds that license in `/app/LICENSE`, and the licenses of the open source packages bundled into it in `/app/third-party-notices.txt` (the server) and `/app/web/third-party-notices.txt` (the web app). KanBranch serves the web app's at `/third-party-notices.txt`.

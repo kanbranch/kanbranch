@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigError, loadConfig } from "./config";
+import { ConfigError, loadConfig, REPOSITORY_URL } from "./config";
 import { DEFAULT_LIMITS } from "./limits";
 
 const REQUIRED = {
@@ -23,6 +23,7 @@ describe("loadConfig", () => {
       databaseUrl: REQUIRED.DATABASE_URL,
       host: "127.0.0.1",
       port: 3000,
+      sourceUrl: REPOSITORY_URL,
       auth: {
         secret: REQUIRED.AUTH_SECRET,
         publicUrl: REQUIRED.PUBLIC_URL,
@@ -83,9 +84,9 @@ describe("loadConfig", () => {
     ).toMatchObject({ webRoot: "/app/web", migrationsDir: "/app/migrations" });
   });
 
-  it("takes a web address for the source code, or none", () => {
+  it("takes a web address for the source code, KanBranch's own unless set", () => {
     const sourceUrl = "https://git.example.com/kanbranch";
-    expect(loadConfig(REQUIRED).sourceUrl).toBeUndefined();
+    expect(loadConfig(REQUIRED).sourceUrl).toBe(REPOSITORY_URL);
     expect(loadConfig({ ...REQUIRED, SOURCE_URL: sourceUrl }).sourceUrl).toBe(sourceUrl);
     expect(String(configError({ ...REQUIRED, SOURCE_URL: "javascript:alert(1)" }))).toContain(
       "SOURCE_URL",
