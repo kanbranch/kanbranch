@@ -1,0 +1,35 @@
+name: CLA
+
+# Runs from master, so a pull request can't change its own check. That is only safe because
+# it never checks out or runs the pull request's code.
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: cla-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  cla:
+    name: CLA agreed to
+    # Dependabot's updates hold no work of anyone's.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Look for the agreement in the description
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          AGREEMENT: I have read CLA.md and I agree to it.
+        # A line of its own, outside the comments that templates leave.
+        run: |
+          if printf '%s\n' "$BODY" | tr -d '\r' | perl -0pe 's/<!--.*?(-->|\z)//gs' |
+            grep --quiet --line-regexp --extended-regexp "[> ]*${AGREEMENT//./\\.} *"; then
+            echo "The description agrees to the CLA."
+          else
+            echo "::error::Read CLA.md and, if you agree, add this line to the pull request's description: $AGREEMENT"
+            exit 1
+          fi

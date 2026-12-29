@@ -19,8 +19,8 @@ Follow [Develop](README.md#develop) in the README. Tests for `db` and `api` need
 
 KanBranch is open source under the AGPL, and the maintainer also offers it under commercial licenses, which fund its development. For that to stay possible, contributions come with the rights in the [Contributor License Agreement](CLA.md). You keep the copyright to your work and may use it however you like. You give the maintainer a license to use it in KanBranch under any license, and the maintainer promises that every version with your work stays available as open source.
 
-Before your first pull request can be merged, add this line to its description:
+If you agree to it, add this line to the description of each pull request:
 
 > I have read CLA.md and I agree to it.
 
-It covers your later contributions too.
+A check on the pull request looks for it. Agreeing once covers everything you contribute, but the check only sees the description in front of it.
