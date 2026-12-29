@@ -1,6 +1,18 @@
+<div align="center">
+
+<img alt="" src="packages/web/public/favicon.svg" width="96">
+
 # KanBranch
 
+### Open source graph-based kanban<br>For people and agents
+
 A self-hosted kanban board where cards form a dependency graph.
+
+[kanbranch.com](https://kanbranch.com)
+
+[![Support KanBranch on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/P6G32DDLK2)
+
+</div>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/kanban-dark.png">
