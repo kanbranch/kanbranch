@@ -12,7 +12,8 @@ services:
   kanbranch:
     <<: *hardened
     read_only: true
-    image: kanbranch:latest
+    # Downloaded, unless started with --build, which makes it from this clone instead.
+    image: ghcr.io/kanbranch/kanbranch:${KANBRANCH_VERSION:-latest}
     build:
       context: ..
     environment:

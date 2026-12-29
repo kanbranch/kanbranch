@@ -19,13 +19,15 @@ Fill in `.env`:
 - `POSTGRES_PASSWORD`: the password of the database's administrator. Generate one with `openssl rand -hex 24`.
 - `APP_DATABASE_PASSWORD`: the password KanBranch itself connects with. Make another one the same way, with letters and digits only, since it goes into a URL.
 
-Then build and start:
+Then start it:
 
 ```sh
-docker compose up --detach --build
+docker compose up --detach
 ```
 
-The first build takes a few minutes. On every start, KanBranch applies any pending database migrations before it listens. Open `PUBLIC_URL`, create an account, then a workspace and a board.
+This downloads the latest version's image, for x86-64 and ARM servers. To stay on one version, set `KANBRANCH_VERSION` in `.env`, such as `0.1.0`; [the package page](https://github.com/kanbranch/kanbranch/pkgs/container/kanbranch) lists them. To run the code you cloned instead, such as your own changes, add `--build`: it takes a few minutes.
+
+On every start, KanBranch applies any pending database migrations before it listens. Open `PUBLIC_URL`, create an account, then a workspace and a board.
 
 ## Send email
 
@@ -128,10 +130,13 @@ Every line has `time`, `level` (`info`, `warn` or `error`) and `message`. Reques
 
 ```sh
 git pull
-docker compose up --detach --build
+docker compose pull kanbranch
+docker compose up --detach
 ```
 
-If it says that `APP_DATABASE_PASSWORD` is missing, your install is from before KanBranch had a database user of its own. Add it to `.env`, as in [Start](#start), and run the second command again: what is in the database moves to that user by itself. Leave `POSTGRES_PASSWORD` as it is.
+If you set `KANBRANCH_VERSION`, change it first. If you build KanBranch yourself, skip the second command and add `--build` to the third.
+
+If it says that `APP_DATABASE_PASSWORD` is missing, your install is from before KanBranch had a database user of its own. Add it to `.env`, as in [Start](#start), and run the last command again: what is in the database moves to that user by itself. Leave `POSTGRES_PASSWORD` as it is.
 
 ## Back up and restore
 
@@ -153,7 +158,7 @@ docker compose run --rm backup restore kanbranch-20261223T030000Z.dump
 docker compose up --detach
 ```
 
-To go back to an older version of KanBranch, restore a backup made with it, and start that version instead of the newer one.
+To go back to an older version of KanBranch, restore a backup made with it, and start that version, with `KANBRANCH_VERSION`, instead of the newer one.
 
 Owners and admins can also download one workspace as a JSON file, from its settings: its boards, cards and history, without accounts or agents' tokens. Anyone who confirmed their email can make a new workspace from such a file, on the same server or another, when creating one, up to 20 an hour. It doesn't replace backups, which hold every workspace and account.
 

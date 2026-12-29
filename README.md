@@ -34,7 +34,7 @@ KanBranch runs in containers: the app, PostgreSQL and a service that backs it up
 git clone https://github.com/kanbranch/kanbranch.git
 cd kanbranch/deploy
 cp .env.example .env   # set PUBLIC_URL, AUTH_SECRET and both database passwords
-docker compose up --detach --build
+docker compose up --detach
 ```
 
 [docs/self-hosting.md](docs/self-hosting.md) covers email, single sign-on, HTTPS, logs, upgrades, backups and how long deleted cards are kept.

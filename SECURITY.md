@@ -2,7 +2,7 @@
 
 ## Report a vulnerability
 
-Email [security@kanbranch.com](mailto:security@kanbranch.com). Please don't open a public issue, as that tells everyone before there is a fix.
+[Report it on GitHub](https://github.com/kanbranch/kanbranch/security/advisories/new), where only the maintainers see it, or email [security@kanbranch.com](mailto:security@kanbranch.com). Please don't open a public issue, as that tells everyone before there is a fix.
 
 Say what someone could do with it, how to reproduce it, and the version you tried, which the settings window shows under About. If you test it, use a server and accounts of your own, not other people's.
 
