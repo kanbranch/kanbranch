@@ -25,6 +25,8 @@ export const hasTestDatabase = process.env.DATABASE_URL !== undefined;
 export const TEST_AUTH: AuthSettings = {
   secret: "test-only-secret-".repeat(2),
   publicUrl: "http://127.0.0.1:5173",
+  // As cheap as it gets, since nearly every test signs people up.
+  passwordScrypt: { N: 2, r: 1, p: 1 },
 };
 
 /** A logger that keeps what it is told, for tests to check. */

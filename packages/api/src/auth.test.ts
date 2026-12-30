@@ -1,4 +1,5 @@
-import { users, verifications } from "@kanbranch/db";
+import { accounts, users, verifications } from "@kanbranch/db";
+import { hashPassword as formerHash } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app";
@@ -188,6 +189,32 @@ describe.skipIf(!hasTestDatabase)("password reset", () => {
         .from(verifications)
         .where(eq(verifications.value, agentId));
       expect(tokens).toEqual([]);
+    });
+  });
+});
+
+describe.skipIf(!hasTestDatabase)("password hashes", () => {
+  const withClient = useRollbackClient();
+
+  it("made with other settings are made again on signing in, and only then", async () => {
+    await withClient(async (ada, session) => {
+      const { db } = session;
+      const ownAccount = eq(accounts.userId, ada.userId);
+      const storedHash = async () =>
+        (await db.select().from(accounts).where(ownAccount))[0]?.password;
+      const former = await formerHash(TEST_PASSWORD);
+      await db.update(accounts).set({ password: former }).where(ownAccount);
+
+      const wrong = await postAuth(session, "/sign-in/email", { email: ada.email, password: "no" });
+      expect(wrong.status).toBe(401);
+      expect(await storedHash()).toBe(former);
+
+      await sessionCookie(session, ada.email);
+      const renewed = await storedHash();
+      expect(renewed).toMatch(/^scrypt:/);
+
+      await sessionCookie(session, ada.email);
+      expect(await storedHash()).toBe(renewed);
     });
   });
 });

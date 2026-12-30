@@ -9,6 +9,7 @@ import {
   sendVerificationEmailFn,
 } from "better-auth/api";
 import { verifyJWT } from "better-auth/crypto";
+import { eq } from "drizzle-orm";
 import { accountNameProblem } from "./account-name";
 import {
   alreadySignedUpMail,
@@ -27,6 +28,13 @@ import { GrowingWait } from "./growing-wait";
 import type { Logger } from "./log";
 import { type Mailer, sendInBackground } from "./mail";
 import { type OidcSettings, oidcSignIn } from "./oidc";
+import {
+  hashPassword,
+  isOutdatedHash,
+  PASSWORD_SCRYPT,
+  type ScryptSettings,
+  verifyPassword,
+} from "./password-hash";
 import { isSameSecret } from "./same-secret";
 import { INVITATION_HEADER, isInvited, type SignUpPolicy, signUpPolicyNow } from "./sign-ups";
 import { isUserWithoutSignIn } from "./store/agents";
@@ -96,6 +104,8 @@ export interface AuthSettings {
   readonly signUps?: SignUpPolicy | undefined;
   /** Whether signing in with a password takes a confirmed email. Defaults to `optional`: no. */
   readonly emailConfirmation?: EmailConfirmation | undefined;
+  /** What password hashes cost. Defaults to `PASSWORD_SCRYPT`; tests take less. */
+  readonly passwordScrypt?: ScryptSettings;
 }
 
 /**
@@ -144,6 +154,9 @@ export interface AuthSettings {
  * Confirming an email, or signing in with a confirmed one, makes the account a member of the
  * workspaces the address is invited to.
  *
+ * Password hashes made with other settings than `passwordScrypt` keep working, and are made again
+ * with it as people sign in.
+ *
  * Password reset tokens, and the state of sign-ins through the provider, are stored under hashes,
  * so reading the database gives nobody a working one.
  *
@@ -159,6 +172,7 @@ export function createAuth(
     oidc,
     signUps = "open",
     emailConfirmation = "optional",
+    passwordScrypt = PASSWORD_SCRYPT,
   }: AuthSettings,
   mailer: Mailer,
   log: Logger,
@@ -170,6 +184,31 @@ export function createAuth(
     } catch (error) {
       log.error("Could not accept someone's invitations", { userId, error });
     }
+  }
+
+  /**
+   * Whether a password is the one an account's hash was made from. An outdated hash is made again
+   * when it is. The new one is made beside the check, right or wrong, so checking takes as long as
+   * for any other address, with or without an account.
+   */
+  async function checkPassword(hash: string, password: string): Promise<boolean> {
+    if (!isOutdatedHash(hash, passwordScrypt)) {
+      return verifyPassword(hash, password);
+    }
+    const [matches, renewed] = await Promise.all([
+      verifyPassword(hash, password),
+      hashPassword(password, passwordScrypt),
+    ]);
+    if (matches) {
+      try {
+        // Found by its hash, whose salt is its own, so a password changed meanwhile stays.
+        await db.update(accounts).set({ password: renewed }).where(eq(accounts.password, hash));
+      } catch (error) {
+        // The old one still works, and the next sign-in tries again.
+        log.error("Could not renew a password's hash", { error });
+      }
+    }
+    return matches;
   }
 
   const passwordWaits = new GrowingWait();
@@ -275,6 +314,10 @@ export function createAuth(
       enabled: true,
       resetPasswordTokenExpiresIn: RESET_LINK_MINUTES * 60,
       revokeSessionsOnPasswordReset: true,
+      password: {
+        hash: (password) => hashPassword(password, passwordScrypt),
+        verify: ({ hash, password }) => checkPassword(hash, password),
+      },
       requireEmailVerification: needsConfirmedEmail,
       // Better Auth only runs it where a confirmed email is required.
       onExistingUserSignUp: async ({ user }) => {
