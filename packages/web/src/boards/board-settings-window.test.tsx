@@ -209,7 +209,7 @@ describe("BoardSettingsWindow", () => {
     await expectClosed();
   });
 
-  it("deletes the board after asking, then goes to its workspace", async () => {
+  it("deletes the board once its name is typed, then goes to its workspace", async () => {
     const api = apiFor(fixtureBoard()).on(
       "DELETE /api/v1/boards/board",
       () => new Response(null, { status: 204 }),
@@ -220,8 +220,14 @@ describe("BoardSettingsWindow", () => {
     fireEvent.click(within(window).getByRole("button", { name: "Delete board" }));
     const question = await screen.findByRole("alertdialog", { name: "Delete Launch plan?" });
     expect(within(question).getByText(/5 cards/)).toBeDefined();
+    const confirm = within(question).getByRole("button", { name: "Delete board" });
+    fireEvent.click(confirm);
     expect(api.sent("DELETE")).toEqual([]);
-    fireEvent.click(within(question).getByRole("button", { name: "Delete board" }));
+    fireEvent.change(
+      within(question).getByRole("textbox", { name: "Type Launch plan to confirm." }),
+      { target: { value: "Launch plan" } },
+    );
+    fireEvent.click(confirm);
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/workspaces/workspace"));
     await expectClosed();

@@ -98,6 +98,7 @@ function BoardSettingsPanel({ board }: { board: BoardDetail }) {
         name={board.name}
         detail="Removes its columns and cards for everyone."
         warning={`Its columns and ${cardCount} go with it, with their links and unlock rules.`}
+        askForName
         pending={deleteBoard.isPending}
         onDelete={() => deleteBoard.mutateAsync()}
       />
