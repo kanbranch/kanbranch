@@ -141,6 +141,29 @@ describe.skipIf(!hasTestDatabase)("password reset", () => {
     });
   });
 
+  it("stores the token hashed, and takes nothing the database holds as one", async () => {
+    await withClient(async (ada, session) => {
+      await requestReset(session, ada.email);
+      const token = await resetToken(session);
+      const [user] = await session.db.select().from(users).where(eq(users.email, ada.email));
+      const rows = await session.db
+        .select()
+        .from(verifications)
+        .where(eq(verifications.value, user?.id ?? ""));
+
+      expect(rows).toHaveLength(1);
+      expect(JSON.stringify(rows)).not.toContain(token);
+      const stored = rows[0]?.identifier ?? "";
+      for (const guess of [stored, stored.slice(stored.indexOf(":") + 1)]) {
+        const reset = await postAuth(session, "/reset-password", {
+          token: guess,
+          newPassword: NEW_PASSWORD,
+        });
+        expect(reset.status).toBe(400);
+      }
+    });
+  });
+
   it("answers the same for an email without an account, and sends nothing", async () => {
     await withClient(async (_ada, session) => {
       const response = await requestReset(session, "nobody@example.com");

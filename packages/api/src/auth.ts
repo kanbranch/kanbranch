@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { accounts, type Database, sessions, users, verifications } from "@kanbranch/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -64,8 +64,15 @@ const SIGN_IN_PATH = "/sign-in";
 
 const NO_PROVIDER_TOKENS = { accessToken: null, refreshToken: null, idToken: null };
 
-/** What Better Auth names the verification rows that hold password reset tokens. */
+/** What Better Auth looks password reset tokens up by, followed by the token. */
 const RESET_TOKEN_PREFIX = "reset-password:";
+
+/**
+ * What the rows of password reset tokens are named, followed by the token's hash. It must differ
+ * from `RESET_TOKEN_PREFIX`: Better Auth also looks for a token as it was sent, so a hash read
+ * from the database would otherwise work as one.
+ */
+const HASHED_RESET_TOKEN_PREFIX = "hashed-reset-password:";
 
 /** What Better Auth's hooks get. */
 type SignInContext = Parameters<typeof sendVerificationEmailFn>[0];
@@ -136,6 +143,9 @@ export interface AuthSettings {
  *
  * Confirming an email, or signing in with a confirmed one, makes the account a member of the
  * workspaces the address is invited to.
+ *
+ * Password reset tokens, and the state of sign-ins through the provider, are stored under hashes,
+ * so reading the database gives nobody a working one.
  *
  * Ids come from Postgres (`uuidv7()`), like every other row. Better Auth logs to `log`, as
  * does a failure to send an email.
@@ -292,6 +302,12 @@ export function createAuth(
         sendInBackground(mailer, log, mail);
       },
     },
+    verification: {
+      storeIdentifier: {
+        default: "hashed",
+        overrides: { [RESET_TOKEN_PREFIX]: { hash: async (id) => hashedResetToken(id) } },
+      },
+    },
     user: {
       changeEmail: {
         enabled: true,
@@ -396,7 +412,10 @@ export function createAuth(
         create: {
           // Better Auth answers as if it sent a link, so this tells nobody who can't sign in.
           before: async ({ identifier, value }) =>
-            !(identifier.startsWith(RESET_TOKEN_PREFIX) && (await isUserWithoutSignIn(db, value))),
+            !(
+              identifier.startsWith(HASHED_RESET_TOKEN_PREFIX) &&
+              (await isUserWithoutSignIn(db, value))
+            ),
         },
       },
     },
@@ -420,6 +439,12 @@ export function createAuth(
       },
     },
   });
+}
+
+/** What a password reset token's row is named. Tokens are random, so a plain hash is enough. */
+function hashedResetToken(identifier: string): string {
+  const hash = createHash("sha256").update(identifier).digest("base64url");
+  return `${HASHED_RESET_TOKEN_PREFIX}${hash}`;
 }
 
 /** What the token of a link that confirms an account's own address says. */
