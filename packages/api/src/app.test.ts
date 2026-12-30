@@ -5,9 +5,18 @@ import { z } from "@hono/zod-openapi";
 import { GuardedArray, unlockConditionSchema } from "@kanbranch/core";
 import { createDatabase, type DatabaseConnection } from "@kanbranch/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { API_PREFIX, createApp } from "./app";
+import { API_PREFIX, createApp, MCP_PATH } from "./app";
+import { AUTH_PREFIX } from "./auth";
 import { readOpenApiFile, servedOpenApiDocument } from "./openapi-file";
-import { fakeLog, TEST_AUTH } from "./testing";
+import {
+  addAgent,
+  fakeLog,
+  hasTestDatabase,
+  seedBoard,
+  TEST_AUTH,
+  TEST_PASSWORD,
+  useRollbackClient,
+} from "./testing";
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -119,6 +128,7 @@ describe("app without a reachable database", () => {
 
       const page = await app.request("/boards/01900000-0000-7000-8000-000000000002");
       const api = await app.request(`${API_PREFIX}/nowhere`);
+      expect(page.headers.get("Cache-Control")).toBe("no-cache");
 
       expect(await page.text()).toBe("<title>KanBranch</title>");
       expect(api.headers.get("Content-Type")).toBe("application/problem+json");
@@ -230,5 +240,44 @@ describe.skipIf(databaseUrl === undefined)("app with the dev database", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: "ok", database: "ok" });
+  });
+});
+
+describe.skipIf(!hasTestDatabase)("caching", () => {
+  const withClient = useRollbackClient();
+
+  it("is refused for everything under /api: data, errors, streams, sign-ins and MCP", async () => {
+    await withClient(async (ada, { fetch }) => {
+      const { workspaceId, boardId } = await seedBoard(ada, "Launch");
+      const { secret } = await addAgent(ada, workspaceId, "member");
+      const authorization = { Authorization: `Bearer ${secret}` };
+      const post = (body: unknown, headers: Record<string, string> = {}): RequestInit => ({
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          ...headers,
+        },
+        body: JSON.stringify(body),
+      });
+      const board = `${API_PREFIX}/boards/${boardId}`;
+      const listTools = { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} };
+      const requests: readonly [path: string, init: RequestInit, status: number][] = [
+        [board, { headers: authorization }, 200],
+        [`${board}/events`, { headers: authorization }, 200],
+        [board, {}, 401],
+        [`${API_PREFIX}/nowhere`, { headers: authorization }, 404],
+        [`${AUTH_PREFIX}/sign-in/email`, post({ email: ada.email, password: TEST_PASSWORD }), 200],
+        [`${AUTH_PREFIX}/get-session`, {}, 200],
+        [MCP_PATH, post(listTools, authorization), 200],
+      ];
+
+      for (const [path, init, status] of requests) {
+        const response = await fetch(new Request(`${TEST_AUTH.publicUrl}${path}`, init));
+        expect([path, response.status]).toEqual([path, status]);
+        expect(response.headers.get("Cache-Control")).toBe("no-store");
+        await response.body?.cancel();
+      }
+    });
   });
 });

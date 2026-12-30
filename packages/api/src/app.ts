@@ -2,7 +2,7 @@ import type { OpenAPIHono } from "@hono/zod-openapi";
 import { createUnlockConditionShape, KANBRANCH_VERSION } from "@kanbranch/core";
 import { type Database, violatedConstraint } from "@kanbranch/db";
 import { type Agent, createKanbranchHttpHandler } from "@kanbranch/mcp";
-import type { Context } from "hono";
+import type { Context, Next } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
@@ -125,7 +125,8 @@ export interface AppOptions {
  * session, or an agent's API token. Agents also reach the MCP server at `/api/mcp` with their
  * token; its tools call the API in-process with it. Every error leaves as an RFC 9457 problem;
  * unexpected ones are logged and reported as a 500 without internal details. Every response
- * carries its request's id in `X-Request-Id`, which its log lines share.
+ * carries its request's id in `X-Request-Id`, which its log lines share, and none under `/api`
+ * may be cached.
  */
 export function createApp({
   db,
@@ -157,6 +158,7 @@ export function createApp({
       contentSecurityPolicy: CONTENT_SECURITY_POLICY,
     }),
   );
+  app.use("/api/*", withoutCaching);
   const usualLimit = bodiesUpTo(MAX_BODY_BYTES);
   app.use("/api/*", (c, next) =>
     c.req.path === `${API_PREFIX}${IMPORT_PATH}` ? next() : usualLimit(c, next),
@@ -273,6 +275,15 @@ function mcpAgent(c: Context<AppEnv>): Agent {
     throw new Error(`${MCP_PATH} ran without authenticateAgent().`);
   }
   return { agentId: principalOf(c).userId, token };
+}
+
+/**
+ * Middleware that tells browsers, proxies and CDNs to keep no copy of the answer, errors and
+ * event streams included, as it may be one person's alone.
+ */
+async function withoutCaching(c: Context<AppEnv>, next: Next): Promise<void> {
+  await next();
+  c.header("Cache-Control", "no-store");
 }
 
 /** Middleware that answers 413 to requests with a body over `maxSize` bytes. */
