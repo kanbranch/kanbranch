@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "KanBranch API",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Kanban boards whose cards unlock through dependency trees.\n\nPeople sign up and in through Better Auth under `/api/auth` and send its session cookie. Agents send an API token as `Authorization: Bearer <token>`. Every route that needs one or the other answers 401 without it.\n\nEach person and agent may make 1200 requests a minute; more answer 429.\n\nRows in workspaces you are not a member of answer 404, as if they did not exist."
   },
   "security": [
