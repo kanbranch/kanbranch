@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { fixtureBoard, fixtureBoardSummary } from "@/boards/board-fixture";
 import { type FakeApi, fakeApi, fixtureWorkspace, json, renderApp } from "@/testing";
@@ -41,6 +41,46 @@ describe("AppSidebar", () => {
 
     fireEvent.click(screen.getByRole("link", { name: "Home" }));
     expect(await screen.findByRole("heading", { name: "Workspaces", level: 1 })).toBeDefined();
+  });
+
+  it("hides a workspace's boards, which the account keeps, and shows them again", async () => {
+    const api = apiWithTwoWorkspaces();
+    renderApp("/boards/board", api);
+    const nav = await workspaceNav();
+    await nav.findByRole("link", { name: "Launch plan" });
+    expect(nav.getByRole("link", { name: "Acme" }).hasAttribute("data-active")).toBe(false);
+
+    fireEvent.click(nav.getByRole("button", { name: "Hide the boards of Acme" }));
+
+    expect(nav.queryByRole("link", { name: "Launch plan" })).toBeNull();
+    // The workspace stands in for the open board.
+    expect(nav.getByRole("link", { name: "Acme" }).hasAttribute("data-active")).toBe(true);
+    await waitFor(() =>
+      expect(api.sent("PUT")).toMatchObject([
+        {
+          path: "/api/v1/workspaces/workspace/preferences/sidebar-hides-boards",
+          body: { value: "true" },
+        },
+      ]),
+    );
+
+    cleanup();
+    renderApp("/boards/board", api);
+    const navLater = await workspaceNav();
+    fireEvent.click(await navLater.findByRole("button", { name: "Show the boards of Acme" }));
+    expect(navLater.getByRole("link", { name: "Launch plan" })).toBeDefined();
+  });
+
+  it("offers to hide boards only where there are some, and not in the rail", async () => {
+    renderApp("/", apiWithTwoWorkspaces());
+    const nav = await workspaceNav();
+    await nav.findByRole("button", { name: "Hide the boards of Acme" });
+    expect(nav.queryByRole("button", { name: "Hide the boards of Labs" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(
+      (await workspaceNav()).queryByRole("button", { name: "Hide the boards of Acme" }),
+    ).toBeNull();
   });
 
   it("collapses to a rail of icons, with each workspace as its initial", async () => {

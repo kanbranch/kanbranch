@@ -2,9 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, LogOutIcon, SettingsIcon } from "lucide-react";
 import { sessionQuery } from "@/api/queries";
 import { NameInitial } from "@/components/name-initial";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Collapsible, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useAppWindows } from "@/layout/app-windows";
 import { SidebarItem } from "@/layout/sidebar-item";
+import { SidebarSlide } from "@/layout/sidebar-slide";
 import { useSignOut } from "./use-sign-out";
 
 const RAIL_COLUMN = "flex flex-col gap-0.5 group-data-collapsed/sidebar:gap-2";
@@ -41,12 +42,10 @@ export function AccountMenu() {
           </SidebarItem>
         }
       />
-      <CollapsibleContent
-        className={`h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-100 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none ${RAIL_COLUMN}`}
-      >
+      <SidebarSlide className={RAIL_COLUMN}>
         <SettingsItem />
         <SignOutItem />
-      </CollapsibleContent>
+      </SidebarSlide>
     </Collapsible>
   );
 }
