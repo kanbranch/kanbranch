@@ -1,5 +1,5 @@
 import type { BoardDetail, Card } from "@kanbranch/api-client";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { boardQuery } from "@/api/queries";
 import {
@@ -9,6 +9,7 @@ import {
   json,
   problem,
   renderApp,
+  stubNarrowScreen,
   stubReactFlowApis,
 } from "@/testing";
 import { fixtureBoard } from "./board-fixture";
@@ -160,6 +161,19 @@ describe("CardWindow", () => {
     expect(within(dialog).getByRole("button", { name: "Write the docs" }).title).toBe(
       "Change the title",
     );
+  });
+
+  it("opens maximized on phones only", async () => {
+    renderApp("/boards/board", apiFor(fixtureBoard()));
+    const dialog = await editCard("Write the docs");
+    expect(within(dialog).getByRole("button", { name: "Maximize" })).toBeDefined();
+    cleanup();
+
+    stubNarrowScreen();
+    renderApp("/boards/board", apiFor(fixtureBoard()));
+    const onPhone = await editCard("Write the docs");
+    fireEvent.click(within(onPhone).getByRole("button", { name: "Restore size" }));
+    expect(within(onPhone).getByRole("button", { name: "Maximize" })).toBeDefined();
   });
 
   it("changes the title from the window's bar: Enter keeps it, Escape puts it back", async () => {

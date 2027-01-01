@@ -1,5 +1,5 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { XIcon } from "lucide-react";
+import { Maximize2Icon, Minimize2Icon, XIcon } from "lucide-react";
 import {
   type HTMLAttributes,
   type KeyboardEvent,
@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { useContentArea, type WindowTokens } from "./content-area";
 import {
   keptOnScreen,
+  maximizedRect,
   openingPosition,
   type Point,
   type Rect,
@@ -32,6 +33,9 @@ const TEXT_FIELD = '[data-slot="input"], [data-slot="textarea"]';
 /** What a press on the title bar uses instead of dragging the window. */
 const CONTROL = "button, a, input, select, textarea";
 
+/** The buttons at the end of the title bar. */
+const BAR_BUTTON = "win-button outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+
 interface WindowProps {
   /** Its name, or controls that show and change it, such as a field to rename what it shows. */
   title: ReactNode;
@@ -46,8 +50,13 @@ interface WindowProps {
   toolbar?: ReactNode;
   /** A row under the content that stays as it scrolls, e.g. a form's buttons. */
   footer?: ReactNode;
-  /** Whether its edges and corners can be dragged to change its size. On by default. */
+  /** Whether its viewer can drag its edges and corners, or maximize it. On by default. */
   resizable?: boolean;
+  /**
+   * Whether it is maximized until its viewer chooses otherwise, for windows that need the room,
+   * e.g. on phones. Off by default. Only for resizable windows.
+   */
+  maximizedByDefault?: boolean;
   /**
    * Whether its first text field gets the focus when it opens, for windows people open to type
    * in. On by default; off, the window itself gets it.
@@ -59,9 +68,10 @@ interface WindowProps {
 /**
  * A window of clear glass over the page, for every pop-up that isn't a question to answer first.
  * It opens over the content area, which it dims around it but not under it, so the glass stays
- * clear. Its title bar drags it anywhere on the screen, and its edges change its size unless
- * `resizable` is off. The sidebar stays in use, and the window stays open while the page behind
- * changes. Only its X or Escape closes it, and it opens in its first place and size again.
+ * clear. Its title bar drags it anywhere on the screen, and unless `resizable` is off its edges
+ * change its size and a button maximizes it, over all of the content area, or takes it back. The
+ * sidebar stays in use, and the window stays open while the page behind changes. Only its X or
+ * Escape closes it, and it opens in its first place and size again.
  *
  * Its looks come from the `--win-*` tokens in `index.css`. Use it within `ContentArea`.
  */
@@ -88,13 +98,17 @@ function WindowPanel({
   toolbar,
   footer,
   resizable = true,
+  maximizedByDefault = false,
   focusesField = true,
   children,
   contentArea,
 }: WindowProps & { contentArea: ContentArea }) {
   const panelRef = useRef<HTMLDivElement>(null);
-  const { box, moving, dragHandlers, resizeBy } = useWindowBox(panelRef, contentArea);
-  const { position } = box;
+  const [chosenMaximized, setChosenMaximized] = useState<boolean | undefined>(undefined);
+  const maximized = resizable && (chosenMaximized ?? maximizedByDefault);
+  const { box, moving, dragHandlers, resizeBy } = useWindowBox(panelRef, contentArea, maximized);
+  const position = maximized ? box.maximizedRect : box.position;
+  const chosenSize = maximized ? sizeOf(box.maximizedRect) : box.size;
   const areaToken = box.areaWidth === undefined ? {} : { "--win-area-width": `${box.areaWidth}px` };
   const size = useSize(panelRef);
   useLayoutEffect(
@@ -111,7 +125,8 @@ function WindowPanel({
       ref={panelRef}
       data-slot="floating-window"
       data-dragging={moving ? "" : undefined}
-      data-resized={resizedDirections(box.size)}
+      data-maximized={maximized ? "" : undefined}
+      data-resized={resizedDirections(chosenSize)}
       // Its first text field, or the window itself; never its X, which Enter would press.
       initialFocus={() =>
         (focusesField ? panelRef.current?.querySelector<HTMLElement>(TEXT_FIELD) : null) ??
@@ -121,23 +136,26 @@ function WindowPanel({
       style={{
         ...tokens,
         ...areaToken,
-        ...box.size,
+        ...chosenSize,
         transform: `translate(${position.x}px, ${position.y}px)`,
       }}
     >
-      <div data-slot="floating-window-bar" className="win-bar" {...dragHandlers()}>
+      <div
+        data-slot="floating-window-bar"
+        className="win-bar"
+        {...(maximized ? undefined : dragHandlers())}
+      >
         <div className="flex min-w-0 flex-1 items-center gap-2 text-muted-foreground [&>svg]:size-3.5 [&>svg]:shrink-0">
           {icon}
           <DialogTitle className="min-w-0 flex-1 truncate text-[13px] text-foreground leading-4">
             {title}
           </DialogTitle>
         </div>
-        <Grip />
-        <DialogClose
-          aria-label="Close"
-          title="Close (Esc)"
-          className="win-close outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
+        {!maximized && <Grip />}
+        {resizable && (
+          <MaximizeButton maximized={maximized} onToggle={() => setChosenMaximized(!maximized)} />
+        )}
+        <DialogClose aria-label="Close" title="Close (Esc)" className={BAR_BUTTON}>
           <XIcon aria-hidden />
         </DialogClose>
       </div>
@@ -162,8 +180,26 @@ function WindowPanel({
           {footer}
         </div>
       )}
-      {resizable && <ResizeHandles dragHandlers={dragHandlers} onResizeBy={resizeBy} />}
+      {resizable && !maximized && (
+        <ResizeHandles dragHandlers={dragHandlers} onResizeBy={resizeBy} />
+      )}
     </DialogPrimitive.Popup>
+  );
+}
+
+/** Maximizes the window, or gives it back the place and size it had. */
+function MaximizeButton({ maximized, onToggle }: { maximized: boolean; onToggle: () => void }) {
+  const label = maximized ? "Restore size" : "Maximize";
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className={BAR_BUTTON}
+      onClick={onToggle}
+    >
+      {maximized ? <Minimize2Icon aria-hidden /> : <Maximize2Icon aria-hidden />}
+    </button>
   );
 }
 
@@ -261,6 +297,7 @@ interface Drag {
 const NATURAL_SIZE: Partial<Size> = {};
 
 interface WindowBox {
+  /** Where it is unless maximized. */
   readonly position: Point;
   /** What its viewer chose, in each direction they resized it. */
   readonly size: Partial<Size>;
@@ -268,16 +305,20 @@ interface WindowBox {
   readonly placed: boolean;
   /** The content area's width, which a window that wasn't resized stays within. */
   readonly areaWidth: number | undefined;
+  /** Where it goes when maximized. */
+  readonly maximizedRect: Rect;
 }
 
 /**
  * Where the window is and how large. It stays over the content area until it is dragged or
  * resized, also while the area changes size, and always wholly on the screen, also after the
- * browser or its own content changes size.
+ * browser or its own content changes size. While `maximized` it covers the area instead, and
+ * keeps the place and size it had for afterwards.
  */
 function useWindowBox(
   panelRef: RefObject<HTMLElement | null>,
   contentArea: ContentArea,
+  maximized: boolean,
 ): {
   box: WindowBox;
   /** Whether its bar is being dragged. */
@@ -292,6 +333,7 @@ function useWindowBox(
     size: NATURAL_SIZE,
     placed: false,
     areaWidth: undefined,
+    maximizedRect: { x: 0, y: 0, width: 0, height: 0 },
   });
   const [drag, setDrag] = useState<Drag | undefined>(undefined);
 
@@ -304,13 +346,24 @@ function useWindowBox(
       const { width, height } = panel.getBoundingClientRect();
       const offsetTop = pxToken(panel, "--win-offset-top");
       const area = contentArea.bounds();
+      const around = {
+        areaWidth: area.width || undefined,
+        maximizedRect: maximizedRect(
+          area,
+          pxToken(panel, "--win-maximized-inset"),
+          screenSize(panel),
+        ),
+      };
       setBox((current) => {
+        if (maximized) {
+          return { ...current, ...around };
+        }
         // The latest choice may not be on the screen yet, so what is measured can be behind it.
         const size = { width, height, ...current.size };
         const position = current.placed
           ? keptOnScreen(current.position, size, screenSize(panel))
           : openingPosition(area, offsetTop, size, screenSize(panel));
-        return { ...current, position, areaWidth: area.width || undefined };
+        return { ...current, ...around, position };
       });
     };
     listener();
@@ -325,7 +378,7 @@ function useWindowBox(
       stopFollowingArea();
       observer.disconnect();
     };
-  }, [contentArea, panelRef]);
+  }, [contentArea, panelRef, maximized]);
 
   function startDrag(event: PointerEvent<HTMLElement>, side: Side | undefined): void {
     const panel = panelRef.current;
@@ -452,6 +505,10 @@ function useSize(ref: RefObject<HTMLElement | null>): Size | undefined {
 function screenSize(panel: HTMLElement): Size {
   const { clientWidth, clientHeight } = document.documentElement;
   return { width: clientWidth, height: clientHeight - pxToken(panel, "--foot-bar-height") };
+}
+
+function sizeOf({ width, height }: Rect): Size {
+  return { width, height };
 }
 
 /** The box of a window at `position`, with the size it has on the screen. */

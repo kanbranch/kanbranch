@@ -4,6 +4,8 @@ import { clearShift, clearSpot, revealSpot, revealZoom } from "./show-card";
 const AREA = { x: 200, y: 50, width: 1000, height: 700 };
 // A window in the middle of the area, leaving 200px on its left and right and 100px above and below.
 const WINDOW = { x: 400, y: 150, width: 600, height: 500 };
+// As a maximized one, which also covers the page's bar, above the area.
+const WINDOW_OVER_ALL = { x: 205, y: 5, width: 990, height: 740 };
 const CARD = { width: 120, height: 40 };
 
 describe("clearSpot", () => {
@@ -36,6 +38,17 @@ describe("clearSpot", () => {
   it("takes the whole area beside a window that is elsewhere", () => {
     const aside = { x: 0, y: 150, width: 150, height: 500 };
     expect(clearSpot(AREA, aside, { x: 1500, y: 400, ...CARD })).toEqual({ x: 700, y: 400 });
+  });
+});
+
+describe("a window over the whole area", () => {
+  it("counts as none, so the card shows once it is gone", () => {
+    const inSight = { x: 600, y: 300, ...CARD };
+    expect(clearSpot(AREA, WINDOW_OVER_ALL, inSight)).toBeUndefined();
+    expect(clearShift(AREA, WINDOW_OVER_ALL, inSight)).toBe(0);
+    const beyond = { x: 1500, y: 400, ...CARD };
+    expect(clearSpot(AREA, WINDOW_OVER_ALL, beyond)).toEqual({ x: 700, y: 400 });
+    expect(revealZoom(AREA, WINDOW_OVER_ALL, 240, 0.2)).toBe(0.9);
   });
 });
 

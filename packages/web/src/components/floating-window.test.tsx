@@ -5,6 +5,13 @@ import { ContentArea } from "./content-area";
 import { FloatingWindow } from "./floating-window";
 
 const WINDOW = { width: 400, height: 100 };
+const TOKENS = {
+  "--win-min-width": "320px",
+  "--win-min-height": "80px",
+  "--win-maximized-inset": "5px",
+};
+/** Over all of `content`, 5px from its sides and from the top and bottom of the screen. */
+const MAXIMIZED = { transform: "translate(205px, 5px)", width: "790px", height: "590px" };
 let content: DOMRect;
 let screenWidth: number;
 /** The callbacks of the `ResizeObserver`s observing something. */
@@ -26,10 +33,12 @@ function hole(): CSSStyleDeclaration | undefined {
 /** A page with a sidebar beside it, whose button opens a window. */
 function App({
   resizable,
+  maximizedByDefault,
   title = "Notes",
   footer,
 }: {
   resizable?: boolean;
+  maximizedByDefault?: boolean;
   title?: ReactNode;
   footer?: ReactNode;
 }) {
@@ -46,8 +55,9 @@ function App({
           title={title}
           footer={footer}
           icon={null}
-          tokens={{ "--win-min-width": "320px", "--win-min-height": "80px" }}
+          tokens={TOKENS}
           resizable={resizable}
+          maximizedByDefault={maximizedByDefault}
           open={open}
           onOpenChange={setOpen}
         >
@@ -61,6 +71,10 @@ function App({
 function openWindow(): HTMLElement {
   fireEvent.click(screen.getByRole("button", { name: "Open" }));
   return screen.getByRole("dialog", { name: "Notes" });
+}
+
+function press(name: string): void {
+  fireEvent.click(screen.getByRole("button", { name }));
 }
 
 /** Drags the title bar by `x` and `y`, without letting go. */
@@ -325,6 +339,70 @@ describe("FloatingWindow", () => {
 
     const { width, height } = openWindow().style;
     expect([width, height]).toEqual(["", ""]);
+  });
+
+  it("is maximized over the content area, and goes back to its own place and size", () => {
+    render(<App />);
+    const window = openWindow();
+
+    press("Maximize");
+    expect(window.style).toMatchObject(MAXIMIZED);
+    expect(window.dataset.resized).toBe("width height");
+    expect(hole()).toMatchObject({ left: "205px", top: "5px", width: "790px", height: "590px" });
+
+    press("Restore size");
+    expect(window.style).toMatchObject({
+      transform: "translate(400px, 40px)",
+      width: "",
+      height: "",
+    });
+    expect(window.dataset.resized).toBeUndefined();
+  });
+
+  it("goes back to where it was dragged and resized to after being maximized", () => {
+    render(<App />);
+    const window = openWindow();
+    fireEvent.pointerUp(dragBar(-150, 80), { pointerId: 1 });
+    dragSide("right", 40, 0);
+
+    press("Maximize");
+    press("Restore size");
+
+    expect(window.style).toMatchObject({
+      transform: "translate(250px, 120px)",
+      width: "440px",
+      height: "",
+    });
+  });
+
+  it("neither moves nor resizes while maximized, but follows the content area", () => {
+    render(<App />);
+    const window = openWindow();
+    press("Maximize");
+
+    fireEvent.pointerUp(dragBar(-150, 80), { pointerId: 1 });
+    expect(window.style).toMatchObject(MAXIMIZED);
+    expect(window.querySelector("[data-side]")).toBeNull();
+
+    content = new DOMRect(48, 40, 952, 560);
+    resized();
+    expect(window.style).toMatchObject({ transform: "translate(53px, 5px)", width: "942px" });
+  });
+
+  it("can open maximized, and restored where it would have opened", () => {
+    render(<App maximizedByDefault />);
+    const window = openWindow();
+    expect(window.style).toMatchObject(MAXIMIZED);
+
+    press("Restore size");
+    expect(window.style).toMatchObject({ transform: "translate(400px, 40px)", width: "" });
+  });
+
+  it("is never maximized when it can't be resized", () => {
+    render(<App resizable={false} maximizedByDefault />);
+
+    expect(openWindow().style.transform).toBe("translate(400px, 40px)");
+    expect(screen.queryByRole("button", { name: "Maximize" })).toBeNull();
   });
 
   it("dims the page around it, never under it, wherever it goes", () => {

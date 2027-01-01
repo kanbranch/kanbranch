@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { keptOnScreen, openingPosition, resizedRect, sameRect } from "./window-position";
+import {
+  keptOnScreen,
+  maximizedRect,
+  openingPosition,
+  resizedRect,
+  sameRect,
+} from "./window-position";
 
 const SCREEN = { width: 1280, height: 800 };
 const WINDOW = { width: 800, height: 200 };
@@ -56,6 +62,17 @@ describe("resizedRect", () => {
       resizedRect(small, { x: 1, y: 1 }, { x: by, y: by }, min, SCREEN);
     expect(resize(-50)).toEqual(small);
     expect(resize(10)).toEqual({ ...small, width: 290, height: 110 });
+  });
+});
+
+describe("maximizedRect", () => {
+  it("takes the content area's width and the screen's height, but for the inset", () => {
+    expect(maximizedRect({ left: 250, width: 1030 }, 5, SCREEN)).toEqual({
+      x: 255,
+      y: 5,
+      width: 1020,
+      height: 790,
+    });
   });
 });
 

@@ -35,6 +35,29 @@ test.describe("phone", () => {
     await expect.poll(async () => columnOf(await api.board(board.id), "Pack")).toBe("Done");
   });
 
+  test("opens cards maximized above the bar at the foot, and restores their size", async ({
+    page,
+    makeBoard,
+  }) => {
+    const board = await makeBoard({ cards: [{ title: "Pack", column: "To do" }] });
+    await page.goto(`/boards/${board.id}`);
+    await page.getByRole("button", { name: 'Edit "Pack"', exact: true }).tap();
+    const cardWindow = page.locator('[data-slot="floating-window"]');
+    const bar = await page.locator('[data-slot="foot-bar"]').boundingBox();
+
+    const maximized = await cardWindow.boundingBox();
+    if (maximized === null || bar === null) {
+      throw new Error("The window or the bar is not on the screen.");
+    }
+    expect(maximized).toMatchObject({ x: 5, y: 5, width: 380 });
+    expect(maximized.y + maximized.height).toBe(bar.y - 5);
+
+    await cardWindow.getByRole("button", { name: "Restore size" }).tap();
+    const restored = await cardWindow.boundingBox();
+    expect(restored?.width).toBe(358);
+    expect(restored?.y).toBeGreaterThan(maximized.y);
+  });
+
   test("goes around from the bar at the foot", async ({ page, makeBoard }) => {
     const board = await makeBoard({ cards: [] });
     await page.goto("/");

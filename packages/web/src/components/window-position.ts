@@ -57,6 +57,23 @@ export function openingPosition(
 }
 
 /**
+ * The box of a maximized window: as wide as the content area and as tall as the screen, `inset`
+ * from their edges.
+ */
+export function maximizedRect(
+  area: Pick<DOMRect, "left" | "width">,
+  inset: number,
+  screen: Size,
+): Rect {
+  return {
+    x: area.left + inset,
+    y: inset,
+    width: Math.max(0, area.width - 2 * inset),
+    height: Math.max(0, screen.height - 2 * inset),
+  };
+}
+
+/**
  * `rect` with its edges on `side` moved by `by`, while the opposite ones stay put. They stop at
  * the screen's edges, and where the box would get smaller than `min`, or than it is already.
  */

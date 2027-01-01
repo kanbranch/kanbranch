@@ -221,6 +221,7 @@ function CardEditor({
       }
       icon={<PencilIcon aria-hidden />}
       tokens={WINDOW_TOKENS}
+      maximizedByDefault={narrow}
       open={open}
       onOpenChange={(isOpen) => {
         if (!isOpen) {

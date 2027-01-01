@@ -240,6 +240,19 @@ export function stubReactFlowApis(): void {
   });
 }
 
+/** Makes the screen as narrow as a phone's until the test ends. */
+export function stubNarrowScreen(): void {
+  const matchMedia = window.matchMedia;
+  const spy = vi
+    .spyOn(window, "matchMedia")
+    .mockImplementation((media) =>
+      Object.assign(matchMedia(media), { matches: media === "(width < 48rem)" }),
+    );
+  onTestFinished(() => {
+    spy.mockRestore();
+  });
+}
+
 /** Answers `fetch` with `api` until the test ends. */
 export function stubFetch(api: FakeApi): void {
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>

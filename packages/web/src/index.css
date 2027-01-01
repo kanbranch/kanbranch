@@ -180,7 +180,9 @@
   --win-radius: 16px;
   /* From the top of the content area to where a window opens. In px: JavaScript reads it. */
   --win-offset-top: 64px;
-  /* The bar is never shorter than the close button and 8px. */
+  /* Between a maximized window and the edges of the room it has. In px: JavaScript reads it. */
+  --win-maximized-inset: var(--ws-bar-top);
+  /* The bar is never shorter than its buttons and 8px. */
   --win-bar-height: 39px;
   --win-backdrop-dim: 20%;
   /* 1 dims only around a window, leaving the page under its glass clear; 0 dims that too. */
@@ -196,12 +198,12 @@
   --win-shadow: 0 24px 64px rgb(0 0 0 / 0.5);
   --win-shadow-dragging: 0 24px 64px rgb(0 0 0 / 0.6);
 
-  --win-close-size: 31px;
-  --win-close-radius: 10px;
-  --win-close-icon: 16px;
-  --win-close-border: 0;
-  --win-close-bg: transparent;
-  --win-close-color: var(--muted-foreground);
+  --win-button-size: 31px;
+  --win-button-radius: 10px;
+  --win-button-icon: 16px;
+  --win-button-border: 0;
+  --win-button-bg: transparent;
+  --win-button-color: var(--muted-foreground);
 
   --win-grip-dot: 2px;
   --win-grip-gap: 2.4px;
@@ -330,6 +332,7 @@
   :root,
   .dark {
     --foot-bar-height: 56px;
+    --win-maximized-inset: 5px;
     --sidebar-glass-opacity: 92%;
   }
 }
@@ -716,7 +719,7 @@
       var(--win-shadow-dragging);
   }
 
-  /* Its viewer may take it up to the edges of the screen. */
+  /* Resized or maximized, it may go up to the edges of the screen. */
   &[data-resized] {
     max-width: 100%;
     max-height: calc(100% - var(--foot-bar-height));
@@ -729,7 +732,7 @@
   flex: none;
   align-items: center;
   justify-content: space-between;
-  height: max(var(--win-bar-height), calc(var(--win-close-size) + 8px));
+  height: max(var(--win-bar-height), calc(var(--win-button-size) + 8px));
   padding: 0 6px 0 12px;
   border-bottom: 1px solid var(--win-divider);
   cursor: grab;
@@ -738,6 +741,10 @@
 
   [data-dragging] > & {
     cursor: grabbing;
+  }
+  /* Maximized, it stays where it is. */
+  [data-maximized] > & {
+    cursor: auto;
   }
 }
 
@@ -748,24 +755,24 @@
   }
 }
 
-@utility win-close {
+@utility win-button {
   display: grid;
   flex: none;
   place-items: center;
-  width: var(--win-close-size);
-  height: var(--win-close-size);
-  border: var(--win-close-border);
-  border-radius: var(--win-close-radius);
-  background: var(--win-close-bg);
-  color: var(--win-close-color);
+  width: var(--win-button-size);
+  height: var(--win-button-size);
+  border: var(--win-button-border);
+  border-radius: var(--win-button-radius);
+  background: var(--win-button-bg);
+  color: var(--win-button-color);
 
   &:hover {
     background: var(--accent);
     color: var(--foreground);
   }
   & svg {
-    width: var(--win-close-icon);
-    height: var(--win-close-icon);
+    width: var(--win-button-icon);
+    height: var(--win-button-icon);
   }
 }
 

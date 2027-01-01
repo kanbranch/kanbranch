@@ -1,7 +1,14 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fixtureBoard, fixtureBoardSummary } from "@/boards/board-fixture";
-import { type FakeApi, fakeApi, fixtureWorkspace, json, renderApp } from "@/testing";
+import {
+  type FakeApi,
+  fakeApi,
+  fixtureWorkspace,
+  json,
+  renderApp,
+  stubNarrowScreen,
+} from "@/testing";
 
 function apiWithBoard(): FakeApi {
   return fakeApi()
@@ -18,10 +25,7 @@ async function openMenu(name: string) {
 }
 
 beforeEach(() => {
-  const matchMedia = window.matchMedia;
-  vi.spyOn(window, "matchMedia").mockImplementation((media) =>
-    Object.assign(matchMedia(media), { matches: media === "(width < 48rem)" }),
-  );
+  stubNarrowScreen();
 });
 
 afterEach(() => {

@@ -55,15 +55,16 @@ export function outlineCard(card: HTMLElement): void {
 /**
  * Where to move the middle of `card` so that it shows in `area` clear of `windowBox`, all boxes
  * on the screen: undefined when it already does. It goes to the middle of a part of `area` beside
- * the window, the nearest to it among those it fits in, else the roomiest. Without a window it
- * goes to the middle of `area`.
+ * the window, the nearest to it among those it fits in, else the roomiest. Without a window, or
+ * with one over all of `area`, it goes to the middle of `area`.
  */
 export function clearSpot(area: Rect, windowBox: Rect | undefined, card: Rect): Point | undefined {
-  if (showsClear(area, windowBox, card)) {
+  const avoided = avoidable(area, windowBox);
+  if (showsClear(area, avoided, card)) {
     return undefined;
   }
   const parts =
-    windowBox === undefined ? [area] : [...sidesOf(area, windowBox), ...endsOf(area, windowBox)];
+    avoided === undefined ? [area] : [...sidesOf(area, avoided), ...endsOf(area, avoided)];
   return middleOf(bestPart(parts, card));
 }
 
@@ -103,10 +104,11 @@ export function revealZoom(
   cardWidth: number,
   zoom: number,
 ): number {
+  const avoided = avoidable(area, windowBox);
   const room =
-    windowBox === undefined
+    avoided === undefined
       ? Number.POSITIVE_INFINITY
-      : Math.max(...sidesOf(area, windowBox).map(({ width }) => width)) - 2 * REVEAL_MARGIN_PX;
+      : Math.max(...sidesOf(area, avoided).map(({ width }) => width)) - 2 * REVEAL_MARGIN_PX;
   const fitting = Math.max(room, 0) / cardWidth;
   return clamp(zoom, Math.min(READING_ZOOM, fitting), Math.max(fitting, LEAST_REVEAL_ZOOM));
 }
@@ -117,11 +119,26 @@ export function revealZoom(
  * right of the window otherwise.
  */
 export function clearShift(area: Rect, windowBox: Rect | undefined, card: Rect): number {
-  if (showsClear(area, windowBox, card)) {
+  const avoided = avoidable(area, windowBox);
+  if (showsClear(area, avoided, card)) {
     return 0;
   }
-  const parts = windowBox === undefined ? [area] : sidesOf(area, windowBox);
+  const parts = avoided === undefined ? [area] : sidesOf(area, avoided);
   return middleOf(bestPart(parts, card)).x - middleOf(card).x;
+}
+
+/**
+ * `windowBox`, unless it leaves no room around it in `area`, as a maximized one: cards then go
+ * where they show once it is gone.
+ */
+function avoidable(area: Rect, windowBox: Rect | undefined): Rect | undefined {
+  if (windowBox === undefined) {
+    return undefined;
+  }
+  const leavesRoom =
+    sidesOf(area, windowBox).some(({ width }) => width > 2 * REVEAL_MARGIN_PX) ||
+    endsOf(area, windowBox).some(({ height }) => height > 2 * REVEAL_MARGIN_PX);
+  return leavesRoom ? windowBox : undefined;
 }
 
 function showsClear(area: Rect, windowBox: Rect | undefined, card: Rect): boolean {
