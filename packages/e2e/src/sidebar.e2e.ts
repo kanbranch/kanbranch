@@ -1,5 +1,8 @@
 import { expect, test } from "./fixtures";
 
+// Scrollbars take room from the page, as in a desktop browser. Playwright hides them.
+test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+
 test.describe("sidebar", () => {
   test("hides a workspace's boards from a button on its row, also after a reload", async ({
     page,
@@ -59,6 +62,29 @@ test.describe("sidebar", () => {
     expect(new Set(closing).size).toBeGreaterThan(2);
     expect(new Set(opening).size).toBeGreaterThan(2);
     expect(opening.at(-1)).toBe(closing[0]);
+  });
+
+  test("is as tall as a board's bar and columns together", async ({ page, makeBoard }) => {
+    const titles = Array.from({ length: 30 }, (_, index) => `Card ${index + 1}`);
+    const board = await makeBoard({
+      cards: titles.map((title) => ({ title, column: "To do" })),
+    });
+    await page.goto(`/boards/${board.id}`);
+    const lane = page.getByRole("region", { name: "To do" });
+    await expect(lane).toBeVisible();
+
+    // Wide enough for every column, and with more to scroll to, which shows a scrollbar.
+    for (const width of [1600, 900]) {
+      await page.setViewportSize({ width, height: 720 });
+      const sidebar = await page.locator('[data-slot="sidebar"] > div').boundingBox();
+      const bar = await page.locator('[data-slot="content-bar"] > header').boundingBox();
+      const column = await lane.boundingBox();
+      if (sidebar === null || bar === null || column === null) {
+        throw new Error("The sidebar or the board is not on the screen.");
+      }
+      expect(sidebar.y).toBe(bar.y);
+      expect(sidebar.y + sidebar.height).toBe(column.y + column.height);
+    }
   });
 
   test("keeps its icons in place while it collapses", async ({ page, api }) => {

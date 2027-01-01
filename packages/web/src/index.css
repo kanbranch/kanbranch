@@ -301,8 +301,10 @@
 :root {
   --sidebar-width: 240px;
   --sidebar-rail-width: 48px;
-  /* Between the panel and the edges of the screen. */
+  /* Between the panel and the left edge of the screen, and the page. */
   --sidebar-inset: 5px;
+  /* Above and below it: it starts with a page's bar and ends with the kanban's columns. */
+  --sidebar-inset-block: var(--ws-bar-top);
   --sidebar-radius: 15px;
   --sidebar-glass-opacity: 80%;
   /* What its glass mixes with; an open window's dim must not darken it, so the page shows instead. */
@@ -464,12 +466,20 @@
   --kanban-behind: max(0px, var(--content-covered-left, 0px) - var(--sidebar-inset));
   --scroll-fade-s-size: 0px;
   --scroll-fade-e-size: var(--kanban-fade-size);
+  overflow: auto hidden;
   margin-left: calc(-1 * var(--kanban-behind));
+  /* The scrollbar takes the rest of the space under the columns. */
+  padding-block: var(--ws-bar-top) calc(var(--ws-bar-top) - var(--scrollbar-size));
   padding-left: calc(var(--kanban-behind) + var(--ws-bar-top));
   scroll-padding-inline: calc(var(--kanban-behind) + var(--ws-bar-top)) var(--kanban-fade-size);
 
   &::-webkit-scrollbar-track {
     margin-left: var(--kanban-behind);
+  }
+
+  /* They end where the sidebar does, whether or not a scrollbar shows under them. */
+  & > * {
+    max-height: calc(var(--height-below-bar) - 2 * var(--ws-bar-top));
   }
 
   /* Its columns don't need them, which change on every frame of the sidebar's animation. */
@@ -672,7 +682,8 @@
 
 /* A page as tall as the screen, less the bar above it: `ContentArea` measures that. */
 @utility h-below-bar {
-  height: calc(100dvh - var(--content-bar-height, 0px) - var(--foot-bar-height));
+  --height-below-bar: calc(100dvh - var(--content-bar-height, 0px) - var(--foot-bar-height));
+  height: var(--height-below-bar);
 }
 
 @utility win-backdrop {

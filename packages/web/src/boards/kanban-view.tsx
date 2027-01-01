@@ -272,7 +272,7 @@ export function KanbanView({
           onScroll={(event) =>
             memory?.rememberKanbanScroll(board.id, event.currentTarget.scrollLeft)
           }
-          className="kanban-lanes scroll-fade-x flex min-h-0 flex-1 items-start gap-(--lane-gap) overflow-x-auto py-(--ws-bar-top) pr-(--ws-bar-top) data-panning:cursor-grabbing"
+          className="kanban-lanes scroll-fade-x flex min-h-0 flex-1 items-start gap-(--lane-gap) pr-(--ws-bar-top) data-panning:cursor-grabbing"
         >
           {lanes.map((lane) => (
             <LaneView
@@ -467,7 +467,7 @@ function LaneView({
       data-slot="lane"
       aria-labelledby={headingId}
       className={cn(
-        "glass-sidebar glass-lane relative flex max-h-full w-(--lane-width) min-w-(--lane-min-width) max-w-(--lane-max-width) shrink-0 flex-col gap-2 p-2 transition-opacity",
+        "glass-sidebar glass-lane relative flex w-(--lane-width) min-w-(--lane-min-width) max-w-(--lane-max-width) shrink-0 flex-col gap-2 p-2 transition-opacity",
         closed && "opacity-50",
       )}
       style={shownWidth === undefined ? undefined : { ...laneWidthToken(shownWidth) }}

@@ -20,7 +20,10 @@ export function AppSidebar() {
 
   return (
     <SidebarContext value={sidebar}>
-      <div data-slot="sidebar" className="sticky top-0 z-20 h-dvh flex-none p-(--sidebar-inset)">
+      <div
+        data-slot="sidebar"
+        className="sticky top-0 z-20 h-dvh flex-none px-(--sidebar-inset) py-(--sidebar-inset-block)"
+      >
         <div
           ref={panelRef}
           data-collapsed={sidebar.collapsed ? "" : undefined}
