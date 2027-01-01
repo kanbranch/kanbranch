@@ -31,6 +31,7 @@ const app = createApp({
   limits: config.limits,
   webRoot: config.webRoot,
   sourceUrl: config.sourceUrl,
+  supportEmail: config.supportEmail,
   log,
   mailer: config.smtp === undefined ? logMailer(log) : smtpMailer(config.smtp),
   logRequests: true,

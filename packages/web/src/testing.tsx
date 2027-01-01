@@ -104,7 +104,10 @@ export function fakeApi(): FakeApi {
   const preferences: Preference[] = [];
   const routes = new Map<string, Answer>([
     ["GET /api/v1/workspaces", () => json({ items: [] })],
-    ["GET /api/v1/about", () => json({ sourceUrl: null, signInProviders: [], signUps: "open" })],
+    [
+      "GET /api/v1/about",
+      () => json({ sourceUrl: null, supportEmail: null, signInProviders: [], signUps: "open" }),
+    ],
     ["GET /api/v1/preferences", () => json({ items: preferences })],
   ]);
 

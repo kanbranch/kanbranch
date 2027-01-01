@@ -46,6 +46,8 @@ docker compose logs kanbranch | grep "Email not sent"
 
 A confirmation link works for a day, in a browser signed in to the account it is for; people ask for a new one in their settings. Someone who finds their address already taken can reset its password, which signs out whoever used it. A reset link works for an hour, once, and signs the account out everywhere.
 
+To say where people can write to you for help, set `SUPPORT_EMAIL` in `.env`, such as `help@example.com`, and restart. The About tab of the settings shows it, and so does the page to reset a password once it sent a link, for people it never reaches. Anyone who can open KanBranch can see it.
+
 ## Choose who signs up
 
 Anyone who can open KanBranch can create an account. To take only people you or others invited, set `SIGN_UPS=invited` in `.env` and restart:

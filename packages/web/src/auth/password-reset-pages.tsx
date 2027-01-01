@@ -3,12 +3,14 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { forgetViewer } from "@/api/queries";
+import { EmailLink, useSupportEmail } from "@/components/support-email";
 import { AUTH_LINK_CLASS, AuthPage } from "./auth-page";
 import { ForgotPasswordForm, NewPasswordForm } from "./password-reset-forms";
 
 /** Where people who forgot their password ask for a link to choose a new one. */
 export function ForgotPasswordPage() {
   const [sentTo, setSentTo] = useState<string | undefined>(undefined);
+  const supportEmail = useSupportEmail();
 
   return (
     <AuthPage title="Reset your password">
@@ -22,7 +24,14 @@ export function ForgotPasswordPage() {
       ) : (
         <p role="status" className="text-sm">
           If {sentTo} has an account here, a link to choose a new password is on its way. It works
-          for an hour. No email? Ask whoever runs this KanBranch.
+          for an hour. No email?{" "}
+          {supportEmail === undefined ? (
+            "Ask whoever runs this KanBranch."
+          ) : (
+            <>
+              Write to <EmailLink address={supportEmail} />.
+            </>
+          )}
         </p>
       )}
       <Link to="/sign-in" className={`${AUTH_LINK_CLASS} self-start text-sm`}>

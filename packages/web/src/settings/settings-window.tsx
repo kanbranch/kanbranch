@@ -4,6 +4,7 @@ import { useState } from "react";
 import { FloatingWindow } from "@/components/floating-window";
 import { SettingRow } from "@/components/setting-row";
 import { NewTabLink, SourceLinks } from "@/components/source-links";
+import { EmailLink, useSupportEmail } from "@/components/support-email";
 import {
   Select,
   SelectContent,
@@ -120,6 +121,7 @@ export function SettingsWindow({
           >
             <SourceLinks />
           </SettingRow>
+          <SupportRow />
           {/* In place of the credit React Flow shows over the tree. */}
           <p className="text-muted-foreground">
             Tree view built with <NewTabLink href="https://reactflow.dev">React Flow</NewTabLink>
@@ -127,6 +129,18 @@ export function SettingsWindow({
         </TabsContent>
       </FloatingWindow>
     </Tabs>
+  );
+}
+
+/** Where to write for help with this server, when its operator set an address. */
+function SupportRow() {
+  const supportEmail = useSupportEmail();
+  return (
+    supportEmail !== undefined && (
+      <SettingRow label="Support" detail="Write here for help with this server.">
+        <EmailLink address={supportEmail} />
+      </SettingRow>
+    )
   );
 }
 

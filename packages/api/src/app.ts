@@ -104,6 +104,8 @@ export interface AppOptions {
   readonly webRoot?: string | undefined;
   /** Where this server's source code is. Without it, the app links to none. */
   readonly sourceUrl?: string | undefined;
+  /** Where people write to for help with this server. Without it, the app shows none. */
+  readonly supportEmail?: string | undefined;
   /** Sends emails, such as password reset links and invitations. Defaults to `logMailer` on `log`. */
   readonly mailer?: Mailer;
   /** Log one line per request but health checks. Off in tests to keep their output readable. */
@@ -137,6 +139,7 @@ export function createApp({
   limits = DEFAULT_LIMITS,
   webRoot,
   sourceUrl,
+  supportEmail,
   mailer = logMailer(log),
   logRequests = false,
   signal,
@@ -192,7 +195,7 @@ export function createApp({
   );
 
   app.route("/", healthRoutes({ db, log }));
-  app.route(API_PREFIX, aboutRoutes({ db, sourceUrl, auth: authSettings }));
+  app.route(API_PREFIX, aboutRoutes({ db, sourceUrl, supportEmail, auth: authSettings }));
   app.route(API_PREFIX, workspaceRoutes({ db, limits }));
   app.route(API_PREFIX, memberRoutes({ db, log, mailer, auth: authSettings }));
   app.route(API_PREFIX, invitationRoutes({ db }));

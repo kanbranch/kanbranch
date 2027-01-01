@@ -159,6 +159,14 @@
             "format": "uri",
             "description": "Where to get the source code of this server, changes included, or null when its operator set none."
           },
+          "supportEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email",
+            "description": "Where to write for help with this server, or null when its operator set none."
+          },
           "signInProviders": {
             "type": "array",
             "items": {
@@ -177,6 +185,7 @@
         },
         "required": [
           "sourceUrl",
+          "supportEmail",
           "signInProviders",
           "signUps"
         ]
@@ -3395,7 +3404,7 @@
         "tags": [
           "System"
         ],
-        "summary": "Tell where this server's source code is, and how to sign in",
+        "summary": "Tell where this server's source code is, where to ask for help, and how to sign in",
         "security": [],
         "responses": {
           "200": {

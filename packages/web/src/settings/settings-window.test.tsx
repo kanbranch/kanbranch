@@ -311,13 +311,25 @@ describe("SettingsWindow", () => {
     expect(reactFlow.getAttribute("href")).toBe("https://reactflow.dev");
   });
 
-  it("links to no source code when the server has no address for it", async () => {
+  it("leaves out the source code and support when the server has no address for them", async () => {
     const api = fakeApi();
     renderApp("/", api);
     await openWindow("About");
 
     await waitFor(() => expect(api.requests.map(({ path }) => path)).toContain("/api/v1/about"));
     expect(screen.queryByRole("link", { name: "Source code" })).toBeNull();
+    expect(screen.queryByText("Support")).toBeNull();
+  });
+
+  it("says where to write for help, when the server has an address for it", async () => {
+    renderApp(
+      "/",
+      fakeApi().on("GET /api/v1/about", () => json({ supportEmail: "help@example.com" })),
+    );
+    await openWindow("About");
+
+    const support = await screen.findByRole("link", { name: "help@example.com" });
+    expect(support.getAttribute("href")).toBe("mailto:help@example.com");
   });
 
   it("focuses itself when it opens, not the name, which nobody asked to change", async () => {

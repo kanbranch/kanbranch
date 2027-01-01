@@ -22,6 +22,9 @@ const aboutSchema = z
       description:
         "Where to get the source code of this server, changes included, or null when its operator set none.",
     }),
+    supportEmail: z.email().nullable().openapi({
+      description: "Where to write for help with this server, or null when its operator set none.",
+    }),
     signInProviders: z.array(signInProviderSchema).openapi({
       description: "Who else people may sign in through, besides an email and a password.",
     }),
@@ -36,7 +39,7 @@ const aboutRoute = createRoute({
   method: "get",
   path: ABOUT_PATH,
   tags: ["System"],
-  summary: "Tell where this server's source code is, and how to sign in",
+  summary: "Tell where this server's source code is, where to ask for help, and how to sign in",
   security: [],
   responses: {
     200: {
@@ -49,10 +52,12 @@ const aboutRoute = createRoute({
 export function aboutRoutes({
   db,
   sourceUrl,
+  supportEmail,
   auth: { oidc, signUps = "open" },
 }: {
   db: Database;
   sourceUrl: string | undefined;
+  supportEmail: string | undefined;
   auth: AuthSettings;
 }): OpenAPIHono<AppEnv> {
   const signInProviders = oidc === undefined ? [] : [{ id: OIDC_PROVIDER_ID, name: oidc.name }];
@@ -60,6 +65,7 @@ export function aboutRoutes({
     c.json(
       {
         sourceUrl: sourceUrl ?? null,
+        supportEmail: supportEmail ?? null,
         signInProviders,
         signUps: await signUpPolicyNow(db, signUps),
       },

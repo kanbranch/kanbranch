@@ -56,7 +56,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tell where this server's source code is, and how to sign in */
+        /** Tell where this server's source code is, where to ask for help, and how to sign in */
         get: {
             parameters: {
                 query?: never;
@@ -4285,6 +4285,11 @@ export interface components {
              * @description Where to get the source code of this server, changes included, or null when its operator set none.
              */
             sourceUrl: string | null;
+            /**
+             * Format: email
+             * @description Where to write for help with this server, or null when its operator set none.
+             */
+            supportEmail: string | null;
             /** @description Who else people may sign in through, besides an email and a password. */
             signInProviders: components["schemas"]["SignInProvider"][];
             /**

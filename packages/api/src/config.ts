@@ -19,6 +19,8 @@ export interface Config {
   readonly migrationsDir: string | undefined;
   /** Where the source code of this very server is, for the app to link to. */
   readonly sourceUrl: string;
+  /** Where people write to for help, shown to anyone who opens the app. */
+  readonly supportEmail: string | undefined;
   /** The SMTP server that sends account emails. Without it, they go to the log. */
   readonly smtp: SmtpSettings | undefined;
   /** How many proxies requests pass through before the server, each adding to X-Forwarded-For. */
@@ -53,6 +55,7 @@ const environmentSchema = z
     WEB_ROOT: z.string().min(1).optional(),
     MIGRATIONS_DIR: z.string().min(1).optional(),
     SOURCE_URL: z.url({ protocol: /^https?$/ }).default(REPOSITORY_URL),
+    SUPPORT_EMAIL: z.email().optional(),
     SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
     MAIL_FROM: z.string().trim().min(1).optional(),
     OIDC_ISSUER: z.url({ protocol: /^https?$/ }).optional(),
@@ -127,6 +130,7 @@ export function loadConfig(environment: Record<string, string | undefined>): Con
     webRoot: result.data.WEB_ROOT,
     migrationsDir: result.data.MIGRATIONS_DIR,
     sourceUrl: result.data.SOURCE_URL,
+    supportEmail: result.data.SUPPORT_EMAIL,
     smtp:
       result.data.SMTP_URL === undefined || result.data.MAIL_FROM === undefined
         ? undefined

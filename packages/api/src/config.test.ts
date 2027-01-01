@@ -93,6 +93,15 @@ describe("loadConfig", () => {
     );
   });
 
+  it("reads where people write to for help, if anywhere", () => {
+    const supportEmail = "help@example.com";
+    expect(loadConfig(REQUIRED).supportEmail).toBeUndefined();
+    expect(loadConfig({ ...REQUIRED, SUPPORT_EMAIL: supportEmail }).supportEmail).toBe(
+      supportEmail,
+    );
+    expect(String(configError({ ...REQUIRED, SUPPORT_EMAIL: "help" }))).toContain("SUPPORT_EMAIL");
+  });
+
   it("sends email through SMTP when given a server and a sender, and logs it otherwise", () => {
     const mail = {
       SMTP_URL: "smtps://user:secret@smtp.example.com",
